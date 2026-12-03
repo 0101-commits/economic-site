@@ -20,10 +20,11 @@ export function Field({ label, children, className = '' }: { label: string; chil
 }
 
 /** 켜고 끄는 스위치(브라우저 기본 checkbox 에 role=switch). */
-export function Switch({ on, onChange, label, disabled }: { on: boolean; onChange?: (v: boolean) => void; label: ReactNode; disabled?: boolean }) {
+export function Switch({ on, onChange, label, disabled, wide }: { on: boolean; onChange?: (v: boolean) => void; label: ReactNode; disabled?: boolean; wide?: boolean }) {
   // 켬 · 끔 한 벌(판 2 — 토스 짜임 손잡이). 진짜 체크박스(role=switch)는 그대로 두고 눈에만 숨긴다 — 키보드 · 읽기 도구는 그것을 쓴다.
+  // wide = 줄 전체(글 왼쪽 · 손잡이 오른쪽 — 종목 알림 시트). 화면 차례만 뒤집고 DOM 차례(체크박스 → 손잡이)는 그대로다(peer).
   return (
-    <label className={`inline-flex items-center gap-2 text-13 ${disabled ? 'text-ink-3' : 'text-ink-1 cursor-pointer'}`}>
+    <label className={`${wide ? 'flex w-full flex-row-reverse justify-between gap-3' : 'inline-flex gap-2'} items-center text-13 ${disabled ? 'text-ink-3' : 'text-ink-1 cursor-pointer'}`}>
       <input type="checkbox" role="switch" checked={on} disabled={disabled} onChange={e => onChange?.(e.target.checked)} className="peer sr-only" />
       <span aria-hidden className={`relative inline-block w-8 h-5 shrink-0 rounded-full transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${on ? 'bg-ink-1' : 'bg-ink-1/15'} ${disabled ? 'opacity-50' : ''}`}>
         <span className={`absolute top-0.5 size-4 rounded-full bg-card transition-[left] ${on ? 'left-3.5' : 'left-0.5'}`} />

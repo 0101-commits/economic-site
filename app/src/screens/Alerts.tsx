@@ -219,9 +219,14 @@ function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; led
       {ledger === null && <p className="m-0 mb-2 text-13 text-ink-3">알림 기록이 아직 없습니다. 옛 발송 기록으로 보여 줍니다.</p>}
       {ledger === null && state === null && <p className="m-0 mb-2 text-13 text-warn">발송 이력도 불러오지 못했습니다.</p>}
       <div className="mb-3"><SegBar label="알림 거르기" options={FILTER_OPTS} value={f} onChange={setF} /></div>
-      {ledger === undefined ? <p className="m-0 text-13 text-ink-3">불러오는 중</p> : !any ? (
-        <p className="m-0 text-13 text-ink-3">{f === 'all' ? '지난 7일 사이 알림 기록이 없습니다.' : `이 기간에 받은 ${FILTER_LABEL[f]} 알림이 없습니다.`}</p>
-      ) : (
+      {ledger === undefined ? <p className="m-0 text-13 text-ink-3">불러오는 중</p> : !any ? (f === 'all' ? (
+        // 빈 상태(판 2 과제 10) — 무엇을 하면 알림이 오는지 한 걸음: 관심 종목 → 종목 화면 「알림 설정」
+        <div className="flex flex-col items-start gap-2 py-2">
+          <p className="m-0 text-15 font-bold text-ink-1">아직 알림 기록이 없어요</p>
+          <p className="m-0 text-13 text-ink-3">종목 화면의 「알림 설정」에서 가격 변동 · 공시 알림을 켤 수 있어요.</p>
+          <Link to="/watch" className="inline-flex items-center h-9 px-3 rounded-btn bg-ink-1/6 text-13 font-bold text-ink-1 no-underline hover:bg-ink-1/10">관심 종목에서 켜기</Link>
+        </div>
+      ) : <p className="m-0 text-13 text-ink-3">{`이 기간에 받은 ${FILTER_LABEL[f]} 알림이 없습니다.`}</p>) : (
         <div className="flex flex-col gap-4">
           <DayGroup head={`오늘 ${dayHead(today)}`} items={g.today} f={f} />
           <DayGroup head={`어제 ${dayHead(yesterday)}`} items={g.yesterday} f={f} />

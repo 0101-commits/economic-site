@@ -7,19 +7,20 @@ import { Link } from 'react-router-dom'
 import { loadBundle } from '../../lib/bundle'
 import { BottomSheet, SegBar } from '../ui'
 import { BTN, Field, INPUT, LV, Row, Switch } from './bits'
-import { ALERT_CAP, levelChoices, savedNote, sheetEvents, tierCounts, tiersFor, yearCounts, type Dict } from '../../lib/alerts/v2'
+import { levelChoices, savedNote, sheetEvents, tierCounts, tiersFor, yearCounts, type Dict } from '../../lib/alerts/v2'
 import { loadDaily } from '../../lib/alerts/daily'
-import { armU1, condId, repeatNote } from '../../lib/personal/alertStatus'
+import { repeatNote } from '../../lib/personal/alertStatus'
+import { makeCond, putCond } from '../../lib/personal/stockAlerts'
 import { watchKind } from '../../lib/personal/remote'
-import { storeKey, readPrefs, writePrefs, type AlertCond, type Level, type Strength } from '../../lib/personal/store'
+import { storeKey, readPrefs, writePrefs, type Level, type Strength } from '../../lib/personal/store'
 import { useSyncStatus } from '../../lib/personal/sync'
 import dictJson from '../../lib/alerts/dict.json'
 
 const dict = dictJson as unknown as Dict
 const STRENGTH_OPTS = dict.strengths.filter(s => s.sigma != null).map(s => ({ key: s.id as Strength, label: s.name }))
 const REPEAT_OPTS = [{ key: 'each', label: '매번' }, { key: 'once', label: '한 번' }] as const
-/** 조건 한도 문구 — 알림 화면 「새 조건」도 같은 글을 쓴다. */
-export const CAP_MSG = `조건은 ${ALERT_CAP}건까지 만들 수 있습니다. 알림 화면에서 안 쓰는 조건을 지우세요.`
+/** 조건 한도 문구 — 알림 화면 「새 조건」도 같은 글을 쓴다(lib/personal/stockAlerts). */
+export { CAP_MSG } from '../../lib/personal/stockAlerts'
 
 /** cur = 그 지표의 지금 값(화면 단위 — 사용자가 넣는 조건 값과 같은 잣대) — U1 조건의 그 순간 쪽(armSide)을 잰다. 모르면 비운다. unit = 그 화면 단위 말(bundle.ts unitWord) — 값 칸 꼬리. */
 export function BellSheet({ open, onClose, id, label, cur, unit, basis }: { open: boolean; onClose: () => void; id: string; label: string; cur?: number | null; unit?: string; basis?: 'read' }) {
@@ -64,16 +65,12 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    const v = Number(value)
-    const a: AlertCond = { id: condId(), event: ev.id, target: id, repeat, ring, enabled: true }
-    if (ev.id === 'U1') { if (value.trim() === '' || !Number.isFinite(v)) { setErr('값을 넣으세요.'); return } a.value = v; a.dir = dir; if (basis) a.basis = basis }
-    else if (ev.id === 'U2') { if (!(Math.abs(v) > 0)) { setErr('하루 등락률(%)을 넣으세요. 오름 · 내림 모두 봅니다.'); return } a.value = Math.abs(v) }
-    if (swing && strength !== 'big') a.strength = strength
-    if (level && level !== base) a.level = level
+    // 조건 만들기 · 넣기 = 종목 알림 시트와 같은 함수(lib/personal/stockAlerts — 같은 사건의 '*' 앞에 끼운다)
+    const a = makeCond({ event: ev.id, target: id, repeat, ring, value, dir, basis, strength, swing, level, base })
+    if (typeof a === 'string') { setErr(a); return }
     const p = readPrefs()
-    const old = ev.userValue ? undefined : p.alerts.find(x => x.event === ev.id && x.target === id)
-    if (!old && p.alerts.length >= ALERT_CAP) { setErr(CAP_MSG); return }
-    const next = old ? p.alerts.map(x => (x === old ? { ...a, id: old.id, ...(old.armedAt ? { armedAt: old.armedAt } : {}) } : x)) : [...p.alerts, armU1(a, cur)]
+    const next = putCond(p.alerts, a, cur)
+    if (typeof next === 'string') { setErr(next); return }
     if (!writePrefs({ ...p, alerts: next })) { setErr('이 기기에 저장하지 못했습니다. 시크릿 창이거나 저장 공간이 찼습니다.'); return }
     window.dispatchEvent(new StorageEvent('storage', { key: storeKey('econPrefsV1') }))
     setErr(''); setValue(''); setSavedAt(Date.now())
