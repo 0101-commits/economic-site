@@ -163,7 +163,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
                 <p className="m-0 mt-2 text-12 text-ink-3">시도를 누르면 그 지역의 지수 흐름이 차트에 나옵니다.</p>
                 {vw?.regionSub?.items[pick] && (
                   <button type="button" onClick={() => { setSido(pick); setV('sigungu') }}
-                    className="mt-2 h-8 px-3 rounded-btn border border-line bg-card text-13 text-ink-2 hover:text-ink-1 cursor-pointer">{name} 시군구 표 보기</button>
+                    className="mt-2 h-8 px-3 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-2 hover:text-ink-1 cursor-pointer">{name} 시군구 표 보기</button>
                 )}
               </>
             ) : <Empty>시도 자료가 없습니다.</Empty>}
@@ -192,7 +192,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
         return (
           <Panel className={cls} title={`${area?.name ?? ''} 시군구`} source={REGION_NOTE} asOf={area?.period} state={vw?.regionSub?.state}>
             <label className="flex items-center gap-2 mb-3 text-13 text-ink-2">시도
-              <select value={sido} onChange={e => setSido(e.target.value)} className="h-8 px-2 rounded-btn border border-line bg-card text-13 text-ink-1">
+              <select value={sido} onChange={e => setSido(e.target.value)} className="h-8 px-2 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-1">
                 {subKeys.map(k => <option key={k} value={k}>{vw!.regionSub!.items[k].name ?? k}</option>)}
               </select>
             </label>

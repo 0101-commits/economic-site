@@ -133,7 +133,7 @@ function CompareChart({ compare, lead, ids, name, className }: {
           const on = picked.includes(id)
           return (
             <button key={id} type="button" aria-pressed={on} onClick={() => toggle(id)} disabled={!on && picked.length >= MAX_CMP}
-              className={`h-8 px-3 rounded-btn text-13 whitespace-nowrap border ${on ? 'bg-accent text-on-accent border-accent font-bold' : 'bg-card text-ink-2 border-line hover:text-ink-1 disabled:opacity-50'}`}>
+              className={`h-8 px-3 rounded-btn text-13 whitespace-nowrap border-0 ${on ? 'bg-ink-1 text-card font-bold' : 'bg-ink-1/6 text-ink-2 hover:text-ink-1 disabled:opacity-50'}`}>
               {name(id)}
             </button>
           )

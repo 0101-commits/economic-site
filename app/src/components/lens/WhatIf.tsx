@@ -106,7 +106,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
           <label className="mb-2 flex items-center gap-2 text-13 text-ink-3">
             <span className="shrink-0">출발점</span>
             <select value={sel ?? ''} onChange={e => (e.target.value ? pick(e.target.value) : reset())}
-              className="h-8 min-w-0 max-w-full px-2 rounded-btn border border-line bg-card text-13 text-ink-1">
+              className="h-8 min-w-0 max-w-full px-2 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-1">
               <option value="">고르지 않음</option>
               {LAYERS.map(L => (
                 <optgroup key={L.key} label={L.label}>
@@ -154,7 +154,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
                   <div className="flex flex-wrap items-center gap-1 text-13">
                     <span className="mr-1 text-ink-3">속한 사슬</span>
                     {inChains.map(c => (
-                      <RLink key={c.id} to={`/lens?m=chain&s=${c.id}`} className="h-6 px-2 inline-flex items-center rounded-chip border border-line text-13 text-ink-2 no-underline hover:text-ink-1">{c.label}</RLink>
+                      <RLink key={c.id} to={`/lens?m=chain&s=${c.id}`} className="h-6 px-2 inline-flex items-center rounded-chip bg-ink-1/6 text-13 text-ink-2 no-underline hover:text-ink-1">{c.label}</RLink>
                     ))}
                   </div>
                 )}
@@ -230,7 +230,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
               <span className="mr-1 text-ink-3">저장한 시나리오</span>
               {saved.map(x => (
                 <button key={x.at + x.name} type="button" onClick={() => restore(x)}
-                  className="h-6 px-2 inline-flex items-center rounded-chip border border-line bg-card text-13 text-ink-2 cursor-pointer hover:text-ink-1">
+                  className="h-6 px-2 inline-flex items-center rounded-chip border-0 bg-ink-1/6 text-13 text-ink-2 cursor-pointer hover:text-ink-1">
                   {x.name} · {short(x.start)} {x.dir > 0 ? '▲' : '▼'}
                 </button>
               ))}

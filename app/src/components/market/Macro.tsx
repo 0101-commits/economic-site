@@ -100,7 +100,7 @@ function CalendarPanel({ className, events, today }: { className: string; events
   for (const e of shown) byDay.set(e.date, [...(byDay.get(e.date) ?? []), e])
   const rows = shown.filter(e => (day ? e.date === day : e.date.startsWith(ym)))
   const move = (k: number) => { setYm(addMonth(ym, k)); setDay(null) }
-  const navBtn = 'size-8 inline-flex items-center justify-center rounded-btn border border-line bg-card text-ink-2 cursor-pointer disabled:cursor-default disabled:opacity-40'
+  const navBtn = 'size-8 inline-flex items-center justify-center rounded-btn border-0 bg-ink-1/6 text-ink-2 cursor-pointer disabled:cursor-default disabled:opacity-40'
   return (
     <Panel className={className} title="경제 일정">
       <div className="flex flex-col gap-3">

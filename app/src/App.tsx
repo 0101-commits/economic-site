@@ -225,7 +225,7 @@ function Shell() {
             <RotateCw size={16} aria-hidden className="shrink-0 text-ink-3" />
             <span className="min-w-0 flex-1">새 화면이 나왔습니다</span>
             <button type="button" onClick={() => location.reload()} className="h-8 px-3 rounded-btn text-13 font-bold bg-accent text-on-accent border border-accent cursor-pointer">새로고침</button>
-            <button type="button" onClick={() => setShut(newBuild)} className="h-8 px-3 rounded-btn text-13 border border-line bg-card text-ink-2 hover:text-ink-1 cursor-pointer">닫기</button>
+            <button type="button" onClick={() => setShut(newBuild)} className="h-8 px-3 rounded-btn text-13 border-0 bg-ink-1/6 text-ink-2 hover:text-ink-1 cursor-pointer">닫기</button>
           </div>
         </div>
       )}

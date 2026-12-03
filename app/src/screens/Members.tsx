@@ -13,7 +13,7 @@ import { kstDay } from '../lib/personal/calc'
 type Step = { uid: string; kind: 'menu' | 'rename' | 'rekey' | 'delete' }
 type Issued = { title: string; key: string; note: string; kakao: boolean }
 
-const ROW_BTN = 'h-8 px-2.5 rounded-btn text-13 border border-line bg-card text-ink-2 hover:text-ink-1 cursor-pointer disabled:opacity-60 whitespace-nowrap'
+const ROW_BTN = 'h-8 px-2.5 rounded-btn text-13 border-0 bg-ink-1/6 text-ink-2 hover:text-ink-1 cursor-pointer disabled:opacity-60 whitespace-nowrap'
 
 export default function Members() {
   const me = useMe()

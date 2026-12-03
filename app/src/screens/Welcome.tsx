@@ -72,7 +72,7 @@ export default function Welcome() {
                   <span className="text-13 text-ink-2">앱키</span>
                   <input type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} autoFocus
                     aria-invalid={!!err} aria-describedby={err ? 'welcome-err' : undefined}
-                    className="h-11 w-full min-w-0 px-3 rounded-btn border border-line bg-bg text-[16px] text-ink-1 disabled:opacity-60"
+                    className="h-11 w-full min-w-0 px-3 rounded-btn border-0 bg-ink-1/6 text-[16px] text-ink-1 disabled:opacity-60"
                     value={key} disabled={busy} onChange={e => setKey(e.target.value)} />
                 </label>
                 {err && <p id="welcome-err" role="alert" className="m-0 text-13 text-warn">{err}</p>}

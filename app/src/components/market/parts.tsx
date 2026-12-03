@@ -242,7 +242,7 @@ export function Toc<K extends string>({ where, items, onPick, on }: {
         return (
           <button key={o.key} type="button" aria-current={m || undefined}
             onClick={() => { countUse('views', `${where} 목차 · ${o.label}`); onPick(o.key); goTo(target(o.key)) }}
-            className={`shrink-0 h-8 px-3 rounded-btn text-13 whitespace-nowrap border bg-card cursor-pointer ${m ? 'border-ink-1 text-ink-1 font-bold' : 'border-line text-ink-2 hover:text-ink-1'}`}>
+            className={`shrink-0 h-8 px-3 rounded-btn text-13 whitespace-nowrap border-0 cursor-pointer ${m ? 'bg-ink-1 text-card font-bold' : 'bg-ink-1/6 text-ink-2 hover:text-ink-1'}`}>
             {o.label}
           </button>
         )

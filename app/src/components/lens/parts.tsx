@@ -4,9 +4,9 @@ import { Pill } from '../ui'
 import { fmtNumber, shortDate } from '../../lib/format'
 import type { Trigger } from '../../lib/bundle'
 
-/** 버튼 한 벌(32px) — on = 고른 상태(검정 바탕, SegBar 와 같은 모양). 링크에도 같이 쓴다. */
-export const btn = (on = false) => `h-8 px-3 inline-flex items-center gap-1.5 rounded-btn text-13 whitespace-nowrap border no-underline cursor-pointer disabled:cursor-default disabled:opacity-50 ${
-  on ? 'bg-accent text-on-accent border-accent font-bold' : 'bg-card text-ink-2 border-line hover:text-ink-1'}`
+/** 버튼 한 벌(32px) — on = 고른 상태(글 색 채움, SegBar 와 같은 모양), 꺼짐 = 옅은 채움. 링크에도 같이 쓴다. */
+export const btn = (on = false) => `h-8 px-3 inline-flex items-center gap-1.5 rounded-btn text-13 whitespace-nowrap border-0 no-underline cursor-pointer disabled:cursor-default disabled:opacity-50 ${
+  on ? 'bg-ink-1 text-card font-bold' : 'bg-ink-1/6 text-ink-2 hover:text-ink-1'}`
 
 /** 트리거 현재값: 크기에 따라 자릿수(1000 이상 0 · 100 이상 1 · 그 밖 2), % 계열만 단위를 붙인다. */
 export function trigValue(t?: Trigger): string | null {

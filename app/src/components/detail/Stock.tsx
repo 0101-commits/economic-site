@@ -34,7 +34,7 @@ type CorpEvent = { date: string; code: string; kind?: string; title?: string; de
 type DomBundle = { views?: { corpEvents?: { asOf?: string | null; state?: string; items?: CorpEvent[] } } }
 const CORP_KIND: Record<string, string> = { dividend: '배당', earnings: '실적' }
 const dartUrl = (rcpNo: string) => `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${encodeURIComponent(rcpNo)}`
-const CHIP = 'inline-flex items-center gap-1 min-h-7 px-2.5 py-0.5 rounded-chip border border-line text-13 text-ink-2 [overflow-wrap:anywhere]'
+const CHIP = 'inline-flex items-center gap-1 min-h-7 px-2.5 py-0.5 rounded-chip bg-ink-1/6 text-13 text-ink-2 [overflow-wrap:anywhere]'
 
 type Info = {
   row?: StockRow; flow?: StockFlow; flowState?: string; columns?: string[]; related: { reg: RegRow; item?: StripItem }[]
@@ -157,7 +157,7 @@ export default function StockDetail({ id }: { id: string }) {
           <p className="m-0 text-13 text-ink-1">{why.line}</p>
           <ul aria-label="근거" className="m-0 mt-2 p-0 list-none flex flex-wrap gap-1.5">
             {why.refs.map((r, i) => {
-              const body = <>{r.kind && <span className="text-ink-3">{r.kind}</span>}{r.label}</>
+              const body = <>{r.kind && <span className="shrink-0 whitespace-nowrap text-ink-3">{r.kind}</span>}{r.label}</>
               return <li key={i}>{r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer" className={`${CHIP} no-underline hover:text-ink-1`}>{body}</a> : <span className={CHIP}>{body}</span>}</li>
             })}
           </ul>

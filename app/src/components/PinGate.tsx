@@ -83,7 +83,7 @@ export function PinGate({ children }: { children: ReactNode }) {
       <>
         <div className="flex justify-end mb-2">
           <button type="button" onClick={() => { lock(); setMode('unlock'); setMsg('') }}
-            className="h-8 px-3 rounded-btn text-13 border border-line bg-card text-ink-2">잠그기</button>
+            className="h-8 px-3 rounded-btn text-13 border-0 bg-ink-1/6 text-ink-2 cursor-pointer">잠그기</button>
         </div>
         {children}
       </>
