@@ -29,7 +29,11 @@ export type PrefsBody = {
   settings: SyncedSettings
   scenarios: { name: string; inputs: Record<string, unknown> }[]
 }
-export type PrefsDoc = PrefsBody & { v: 1 | 2; updatedAt: string | null }
+/**
+ * version = 판 번호(Worker 설정 DO 가 저장마다 1씩 — 옛 KV 길은 없음) · lastActiveDay = 이 요청 전에 이 사람이 어느 기기에서든 앱을 쓴 마지막 한국 날짜
+ * (모르면 null · 옛 길은 칸 없음). 둘 다 받을 때만 실리고 보내는 문서(toServer)에는 없다.
+ */
+export type PrefsDoc = PrefsBody & { v: 1 | 2; updatedAt: string | null; version?: number | null; lastActiveDay?: string | null }
 
 /** 설정에서 기기마다 따로인 칸을 뺀다. */
 export function syncedOf(s: Settings): SyncedSettings {
@@ -86,11 +90,16 @@ export function fromServer(d: Partial<PrefsDoc>): Local {
 }
 
 // ── 요청 한 번 ─────────────────────────────────────────
-export type Reply = { status: number; doc?: PrefsDoc; error?: string; field?: string }
+/** cur = 409 때 Worker 가 함께 보낸 지금 문서(옛 Worker 는 없다 — 그때는 다시 받는다). */
+export type Reply = { status: number; doc?: PrefsDoc; cur?: PrefsDoc; error?: string; field?: string }
+
+/** PUT 의 If-Match — 마지막으로 본 문서의 판 번호, 판 번호가 없는 옛 길이면 updatedAt, 본 적 없으면 null('null' 로 보낸다). */
+export const ifMatchOf = (prev: PrefsDoc | null): string | null =>
+  typeof prev?.version === 'number' ? String(prev.version) : (prev?.updatedAt ?? null)
 
 /**
  * GET(put 없음) · PUT /prefs 한 번. 네트워크 실패는 status 0.
- * If-Match 는 마지막으로 본 updatedAt — 서버에 저장본이 없을 때는 'null'(README 「PUT /prefs」).
+ * If-Match 는 ifMatchOf(마지막으로 본 문서) — 서버에 저장본이 없을 때는 'null'(README 「PUT /prefs」).
  * keepalive = 탭을 숨기거나 닫는 순간 보내기(응답을 못 받을 수 있다).
  */
 export async function prefsCall(hash: string, put?: { body: PrefsBody; ifMatch: string | null; keepalive?: boolean }): Promise<Reply> {
@@ -103,9 +112,37 @@ export async function prefsCall(hash: string, put?: { body: PrefsBody; ifMatch: 
       keepalive: !!put?.keepalive, signal: put?.keepalive ? undefined : AbortSignal.timeout(15_000),
     })
     const j = await r.json().catch(() => ({}))
-    return r.ok ? { status: r.status, doc: j } : { status: r.status, error: j?.error, field: j?.field }
+    if (r.ok) return { status: r.status, doc: j }
+    const cur = r.status === 409 && j?.doc && typeof j.doc === 'object' ? (j.doc as PrefsDoc) : undefined
+    return { status: r.status, error: j?.error, field: j?.field, ...(cur ? { cur } : {}) }
   } catch { return { status: 0, error: 'network' } }
 }
+
+/** 판 확인 결과 — status 200 이면 version(옛 길은 null) · updatedAt. 401 · 403 · 429 · 503 은 status 만, 네트워크 실패 0. */
+export type VersionReply = { status: number; version?: number | null; updatedAt?: string | null; lastActiveDay?: string | null }
+
+/**
+ * GET /prefs?v=1 — 판 번호 · 바뀐 시각만(100바이트 안팎). 앱이 보이는 동안 15초마다 · 초점 · 다시 온라인 때 묻는다(sync.ts).
+ * Worker 제한기가 따로라(PREFS_LIMITER) 저장 · AI 질문의 분당 10회를 먹지 않는다. 옛 Worker 는 문서 전체를 주는데, 그래도 updatedAt 으로 견줄 수 있다.
+ */
+export async function prefsVersion(hash: string): Promise<VersionReply> {
+  try {
+    const r = await fetch(`${WORKER}/prefs?v=1`, { headers: { 'X-Sync-Key-Hash': hash }, cache: 'no-store', signal: AbortSignal.timeout(10_000) })
+    if (!r.ok) return { status: r.status }
+    const j = await r.json().catch(() => null)
+    if (!j || typeof j !== 'object') return { status: -1 }
+    return {
+      status: 200,
+      version: typeof j.version === 'number' ? j.version : null,
+      updatedAt: typeof j.updatedAt === 'string' ? j.updatedAt : null,
+      lastActiveDay: typeof j.lastActiveDay === 'string' ? j.lastActiveDay : null,
+    }
+  } catch { return { status: 0 } }
+}
+
+/** 판 확인 결과가 마지막으로 본 문서와 같은 판인가(판 번호와 바뀐 시각 둘 다). 다르면 문서를 받는다. */
+export const sameVersion = (prev: PrefsDoc, v: VersionReply) =>
+  (prev.version ?? null) === (v.version ?? null) && (prev.updatedAt ?? null) === (v.updatedAt ?? null)
 
 /**
  * 동기화 키가 맞는지만 묻는다 — POST /sync-key 에 newKeyHash 를 싣지 않으면 Worker 는 아무것도 바꾸지 않는다(PinGate 「PIN 잊음」).

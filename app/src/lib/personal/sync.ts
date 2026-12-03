@@ -10,12 +10,17 @@
 //           「이 기기에서 나가기」 · 앱키가 틀려(401) 끊김 · 이 기기 데이터 지우기(store.ts wipeKeys) · 다른 탭에서 지움(storage 이벤트) 때 함께 지운다.
 //   새 입장 앱키 → 해시 · 재료 → GET /prefs. 맞춘 기록(설정 econPrefsSync_v1 · 보유 econHoldSync_v1)을 지우고 맞춘다 — 서버에 있으면 서버 것,
 //           없으면 이 기기 것을 올린다(syncRules 1 · 3). 기기에 다른 것이 있었으면 한 벌(…:prev) 남긴다. 서버에 못 닿으면 들어오지 않는다.
-//   보내기  1초마다 이 기기 문서를 비교해, 바뀐 뒤 2초 조용하면 PUT(If-Match = 마지막으로 본 updatedAt). 바뀐 것을 본 때를 editAt 으로 적어 둔다.
+//   보내기  1초마다 이 기기 문서를 비교해, 바뀐 뒤 2초 조용하면 PUT(If-Match = 마지막으로 본 판 번호 — 옛 Worker 면 updatedAt, remote.ifMatchOf).
+//           바뀐 것을 본 때를 editAt 으로 적어 둔다.
 //           요청 사이는 6초 이상 — Worker AI_LIMITER 가 /ai·/portfolio 와 같은 바구니로 IP 당 분당 10회다.
 //           탭을 숨기거나 닫는 순간 못 보낸 것이 있으면 바로 보낸다.
-//   409     다른 기기가 먼저 저장했다 → 서버 문서를 받아 규칙대로(둘 다 바뀜 = 나중 것). 진 쪽은 econPrefsV1:prev 에 한 벌.
+//   409     다른 기기가 먼저 저장했다 → 409 에 실려 온 지금 문서(옛 Worker 면 다시 받음)로 규칙대로(둘 다 바뀜 = 나중 것). 진 쪽은 econPrefsV1:prev 에 한 벌.
+//           서버 문서로 덮었으면 화면 위에 짧게 알린다(note — App.tsx).
 //   401     앱키가 틀렸거나 다른 기기가 앱키를 바꿨다 → 해시 · 재료를 지우고 이 기기에서 나간다(같은 브라우저의 다른 탭이 바꾼 것이면 새 해시로 잇는다).
-//   받기    앱을 열 때와 탭으로 돌아올 때(1분에 한 번까지). 못 보낸 것이 있으면 받기 전에 먼저 보낸다. 보유도 같은 때 맞춘다.
+//   받기    앱을 열 때 받고, 그 뒤로는 판 확인(GET /prefs?v=1 — 판 번호 · 시각만)을 보이는 동안 15초마다 · 초점 · 다시 온라인 · 탭으로 돌아올 때 묻는다.
+//           판이 바뀌었을 때만 문서를 받는다. 못 보낸 것이 있으면 묻지 않는다(먼저 보내고, 겹치면 409 가 가른다). 숨으면 묻지 않는다.
+//           판 확인은 Worker 제한기가 따로(PREFS_LIMITER)라 GAP_MS 와 무관하고, 실패는 조용히 넘긴다(401 · 403 만 아래처럼). 보유는 돌아올 때 맞춘다(1분에 한 번까지).
+//   90일    처음 받은 문서의 lastActiveDay(이 사람이 어느 기기에서든 앱을 쓴 마지막 날)로 자동 강등을 본다(store.quietIfAway — housekeeping.ts 머리 주석).
 //   알리기  서버 내용으로 덮은 뒤 키마다 storage 이벤트를 쏜다 — 다른 탭에서 바뀐 것과 같은 길로 화면이 다시 읽는다. 보유를 받으면 holdRev 가 오른다.
 //   기기만  화면 모드 · 금액 단위 · 90일 자동 강등은 문서에 없다(remote.ts syncedOf) — 받을 때도 이 기기 값을 둔다(명세 S9).
 //   옛 범위 기록 econSyncScope_v1({ prefs, hold })은 읽지 않는다 — 끔이 남아 있어도 모두 맞춘다(사용자 요청). 이름은 지우기 목록에만 남는다.
@@ -25,8 +30,8 @@ import { useSyncExternalStore } from 'react'
 import { samePin } from '../pin'
 import { dropLocalPush, pushSubscribed, pushSupported, subscribePush, unsubscribePush } from '../push'
 import { clearMe, markPaused } from './account'
-import { applyUpdown, KEYS, readPrefs, storeKey, writePrefs } from './store'
-import { fromServer, keyChangeText, keyHash, portfolioGet, portfolioPost, prefsCall, snapsGet, snapsPut, syncedOf, syncKeyChange, toServer, type Local, type PrefsDoc, type Reply } from './remote'
+import { applyUpdown, KEYS, quietIfAway, readPrefs, storeKey, writePrefs } from './store'
+import { fromServer, ifMatchOf, keyChangeText, keyHash, portfolioGet, portfolioPost, prefsCall, prefsVersion, sameVersion, snapsGet, snapsPut, syncedOf, syncKeyChange, toServer, type Local, type PrefsDoc, type Reply } from './remote'
 import { normGroups } from '../watchGroups'
 import { holdKeyOf, relockBlob } from './e2e'
 import { prefsStep, type PrefsRec } from './syncRules'
@@ -40,7 +45,9 @@ const KEEP_KEY = 'econSyncHashKeep_v1'
 const QUIET_MS = 2_000                 // 바뀐 뒤 이만큼 조용하면 보낸다
 const GAP_MS = 6_000                   // 요청 사이 최소 간격(분당 10회 아래)
 const RETRY_MS = 60_000                // 서버에 못 닿았을 때 다시 해 볼 때까지
-const PULL_MS = 60_000                 // 탭으로 돌아올 때 다시 받는 최소 간격
+const PULL_MS = 60_000                 // 탭으로 돌아올 때 보유를 다시 맞추는 최소 간격
+const POLL_MS = 15_000                 // 보이는 동안 판 확인 간격(결정 D5 「거의 실시간」)
+const NOTE_MS = 8_000                  // 화면 위 짧은 알림이 떠 있는 시간
 const HEX64 = /^[0-9a-f]{64}$/
 
 function readHex(s: () => Storage, k: string): string | null {
@@ -61,11 +68,19 @@ const writePrefsRec = (r: PrefsRec) => write(storeKey('econPrefsSync_v1'), r)
  * · hold = 보유 맞춤 한 줄(holdSync.HoldState — 예전 암호 칸 · 예비 앱키 · 안내) · holdRev = 보유를 받을 때마다 1씩(내 자산이 다시 읽는다)
  * · pushAt = 들어오며 폰 알림을 켠 때(화면이 구독 상태를 다시 읽는다).
  */
-export type SyncStatus = { linked: boolean; on: boolean; busy: boolean; msg: string; at: number | null; rev: number; hold: HoldState; holdRev: number; pushAt: number }
-let st: SyncStatus = { linked: getKeyHash() != null, on: getKeyHash() != null, busy: false, msg: '', at: null, rev: 0, hold: { kind: '', text: '' }, holdRev: 0, pushAt: 0 }
+export type SyncStatus = { linked: boolean; on: boolean; busy: boolean; msg: string; note: string; at: number | null; rev: number; hold: HoldState; holdRev: number; pushAt: number }
+let st: SyncStatus = { linked: getKeyHash() != null, on: getKeyHash() != null, busy: false, msg: '', note: '', at: null, rev: 0, hold: { kind: '', text: '' }, holdRev: 0, pushAt: 0 }
 const subs = new Set<() => void>()
 function set(p: Partial<SyncStatus>) { st = { ...st, ...p }; subs.forEach(f => f()) }
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
+/** note = 화면 위 짧은 알림(다른 기기에서 바꾼 것을 받아 덮었을 때). NOTE_MS 뒤 저절로 지우고, 닫기 단추는 clearNote. */
+let noteTimer = 0
+function showNote(note: string) {
+  clearTimeout(noteTimer)
+  set({ note })
+  noteTimer = window.setTimeout(() => set({ note: '' }), NOTE_MS)
+}
+export function clearNote() { clearTimeout(noteTimer); if (st.note) set({ note: '' }) }
 /** rev 는 서버 내용으로 이 기기를 덮을 때마다 1씩 오른다 — 상태를 들고 있는 화면은 이때 다시 읽는다. */
 export const useSyncStatus = () => useSyncExternalStore(subscribe, () => st)
 /** 입장 관문(App.tsx)용: 이 탭에 앱키 해시가 있나 — 들어옴 · 끊김(401 포함) 때 바로 다시 그린다(값이 같으면 그리지 않는다). */
@@ -103,7 +118,8 @@ const fp = () => JSON.stringify(readLocal())
 // ── 서버와 주고받기 ─────────────────────────────────────
 let prev: PrefsDoc | null = null   // 마지막으로 본 서버 문서(updatedAt · 관심 담은 때)
 let sent = ''                      // 서버와 같다고 아는 이 기기 문서(지문)
-let seen = '', changedAt = 0, lastReq = 0, lastPull = 0, retryAt = 0, busy = false, timer = 0
+let seen = '', changedAt = 0, lastReq = 0, lastPoll = 0, retryAt = 0, busy = false, timer = 0
+let awayChecked = false            // 이번 열기(이 앱키)에서 90일 자동 강등을 이미 봤나 — 처음 받은 문서의 lastActiveDay 로 한 번만
 let changing = false               // 앱키 바꾸는 중(changeKey) — 주고받기를 멈춘다
 let permAsk: Promise<unknown> | null = null   // 들어가기 단추를 누른 순간 물어 둔 알림 허락(connectSync)
 
@@ -126,6 +142,7 @@ const refused = (r: Reply) => r.status === 400 || r.status === 413
 
 const KEY_LOST = '앱키가 맞지 않아 이 기기에서 나갔습니다. 앱키로 다시 들어와 주세요.'
 const PREFS_KEPT = '다른 기기에서 나중에 바꾼 설정을 받았습니다. 이 기기에서 바꾼 것은 한 벌 남겨 두었습니다.'
+const PREFS_PULLED = '다른 기기에서 바꾼 내용을 불러왔어요'
 /** 401: 같은 브라우저의 다른 탭이 앱키를 바꿨으면(기억 해시가 다르면) 그 해시로 잇고, 아니면 끊는다. */
 function lost(h: string) {
   if (changing) return   // 앱키 바꾸는 중 — 옛 해시로 나간 요청의 401 은 바뀐 결과다
@@ -153,28 +170,37 @@ function agree(f: string, srvAt: string | null) {
   writePrefsRec({ base: f, srvAt, ...(r.editAt && fp() !== f ? { editAt: r.editAt } : {}) })
 }
 
-/** 서버 문서로 이 기기를 덮는다. 안내 글은 실제로 바뀐 것이 있을 때만. */
-function apply(doc: PrefsDoc, msg = '') {
+/** 서버 문서로 이 기기를 덮는다. 안내 글 · 화면 위 알림(note)은 실제로 바뀐 것이 있을 때만. */
+function apply(doc: PrefsDoc, msg = '', note = '') {
   const was = fp()
   prev = doc
   writeLocal(fromServer(doc))
   sent = seen = fp()
   writePrefsRec({ base: sent, srvAt: doc.updatedAt })
   set({ msg: sent === was ? '' : msg, at: Date.now(), rev: st.rev + 1 })
+  if (note && sent !== was) showNote(note)
+}
+
+/** 처음 받은 문서로 90일 자동 강등을 한 번 본다(lastActiveDay 칸이 있는 Worker 만 — 옛 Worker 는 칸이 없어 보지 않는다). */
+function checkAway(doc: PrefsDoc) {
+  if (awayChecked || !('lastActiveDay' in doc)) return
+  awayChecked = true
+  quietIfAway(typeof doc.lastActiveDay === 'string' ? doc.lastActiveDay : null)
 }
 
 /**
  * 서버 문서를 받은 뒤 규칙대로(syncRules.prefsStep): 서버 것으로 덮거나 · 이 기기 것을 올리거나 · 기록만 새로.
  * 둘 다 바뀌었으면 나중 것이 이기고 진 쪽은 econPrefsV1:prev 에 한 벌. quiet = 새 입장(안내 글 없음). depth = 409 를 따라온 횟수.
+ * conflict = 409 로 받은 문서 — 덮으면 화면 위에 「다른 기기에서 바꾼 내용을 불러왔어요」.
  */
-async function settlePrefs(doc: PrefsDoc, quiet = false, depth = 0): Promise<boolean> {
+async function settlePrefs(doc: PrefsDoc, quiet = false, depth = 0, conflict = false): Promise<boolean> {
   const rec = readPrefsRec(), local = readLocal(), f = JSON.stringify(local)
   const s = prefsStep(rec, local, f, doc)
   prev = doc
   seen = f
   if (s.keep === 'device') keepPrev('econPrefsV1', { side: 'device', at: rec.editAt ?? null, data: local })
   if (s.keep === 'server') keepPrev('econPrefsV1', { side: 'server', at: doc.updatedAt, data: fromServer(doc) })
-  if (s.act === 'pull') { apply(doc, s.keep === 'device' && !quiet ? PREFS_KEPT : ''); return true }
+  if (s.act === 'pull') { apply(doc, s.keep === 'device' && !quiet ? PREFS_KEPT : '', conflict && !quiet ? PREFS_PULLED : ''); return true }
   if (s.act === 'push') return pushPrefs(false, depth)
   sent = f
   agree(f, doc.updatedAt)
@@ -182,26 +208,49 @@ async function settlePrefs(doc: PrefsDoc, quiet = false, depth = 0): Promise<boo
   return true
 }
 
-/** 서버 내용을 받아 규칙대로 맞춘다(앱을 열 때 · 돌아올 때). */
+/** 서버 내용을 받아 규칙대로 맞춘다(앱을 열 때 · 판 확인에서 판이 바뀌었을 때). */
 export async function pullPrefs(): Promise<boolean> {
   if (busy) return false
-  lastPull = Date.now()
   const r = await call()
   if (!r) return false
   if (!r.doc) { retryAt = Date.now() + RETRY_MS; return false }
-  return settlePrefs(r.doc)
+  const ok = await settlePrefs(r.doc)
+  checkAway(r.doc)
+  return ok
 }
+
+/**
+ * 판 확인 한 번 — 판 번호 · 바뀐 시각만 묻고, 마지막으로 본 문서와 다를 때만 받는다. busy · lastReq 를 건드리지 않는다(화면을 다시 그리지 않게).
+ * 401 은 끊기(같은 브라우저 다른 탭이 바꾼 키면 잇기), 403 은 멈춤 표시. 그 밖의 실패는 조용히 — 다음 판 확인이 다시 묻는다.
+ */
+async function pollPrefs() {
+  const h = getKeyHash(), p0 = prev
+  if (!h || !p0) return
+  lastPoll = Date.now()
+  const v = await prefsVersion(h)
+  if (getKeyHash() !== h) return
+  if (v.status === 401) { lost(h); return }
+  if (v.status === 403) { markPaused(); retryAt = Date.now() + RETRY_MS; return }   // 멈춤 — 1분에 한 번만 다시 묻는다(모르는 해시라 묻을 때마다 AI_LIMITER 를 쓴다)
+  if (v.status !== 200 || prev !== p0 || sameVersion(p0, v)) return   // 그사이 이 기기가 보내거나 받았으면 그 결과가 더 새것이다
+  if (busy || changing || Date.now() < retryAt || fp() !== sent) return
+  await pullPrefs()
+}
+/** 곧 판을 묻게 한다 — 초점 · 다시 온라인 · 탭으로 돌아옴. 앞 판 확인과는 3초 넘게 띄운다(초점이 잦게 오가도 제한기에 닿지 않게). */
+const pollSoon = () => { lastPoll = Math.min(lastPoll, Date.now() - POLL_MS + 3_000) }
+/** 다시 온라인 — 못 닿아 걸어 둔 1분 기다림(retryAt)도 푼다. 그래야 못 보낸 것을 곧 보내고 판도 곧 묻는다. */
+const onOnline = () => { retryAt = 0; pollSoon() }
 
 /** 이 기기 문서를 올린다(전체 교체). 409 면 서버 문서를 받아 규칙대로(두 번까지). */
 export async function pushPrefs(keepalive = false, depth = 0): Promise<boolean> {
   if (busy && !keepalive) return false
   const local = readLocal(), f = JSON.stringify(local)
-  const r = await call({ body: toServer(local, prev, new Date().toISOString()), ifMatch: prev?.updatedAt ?? null, keepalive })
+  const r = await call({ body: toServer(local, prev, new Date().toISOString()), ifMatch: ifMatchOf(prev), keepalive })
   if (!r) return false
   if (r.status === 409) {
-    const g = await call()
-    if (g?.doc && depth < 2) return settlePrefs(g.doc, false, depth + 1)
-    if (g) retryAt = Date.now() + RETRY_MS
+    // 지금 문서가 409 에 실려 오면 그것으로(옛 Worker 는 다시 받는다)
+    const doc = r.cur ?? (await call())?.doc
+    if (doc && depth < 2) return settlePrefs(doc, false, depth + 1, true)
+    retryAt = Date.now() + RETRY_MS
     return false
   }
   if (!r.doc) {
@@ -228,7 +277,8 @@ async function tick() {
     if (f !== sent) writePrefsRec({ ...readPrefsRec(), editAt: new Date(now).toISOString() })
     return
   }
-  if (f !== sent && now - changedAt >= QUIET_MS && now - lastReq >= GAP_MS) await pushPrefs()
+  if (f !== sent) { if (now - changedAt >= QUIET_MS && now - lastReq >= GAP_MS) await pushPrefs(); return }
+  if (now - lastPoll >= POLL_MS && document.visibilityState === 'visible') await pollPrefs()
 }
 
 function begin() { if (!timer) timer = window.setInterval(() => void tick(), 1000); set({ linked: true, on: true }) }
@@ -237,7 +287,7 @@ function stop() { if (timer) clearInterval(timer); timer = 0 }
 /** 같은 브라우저의 다른 탭이 들어오거나 앱키를 바꾼 해시로 이 탭도 잇는다. */
 function adopt(h: string) {
   try { sessionStorage.setItem(HASH_KEY, h) } catch { disableSync(KEY_LOST); return }
-  prev = null; sent = ''; retryAt = 0
+  prev = null; sent = ''; retryAt = 0; awayChecked = false
   set({ msg: '' })
   begin()
 }
@@ -248,7 +298,7 @@ function onVisibility() {
   if (Date.now() - lastHold > PULL_MS) void syncAll()
   if (!prev || busy || Date.now() < retryAt) return
   if (fp() !== sent) void pushPrefs()
-  else if (Date.now() - lastPull > PULL_MS) void pullPrefs()
+  else pollSoon()
 }
 
 /**
@@ -271,6 +321,8 @@ export function startSync() {
   for (const k of ['pfSyncKeyHash', 'pfHoldingsPass']) { try { localStorage.removeItem(k) } catch { /* 막힌 저장소 */ } }
   document.addEventListener('visibilitychange', onVisibility)
   window.addEventListener('storage', onStorage)
+  window.addEventListener('focus', pollSoon)
+  window.addEventListener('online', onOnline)
   const kept = keptHash()
   if (!getKeyHash() && kept) { try { sessionStorage.setItem(HASH_KEY, kept) } catch { /* 막힌 저장소 = 잇지 않음 */ } }
   if (getKeyHash()) { begin(); void syncAll() }
@@ -297,10 +349,11 @@ export async function connectSync(key: string, perm?: Promise<unknown>): Promise
   try { localStorage.setItem(KEEP_KEY, h); localStorage.setItem(KEYS.holdKey, mat) } catch { /* 기억 못 하면 이 탭에서만 잇는다 */ }
   // 새 입장: 맞춘 기록을 지워 서버 우선으로(syncRules 3)
   writePrefsRec({}); resetHoldRec()
-  prev = null; sent = ''; retryAt = 0
+  prev = null; sent = ''; retryAt = 0; awayChecked = false
   set({ msg: '' })
   begin()
   await settlePrefs(r.doc, true)
+  checkAway(r.doc)
   void syncAll()
   void autoPush()
   return true

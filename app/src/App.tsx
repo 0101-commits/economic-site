@@ -33,7 +33,7 @@ import { applyTheme, useTheme, type Theme } from './lib/theme'
 import { countUse, screenKey } from './lib/usage'
 import { loadBundle, useBundleRev, useNewBuild, watchBundles, type Meta } from './lib/bundle'
 import { haltLine, type Halt } from './lib/refresh'
-import { useHasKey, useSyncStatus } from './lib/personal/sync'
+import { clearNote, getKeyHash, useHasKey, useSyncStatus } from './lib/personal/sync'
 import { ensureTodaySnap } from './lib/personal/snapDaily'
 import { keyWasLost, useMe } from './lib/personal/account'
 import { gateRedirect } from './lib/welcome'
@@ -117,10 +117,10 @@ function Shell() {
   useEffect(() => { countUse('screens', screen) }, [screen])
   const [rows, setRows] = useState<unknown>(null)
   const [seen, setSeen] = useState(readSeen)
-  // 알림 자동 정리(housekeeping.ts)도 여기서 한 번 — prior = 아래 markSeen 이 「본 때」를 적기 전 값(90일 미열람 판정용)
+  // 알림 자동 정리(housekeeping.ts)도 여기서 한 번 — 90일 자동 강등은 앱키 없는 기기만 여기서, 앱키로 들어온 기기는 sync.ts 가 Worker 답을 받은 뒤 본다
   useEffect(() => {
-    const prior = readSeen()
-    loadRootJson<unknown>('events/latest.json').then(r => { setRows(r); tidyAlerts(r, prior) }, () => tidyAlerts([], prior))
+    const linked = getKeyHash() != null
+    loadRootJson<unknown>('events/latest.json').then(r => { setRows(r); tidyAlerts(r, linked) }, () => tidyAlerts([], linked))
   }, [])
   useEffect(() => { if (pathname === '/alerts') setSeen(markSeen()) }, [pathname])
   const me = useMe()
@@ -170,7 +170,8 @@ function Shell() {
   // 입장 화면엔 머리줄 · 하단 탭 · 오른쪽 패널이 없다.
   const hasKey = useHasKey()
   // 오늘 스냅샷(한국 날짜)을 앱을 열 때 하루 한 번 — 어느 화면이든. 새 기기는 보유를 받은 뒤(holdRev)에 다시 본다. 하루에 한 번 남기면 더는 하지 않는다(snapDaily.ts).
-  const { holdRev } = useSyncStatus()
+  // note = 다른 기기에서 바꾼 내용을 받아 이 기기를 덮었을 때 화면 위 한 줄(sync.ts — 8초 뒤 저절로 닫힘)
+  const { holdRev, note } = useSyncStatus()
   useEffect(() => { if (hasKey) void ensureTodaySnap() }, [hasKey, holdRev])
   const welcome = pathname === '/welcome'
   const gate = gateRedirect({ path: pathname, query, hash: hasKey, paused: me?.status === 'paused', lost: keyWasLost() })
@@ -220,6 +221,16 @@ function Shell() {
             <Pill tone="x">매매중단</Pill><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{halt}</span><ChevronRight size={16} aria-hidden className="shrink-0 text-ink-3" />
           </span>
         </Link>
+      )}
+
+      {note && !welcome && (
+        <div className="bg-card border-b border-line">
+          <div role="status" className="mx-auto max-w-[1366px] pc:px-6 px-4 py-2 flex flex-wrap items-center gap-2 text-13 text-ink-1">
+            <RotateCw size={16} aria-hidden className="shrink-0 text-ink-3" />
+            <span className="min-w-0 flex-1">{note}</span>
+            <button type="button" onClick={clearNote} className="h-8 px-3 rounded-btn text-13 border-0 bg-ink-1/6 text-ink-2 hover:text-ink-1 cursor-pointer">닫기</button>
+          </div>
+        </div>
       )}
 
       {newBuild && newBuild !== shut && (

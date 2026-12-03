@@ -89,3 +89,13 @@ test('관심 그룹(판 2 과제 3): 칸이 없는 문서 · 기기는 옛 모�
   // 빈 그룹 목록([])은 「다 지움」이라 칸이 있다 — 저장본 그룹을 잇지 않게
   assert.deepEqual(toServer({ ...plain, watchGroups: [] }, null, 'now').watchGroups, [])
 })
+
+test('prefsStep: 서버 판이 되돌아갔으면(updatedAt 이 마지막에 본 것보다 옛것) 받지 않고 올린다', () => {
+  const now = local(['kospi', 'vix']), rec = { base: fp(now), srvAt: '2026-12-03T13:00:00.000Z' }
+  // 배포 틈에 늦은 KV 사본으로 시작한 서버 — 이 기기는 그 뒤 판을 이미 올렸다
+  assert.deepEqual(prefsStep(rec, now, fp(now), doc(['kospi'], '2026-12-03T12:58:00.000Z')), { act: 'push', keep: 'server' })
+  // 내용이 같으면 할 일 없음
+  assert.deepEqual(prefsStep(rec, now, fp(now), doc(['kospi', 'vix'], '2026-12-03T12:58:00.000Z')), { act: 'none', keep: null })
+  // 정상(서버가 더 새것)은 그대로 받는다
+  assert.equal(prefsStep(rec, now, fp(now), doc(['kospi'], '2026-12-03T13:05:00.000Z')).act, 'pull')
+})

@@ -48,10 +48,16 @@ export type PrefsRec = { base?: string; srvAt?: string | null; editAt?: string }
 /** 설정: 기록 · 이 기기 문서(local, 지문 localFp) · 서버 문서 → 할 일. */
 export function prefsStep(rec: PrefsRec, local: Local, localFp: string, doc: PrefsDoc): Step {
   const known = typeof rec.base === 'string'
+  // 서버 판이 이 기기가 마지막에 본 판보다 옛것(updatedAt 이 거꾸로 감)이면 서버가 되돌아간 것이다 —
+  // 배포 틈에 PrefsHub 가 늦은 KV 사본을 받아 시작했거나 Worker 를 되돌렸을 때. 정상 운영에선 updatedAt 이 늘 커진다.
+  // 이때 받으면 이 기기의 새 판이 말없이 사라지므로 올린다(서버 판은 prev 로 남긴다).
+  const same = canon(toServer(local, null, '')) === canon(toServer(fromServer(doc), null, ''))
+  const srvAtMs = Date.parse(rec.srvAt ?? '') || 0, docAtMs = Date.parse(doc.updatedAt ?? '') || 0
+  if (known && !same && !blankLocal(local) && srvAtMs > 0 && docAtMs > 0 && docAtMs < srvAtMs) return { act: 'push', keep: 'server' }
   return settle({
     serverHas: !!doc.updatedAt,
     localHas: !blankLocal(local),
-    same: canon(toServer(local, null, '')) === canon(toServer(fromServer(doc), null, '')),
+    same,
     known,
     localChanged: known && localFp !== rec.base,
     serverChanged: known && (doc.updatedAt ?? null) !== (rec.srvAt ?? null),
