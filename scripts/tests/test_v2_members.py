@@ -187,9 +187,9 @@ def test_member_u2_once_per_occurrence_and_cooldown(env):
     assert len(env.rec.fired) == 1
     env(people, _at("2026-10-02", "11:00"), value=1400, chg=-3.0)             # 반대 방향 — 쿨다운은 방향마다
     assert len(env.rec.fired) == 2
-    env(people, _at("2026-10-03", "09:00"), value=1400, chg=-3.0)             # 새 기준일이지만 하루 쿨다운 안
-    assert len(env.rec.fired) == 2
-    sides = env(people, _at("2026-10-03", "11:30"), value=1400, chg=-3.0)
+    env(people, _at("2026-10-03", "09:00"), value=1400, chg=-3.0)             # 다음 날(KST) — 굴러가는 24시간 안이어도 새 날이라 울린다
+    assert len(env.rec.fired) == 3
+    sides = env(people, _at("2026-10-03", "11:30"), value=1400, chg=-3.0)     # 같은 KST 날짜 같은 방향 — 쿨다운
     assert len(env.rec.fired) == 3
     assert len(sides[_mk(MEMBER, "m1")]["keys"]) == 3 and sides[_mk(MEMBER, "m1")]["fd"] == "d"
     assert not any(r.get("cond") for r in Ledger.load_days(2, end=dt.date(2026, 10, 3), root=env.root))
@@ -216,8 +216,11 @@ def test_member_market_cooldown_counts_rows_sent_or_not(env):
     people = [(OWNER, "owner", _prefs(families={"A": False})), (MEMBER, "member", _prefs())]
     env(people, day1, rows=[_mrow(day1)], sides={})
     assert [p.get("uid") for p in env.rec.pushes] == [MEMBER] and env.rec.owner == []
-    env(people, day2, rows=[_mrow(day2, key="A1:kospi:up:2026-10-03")])          # 하루 쿨다운 안 — 마스터는 안 받았어도
-    assert [p.get("uid") for p in env.rec.pushes] == [MEMBER]
+    day1b = _at("2026-10-02", "15:00")
+    env(people, day1b, rows=[_mrow(day1b, key="A1:kospi:up:2026-10-02b")])        # 같은 KST 날짜 — 마스터는 안 받았어도 막는다
+    assert [p.get("uid") for p in env.rec.pushes] == [MEMBER]                 # 새 푸시 없음(누적 기록 그대로)
+    env(people, day2, rows=[_mrow(day2, key="A1:kospi:up:2026-10-03")])          # 다음 날(KST)이면 울린다 — 굴러가는 24시간이 아니다
+    assert [p.get("uid") for p in env.rec.pushes] == [MEMBER, MEMBER]
 
 
 def test_member_daily_cap_counter_bundles_without_touching_ledger(env):

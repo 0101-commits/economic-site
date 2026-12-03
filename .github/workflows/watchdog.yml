@@ -64,6 +64,7 @@ jobs:
           WF_URL: ${{ github.event.workflow_run.html_url }}
           WF_RUN_ID: ${{ github.event.workflow_run.id }}
           WF_ID: ${{ github.event.workflow_run.workflow_id }}
+          ALERTS_V2: ${{ vars.ALERTS_V2 || '0' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           DISCORD_WEBHOOK_SYSTEM: ${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}

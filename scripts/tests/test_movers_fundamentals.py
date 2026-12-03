@@ -78,3 +78,34 @@ def test_fundamentals_targets_include_corp_events(tmp_path, monkeypatch):
     assert seen == [("00126380", "005930", "삼성전자")]
     assert list(out["kr"]) == ["005930"]                             # 대상에서 빠진 종목은 잇지 않는다
     assert out["corpMap"] == {"005930": "00126380"}
+
+
+def test_snapshot_kosdaq_movers_same_day_only():
+    row = lambda code, mk, d=DAY: {"code": code, "chg": 5.0, "price": 1, "vol": 2, "market": mk, "as_of": d}
+    snap = {"stockMovers": {"kosdaqGainers": [row("A", "KOSDAQ"), row("B", "KOSPI")],
+                            "kosdaqLosers": [row("C", "KOSDAQ", "2026-10-01")]}}
+    g, l = fd._snapshot_movers(snap, DAY, "KOSDAQ")
+    assert [r["code"] for r in g] == ["A"]
+    assert l is None                                   # 어제 코스닥 목록은 오늘 것으로 쓰지 않는다
+    assert fd._snapshot_movers(snap, DAY, "KOSPI") == (None, None)
+
+
+def test_dead_naver_mobile_movers_path_removed():
+    assert not hasattr(fd, "fetch_naver_api_movers")
+
+
+def test_dead_fallback_hosts_only_on_daily_run(monkeypatch):
+    """중계 Worker · allorigins 는 풀·경량 런에서 부르지 않는다(7일 내내 매 런 연속 실패, 2026-12-03). 일일 런만 시도한다."""
+    seen = []
+
+    class _R:
+        status_code = 500
+
+    monkeypatch.setattr(fd.requests, "get", lambda url, **k: seen.append(url) or _R(), raising=False)
+    monkeypatch.delenv("AV_FETCH_FULL", raising=False)
+    assert fd._get_via_proxies("https://example.test/x") is None
+    assert seen == ["https://example.test/x"]
+    seen.clear()
+    monkeypatch.setenv("AV_FETCH_FULL", "1")
+    fd._get_via_proxies("https://example.test/x")
+    assert len(seen) == 3 and "workers.dev" in seen[1] and "allorigins" in seen[2]

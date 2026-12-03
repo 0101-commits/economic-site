@@ -44,6 +44,7 @@ import build_indicators as bi  # noqa: E402
 import data_sla  # noqa: E402
 import news_tags  # noqa: E402
 import nyse_calendar  # noqa: E402
+import read_values as rv  # noqa: E402
 import one_liners as ol  # noqa: E402
 from check_text_limits import LIMITS  # noqa: E402  길이 상한 표(줄임 이름·이유 한 줄)의 단일 원천
 
@@ -118,6 +119,9 @@ YOY_GUARD_PCT = 50
 # 범위를 넘어도 다른 원천의 같은 달 전년비와 이만큼(%p) 안이면 실제 값으로 본다 — 2026-10-02 실측: 수출 70.7% 는
 # ECOS 관세청 수출금액지수 전년비 74.6% 와 맞았다(반도체 수출 급증, 원본 오류 아님. 팀장 결정).
 YOY_CROSS_PP = 10
+# 공식 발표값(경제 일정 officialHistory)과 대조할 때의 허용 폭(%p). 지수(수출금액지수) 대조는 전년비가 100% 가까이 되면
+# 지수 계열 차이만으로 10%p 를 넘는다 — 2026-10 수출 +93.9%(통관 금액) vs 지수 107.6%, 공식 발표 +93.7%/수정 93.9%(2026-12-03 실측).
+YOY_CROSS_OFFICIAL_PP = 2
 # 수도권 = 서울·경기·인천(region_sub 시도 코드)
 CENTRAL_BANKS = [  # (나라, 레지스트리 id, 경제 일정에서 다음 회의를 찾을 말)
     ("kr", "base_rate_kr", r"금통위"), ("us", "ff_target", r"FOMC"),
@@ -1307,10 +1311,20 @@ def build_all(data, mer, now, toss=None, listed=None):
        value=sum(amt) if ok20 else None, as_of=ta["asOf"], state=ta["state"],
        scale=1e12, count=len(amt), **{k: v for k, v in ta.items() if k == "liveUntil"})
 
-    def yoy(src, i, label, short, shortM, cross=None):
+    def official_yoy(key, month):
+        """공식 발표값(나스닥 경제 일정, consensus.OFFICIAL_MAP)의 그 달 전년비(%) — 없으면 None. read_values 와 같은 기준 달 규칙."""
+        from consensus import OFFICIAL_MAP
+        entries = (((data.get("economicCalendar") or {}).get("officialHistory") or {}).get("series") or {}).get(key)
+        if not entries:
+            return None
+        got = rv.official_series(entries, rv.B("yoy", key), "M", 1, OFFICIAL_MAP[key][0], key).get(month)
+        return got["a"] if got else None
+
+    def yoy(src, i, label, short, shortM, cross=None, cross_official=None):
         """전년비(%) — 지수·금액이면 history 로 (이번 기간 ÷ 1년 전 같은 기간 − 1), 1년 전 점이 없으면 null.
         cross = 대조할 다른 원천의 data 경로. ±YOY_GUARD_PCT 를 넘어도 그 원천의 같은 달 전년비와
-        YOY_CROSS_PP 안이면 싣는다. 대조 값이 없거나 더 다르면 null + suspect."""
+        YOY_CROSS_PP 안이면 싣는다. cross_official = 공식 발표값 열쇠 — 같은 달 공식 전년비와 YOY_CROSS_OFFICIAL_PP 안이어도 싣는다.
+        대조 값이 없거나 더 다르면 null + suspect."""
         row = Q.rows.get(src) or {}
         leaf = get(data, row.get("data") or "") or {}
         hist = leaf.get("history") if isinstance(leaf.get("history"), dict) else {}
@@ -1324,7 +1338,11 @@ def build_all(data, mer, now, toss=None, listed=None):
         q = Q.get(src) or {}
         raw_v = v
         cv = _month_yoy((get(data, cross) or {}).get("history"), _norm_date(k)[:7]) if cross and v is not None else None
-        if v is not None and abs(v) > YOY_GUARD_PCT and cv is not None and abs(v - cv) <= YOY_CROSS_PP:
+        ov = official_yoy(cross_official, _norm_date(k)[:7]) if cross_official and v is not None else None
+        if v is not None and abs(v) > YOY_GUARD_PCT and ov is not None and abs(v - ov) <= YOY_CROSS_OFFICIAL_PP:
+            checks.append({"path": row.get("data"), "state": "ok", "asOf": q.get("asOf"),
+                           "note": "%s 전년비 %.1f%% — 대조 통과: 공식 발표 전년비 %.1f%%(%s)" % (src, v, ov, cross_official)})
+        elif v is not None and abs(v) > YOY_GUARD_PCT and cv is not None and abs(v - cv) <= YOY_CROSS_PP:
             checks.append({"path": row.get("data"), "state": "ok", "asOf": q.get("asOf"),
                            "note": "%s 전년비 %.1f%% — 대조 통과: 지수 전년비 %.1f%%(%s)" % (src, v, cv, cross.split(".")[-1])})
         elif v is not None and abs(v) > YOY_GUARD_PCT:
@@ -1333,7 +1351,8 @@ def build_all(data, mer, now, toss=None, listed=None):
             issues.append({"path": row.get("data"), "state": "suspect", "asOf": q.get("asOf"),
                            "note": "%s 전년비 %.1f%% — 원본 이력 확인 필요(%s %s → %s %s)" % (
                                src, v, _norm_date(ago(k))[:7], amt(hist[ago(k)]), _norm_date(k)[:7], amt(hist[k]))
-                           + ("" if not cross else " · 대조 실패: 지수 전년비 %.1f%%" % cv if cv is not None else " · 대조할 지수 값 없음")})
+                           + ("" if not cross else " · 대조 실패: 지수 전년비 %.1f%%" % cv if cv is not None else " · 대조할 지수 값 없음")
+                           + ("" if ov is None else " · 공식 발표 전년비 %.1f%%" % ov)})
             v = pv = None
         dv(i, label, short, shortM, unit="%", decimals=1, value=v, as_of=q.get("asOf"), state=q.get("state"),
            source=src)
@@ -1346,7 +1365,7 @@ def build_all(data, mer, now, toss=None, listed=None):
     yoy("cpi_kr", "cpi_kr_yoy", "한국 CPI 전년비", "한국 CPI 전년비", "한국 CPI")
     yoy("cpi_us", "cpi_us_yoy", "미국 CPI 전년비", "미국 CPI 전년비", "미국 CPI")
     ex_yoy = yoy("exports_kr", "exports_kr_yoy", "한국 수출 전년비", "한국 수출 전년비", "한국 수출",
-                 cross="economicIndicators.kr.exports_idx_kr")
+                 cross="economicIndicators.kr.exports_idx_kr", cross_official="kr_exports_yoy")
     # 거시 띠의 수출 칸은 절대값(억달러·월). 전년비는 note 로만 — 범위 밖이면 그렇다고 적는다.
     ex = Q.item("exports_kr")
     ex["label"] = "한국 수출(억달러·월)"
@@ -1634,6 +1653,26 @@ def next_at(now, kr_holidays=frozenset()):
     return None
 
 
+def health_summary(dh, issues):
+    """판정표 summary 에 묶음 검사 issue(예: 전년비 대조 실패 suspect)를 합친다 — 종전엔 issues 목록에만 있고 summary 는 0 이라
+    설정 화면 「검증 필요」 알약이 0 으로 나왔다(2026-12-03). 같은 경로가 판정표에 있으면 그 상태에서 옮기고, 없으면 새로 센다."""
+    summary = dict(dh.get("summary") or {})
+    if not summary:
+        return dh.get("summary")
+    by_path = {i.get("path"): i.get("state") for i in dh.get("items") or []}
+    for it in issues or []:
+        new, old = it.get("state"), by_path.get(it.get("path"))
+        if not new or new == old:
+            continue
+        summary[new] = summary.get(new, 0) + 1
+        if old is not None and summary.get(old, 0) > 0:
+            summary[old] -= 1
+        else:
+            summary["total"] = summary.get("total", 0) + 1
+        by_path[it.get("path")] = new
+    return summary
+
+
 def meta(data, mer, sizes, now, bundles, hashes=None):
     dh = data.get("dataHealth") or {}
     fresh = {s: 0 for s in STATES}                      # 띠(홈 8 + 화면별 6) 칸의 신선도 집계
@@ -1652,7 +1691,7 @@ def meta(data, mer, sizes, now, bundles, hashes=None):
             # 화면이 지금 시각으로 다시 잴 때 쓰는 임계(분). live 칸은 liveUntil 이 지나면 prev 로 내린다.
             "freshnessRules": {"liveMin": LIVE_MIN, "staleOpenMin": STALE_OPEN_MIN,
                                "staleClosedMin": STALE_CLOSED_MIN, "staleOffdayMin": STALE_OFFDAY_MIN},
-            "health": {"checkedAt": dh.get("checkedAt"), "summary": dh.get("summary"), "blocking": dh.get("blocking") or [],
+            "health": {"checkedAt": dh.get("checkedAt"), "summary": health_summary(dh, bundles.get("_issues")), "blocking": dh.get("blocking") or [],
                        "issues": [{k: i.get(k) for k in ("path", "state", "asOf", "ageDays")}
                                   for i in (dh.get("items") or []) if i.get("state") != "ok"]
                                  + list(bundles.get("_issues") or []),

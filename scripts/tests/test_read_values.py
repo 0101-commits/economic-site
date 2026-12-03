@@ -194,3 +194,13 @@ def test_user_condition_on_read_value(monkeypatch):
     assert sorted(r["cond"] for r in rows) == ["o1", "r1"]
     r1 = next(r for r in rows if r["cond"] == "r1")
     assert "+0.4%" in r1["title"] and "0.3" not in r1["title"]          # 임계값은 공개 원장에 없다(G5)
+
+
+def test_ref_of_release_early_month_and_uk_lag():
+    """2026-12-03 실측: 월초 발표(일본 12-01 · 유로 12-02)는 10월분, 영국 11-17 발표는 7~9월(= 2026-09)."""
+    assert rv.ref_of_release("2026-12-01", "M", 1, "Japan", "jp_unemp") == "2026-10"
+    assert rv.ref_of_release("2026-12-03", "M", 1, "Euro Zone", "eu_unemp") == "2026-10"      # 발표 12-02(조회일 − 1)
+    assert rv.ref_of_release("2026-11-28", "M", 1, "Japan", "jp_unemp") == "2026-10"          # 월말 발표는 그대로(11 − 1)
+    assert rv.ref_of_release("2026-12-01", "M", 1, "Japan", "jp_cpi") == "2026-11"            # 집합 밖 지표는 그대로
+    assert rv.RULES["economicIndicators.uk.unemployment_uk"]["lag"] == 2
+    assert rv.ref_of_release("2026-11-18", "M", 2, "United Kingdom", "uk_unemp") == "2026-09"

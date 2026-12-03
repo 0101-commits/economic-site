@@ -241,6 +241,11 @@ def _fd(direction) -> str:
     return "d" if direction == "down" else "u"
 
 
+def _same_kst_day(ts: float, now: dt.datetime) -> bool:
+    kst = dt.timezone(dt.timedelta(hours=9))
+    return dt.datetime.fromtimestamp(ts, kst).date() == now.astimezone(kst).date()
+
+
 def member_fresh(rows: list[dict], prefs: dict | None, sides: dict | None, key, events_by_id: dict | None,
                  now: dt.datetime) -> list[dict]:
     """멤버 사용자 조건 행 거르기 — 공개 원장에 넣지 않으므로 원장 키(같은 발생 한 번) · 원장 쿨다운 대신
@@ -258,8 +263,8 @@ def member_fresh(rows: list[dict], prefs: dict | None, sides: dict | None, key, 
         armed = _sec(c["armedAt"]) if c.get("armedAt") else 0.0
         ts = rec.get("ts")
         if (days > 0 and isinstance(ts, (int, float)) and ts > armed and rec.get("fd") == _fd(r.get("dir"))
-                and now.timestamp() - ts < days * 86400):
-            continue
+                and (_same_kst_day(ts, now) if days == 1 else now.timestamp() - ts < days * 86400)):
+            continue     # days=1 은 같은 KST 날짜(schedule.in_cooldown 과 같은 규칙)
         out.append(r)
     return out
 

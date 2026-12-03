@@ -220,8 +220,8 @@ def _kr_holidays():
 def _threshold(wf, now):
     """그 워크플로가 지금 '돌고 있어야 하는가' → 임계(분) 또는 None(감시 안 함)."""
     key, _name, live, idle, _inst = wf
-    if key == "kakao-daily.yml" and not _kakao_active(now):
-        return None
+    if key == "kakao-daily.yml" and (os.environ.get("ALERTS_V2") == "1" or not _kakao_active(now)):
+        return None          # 알림 v2 에서는 자동 슬롯이 전부 건너뛰어져 Worker 도 안 깨운다(KAKAO_DAILY_DISPATCH) — 런이 없는 게 정상
     kr = ca.is_market_open("KR", now) and now.date().isoformat() not in _kr_holidays()
     return live if (kr or ca.is_market_open("US", now)) else idle
 

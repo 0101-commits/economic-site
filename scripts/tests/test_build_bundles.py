@@ -641,3 +641,42 @@ if __name__ == "__main__":
         t()
         print("ok  " + t.__name__)
     print("%d개 통과" % len(tests))
+
+
+def _official_exports(data, period_month, a):
+    """경제 일정 공식값에 그 달 한국 수출 전년비 발표값을 둔다(발표 = 다음 달 1일, 기준 달 규칙은 read_values 와 같다)."""
+    y, m = int(period_month[:4]), int(period_month[5:7])
+    q = "%d-%02d-01" % (y + (m == 12), m % 12 + 1)
+    cal = data.setdefault("economicCalendar", {}).setdefault("officialHistory", {}).setdefault("series", {})
+    cal["kr_exports_yoy"] = [{"q": q, "a": a, "c": a, "p": a}]
+
+
+def test_yoy_guard_official_cross_check_passes_real_surge():
+    """지수 대조(10%p)가 어긋나도(지수 +107.6% vs 통관 +93.9%) 공식 발표 전년비와 2%p 안이면 실제 값으로 본다."""
+    data = json.loads(json.dumps(DATA))
+    kr = data["economicIndicators"]["kr"]
+    k = kr["exports_kr"]["period"]
+    kr["exports_kr"]["history"][str(int(k[:4]) - 1) + k[4:]] = kr["exports_kr"]["history"][k] / 1.939
+    m = k[:4] + k[5:7]
+    kr["exports_idx_kr"] = {"value": 200.0, "period": m, "history": {m: 200.0, str(int(m[:4]) - 1) + m[4:]: 200.0 / 2.076}}
+    _official_exports(data, k[:7], 93.7)
+    b = bb.build_all(data, MER, NOW)
+    assert not any(i["path"] == "economicIndicators.kr.exports_kr" for i in b["_issues"]), b["_issues"]
+    assert any("대조 통과: 공식 발표 전년비 93.7%" in c["note"] for c in b["_checks"])
+    _official_exports(data, k[:7], 60.0)                      # 공식값이 많이 다르면 종전대로 suspect
+    b = bb.build_all(data, MER, NOW)
+    assert any(i["path"] == "economicIndicators.kr.exports_kr" and "공식 발표 전년비 60.0%" in i["note"] for i in b["_issues"])
+
+
+def test_meta_health_summary_counts_bundle_suspects():
+    """묶음 검사 suspect 가 summary 에도 센다 — 설정 화면 「검증 필요」 알약은 summary 만 읽는다."""
+    dh = {"summary": {"total": 3, "ok": 2, "stale": 1, "suspect": 0},
+          "items": [{"path": "a.ok", "state": "ok"}, {"path": "b.ok", "state": "ok"}, {"path": "c.old", "state": "stale"}]}
+    s = bb.health_summary(dh, [{"path": "a.ok", "state": "suspect"}, {"path": "new.path", "state": "suspect"},
+                               {"path": "c.old", "state": "stale"}])
+    assert s == {"total": 4, "ok": 1, "stale": 1, "suspect": 2}
+    assert dh["summary"]["suspect"] == 0                     # 원본은 건드리지 않는다
+    data, b = _exports_case(20.0)                            # 대조 실패 = suspect issue
+    m = bb.meta(data, MER, {}, NOW, b)
+    n_issue = sum(1 for i in m["health"]["issues"] if i["state"] == "suspect")
+    assert n_issue >= 1 and m["health"]["summary"]["suspect"] == n_issue

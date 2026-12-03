@@ -90,7 +90,7 @@ RULES = {
     EI + "kr.employed_kr": R("M", B("dyoy", unit="만 명", scale=0.1), [], "취업자"),
     EI + "us.unemployment": R("M", B("level", "us_unemp", asis=True), [], "실업률"),
     EI + "eu.unemployment_eu": R("M", B("level", "eu_unemp", asis=True), [], "실업률"),
-    EI + "uk.unemployment_uk": R("M", B("level", "uk_unemp", asis=True), [], "실업률"),
+    EI + "uk.unemployment_uk": R("M", B("level", "uk_unemp", asis=True), [], "실업률", lag=2),   # ONS 는 늘 두 달 뒤 석 달 평균(11-17 발표 = 7~9월)
     EI + "jp.unemployment_jp": R("M", B("level", "jp_unemp", asis=True), [], "실업률"),
     # 금리 · 통화
     EI + "us.ff_target": R("D", B("range", "us_fed", asis=True, dec=2), [], "기준금리"),
@@ -161,6 +161,10 @@ def shift(ref, freq, n):
 SAME_MONTH_LATE = {"eu_cpi_yoy", "eu_cpi_mom", "de_hicp_yoy", "de_hicp_mom"}
 # 한 달 전체 값만 받는 날(한국 수출 = 매월 1일 산업부 발표) — 중순의 열흘 · 스무날 잠정치가 지난달 값을 덮지 않게
 DAY_WINDOW = {"kr_exports_yoy": (1, 3)}
+# 월초(1~7일)에 나오는 지표는 지난달 말이 아니라 두 달 전 값이다 — 일본(12-01 발표 = 10월분) · 유로(12-02 발표 = 10월분) 실업률.
+# lag=1 이면 12 − 1 = 11월로 한 달 앞서 매겼다(2026-12-03 실측). 같은 달 말 속보(SAME_MONTH_LATE)와 짝인 집합.
+EARLY_MONTH_EXTRA_LAG = {"jp_unemp", "eu_unemp"}
+EARLY_MONTH_DAYS = 7
 
 
 def ref_of_release(q, freq, lag, country="", key=None):
@@ -177,6 +181,8 @@ def ref_of_release(q, freq, lag, country="", key=None):
         return shift("%d-Q%d" % (e.year, (e.month - 1) // 3 + 1), "Q", -1)
     if key in SAME_MONTH_LATE and d.day >= 25:
         return "%d-%02d" % (d.year, d.month)
+    if key in EARLY_MONTH_EXTRA_LAG and d.day <= EARLY_MONTH_DAYS:
+        lag += 1
     return shift("%d-%02d" % (d.year, d.month), "M", -lag)
 
 
