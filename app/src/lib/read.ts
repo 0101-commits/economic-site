@@ -89,3 +89,31 @@ export function asRead(it: StripItem): StripItem {
     asOf: r.ref, series: pts.length ? pts : null, spark: pts.length ? pts.slice(-12).map(p => p[1]) : null,
   }
 }
+
+// ── 「속보」 칩 — 일정에는 실제 값이 있는데 지표 카드의 기준 기간이 아직 그 전일 때(원천 반영 전) ─────────────────────
+/** 같은 지표인지 가르는 묶음 이름 — 일정 이름(「CPI (전월비)」)과 읽는 이름(「소비자물가」)이 달라서 둘 다 같은 열쇠로 보낸다. */
+const TOPICS: [string, RegExp][] = [['cpi', /CPI|소비자물가/], ['ppi', /PPI|생산자물가/], ['gdp', /GDP/], ['jobs', /실업률/], ['trade', /수출/], ['retail', /소매판매/], ['ip', /산업생산|산업활동/]]
+const topicOf = (name: string) => TOPICS.find(([, re]) => re.test(name))?.[0] ?? name.replace(/\s+/g, '')
+const refKind = (ref: string) => (/^\d{4}-Q[1-4]$/.test(ref) ? 'Q' : /^\d{4}-\d{2}$/.test(ref) ? 'M' : '')
+
+export type PendingRelease = { ref: string; label: string }
+/**
+ * 이 지표의 기준 기간(read.ref)보다 새 기간의 실제 값이 일정에 이미 올라와 있으면 그 기간을 돌려준다(없으면 null).
+ * 같은 나라 · 같은 지표 · 같은 주기(월 · 분기)의 일정만 본다 — 이름을 못 가리면 아무것도 말하지 않는다(안전).
+ */
+export function pendingRelease(it: { country?: string; read?: Read }, events: readonly { cc?: string; name: string; act?: string | null; ref?: string | null }[]): PendingRelease | null {
+  const r = it.read
+  const kind = r ? refKind(r.ref) : ''
+  if (!r || !kind || !it.country) return null
+  const key = topicOf(r.name ?? '')
+  let best: string | null = null
+  for (const e of events) {
+    if (e.act == null || !e.ref || (e.cc ?? '').toLowerCase() !== it.country || refKind(e.ref) !== kind) continue
+    const nm = COUNTRY[it.country] && e.name.startsWith(`${COUNTRY[it.country]} `) ? e.name.slice(COUNTRY[it.country].length + 1) : e.name
+    if (topicOf(nm) !== key || e.ref <= r.ref || (best && e.ref <= best)) continue
+    best = e.ref
+  }
+  if (!best) return null
+  const q = /-Q([1-4])$/.exec(best)
+  return { ref: best, label: `${q ? `${q[1]}분기` : `${+best.slice(5, 7)}월`} 발표됨, 원천 반영 전` }
+}

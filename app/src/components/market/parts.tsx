@@ -122,7 +122,7 @@ export function NewsPanel({ topic, n, more, title, className = '' }: { topic?: s
   if (!items.length) return null
   const shown = all ? items : items.slice(0, n)
   return (
-    <Panel className={className} title={title}>
+    <Panel className={className} title={title} asOf={b?.asOf} state={b?.state}>
       <ul className="m-0 p-0 list-none">
         {shown.map(x => {
           const href = safeHref(x.url)

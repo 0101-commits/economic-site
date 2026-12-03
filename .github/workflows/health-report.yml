@@ -1,9 +1,9 @@
 name: Health Report
 
-# 월 1회 데이터 건강 보고(A18) — #시스템 채널로 발송하고 다음 달 비교용 상태를 커밋한다.
+# 주 1회(월요일 09:30 KST) 데이터 건강 보고(A18) — #시스템 채널로 발송하고 다음 주 비교용 상태를 커밋한다.
 on:
   schedule:
-    - cron: '30 0 1 * *'   # 매월 1일 09:30 KST
+    - cron: '30 0 * * 1'   # 매주 월요일 09:30 KST
   workflow_dispatch:
 
 permissions:
@@ -50,7 +50,7 @@ jobs:
           if git diff --cached --quiet -- scripts/health_report_state.json; then
             echo "변경 사항 없음 - 커밋 건너뜀"; exit 0
           fi
-          git commit -m "chore: 월간 데이터 건강 보고 상태 갱신" -q
+          git commit -m "chore: 주간 데이터 건강 보고 상태 갱신" -q
           for attempt in 1 2 3; do
             if git push origin HEAD:main; then echo "push 성공 (시도 ${attempt})"; exit 0; fi
             echo "push 실패 (시도 ${attempt}) - rebase 후 재시도"

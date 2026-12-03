@@ -144,3 +144,44 @@ def test_source_status_streak_and_alert(monkeypatch):
     assert len(sent) == 1 and "dead.example" in sent[0] and ss["dead.example"]["alertedAt"]
     nxt = fd._source_status(snap, ss)
     assert nxt["dead.example"]["consecutiveFailRuns"] == 101 and nxt["dead.example"]["alertedAt"]
+
+
+def test_early_alert_at_10_runs_once_then_recovery_line(monkeypatch):
+    sent = []
+    monkeypatch.setitem(sys.modules, "notify_discord",
+                        types.SimpleNamespace(system=lambda text, **kw: sent.append(text) or True))
+    down = {"ecos.bok.or.kr": {"calls": 2, "fails": 2, "lastError": "HTTP 503", "lastOkAt": None}}
+    up = {"ecos.bok.or.kr": {"calls": 2, "fails": 0, "lastError": None, "lastOkAt": "2026-12-03T10:00:00+09:00"}}
+    ss = fd._source_status(down, {"ecos.bok.or.kr": {"consecutiveFailRuns": 8}})
+    fd._alert_dead_sources(ss, preserved_n=3)
+    assert sent == [] and ss["ecos.bok.or.kr"]["consecutiveFailRuns"] == 9            # 아직 10 미만
+    ss = fd._source_status(down, ss)
+    fd._alert_dead_sources(ss, preserved_n=0)
+    assert sent == []                                                            # 이은 잎이 없으면 알리지 않는다
+    fd._alert_dead_sources(ss, preserved_n=3)
+    fd._alert_dead_sources(ss, preserved_n=3)                                    # 두 번째는 조용
+    assert len(sent) == 1 and "ecos.bok.or.kr" in sent[0] and "10번" in sent[0] and ss["ecos.bok.or.kr"]["earlyAlertedAt"]
+    ss = fd._source_status(down, ss)
+    assert ss["ecos.bok.or.kr"]["earlyAlertedAt"] and "alertedAt" not in ss["ecos.bok.or.kr"]   # 연속 실패 동안 표식 이어짐
+    ss = fd._source_status(up, ss)
+    assert ss["ecos.bok.or.kr"]["recoverPending"] and "earlyAlertedAt" not in ss["ecos.bok.or.kr"]
+    fd._alert_dead_sources(ss, preserved_n=0)
+    assert len(sent) == 2 and sent[1].startswith("✅ 회복") and "recoverPending" not in ss["ecos.bok.or.kr"]
+    fd._alert_dead_sources(ss, preserved_n=0)
+    assert len(sent) == 2                                                        # 회복 한 줄도 한 번
+
+
+def test_early_alert_send_failure_retries_next_run(monkeypatch):
+    monkeypatch.setitem(sys.modules, "notify_discord", types.SimpleNamespace(system=lambda text, **kw: False))
+    ss = {"ecos.bok.or.kr": {"consecutiveFailRuns": 12, "lastError": "x"}}
+    fd._alert_dead_sources(ss, preserved_n=1)
+    assert "earlyAlertedAt" not in ss["ecos.bok.or.kr"]
+
+
+def test_early_alert_skips_relay_hosts(monkeypatch):
+    sent = []
+    monkeypatch.setitem(sys.modules, "notify_discord",
+                        types.SimpleNamespace(system=lambda text, **kw: sent.append(text) or True))
+    ss = {"api.allorigins.win": {"consecutiveFailRuns": 20, "lastError": "x"}}
+    fd._alert_dead_sources(ss, preserved_n=4)
+    assert sent == [] and "earlyAlertedAt" not in ss["api.allorigins.win"]   # 예비 중계는 잎을 낡게 하지 않는다

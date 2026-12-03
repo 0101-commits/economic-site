@@ -377,3 +377,14 @@ export function safeHref(url: unknown): string | null {
     return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null
   } catch { return null }
 }
+
+/** 여러 칸 중 가장 오래된 기준 시각(없으면 undefined) — 한 묶음을 한 시각으로 말할 때 늦은 칸 쪽을 말한다(새 칸 하나가 묶음을 새것처럼 보이게 하지 않는다). */
+export function oldestAsOf(items: readonly { asOf?: string | null }[] | undefined): string | undefined {
+  let best: string | undefined, bt = Infinity
+  for (const it of items ?? []) {
+    if (!it.asOf) continue
+    const t = parseAsOf(it.asOf).getTime()
+    if (Number.isFinite(t) && t < bt) { bt = t; best = it.asOf }
+  }
+  return best
+}
