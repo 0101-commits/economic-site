@@ -103,10 +103,10 @@ export default function WhatIf({ b }: { b: LensBundle }) {
       <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
         <Card className="pc:col-span-8">
           {/* 지도는 캔버스라 키보드·읽기 도구가 점을 못 고른다 — 같은 고르기를 이 목록이 맡는다(좁은 화면에서 점 찾기에도 쓴다) */}
-          <label className="mb-2 flex items-center gap-2 text-12 text-ink-3">
+          <label className="mb-2 flex items-center gap-2 text-13 text-ink-3">
             <span className="shrink-0">출발점</span>
             <select value={sel ?? ''} onChange={e => (e.target.value ? pick(e.target.value) : reset())}
-              className="h-8 min-w-0 max-w-full px-2 rounded-btn border border-line bg-card text-13 text-ink-1">
+              className="h-8 min-w-0 max-w-full px-2 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-1">
               <option value="">고르지 않음</option>
               {LAYERS.map(L => (
                 <optgroup key={L.key} label={L.label}>
@@ -118,7 +118,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
           <Suspense fallback={<MapNote text="지도 불러오는 중" />}>
             <LensMap nodes={b.nodes} ls={ls} vis={vis} sel={sel} onPick={pick} />
           </Suspense>
-          <p className="m-0 mt-3 text-11 text-ink-3">
+          <p className="m-0 mt-3 text-12 text-ink-3">
             선 색 = 방향(빨강 ▲ 상방 · 파랑 ▼ 하방 · 회색은 퍼지지 않음). 굵기 = 세기 1~3, 2단계부터는 점선(추정)입니다.
             점은 끌어 옮기고, 확대는 휠이나 두 손가락으로 합니다.
           </p>
@@ -130,7 +130,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
               <p className="m-0 text-13 text-ink-3">지도에서 점을 누르면 근거와 연결이 나옵니다. 그다음 ▲ 또는 ▼ 를 누르면 선을 따라 방향이 퍼집니다.</p>
             ) : (
               <div className="flex flex-col gap-3">
-                <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-12 text-ink-2">
+                <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-13 text-ink-2">
                   <span>{LAYER_LABEL[node.layer]}</span>
                   {trigValue(t) ? <span className="num text-13 font-bold text-ink-1">{trigValue(t)}</span> : t && <span className="text-ink-3">자료 없음</span>}
                   <TrigPill t={t} />
@@ -138,23 +138,23 @@ export default function WhatIf({ b }: { b: LensBundle }) {
                   {t?.asOf && <span className="num text-ink-3">{asOfText(t.asOf)}</span>}
                 </p>
                 {quote && (
-                  <p className="m-0 text-12 text-ink-2">
-                    「{quote.text}」 <a href={postUrl(quote.logNo)} target="_blank" rel="noopener noreferrer" className="num text-11">{quote.date ? shortDate(quote.date) : '원문'}</a>
+                  <p className="m-0 text-13 text-ink-2">
+                    「{quote.text}」 <a href={postUrl(quote.logNo)} target="_blank" rel="noopener noreferrer" className="num text-12">{quote.date ? shortDate(quote.date) : '원문'}</a>
                   </p>
                 )}
                 <dl className="m-0 grid grid-cols-3 gap-2 text-center">
                   {([['근거 글', postN], ['들어오는 선', inc.length], ['나가는 선', out.length]] as const).map(([k, n]) => (
                     <div key={k} className="rounded-inner border border-line py-1.5">
-                      <dt className="text-11 text-ink-3">{k}</dt>
-                      <dd className="m-0 num text-14 font-bold text-ink-1">{n}</dd>
+                      <dt className="text-12 text-ink-3">{k}</dt>
+                      <dd className="m-0 num text-15 font-bold text-ink-1">{n}</dd>
                     </div>
                   ))}
                 </dl>
                 {inChains.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1 text-12">
+                  <div className="flex flex-wrap items-center gap-1 text-13">
                     <span className="mr-1 text-ink-3">속한 사슬</span>
                     {inChains.map(c => (
-                      <RLink key={c.id} to={`/lens?m=chain&s=${c.id}`} className="h-6 px-2 inline-flex items-center rounded-chip border border-line text-12 text-ink-2 no-underline hover:text-ink-1">{c.label}</RLink>
+                      <RLink key={c.id} to={`/lens?m=chain&s=${c.id}`} className="h-6 px-2 inline-flex items-center rounded-chip bg-ink-1/6 text-13 text-ink-2 no-underline hover:text-ink-1">{c.label}</RLink>
                     ))}
                   </div>
                 )}
@@ -163,8 +163,8 @@ export default function WhatIf({ b }: { b: LensBundle }) {
                   <button type="button" aria-pressed={dir === -1} disabled={!canPush} onClick={() => setDir(-1)} className={btn(dir === -1)}>▼ 내리면</button>
                 </div>
                 {canPush
-                  ? <div className="flex flex-wrap items-center gap-2"><span className="text-12 text-ink-3">깊이</span><SegBar label="퍼지는 깊이" options={DEPTHS} value={depth} onChange={setDepth} /></div>
-                  : <p className="m-0 text-12 text-ink-3">이 점에서 나가는 선이 없어 방향이 퍼지지 않습니다.</p>}
+                  ? <div className="flex flex-wrap items-center gap-2"><span className="text-13 text-ink-3">깊이</span><SegBar label="퍼지는 깊이" options={DEPTHS} value={depth} onChange={setDepth} /></div>
+                  : <p className="m-0 text-13 text-ink-3">이 점에서 나가는 선이 없어 방향이 퍼지지 않습니다.</p>}
               </div>
             )}
           </Card>
@@ -172,7 +172,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
           {sel && dir && (
             <>
               <Card title="퍼진 경로">
-                <p className="m-0 mb-2 text-12 text-ink-2">
+                <p className="m-0 mb-2 text-13 text-ink-2">
                   <b className="text-ink-1">{short(sel)}</b> {dir > 0 ? <span className="text-up">▲ 오르면</span> : <span className="text-down">▼ 내리면</span>} · {depth}단계까지
                 </p>
                 {!hits.length ? <p className="m-0 text-13 text-ink-3">방향이 정해지는 이웃이 없습니다.</p> : (
@@ -188,7 +188,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
                             <b className="text-ink-1">{short(h.id)}</b>
                             <span className={h.sign > 0 ? 'text-up' : 'text-down'}>{h.sign > 0 ? '▲ 오름' : '▼ 내림'}</span>
                           </span>
-                          <span className="block text-11 text-ink-3">
+                          <span className="block text-12 text-ink-3">
                             세기 {h.strength} · 글 {h.link.logNos.length}편{h.link.horizon ? ` · ${h.link.horizon}` : ''}{h.step > 1 ? ' · 추정' : ''}
                           </span>
                         </span>
@@ -199,7 +199,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
               </Card>
 
               <Card title={<>자산 {assets.length} 중 바뀐 것 <span className="num">{changed}</span></>}>
-                <p className="m-0 mb-2 text-11 text-ink-3">칸의 숫자 = 세기(1~3). 점선 칸은 2단계부터의 추정입니다.</p>
+                <p className="m-0 mb-2 text-12 text-ink-3">칸의 숫자 = 세기(1~3). 점선 칸은 2단계부터의 추정입니다.</p>
                 <ul aria-label="자산별 퍼진 방향" className="m-0 p-0 list-none grid grid-cols-3 gap-1">
                   {assets.map(n => {
                     const h = hitOf.get(n.id), start = n.id === sel
@@ -209,8 +209,8 @@ export default function WhatIf({ b }: { b: LensBundle }) {
                       <li key={n.id} title={n.label}
                         className={`h-10 rounded-inner flex flex-col items-center justify-center text-center ${heatInk(heat)} ${h && h.step > 1 ? 'border border-dashed border-ink-3' : ''}`}
                         style={{ background: heatBg(heat) }}>
-                        <span className="block w-full px-0.5 text-11 leading-tight ellipsis-ok">{shortLabel(n.label)}</span>
-                        <span className="block num text-11 font-bold">{mark}</span>
+                        <span className="block w-full px-0.5 text-12 leading-tight ellipsis-ok">{shortLabel(n.label)}</span>
+                        <span className="block num text-12 font-bold">{mark}</span>
                       </li>
                     )
                   })}
@@ -224,13 +224,13 @@ export default function WhatIf({ b }: { b: LensBundle }) {
               </div>
             </>
           )}
-          {note && <p role="status" className="m-0 text-12 text-ink-2">{note}</p>}
+          {note && <p role="status" className="m-0 text-13 text-ink-2">{note}</p>}
           {saved.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 text-12">
+            <div className="flex flex-wrap items-center gap-1 text-13">
               <span className="mr-1 text-ink-3">저장한 시나리오</span>
               {saved.map(x => (
                 <button key={x.at + x.name} type="button" onClick={() => restore(x)}
-                  className="h-6 px-2 inline-flex items-center rounded-chip border border-line bg-card text-12 text-ink-2 cursor-pointer hover:text-ink-1">
+                  className="h-6 px-2 inline-flex items-center rounded-chip border-0 bg-ink-1/6 text-13 text-ink-2 cursor-pointer hover:text-ink-1">
                   {x.name} · {short(x.start)} {x.dir > 0 ? '▲' : '▼'}
                 </button>
               ))}
@@ -239,7 +239,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
         </div>
       </div>
 
-      <p className="m-0 text-11 text-ink-3">메르 글의 인과 방향만 따른 추정 · 투자 조언 아님</p>
+      <p className="m-0 text-12 text-ink-3">메르 글의 인과 방향만 따른 추정 · 투자 조언 아님</p>
     </div>
   )
 }

@@ -4,9 +4,9 @@ import { Pill } from '../ui'
 import { fmtNumber, shortDate } from '../../lib/format'
 import type { Trigger } from '../../lib/bundle'
 
-/** 버튼 한 벌(32px) — on = 고른 상태(검정 바탕, SegBar 와 같은 모양). 링크에도 같이 쓴다. */
-export const btn = (on = false) => `h-8 px-3 inline-flex items-center gap-1.5 rounded-btn text-13 whitespace-nowrap border no-underline cursor-pointer disabled:cursor-default disabled:opacity-50 ${
-  on ? 'bg-accent text-on-accent border-accent font-bold' : 'bg-card text-ink-2 border-line hover:text-ink-1'}`
+/** 버튼 한 벌(32px) — on = 고른 상태(글 색 채움, SegBar 와 같은 모양), 꺼짐 = 옅은 채움. 링크에도 같이 쓴다. */
+export const btn = (on = false) => `h-8 px-3 inline-flex items-center gap-1.5 rounded-btn text-13 whitespace-nowrap border-0 no-underline cursor-pointer disabled:cursor-default disabled:opacity-50 ${
+  on ? 'bg-ink-1 text-card font-bold' : 'bg-ink-1/6 text-ink-2 hover:text-ink-1'}`
 
 /** 트리거 현재값: 크기에 따라 자릿수(1000 이상 0 · 100 이상 1 · 그 밖 2), % 계열만 단위를 붙인다. */
 export function trigValue(t?: Trigger): string | null {
@@ -33,10 +33,10 @@ export function TrigPill({ t }: { t?: Trigger }) {
 /** 띠 카드: 라벨 위 · 큰 숫자 · 설명 한 줄 아래. */
 export function StatCard({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
   return (
-    <div className="min-w-0 bg-card border border-line rounded-card p-3">
-      <span className="block text-12 text-ink-2">{label}</span>
-      <span className="block mt-1 num text-18 font-bold leading-tight text-ink-1">{value}</span>
-      {sub != null && <span className="block mt-1 text-11 leading-snug text-ink-3">{sub}</span>}
+    <div className="min-w-0 fill-box p-3">
+      <span className="block text-13 text-ink-2">{label}</span>
+      <span className="block mt-1 num text-17 font-bold leading-tight text-ink-1">{value}</span>
+      {sub != null && <span className="block mt-1 text-12 leading-snug text-ink-3">{sub}</span>}
     </div>
   )
 }
@@ -44,7 +44,7 @@ export function StatCard({ label, value, sub }: { label: string; value: ReactNod
 /** 단계 번호 원: 실측(채움 검정) · 추정(점선 주황) · 미도달(회색 테두리). */
 export function StepNum({ n, kind }: { n: number; kind: 'solid' | 'guess' | 'off' }) {
   const cls = kind === 'solid' ? 'bg-accent text-on-accent border-accent' : kind === 'guess' ? 'border-dashed border-warn text-warn' : 'border-line text-ink-3'
-  return <span aria-hidden className={`size-6 shrink-0 inline-flex items-center justify-center rounded-chip border num text-11 font-bold ${cls}`}>{n}</span>
+  return <span aria-hidden className={`size-6 shrink-0 inline-flex items-center justify-center rounded-full border num text-12 font-bold ${cls}`}>{n}</span>
 }
 
 /** 「만약에」 지도 칸 높이: 390 폭 320px · 768 이상 420px · 1440 이상 480px. 불러오는 중 빈 칸도 같은 값을 쓴다.

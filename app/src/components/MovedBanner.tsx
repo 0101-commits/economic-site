@@ -14,7 +14,7 @@ export function MovedBanner() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="min-w-0 flex-1">주소가 ecom-terminal.pages.dev 로 바뀌었습니다. 이 기기에만 있던 기록은 옮겨 가야 합니다.</span>
           <a href={newUrl} className="h-8 px-3 inline-flex items-center rounded-btn text-13 font-bold bg-accent text-on-accent border border-accent no-underline">새 주소로</a>
-          <button type="button" aria-expanded={how} onClick={() => setHow(v => !v)} className="h-8 px-3 rounded-btn text-13 border border-line bg-card text-ink-2 hover:text-ink-1 cursor-pointer">기록 옮기는 법</button>
+          <button type="button" aria-expanded={how} onClick={() => setHow(v => !v)} className="h-8 px-3 rounded-btn text-13 border-0 bg-ink-1/6 text-ink-2 hover:text-ink-1 cursor-pointer">기록 옮기는 법</button>
         </div>
         {how && (
           <p className="mt-2 mb-0 text-ink-2">

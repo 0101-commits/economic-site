@@ -65,17 +65,17 @@ function IndicatorDetail({ id }: { id: string }) {
     return () => { live = false }
   }, [id, rev])
 
-  if (!got) return <p className="m-0 text-14 text-ink-3">불러오는 중</p>
+  if (!got) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
   const { reg, item, series } = got
   if (!reg && !item) {
     return (
       <div className="flex flex-col gap-3">
-        <h1 className="m-0 text-18 font-bold text-ink-1">「{id}」 지표를 찾지 못했습니다</h1>
+        <h1 className="m-0 text-17 font-bold text-ink-1">「{id}」 지표를 찾지 못했습니다</h1>
         {got.matches.length ? (
           <ul className="m-0 p-0 list-none flex flex-col gap-1">
-            {got.matches.map(r => <li key={r.id}><Link to={`/i/${r.id}`} className="text-14">{r.label}</Link></li>)}
+            {got.matches.map(r => <li key={r.id}><Link to={`/i/${r.id}`} className="text-15">{r.label}</Link></li>)}
           </ul>
-        ) : <p className="m-0 text-14 text-ink-2">비슷한 이름도 없습니다. <Link to="/">홈으로</Link></p>}
+        ) : <p className="m-0 text-15 text-ink-2">비슷한 이름도 없습니다. <Link to="/">홈으로</Link></p>}
       </div>
     )
   }
@@ -102,12 +102,12 @@ function IndicatorDetail({ id }: { id: string }) {
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
         <div className="flex items-center gap-2">
-          <h1 className="m-0 text-24 font-bold text-ink-1">{name}</h1>
+          <h1 className="m-0 text-22 font-bold text-ink-1">{name}</h1>
           <WatchStar on={watch.has(id)} onToggle={() => watch.toggle(id)} label={name} />
         </div>
         {rd ? (
           <div className="flex flex-col gap-1">
-            <span className="text-12 text-ink-2"><b className="num text-ink-1">{refLabel(rd.ref)}</b>{rd.released && <span className="ml-2 num text-ink-3">{releasedLabel(rd.released)}</span>}</span>
+            <span className="text-13 text-ink-2"><b className="num text-ink-1">{refLabel(rd.ref)}</b>{rd.released && <span className="ml-2 num text-ink-3">{releasedLabel(rd.released)}</span>}</span>
             <ReadBig r={rd} size="L" />
             <ReadLines r={rd} />
           </div>
@@ -117,7 +117,7 @@ function IndicatorDetail({ id }: { id: string }) {
               <NumBlock value={v} decimals={decimals} chg={item?.change !== undefined ? c : undefined} pct={item?.changePct} size="L" unit={unitShown} />
               <AsOfBadge asOf={item?.asOf} state={item?.state} liveUntil={item?.liveUntil} />
             </div>
-            {reg?.unit && !unitShown && <p className="m-0 text-12 text-ink-3">단위 {reg.unit}</p>}
+            {reg?.unit && !unitShown && <p className="m-0 text-13 text-ink-3">단위 {reg.unit}</p>}
           </>
         )}
       </header>
@@ -147,9 +147,9 @@ function IndicatorDetail({ id }: { id: string }) {
                 {scaleName && <span className="text-ink-2">{scaleName}</span>}
                 <span className="text-ink-3">기준 <span className="num text-ink-1">{trigValue({ ...t, value: t.level }) ?? '—'}</span></span>
                 <span className="text-ink-3">지금 <span className="num text-ink-1">{trigValue(t) ?? '—'}</span></span>
-                {t.asOf && <span className="num text-11 text-ink-3">{asOfText(t.asOf)}</span>}
+                {t.asOf && <span className="num text-12 text-ink-3">{asOfText(t.asOf)}</span>}
               </div>
-              <p className="m-0 mt-2 text-12 text-ink-2">
+              <p className="m-0 mt-2 text-13 text-ink-2">
                 {lens.chains.length ? <>사슬 {lens.chains.map(c => c.label).join(' · ')}</> : '걸린 사슬 없음'}
                 {lens.posts > 0 && <> · 글 <span className="num">{lens.posts}</span>편</>}
               </p>
@@ -166,7 +166,7 @@ function IndicatorDetail({ id }: { id: string }) {
       </div>
 
       {reg && MARKET_TAB[reg.asset] && (
-        <Link to={`/market?a=${MARKET_TAB[reg.asset]}`} className="inline-flex items-center self-start text-12 text-ink-2 no-underline hover:text-ink-1">시장 화면에서 보기<ChevronRight size={14} aria-hidden /></Link>
+        <Link to={`/market?a=${MARKET_TAB[reg.asset]}`} className="inline-flex items-center self-start text-13 text-ink-2 no-underline hover:text-ink-1">시장 화면에서 보기<ChevronRight size={14} aria-hidden /></Link>
       )}
     </div>
   )

@@ -51,6 +51,9 @@ UNREAD = [
     # KRX 확정 수급(2026-11-04 KRX 로그인 뒤 처음 생김) — 수급 대조(crossCheck)와 알림(investor_flows.portal_daily)이 읽는다.
     # 화면 묶음은 포털(네이버) 값 daily 를 싣는다.
     "investorTrading.krxDaily",
+    # KIND 공시 읽기 상태(2026-11-20 알림 P6) — fetch_data 가 읽어 장중 15분 넘게 실패면 경보하고 diagnostics.kindRead 로 잇는다.
+    # 운영 감시용이라 화면 묶음엔 싣지 않는다. 사이드카 공시를 처음 읽은 런부터 생기는 칸이라 PR 시험에서야 드러났다(2026-12-03).
+    "marketHalts.kindRead",
 ]
 # 직전 값으로 이은 표식(fetch_data 의 preserve) — 어느 블록이든 그 런의 수집이 실패했을 때만 생기는 운영 꼬리표다.
 # 2026-11-05 배당·실적 일정 수집 실패로 corpEvents.preservedAt 이 생기자 이 게이트가 자료 따라 깨졌다(블록 이름마다

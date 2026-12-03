@@ -72,7 +72,7 @@ export function ValueCell({ item }: { item?: StripItem }) {
   return (
     <span className="shrink-0 text-right">
       <span className="block num text-13 text-ink-1">{fmtNumber(v, item.decimals)}</span>
-      <span className={`block num text-11 ${DIR_TEXT[dir]}`}>{item.changePct != null ? fmtPct(item.changePct) : fmtChange(chg, null, item.decimals)}</span>
+      <span className={`block num text-12 ${DIR_TEXT[dir]}`}>{item.changePct != null ? fmtPct(item.changePct) : fmtChange(chg, null, item.decimals)}</span>
     </span>
   )
 }
@@ -131,7 +131,7 @@ export default function Rail() {
             const on = key === tab
             return (
               <button key={key} type="button" role="tab" aria-selected={on} onClick={() => setRail({ tab: key })}
-                className={`h-14 px-1 border-0 border-b-2 bg-transparent cursor-pointer text-13 whitespace-nowrap ${on ? 'border-accent text-ink-1 font-bold' : 'border-transparent text-ink-2 hover:text-ink-1'}`}>{label}</button>
+                className={`h-14 px-1 border-0 border-b-2 bg-transparent cursor-pointer text-13 whitespace-nowrap ${on ? 'border-ink-1 text-ink-1 font-bold' : 'border-transparent text-ink-2 hover:text-ink-1'}`}>{label}</button>
             )
           })}
         </div>
@@ -152,7 +152,7 @@ export default function Rail() {
           const on = peek && key === tab
           return (
             <button key={key} type="button" onClick={() => choose(key)} aria-pressed={on} aria-label={label} title={label}
-              className={`size-9 inline-flex items-center justify-center rounded-btn border-0 cursor-pointer ${on ? 'bg-accent text-on-accent' : 'bg-transparent text-ink-2 hover:text-ink-1'}`}>
+              className={`size-9 inline-flex items-center justify-center rounded-btn border-0 cursor-pointer ${on ? 'bg-ink-1 text-card' : 'bg-transparent text-ink-2 hover:text-ink-1'}`}>
               <Icon size={18} aria-hidden />
             </button>
           )
@@ -170,7 +170,7 @@ export default function Rail() {
 
 const Empty = ({ children }: { children: ReactNode }) => <p className="m-0 text-13 text-ink-3">{children}</p>
 const MoreLink = ({ to, children }: { to: string; children: ReactNode }) => (
-  <Link to={to} className="inline-flex items-center mt-2 text-12 text-ink-2 no-underline hover:text-ink-1">{children}<ChevronRight size={14} aria-hidden /></Link>
+  <Link to={to} className="inline-flex items-center mt-2 text-13 text-ink-2 no-underline hover:text-ink-1">{children}<ChevronRight size={14} aria-hidden /></Link>
 )
 
 /** 값 줄 목록: 이름(+ 기준 시각) | 값 · 등락. 누르면 그 상세(바깥 글은 새 탭). */
@@ -248,7 +248,7 @@ function AlertsTab() {
           {rows.map(x => (
             <li key={x.key} className="border-b border-line last:border-b-0">
               <Link to={x.to ?? '/alerts'} className="flex items-start gap-2 py-2 no-underline">
-                <span className="w-16 shrink-0 num text-12 text-ink-3">{x.day === today ? hhmm(x.at) : mdHm(new Date(x.at))}</span>
+                <span className="w-16 shrink-0 num text-13 text-ink-3">{x.day === today ? hhmm(x.at) : mdHm(new Date(x.at))}</span>
                 <span className="min-w-0 flex-1 text-13 text-ink-1 [overflow-wrap:anywhere]">{x.title}</span>
                 <LevelPill level={x.level} />
               </Link>
@@ -276,12 +276,12 @@ function SchedTab() {
     <ul className="m-0 p-0 list-none">
       {rows.map((e, i) => (
         <li key={`${e.date}-${e.name}-${i}`} className="flex items-baseline gap-2 py-2 border-b border-line last:border-b-0">
-          <span className="w-[4.5rem] shrink-0 num text-12 text-ink-3">{`${e.date === today ? '오늘' : shortDate(e.date)}${e.time ? ` ${e.time}` : ''}`}</span>
+          <span className="w-[4.5rem] shrink-0 num text-13 text-ink-3">{`${e.date === today ? '오늘' : shortDate(e.date)}${e.time ? ` ${e.time}` : ''}`}</span>
           <span className="min-w-0 flex-1 text-13 text-ink-1 [overflow-wrap:anywhere]">
             {e.kind && CORP_KIND[e.kind] && <span className="mr-1.5"><Pill tone="o">{CORP_KIND[e.kind]}</Pill></span>}
             {e.name}{e.approx ? <span className="text-ink-3"> (추정)</span> : null}
           </span>
-          {!!e.stars && <span className="shrink-0 text-11 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
+          {!!e.stars && <span className="shrink-0 text-12 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
         </li>
       ))}
     </ul>

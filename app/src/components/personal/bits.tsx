@@ -3,16 +3,17 @@ import type { ReactNode } from 'react'
 import dictJson from '../../lib/alerts/dict.json'
 import type { Level } from '../../lib/personal/store'
 
-export const INPUT = 'h-9 w-full min-w-0 px-2 rounded-btn border border-line bg-bg text-14 text-ink-1 placeholder:text-ink-3 disabled:opacity-60'
-export const BTN = 'h-9 px-3 rounded-btn text-13 bg-accent text-on-accent border border-accent cursor-pointer disabled:opacity-60 whitespace-nowrap'
-export const BTN2 = 'h-9 px-3 rounded-btn text-13 border border-line bg-card text-ink-2 hover:text-ink-1 cursor-pointer disabled:opacity-60 whitespace-nowrap'
+// 판 2 단추(토스 짜임): 주 단추 = 파랑 채움 · 보조 단추 = 옅은 회색 채움. 입력 칸 = 채움 회색, 테두리 없음(초점은 :focus-visible 테두리).
+export const INPUT = 'h-10 w-full min-w-0 px-3 rounded-btn border-0 bg-ink-1/6 text-15 text-ink-1 placeholder:text-ink-3 disabled:opacity-60'
+export const BTN = 'h-10 px-4 rounded-btn text-15 font-bold bg-accent text-on-accent border-0 cursor-pointer disabled:opacity-60 whitespace-nowrap'
+export const BTN2 = 'h-10 px-4 rounded-btn text-15 border-0 bg-ink-1/6 text-ink-1 hover:bg-ink-1/10 cursor-pointer disabled:opacity-60 whitespace-nowrap'
 export const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 
 /** 이름표가 위에 붙은 입력 칸 한 개. */
 export function Field({ label, children, className = '' }: { label: string; children: ReactNode; className?: string }) {
   return (
     <label className={`flex flex-col gap-1 min-w-0 ${className}`}>
-      <span className="text-12 text-ink-2">{label}</span>
+      <span className="text-13 text-ink-2">{label}</span>
       {children}
     </label>
   )
@@ -32,7 +33,7 @@ export function Switch({ on, onChange, label, disabled }: { on: boolean; onChang
 export function ShareBar({ label, pct, tone = 'ink-1' }: { label: string; pct: number | null; tone?: 'ink-1' | 'ink-3' }) {
   const w = pct == null ? 0 : Math.max(0, Math.min(100, pct))
   return (
-    <li className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-12">
+    <li className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-13">
       <span className="text-ink-2 whitespace-nowrap">{label}</span>
       <span className="relative h-3 rounded-chip bg-line overflow-hidden">
         <span aria-hidden className={`absolute inset-y-0 left-0 ${tone === 'ink-1' ? 'bg-ink-1' : 'bg-ink-3'}`} style={{ width: `${w}%` }} />
@@ -48,10 +49,10 @@ export const LV = Object.fromEntries(dictJson.levels.map(l => [l.id, l.name])) a
 /** 등급 알약: 경보만 검정 채움, 알림은 진한 테두리, 안내 · 시황은 옅은 테두리. 글자는 사전 이름(시황 = 브리핑). */
 export function LevelPill({ level }: { level: Level | 'brief' }) {
   const tone = level === 'alarm' ? 'bg-accent text-on-accent border-accent' : level === 'alert' ? 'border-ink-1 text-ink-1' : 'border-line text-ink-3'
-  return <span className={`inline-flex shrink-0 items-center h-5 px-2 rounded-chip border text-11 whitespace-nowrap ${tone}`}>{level === 'brief' ? '브리핑' : LV[level]}</span>
+  return <span className={`inline-flex shrink-0 items-center h-5 px-2 rounded-chip border text-12 whitespace-nowrap ${tone}`}>{level === 'brief' ? '브리핑' : LV[level]}</span>
 }
 
 /** 이름표가 위에 붙은 한 묶음(고르기 줄 · 스위치 따위를 담는다). */
 export function Row({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="min-w-0"><p className="m-0 mb-1 text-12 text-ink-2">{label}</p>{children}</div>
+  return <div className="min-w-0"><p className="m-0 mb-1 text-13 text-ink-2">{label}</p>{children}</div>
 }

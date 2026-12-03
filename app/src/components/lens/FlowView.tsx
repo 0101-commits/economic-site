@@ -24,10 +24,10 @@ const monthWord = (m: string) => `${m.slice(0, 4)}년 ${+m.slice(5, 7)}월`
 function Legend({ regime }: { regime: Regime }) {
   const seen = [...new Set(regime.dominant)]
   return (
-    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-11 text-ink-3">
+    <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-12 text-ink-3">
       {seen.map(f => (
         <span key={f} className="inline-flex items-center gap-1">
-          <span aria-hidden className="size-2.5 rounded-chip" style={factorStyle(f)} />{f}
+          <span aria-hidden className="size-2.5 rounded-full" style={factorStyle(f)} />{f}
         </span>
       ))}
       <span>옅은 점선 칸 = 이번 달(집계 중)</span>
@@ -49,7 +49,7 @@ export function RegimeBand({ regime }: { regime: Regime }) {
           </li>
         ))}
       </ol>
-      <div className="flex justify-between text-11 text-ink-3 num"><span>{shortDate(ms[0])}</span><span>{shortDate(ms[ms.length - 1])}</span></div>
+      <div className="flex justify-between text-12 text-ink-3 num"><span>{shortDate(ms[0])}</span><span>{shortDate(ms[ms.length - 1])}</span></div>
       <Legend regime={regime} />
     </div>
   )
@@ -77,8 +77,8 @@ export default function FlowView({ b }: { b: LensBundle }) {
             <button type="button" aria-pressed={m === sel} onClick={() => setS(m)} aria-label={`${monthWord(m)} 국면 ${r.dominant[k]}`}
               className={`w-full p-1 rounded-inner border bg-card cursor-pointer text-center ${m === sel ? 'border-accent' : 'border-transparent hover:border-line'}`}>
               <span aria-hidden className="block h-8 rounded-inner" style={factorStyle(r.dominant[k], m === now)} />
-              <span className={`block mt-1 num text-12 ${m === sel ? 'font-bold text-ink-1' : 'text-ink-2'}`}>{shortDate(m)}</span>
-              <span className="block text-11 text-ink-3">{r.dominant[k]}</span>
+              <span className={`block mt-1 num text-13 ${m === sel ? 'font-bold text-ink-1' : 'text-ink-2'}`}>{shortDate(m)}</span>
+              <span className="block text-12 text-ink-3">{r.dominant[k]}</span>
             </button>
           </li>
         ))}
@@ -87,7 +87,7 @@ export default function FlowView({ b }: { b: LensBundle }) {
 
       <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
         <Panel className="pc:col-span-6" title={`${monthWord(sel)} 요인 점수`} unit="언급 수">
-          <p className="m-0 mb-3 text-12 text-ink-2">
+          <p className="m-0 mb-3 text-13 text-ink-2">
             지배 요인 <b className="text-ink-1">{dom}</b>
             {prev && (prev === dom ? ' · 지난달과 같음' : ` · 지난달 ${prev}에서 바뀜`)}
             {sel === now && <> · 이번 달은 집계 중(언급 <span className="num">{total}</span>건)</>}
@@ -101,7 +101,7 @@ export default function FlowView({ b }: { b: LensBundle }) {
               {posts.map(p => (
                 <li key={p.logNo} className="py-1.5 border-b border-line last:border-b-0">
                   <a href={postUrl(p.logNo)} target="_blank" rel="noopener noreferrer" className="text-13 text-ink-1 no-underline hover:underline">{p.title || '원문 열기'}</a>
-                  <span className="block num text-11 text-ink-3">{shortDate(p.date)}</span>
+                  <span className="block num text-12 text-ink-3">{shortDate(p.date)}</span>
                 </li>
               ))}
             </ul>

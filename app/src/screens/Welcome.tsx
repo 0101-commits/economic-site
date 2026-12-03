@@ -59,26 +59,26 @@ export default function Welcome() {
     <div className="min-h-dvh grid grid-cols-1 md:grid-cols-2">
       <section className="bg-brand text-on-brand flex flex-col justify-center gap-4 px-6 py-8 md:px-12 md:py-16">
         <BrandLogo tagline className="h-20 md:h-28 w-auto self-start" />
-        <p className="m-0 max-w-[28rem] text-14 md:text-16 leading-relaxed">ECOM 모임 멤버를 위한 시장 화면입니다. 자산과 관심 종목은 사람마다 따로 저장됩니다.</p>
+        <p className="m-0 max-w-[28rem] text-15 md:text-16 leading-relaxed">ECOM 모임 멤버를 위한 시장 화면입니다. 자산과 관심 종목은 사람마다 따로 저장됩니다.</p>
       </section>
       <section className="flex items-center justify-center px-4 py-8">
-        <Card className="w-full max-w-sm">
-          <h1 className="m-0 mb-3 text-18 font-bold text-ink-1">들어가기</h1>
-          {hello ? <p role="status" className="m-0 text-14 text-ink-1">{hello}</p>
+        <Card box className="w-full max-w-sm">
+          <h1 className="m-0 mb-3 text-17 font-bold text-ink-1">들어가기</h1>
+          {hello ? <p role="status" className="m-0 text-15 text-ink-1">{hello}</p>
             : (
               <form onSubmit={submit} className="flex flex-col gap-3" aria-label="앱키로 들어가기">
                 {why && !err && <p role="status" className="m-0 text-13 text-warn">{why}</p>}
                 <label className="flex flex-col gap-1 min-w-0">
-                  <span className="text-12 text-ink-2">앱키</span>
+                  <span className="text-13 text-ink-2">앱키</span>
                   <input type="text" autoComplete="off" autoCapitalize="characters" spellCheck={false} autoFocus
                     aria-invalid={!!err} aria-describedby={err ? 'welcome-err' : undefined}
-                    className="h-11 w-full min-w-0 px-3 rounded-btn border border-line bg-bg text-[16px] text-ink-1 disabled:opacity-60"
+                    className="h-11 w-full min-w-0 px-3 rounded-btn border-0 bg-ink-1/6 text-[16px] text-ink-1 disabled:opacity-60"
                     value={key} disabled={busy} onChange={e => setKey(e.target.value)} />
                 </label>
-                {err && <p id="welcome-err" role="alert" className="m-0 text-12 text-warn">{err}</p>}
-                <button type="submit" disabled={busy || !key.trim()} className={`${BTN} h-11 text-14 font-bold`}>{busy ? '확인 중' : '들어가기'}</button>
-                <p className="m-0 text-12 text-ink-3">앱키는 모임 운영자에게 받습니다. 한 번 들어가면 이 기기는 다음부터 바로 열리고, 같은 앱키로 들어온 기기끼리 관심 · 알림 조건 · 보유가 저절로 같아집니다. 앱키는 기기에 저장하지 않습니다.</p>
-                <p className="m-0 text-12 text-ink-3">{STORAGE_NOTE}</p>
+                {err && <p id="welcome-err" role="alert" className="m-0 text-13 text-warn">{err}</p>}
+                <button type="submit" disabled={busy || !key.trim()} className={`${BTN} h-11 text-15 font-bold`}>{busy ? '확인 중' : '들어가기'}</button>
+                <p className="m-0 text-13 text-ink-3">앱키는 모임 운영자에게 받습니다. 한 번 들어가면 이 기기는 다음부터 바로 열리고, 같은 앱키로 들어온 기기끼리 관심 · 알림 조건 · 보유가 저절로 같아집니다. 앱키는 기기에 저장하지 않습니다.</p>
+                <p className="m-0 text-13 text-ink-3">{STORAGE_NOTE}</p>
               </form>
             )}
         </Card>

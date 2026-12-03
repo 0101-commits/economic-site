@@ -36,7 +36,7 @@ export default function ChainView({ b }: { b: LensBundle }) {
       <div role="group" aria-label="사슬 고르기" className="flex gap-1 overflow-x-auto pb-1 pc:flex-wrap pc:overflow-visible pc:pb-0">
         {ranked.map(r => (
           <button key={r.c.id} type="button" aria-pressed={r.c.id === cur.c.id} onClick={() => setS(r.c.id)} className={`${btn(r.c.id === cur.c.id)} shrink-0`}>
-            {r.c.label}<span className="num text-11">{r.done}/{r.total}</span>
+            {r.c.label}<span className="num text-12">{r.done}/{r.total}</span>
           </button>
         ))}
       </div>
@@ -56,26 +56,26 @@ export default function ChainView({ b }: { b: LensBundle }) {
                   </span>
                   <div className="min-w-0 flex-1 pb-3 flex flex-wrap items-center gap-x-2 gap-y-1 min-h-6">
                     <span className="text-13 font-bold text-ink-1">{shortLabel(st.label)}</span>
-                    {v ? <span className="num text-13 text-ink-1">{v}</span> : st.t && <span className="text-11 text-ink-3">자료 없음</span>}
-                    {st.t?.asOf && <span className="num text-11 text-ink-3">{asOfText(st.t.asOf)}</span>}
+                    {v ? <span className="num text-13 text-ink-1">{v}</span> : st.t && <span className="text-12 text-ink-3">자료 없음</span>}
+                    {st.t?.asOf && <span className="num text-12 text-ink-3">{asOfText(st.t.asOf)}</span>}
                     <TrigPill t={st.t} />
-                    <span className="text-11 text-ink-3">{STEP_WORD[st.state]}{st.repeat ? ' · 처음 단계로 되돌아옴' : ''}</span>
+                    <span className="text-12 text-ink-3">{STEP_WORD[st.state]}{st.repeat ? ' · 처음 단계로 되돌아옴' : ''}</span>
                   </div>
                 </li>
               )
             })}
           </ol>
-          <p className="m-0 mb-3 text-11 text-ink-3">채운 번호 = 도달(지표가 기준을 넘음) · 점선 번호 = 추정(잴 지표가 없고 앞 단계가 도달) · 회색 = 미도달.</p>
+          <p className="m-0 mb-3 text-12 text-ink-3">채운 번호 = 도달(지표가 기준을 넘음) · 점선 번호 = 추정(잴 지표가 없고 앞 단계가 도달) · 회색 = 미도달.</p>
           {cited.size > 0 && (
             <section aria-label="출처 인용" className="mb-3">
-              <h3 className="m-0 mb-1 text-12 font-bold text-ink-2">출처 인용</h3>
+              <h3 className="m-0 mb-1 text-13 font-bold text-ink-2">출처 인용</h3>
               <More rows={[...cited.values()]} name="출처 인용">{shown => (
                 <ul className="m-0 p-0 list-none">
                   {shown.map(({ q, lines }, k) => (
                     <li key={q.logNo} className="py-1.5 border-b border-line last:border-b-0">
                       <a href={postUrl(q.logNo)} target="_blank" rel="noopener noreferrer" aria-label={`${q.title || postOf(q.logNo)?.title || `${k + 1}번째 인용 글`} 원문 열기`} className="text-13 text-ink-1 no-underline hover:underline">{q.title || postOf(q.logNo)?.title || '원문 열기'}</a>
-                      {q.date && <span className="ml-2 num text-11 text-ink-3">{shortDate(q.date)}</span>}
-                      {lines.map((t, i) => <p key={i} className="m-0 mt-0.5 text-12 text-ink-2 max-w-[44em]">「{t}」</p>)}
+                      {q.date && <span className="ml-2 num text-12 text-ink-3">{shortDate(q.date)}</span>}
+                      {lines.map((t, i) => <p key={i} className="m-0 mt-0.5 text-13 text-ink-2 max-w-[44em]">「{t}」</p>)}
                     </li>
                   ))}
                 </ul>
@@ -93,13 +93,13 @@ export default function ChainView({ b }: { b: LensBundle }) {
                     return (
                       <li key={no} className="py-1.5 border-b border-line last:border-b-0 text-13">
                         <a href={postUrl(no)} target="_blank" rel="noopener noreferrer" aria-label={`${p?.title || `${i + 1}번째 글`} 원문 열기`} className="text-ink-1 no-underline hover:underline">{p?.title || '원문 열기'}</a>
-                        {p?.date && <span className="ml-2 num text-11 text-ink-3">{shortDate(p.date)}</span>}
+                        {p?.date && <span className="ml-2 num text-12 text-ink-3">{shortDate(p.date)}</span>}
                       </li>
                     )
                   })}
                 </ul>
               </details>
-            ) : <span className="text-12 text-ink-3">글 {cur.c.n ?? 0}편 · 원문 목록 준비 중</span>}
+            ) : <span className="text-13 text-ink-3">글 {cur.c.n ?? 0}편 · 원문 목록 준비 중</span>}
             {first && <Link to={`/lens?m=whatif&s=${first}`} className={btn()}>만약에 보기로 열기</Link>}
           </div>
         </Panel>
@@ -111,7 +111,7 @@ export default function ChainView({ b }: { b: LensBundle }) {
                 <button type="button" onClick={() => setS(r.c.id)} className="w-full py-2 flex items-center justify-between gap-3 bg-transparent border-0 text-left cursor-pointer">
                   <span className="min-w-0">
                     <span className="block text-13 text-ink-1">{r.c.label}</span>
-                    <span className="block text-11 text-ink-3">글 {r.c.n ?? 0}편{r.c.lastDate ? <> · 최근 <span className="num">{shortDate(r.c.lastDate)}</span></> : null}</span>
+                    <span className="block text-12 text-ink-3">글 {r.c.n ?? 0}편{r.c.lastDate ? <> · 최근 <span className="num">{shortDate(r.c.lastDate)}</span></> : null}</span>
                   </span>
                   <span className="shrink-0 num text-13 text-ink-2" aria-label={`도달 ${r.done} / ${r.total}`}>{r.done}/{r.total}</span>
                 </button>

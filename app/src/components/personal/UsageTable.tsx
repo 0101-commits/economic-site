@@ -14,7 +14,7 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 }
 
 function Rows({ rows, empty }: { rows: [string, ReactNode][]; empty: string }) {
-  if (!rows.length) return <p className="m-0 text-12 text-ink-3">{empty}</p>
+  if (!rows.length) return <p className="m-0 text-13 text-ink-3">{empty}</p>
   return (
     <ul className="m-0 p-0 list-none">
       {rows.map(([name, n]) => (
@@ -37,7 +37,7 @@ export function UsageTable() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <p className="m-0 text-12 text-ink-2">
+        <p className="m-0 text-13 text-ink-2">
           {u.since ? <>기록 시작 <span className="num">{u.since}</span> · </> : '아직 기록이 없습니다 · '}이 기기에만, 횟수만 남깁니다(값 · 종목 · 시각 없음).
         </p>
         <button type="button" className={BTN2} onClick={() => { clearUsage(); setU(readUsage()) }}>기록 지우기</button>
@@ -47,7 +47,7 @@ export function UsageTable() {
         <Block title="많이 누른 보기 5"><Rows rows={views} empty="누른 범위 · 보기 · 목차가 아직 없습니다." /></Block>
         <Block title="접은 패널"><Rows rows={folds} empty="접은 패널이 없습니다." /></Block>
         <Block title="한 번도 안 연 화면">
-          {never.length ? <p className="m-0 text-13 text-ink-1">{never.join(', ')}</p> : <p className="m-0 text-12 text-ink-3">모든 화면을 한 번 이상 열었습니다.</p>}
+          {never.length ? <p className="m-0 text-13 text-ink-1">{never.join(', ')}</p> : <p className="m-0 text-13 text-ink-3">모든 화면을 한 번 이상 열었습니다.</p>}
         </Block>
       </div>
     </div>

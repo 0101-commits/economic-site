@@ -1,39 +1,36 @@
-// 홈 「오늘」 — 기획안 v4 3장. 머리(장 상태 줄 · 값 시각) → 오늘 한 줄 → AI 요약 3줄(+질문칸) → 지표 띠 8 + 관심 칸 → 분위기 5칸 → 격자(PC 12열 / 모바일 1열 같은 순서).
-// 금액(내 자산)은 여기서 절대 읽지 않는다. 관심은 이 기기의 id 목록뿐(lib/watch.ts).
+// 홈(판 2 과제 2 — 짧은 홈, 기획서 XX2jjMrMJLggiJ9zgGUGCn). 구역 넷: 내 자산 한 줄 → 관심 5줄 → 오늘 시장(한 줄 · AI 요약 · 지표 띠 8) → 일정(오늘 바뀐 것 · 다가오는 일정).
+// 옛 홈의 큰 차트 · 업종 · 거래대금 · 투자자 매매는 시장 「국내」에 이미 있어 뺐고, 분위기 · 뉴스는 시장으로, 렌즈 오늘 · 거래대금 이유는 발견으로 옮겼다.
+// 금액(내 자산)은 여기서 절대 읽지 않는다 — PIN 뒤(/my)로 가는 줄만. 관심은 이 기기의 id 목록뿐(lib/watch.ts).
 // 첫 화면: 이 기기에 둔 마지막 홈 묶음(24시간 안, lib/bundle.ts readHomeCache)을 먼저 그리고 새 묶음이 오면 바꿔 낀다.
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { ChevronRight, House } from 'lucide-react'
-import { loadHome, loadIndicator, readHomeCache, shownUnit, useBundleRev, type HomeBundle, type MoodItem, type Sched, type Stock, type StripItem, type Trigger } from '../lib/bundle'
-import { changeDir, dayLabel, fmtChange, fmtNumber, fmtPct, mdHm, safeHref, scaled, scaledPts, shortDate, slicePeriods, PERIODS, type PeriodKey, type Pt } from '../lib/format'
-import { useViewParam } from '../lib/useViewParam'
-import { isStockId, reasonOf } from '../lib/detail'
+import { Link } from 'react-router-dom'
+import { ChevronRight, Wallet } from 'lucide-react'
+import { loadHome, readHomeCache, useBundleRev, type HomeBundle } from '../lib/bundle'
+import { dayLabel } from '../lib/format'
 import { useWatch } from '../lib/watch'
-import { AsOfBadge, DataTime, MarketLine, NumBlock, Pill } from '../components/ui'
-import { DivergingBars, Heatmap, LineChart } from '../components/charts'
-import { More, Panel, RankTable, StripCard, WatchStar, type Col } from '../components/panels'
-import { BTN, INPUT, LevelPill } from '../components/personal/bits'
+import { Card, DataTime, MarketLine } from '../components/ui'
+import { StripCard } from '../components/panels'
+import { BTN, INPUT } from '../components/personal/bits'
 import Brief, { emphasize } from '../components/home/Brief'
+import { ChangedList, EmptyNote, MoreLink, SchedList, ValueRows } from '../components/home/parts'
 import { useItems } from '../components/Rail'
-import { hhmm, publicLedger, todayRows } from '../lib/alerts/v2'
+import { publicLedger, todayRows } from '../lib/alerts/v2'
 import { useMe } from '../lib/personal/account'
 import { kstDay } from '../lib/personal/calc'
 import { loadRootJson } from '../lib/personal/data'
 import { aiAsk, aiErrText } from '../lib/personal/remote'
 import { getKeyHash, lastReqAt, noteReq, useSyncStatus } from '../lib/personal/sync'
 
-const MAX_WATCH = 8   // 띠 뒤에 붙는 관심 칸 상한 — 넘으면 「관심 N개 더」
-const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
-// 일정에 섞여 오는 종목 공시(kind) → 알약 글자. 이름은 묶음이 「종목 제목」으로 붙여 준다. 순서(날짜·시각)도 묶음이 정한다.
-const CORP_KIND: Record<string, string> = { dividend: '배당', earnings: '실적' }
-type SchedRow = Sched & { kind?: string | null; code?: string | null }
+const HOME_WATCH = 5   // 홈 관심 줄 상한 — 나머지는 관심 탭(/watch)
 
-const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return '' } }
-
-/** 등락 한 칸: 등락률이 있으면 %, 없으면(금리 등) 변화량. */
-function ChangeText({ chg, pct, decimals }: { chg: number | null | undefined; pct: number | null | undefined; decimals: number }) {
-  const dir = changeDir(pct ?? chg, pct != null ? 2 : decimals)
-  return <span className={`num text-12 ${DIR_TEXT[dir]}`}>{pct != null ? fmtPct(pct) : fmtChange(chg, null, decimals)}</span>
+/** 구역 제목 줄: 이름(+ 셈) · 오른쪽 「더 보기」 링크. */
+function Head({ title, count, to, more }: { title: string; count?: number; to: string; more: string }) {
+  return (
+    <span className="flex items-center gap-2">
+      {title}{!!count && <span className="num text-15 font-normal text-ink-3">{count}</span>}
+      <MoreLink to={to} className="ml-auto font-normal">{more}</MoreLink>
+    </span>
+  )
 }
 
 export default function Home() {
@@ -50,303 +47,86 @@ export default function Home() {
     const again = had.current
     loadHome(!again).then(h => { had.current = true; setHome(h); setErr(false); setWait('') }, () => { if (!again) { if (cache) setWait('fail'); else setErr(true) } })
   }, [rev])
-  // 알림 원장(events/latest.json) — 「일정·알림」 패널의 「오늘 바뀐 것」. 아직 없으면(배포 전) 패널은 종전 그대로다.
+  // 알림 원장(events/latest.json) — 일정 구역의 「오늘 바뀐 것」. 아직 없으면(배포 전) 일정만.
   const [ledger, setLedger] = useState<unknown>(null)
   useEffect(() => { loadRootJson<unknown>('events/latest.json').then(setLedger, () => {}) }, [])
   // 멤버에겐 공개 원장의 사용자 조건 · 묶음 행(마스터 것)을 빼고 시장 사건만(lib/alerts/v2.ts publicLedger)
   const member = useMe()?.role === 'member'
   const changed = useMemo(() => todayRows(member ? publicLedger(ledger) : ledger, kstDay()), [ledger, member])
-  const [s, setS] = useViewParam<string>('s', 'kospi')
-  const [p, setP] = useViewParam<PeriodKey>('p', '3m', PERIODS.map(o => o.key))
   const watch = useWatch()
-  const nav = useNavigate()
   const { linked } = useSyncStatus()
+  // 관심 줄 값: 지표 = 지표 사전 · 묶음, 종목 = 묶음 행 → /quotes(오른쪽 패널 · 검색 · 관심 탭과 같은 길)
+  const watchIds = watch.ids.slice(0, HOME_WATCH)
+  const items = useItems(watchIds)
 
-  // 관심 칸이 쓸 값: 홈 띠 · 거래대금 상위 종목에 없는 지표 id 는 지표 사전에서 한 번 찾는다.
-  // 그 밖의 종목은 묶음 행(이름) + /quotes 한 번(useItems — 오른쪽 패널 · 검색과 같은 길). 못 받으면 이름(없으면 코드)만.
-  const [extra, setExtra] = useState<Record<string, StripItem | null>>({})
-  const homeStrip = home?.strip || []
-  const stocks = useMemo(() => new Map((home?.topAmount?.items || []).map(x => [x.code, x])), [home])
-  const quoted = useItems(home ? watch.ids.filter(id => isStockId(id) && !stocks.has(id)) : [])
-  useEffect(() => {
-    if (!home) return
-    for (const id of watch.ids) {
-      if (home.strip.some(x => x.id === id) || stocks.has(id) || isStockId(id) || id in extra) continue
-      setExtra(m => ({ ...m, [id]: null }))
-      loadIndicator(id).then(r => {
-        const it = r.item ?? (r.reg ? { id, label: r.reg.label, decimals: r.reg.decimals, value: null, change: null, changePct: null, asOf: null } : null)
-        setExtra(m => ({ ...m, [id]: it && { ...it, short: r.reg?.short ?? it.short } }))
-      }, () => {})
-    }
-  }, [home, watch.ids, stocks, extra])
-
-  // 관심(별표) 칸: 홈 띠에 이미 있는 것은 빼고 담은 순서대로. 종목은 거래대금 상위 행 → useItems 값으로 칸을 꾸리고, 못 찾은 id 는 이름 자리에 id 그대로.
-  const watchItems = watch.ids.flatMap((id): StripItem[] => {
-    if (homeStrip.some(x => x.id === id)) return []
-    const it = extra[id]
-    if (it) return [it]
-    const st = stocks.get(id)
-    if (st) return [{ id, label: st.name, short: st.short, shortM: st.shortM, decimals: 0, value: st.price, change: null, changePct: st.chgPct, asOf: home?.topAmount?.asOf ?? null, state: home?.topAmount?.state, liveUntil: home?.topAmount?.liveUntil }]
-    const q = quoted.get(id)
-    if (q) return [q]
-    return id in extra || isStockId(id) ? [{ id, label: id, decimals: 0, value: null, change: null, changePct: null, asOf: null }] : []
-  })
-  // 화면에 그리는 칸 = 띠 + 관심 최대 MAX_WATCH. 고를 수 있는 것은 지표(띠 · 지표 사전에서 찾은 관심)뿐 —
-  // 관심 종목(종목 코드)은 큰 차트로 받을 시계열이 없어 고르기 단추가 아니라 종목 상세(/i/<코드>)로 가는 링크다.
-  const shown = [...homeStrip, ...watchItems].slice(0, homeStrip.length + MAX_WATCH)
-  const canPick = (id: string) => homeStrip.some(x => x.id === id) || !!extra[id]
-
-  // 큰 차트: 고른 카드(s). 코스피는 홈 묶음 kospiChart, 그 밖은 시장 묶음 시계열(처음 고를 때 한 번 받는다)
-  const sel = shown.find(x => x.id === s && canPick(x.id)) ?? shown[0]
-  const [series, setSeries] = useState<Record<string, Pt[] | null>>({})
-  const useKospi = sel?.id === 'kospi' && !!home?.kospiChart
-  useEffect(() => {
-    if (!sel || useKospi || sel.id in series) return
-    const id = sel.id
-    setSeries(m => ({ ...m, [id]: null }))
-    loadIndicator(id).then(r => setSeries(m => ({ ...m, [id]: r.series ?? [] })), () => setSeries(m => ({ ...m, [id]: [] })))
-  }, [sel?.id, useKospi])
-  const periods = useMemo(() => {
-    if (!sel) return {}
-    if (useKospi) return Object.fromEntries(PERIODS.map(o => [o.key, home!.kospiChart![o.key] ?? null]))
-    const got = series[sel.id]
-    if (got?.length) return slicePeriods(scaledPts(got, sel.scale))
-    // 시계열이 없으면 띠의 최근 7거래일(날짜 없음)이라도 1주로 보여 준다
-    if (got && sel.spark && sel.spark.length >= 2) return { '1w': scaledPts(sel.spark.map((x): Pt => ['', x]), sel.scale) }
-    return {}
-  }, [sel, useKospi, home, series])
-  const trig = [...(home?.lens?.breach || []), ...(home?.lens?.watch || [])].find(t => t.id === sel?.id && t.level != null)
-  const selV = sel ? scaled(sel.value, sel.scale) : null, selC = sel ? scaled(sel.change, sel.scale) : null
-
-  if (err) return <p className="m-0 text-14 text-ink-2">자료를 불러오지 못했습니다.</p>
-  if (!home) return <p className="m-0 text-14 text-ink-3">불러오는 중</p>
+  if (err) return <p className="m-0 text-15 text-ink-2">자료를 불러오지 못했습니다.</p>
+  if (!home) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
   const mk = home.market
-  const inv = home.investors
-  const invCol = (k: string) => (inv?.columns ?? ['date', 'foreign', 'inst', 'retail']).indexOf(k)
-  const flow20 = (inv?.rows || []).slice(-20)
-  const lens = home.lens
   const brief = home.brief
-  // 종목 「왜 움직였나」(묶음 home.reasons — 계약 C4): 거래대금 표(PC)에서 그 행 이름 아래 회색 한 줄. 없는 행은 줄 없음.
-  const reasons = (home as HomeBundle & { reasons?: unknown }).reasons
-  const today = kstDay()
-
-  // 4열 패널(약 350px)에 맞춰 열은 넷: 거래대금은 조원 두 자리, 모바일에선 이름 아래 줄
-  const amountCols: Col<Stock>[] = [
-    { key: 'name', label: '종목', get: r => r.short || r.name, role: 'name' },
-    { key: 'price', label: '현재가', get: r => r.price, num: true, role: 'value' },
-    { key: 'pct', label: '등락률', get: r => r.chgPct, num: true, role: 'change', render: r => <ChangeText chg={null} pct={r.chgPct} decimals={2} /> },
-    { key: 'amount', label: '거래대금', get: r => (r.amount == null ? null : r.amount / 1e12), num: true, role: 'sub',
-      render: r => (r.amount == null ? null : `${fmtNumber(r.amount / 1e12, 2)}조`) },
-  ]
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 머리 */}
+      {/* 머리: 날짜 · 장 상태 · 값 시각 */}
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="m-0 inline-flex items-center gap-1.5 text-18 font-bold text-ink-1"><House size={18} aria-hidden />오늘</h1>
+        <h1 className="m-0 text-22 font-bold text-ink-1">홈</h1>
         {mk?.today && <span className="text-13 text-ink-2">{dayLabel(mk.today)}</span>}
         <MarketLine market={mk} />
         {wait ? <DataTime cachedAt={cache?.dataUpdated ?? cache?.home.asOf} failed={wait === 'fail'} /> : <DataTime />}
       </header>
 
-      {/* 오늘 한 줄 */}
-      <p className="m-0 text-13 text-ink-2 max-w-[44em]">
-        {!home.todayLine ? '오늘 한 줄이 아직 없습니다.' : (
-          <>
-            <span className="hidden pc:inline">{emphasize(home.todayLine.pc)}</span>
-            <span className="pc:hidden">{emphasize(home.todayLine.mobile)}</span>
-          </>
-        )}
-      </p>
-
-      {/* AI 요약 — 문장 · 근거 번호 · 근거 목록 · 대조 한 줄 · 회차 넘김(components/home/Brief.tsx). 질문칸은 앱키로 들어온 기기에만(Worker /ai 가 앱키 해시를 본다) */}
-      {(!!brief?.lines.length || linked) && <Brief brief={brief}>{linked && <AskBox home={home} />}</Brief>}
-
-      {/* 지표 띠 8 + 관심 칸(9번째부터, 최대 8). 모바일 2열이라 짝을 맞추지 않는다 */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 pc:grid-cols-8 gap-2">
-        {shown.map((it, i) => (
-          <StripCard key={it.id} item={it} selected={it.id === sel?.id} onSelect={canPick(it.id) ? () => setS(it.id) : undefined} to={`/i/${it.id}`}
-            watched={watch.has(it.id)} onWatch={() => watch.toggle(it.id)} tag={i >= homeStrip.length ? <Pill tone="o">관심</Pill> : undefined} />
-        ))}
-      </div>
-      {watchItems.length > MAX_WATCH && (
-        <Link to="/alerts?v=cond" className="-mt-2 self-start inline-flex items-center text-12 text-ink-2 no-underline hover:text-ink-1">
-          관심 <span className="num">{watchItems.length - MAX_WATCH}</span>개 더<ChevronRight size={14} aria-hidden />
+      {/* 내 자산 — 금액은 PIN 뒤라 여기선 한 줄 길잡이만 */}
+      <Card className="max-pc:pt-4 max-pc:pb-4">
+        <Link to="/my" className="flex items-center gap-3 no-underline">
+          <span className="size-10 shrink-0 inline-flex items-center justify-center rounded-full bg-accent-soft text-accent"><Wallet size={20} aria-hidden /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-15 font-bold text-ink-1">내 자산</span>
+            <span className="block text-13 text-ink-3">PIN을 넣으면 보여요</span>
+          </span>
+          <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-3" />
         </Link>
-      )}
-
-      {/* 분위기 5칸 — 띠 아래 한 줄(모바일은 3열 두 줄, 자르지 않는다). 등락은 1주 전 대비 */}
-      {!!home.mood?.length && (
-        <section aria-labelledby="home-mood" className="bg-card border border-line rounded-card px-3 py-2 flex flex-col pc:flex-row pc:items-center gap-x-4 gap-y-2">
-          <h2 id="home-mood" className="m-0 shrink-0 text-12 font-bold text-ink-2">분위기 <span className="font-normal text-ink-3">1주 전 대비</span></h2>
-          <ul className="m-0 p-0 list-none flex-1 grid grid-cols-3 pc:grid-cols-5 gap-x-3 gap-y-2">
-            {home.mood.map(m => <MoodCell key={m.id} m={m} />)}
-          </ul>
-        </section>
-      )}
+      </Card>
 
       <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
-        {/* 큰 차트 */}
-        {sel && (
-          <Panel className="pc:col-span-6" title={sel.short || sel.label} asOf={sel.asOf} state={sel.state} liveUntil={sel.liveUntil}
-            tools={<Link to={`/i/${sel.id}`} className="inline-flex items-center text-12 text-ink-2 no-underline hover:text-ink-1">자세히<ChevronRight size={14} aria-hidden /></Link>}>
-            <div className="mb-2"><NumBlock value={selV} decimals={sel.decimals} chg={selC} pct={sel.changePct} size="L" unit={shownUnit(sel)} /></div>
-            <LineChart key={sel.id} label={sel.label} periods={periods} period={p} onPeriod={setP} decimals={sel.decimals}
-              base={selV != null && selC != null ? { value: selV - selC, label: '전일' } : null}
-              limit={trig ? { value: trig.level!, label: `${trig.stateLabel ?? ''} 기준` } : null}
-              empty={!useKospi && series[sel.id] === null ? '불러오는 중' : '시계열 준비 중'} />
-          </Panel>
-        )}
+        {/* 관심 — 담은 순서대로 5줄, 나머지는 관심 탭 */}
+        <Card className="pc:col-span-5" title={<Head title="관심" count={watch.ids.length} to="/watch" more="전체 보기" />}>
+          {watchIds.length ? <ValueRows ids={watchIds} items={items} watched={watch.has} onWatch={watch.toggle} />
+            : <EmptyNote title="아직 담은 종목이 없어요" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표 · 종목의 별을 누르면 여기에 모여요</EmptyNote>}
+        </Card>
 
-        {/* 업종 히트맵 — 큰 차트 옆 6칸 */}
-        <Panel className="pc:col-span-6" title="업종" asOf={home.sectors?.asOf} state={home.sectors?.state}>
-          {home.sectors?.items.length
-            ? <Heatmap label="업종 등락률" minCell={56} cells={home.sectors.items.map(x => ({ key: x.name, name: x.name, value: x.chgPct }))} />
-            : <p className="m-0 text-13 text-ink-3">업종 자료가 없습니다.</p>}
-        </Panel>
-
-        {/* 거래대금 상위 */}
-        <Panel className="pc:col-span-4" title="거래대금 상위" asOf={home.topAmount?.asOf} state={home.topAmount?.state} liveUntil={home.topAmount?.liveUntil}>
-          {home.topAmount?.items.length
-            ? <RankTable label="거래대금 상위 종목" cols={amountCols} rows={home.topAmount.items.slice(0, 10)} rowKey={r => r.code} onPick={r => nav(`/i/${r.code}`)}
-                lead={r => <WatchStar on={watch.has(r.code)} onToggle={() => watch.toggle(r.code)} label={r.name} />}
-                note={r => reasonOf(reasons, r.code, today)?.line} />
-            : <p className="m-0 text-13 text-ink-3">거래대금 자료가 없습니다.</p>}
-        </Panel>
-
-        {/* 투자자 매매 */}
-        <Panel className="pc:col-span-4" title="투자자 매매" fold unit={inv?.unit} source={inv?.market} asOf={inv?.asOf} state={inv?.state} liveUntil={inv?.liveUntil}>
-          {inv?.today ? (
-            <div className="flex flex-col gap-4">
-              <DivergingBars label={`오늘 ${inv.market ?? ''} 투자자별 순매수(${inv.unit ?? ''})`} bars={[
-                { key: 'foreign', label: '외국인', value: inv.today.foreign },
-                { key: 'inst', label: '기관', value: inv.today.inst },
-                { key: 'retail', label: '개인', value: inv.today.retail },
-              ]} />
-              {flow20.length > 1 && (
-                <div>
-                  <p className="m-0 mb-1 text-12 text-ink-2">외국인 {flow20.length}거래일</p>
-                  <DivergingBars vertical label={`외국인 ${flow20.length}거래일 순매수`}
-                    bars={flow20.map(r => ({ key: String(r[0]), label: shortDate(String(r[0])), value: r[invCol('foreign')] as number | null }))} />
-                  <div className="flex justify-between mt-1 text-11 text-ink-3 num">
-                    <span>{shortDate(String(flow20[0][0]))}</span><span>{shortDate(String(flow20[flow20.length - 1][0]))}</span>
-                  </div>
-                </div>
+        {/* 오늘 시장 — 한 줄 · AI 요약(+질문칸) · 지표 띠 8 */}
+        <Card className="pc:col-span-7" title={<Head title="오늘 시장" to="/market" more="시장 보기" />}>
+          <div className="flex flex-col gap-4">
+            <p className="m-0 text-15 text-ink-1 max-w-[44em]">
+              {!home.todayLine ? '오늘 한 줄이 아직 없습니다.' : (
+                <>
+                  <span className="hidden pc:inline">{emphasize(home.todayLine.pc)}</span>
+                  <span className="pc:hidden">{emphasize(home.todayLine.mobile)}</span>
+                </>
               )}
+            </p>
+            {/* AI 요약 — 질문칸은 앱키로 들어온 기기에만(Worker /ai 가 앱키 해시를 본다) */}
+            {(!!brief?.lines.length || linked) && <Brief brief={brief}>{linked && <AskBox home={home} />}</Brief>}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {home.strip.map(it => (
+                <StripCard key={it.id} item={it} to={`/i/${it.id}`} watched={watch.has(it.id)} onWatch={() => watch.toggle(it.id)} />
+              ))}
             </div>
-          ) : <p className="m-0 text-13 text-ink-3">수급 자료가 없습니다.</p>}
-        </Panel>
+          </div>
+        </Card>
 
-        {/* 일정·알림 */}
-        <Panel className="pc:col-span-4" title="일정·알림" fold>
+        {/* 일정 — 오늘 바뀐 것(알림 원장) · 다가오는 일정 */}
+        <Card className="pc:col-span-12" title={<Head title="일정" to="/alerts" more="알림 기록" />}>
           {changed.rows.length > 0 && (
-            <section aria-label="오늘 바뀐 것" className="mb-3">
-              <h3 className="m-0 mb-1 text-12 font-bold text-ink-2">오늘 바뀐 것</h3>
-              <ul className="m-0 p-0 list-none">
-                {changed.rows.map(x => (
-                  <li key={x.key} className="border-b border-line last:border-b-0">
-                    <Link to={x.to ?? '/alerts'} className="flex items-start gap-3 py-1.5 no-underline">
-                      <span className="w-10 shrink-0 num text-12 text-ink-3">{hhmm(x.at)}</span>
-                      <span className="min-w-0 flex-1 text-13 text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>
-                      <LevelPill level={x.level} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-              <Link to="/alerts" className="inline-flex items-center mt-1 text-12 text-ink-2 no-underline hover:text-ink-1">알림 기록 <span className="num ml-1">{changed.total}</span><ChevronRight size={14} aria-hidden /></Link>
+            <section aria-label="오늘 바뀐 것" className="mb-4">
+              <h3 className="m-0 mb-1 text-13 font-bold text-ink-2">오늘 바뀐 것 <span className="num font-normal text-ink-3">{changed.total}</span></h3>
+              <ChangedList rows={changed.rows} />
             </section>
           )}
-          {changed.rows.length > 0 && <h3 className="m-0 mb-1 text-12 font-bold text-ink-2">다가오는 일정</h3>}
-          {home.schedule?.length ? <More rows={home.schedule as SchedRow[]}>{shown => (
-            <ul className="m-0 p-0 list-none">
-              {shown.map((e, i) => (
-                <li key={`${e.date}-${e.name}-${i}`} className="flex items-baseline gap-3 py-1.5 border-b border-line last:border-b-0">
-                  <span className="w-[5.5rem] shrink-0 num text-12 text-ink-3">{`${e.date === mk?.today ? '오늘' : shortDate(e.date)}${e.time ? ` ${e.time}` : ''}`}</span>
-                  <span className="flex-1 min-w-0 text-13 text-ink-1">
-                    {e.kind && CORP_KIND[e.kind] && <span className="mr-1.5"><Pill tone="o">{CORP_KIND[e.kind]}</Pill></span>}
-                    {e.name}{e.approx ? <span className="text-ink-3"> (추정)</span> : null}
-                  </span>
-                  {!!e.stars && <span className="shrink-0 text-11 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
-                </li>
-              ))}
-            </ul>
-          )}</More> : <p className="m-0 text-13 text-ink-3">다가오는 일정이 없습니다.</p>}
-          <Link to="/alerts" className="inline-flex items-center mt-3 text-12 text-ink-2 no-underline hover:text-ink-1">알림 조건 보기<ChevronRight size={14} aria-hidden /></Link>
-        </Panel>
-
-        {/* 렌즈 오늘 */}
-        <Panel className="pc:col-span-8" title="렌즈 오늘" source={lens?.asOf ? `${shortDate(lens.asOf)} 기준` : undefined}
-          tools={<Link to="/lens" className="inline-flex items-center text-12 text-ink-2 no-underline hover:text-ink-1">렌즈로<ChevronRight size={14} aria-hidden /></Link>}>
-          {!lens ? <p className="m-0 text-13 text-ink-3">렌즈 자료가 없습니다.</p> : (
-            <div className="flex flex-col gap-3">
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="text-12 text-ink-2">위험 점수</span>
-                <span className="num text-24 font-bold text-ink-1">{fmtNumber(lens.score)}</span>
-                {lens.delta30d != null && <span className={`num text-12 ${DIR_TEXT[changeDir(lens.delta30d, 1)]}`}>30일 {fmtChange(lens.delta30d, null, 1)}</span>}
-                {lens.hotChains != null && <span className="text-12 text-ink-3">움직이는 사슬 {lens.hotChains}개</span>}
-              </div>
-              <ul className="m-0 p-0 list-none flex flex-col gap-2">
-                {[...lens.breach.map(t => ['x', t] as const), ...lens.watch.map(t => ['n', t] as const)].map(([tone, t]) => <TriggerRow key={`${tone}-${t.id}`} tone={tone} t={t} />)}
-                {lens.chain && (
-                  <li className="flex flex-wrap items-center gap-x-2 gap-y-1 text-13">
-                    <Pill tone="o">사슬</Pill>
-                    <span className="font-bold text-ink-1">{lens.chain.label}</span>
-                    <span className="inline-flex flex-wrap items-center gap-x-1 text-12 text-ink-2">
-                      {lens.chain.steps.map((st, i) => (
-                        <span key={i} className="inline-flex items-center gap-x-1">
-                          {i > 0 && <ChevronRight size={12} aria-hidden className="text-ink-3" />}
-                          <span className={st.id === lens.chain!.hotStep ? 'font-bold text-ink-1' : undefined}>{st.label}</span>
-                        </span>
-                      ))}
-                    </span>
-                    {lens.chain.n != null && <span className="text-11 text-ink-3">글 {lens.chain.n}편{lens.chain.lastDate ? ` · 최근 ${shortDate(lens.chain.lastDate)}` : ''}</span>}
-                  </li>
-                )}
-              </ul>
-            </div>
-          )}
-        </Panel>
-
-        {/* 뉴스 — 렌즈 오늘 8 옆 4칸 */}
-        <Panel className="pc:col-span-4" title="뉴스" fold>
-          {home.news?.length ? (
-            <ul className="m-0 p-0 list-none">
-              {home.news.slice(0, 5).map(n => {
-                const href = safeHref(n.url)
-                return (
-                  <li key={n.url} className="py-1.5 border-b border-line last:border-b-0">
-                    {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-13 text-ink-1 no-underline hover:underline">{n.title}</a>
-                      : <span className="text-13 text-ink-1">{n.title}</span>}
-                    <span className="block text-11 text-ink-3">{host(n.url)}{n.date ? <> · <span className="num">{shortDate(n.date)}</span></> : null}</span>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : <p className="m-0 text-13 text-ink-3">뉴스가 없습니다.</p>}
-        </Panel>
+          {changed.rows.length > 0 && <h3 className="m-0 mb-1 text-13 font-bold text-ink-2">다가오는 일정</h3>}
+          {home.schedule?.length ? <SchedList rows={home.schedule} today={mk?.today} /> : <p className="m-0 text-13 text-ink-3">다가오는 일정이 없습니다.</p>}
+        </Card>
       </div>
     </div>
-  )
-}
-
-/** 분위기 한 칸: 이름 + 기준 꼬리표 / 값 · 단위 · 1주 전 대비. 누르면 지표 상세. 단위는 %·%p 만 적는다(「지수 (S&P500 …)」 같은 설명은 title 로). */
-function MoodCell({ m }: { m: MoodItem }) {
-  const u = m.unit?.startsWith('%') ? m.unit.split(' ')[0] : ''
-  const d = Math.max(m.decimals, 2)   // 1주 변화는 값보다 작아 값 자릿수로는 0 이 되기 쉽다(묶음도 둘째 자리까지 준다)
-  return (
-    <li className="min-w-0">
-      <Link to={`/i/${m.id}`} title={m.unit ? `${m.label} · ${m.unit}` : m.label} className="block no-underline">
-        <span className="flex flex-wrap items-baseline gap-x-1.5 text-12 text-ink-2 [overflow-wrap:anywhere]">
-          <span className="hidden pc:inline">{m.short || m.label}</span>
-          <span className="pc:hidden">{m.shortM || m.short || m.label}</span>
-          <AsOfBadge asOf={m.asOf} state={m.state} />
-        </span>
-        <span className="flex flex-wrap items-baseline gap-x-1.5">
-          <span className="num text-14 font-bold text-ink-1">{fmtNumber(m.value, m.decimals)}{u && <span className="ml-0.5 text-11 font-normal text-ink-3">{u}</span>}</span>
-          <span className={`num text-12 ${DIR_TEXT[changeDir(m.change, d)]}`}>{fmtChange(m.change, null, d)}</span>
-        </span>
-      </Link>
-    </li>
   )
 }
 
@@ -401,23 +181,10 @@ function AskBox({ home }: { home: HomeBundle }) {
         {answer && (
           <div>
             <p className="m-0 whitespace-pre-line text-ink-1">{answer}</p>
-            <p className="m-0 mt-1 text-11 text-ink-3">참고용 · 투자 조언 아님</p>
+            <p className="m-0 mt-1 text-12 text-ink-3">참고용 · 투자 조언 아님</p>
           </div>
         )}
       </div>
     </form>
-  )
-}
-
-/** 렌즈 트리거 한 줄: 알약(돌파 x · 주시 n) + 이름 + 지금 값 + 기준과 거리. */
-function TriggerRow({ tone, t }: { tone: 'x' | 'n'; t: Trigger }) {
-  const u = t.unit === '%' || t.unit === '엔' ? t.unit : ''
-  return (
-    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 text-13">
-      <Pill tone={tone}>{t.stateLabel ?? (tone === 'x' ? '돌파' : '주시')}</Pill>
-      <span className="text-ink-1">{t.label}</span>
-      <span className="num font-bold text-ink-1">{`${fmtNumber(t.value, 2)}${u}`}</span>
-      <span className="text-12 text-ink-3">기준 <span className="num">{`${fmtNumber(t.level, 2)}${u}`}</span>{t.distancePct != null && <> · <span className="num">{fmtPct(t.distancePct)}</span></>}</span>
-    </li>
   )
 }

@@ -2,7 +2,7 @@
 // 화면 전체가 PIN 뒤다(App.tsx PinGate). 화면 모드만은 머리의 단추로 PIN 없이 바꾼다.
 // 보호 수준은 있는 그대로 적는다: PIN 은 화면 잠금(열람 방지)이고, 기기 안의 자료를 암호화하지 않는다.
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react'
-import { ChevronDown, Settings as Gear } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 import { Card, Pill, SegBar } from '../components/ui'
 import { BTN, BTN2, Field, INPUT, Switch } from '../components/personal/bits'
 import { MyAccount } from '../components/personal/MyAccount'
@@ -37,16 +37,16 @@ export default function Settings() {
 
   return (
     <div className="flex flex-col gap-4">
-      <header><h1 className="m-0 inline-flex items-center gap-1.5 text-18 font-bold text-ink-1"><Gear size={18} aria-hidden />설정</h1></header>
-      {msg && <p role="alert" className="m-0 text-12 text-warn">{msg}</p>}
+      <header><h1 className="m-0 text-22 font-bold text-ink-1">설정</h1></header>
+      {msg && <p role="alert" className="m-0 text-13 text-warn">{msg}</p>}
       <div className="grid grid-cols-1 pc:grid-cols-2 gap-4 items-start">
         <MyAccount />
         <Security />
-        <Card title={<>표시 <span className="text-12 font-normal text-ink-3">화면 모드 · 금액 단위는 이 기기만</span></>}>
+        <Card title={<>표시 <span className="text-13 font-normal text-ink-3">화면 모드 · 금액 단위는 이 기기만</span></>}>
           <div className="flex flex-col gap-3">
-            <div><p className="m-0 mb-1 text-12 text-ink-2">등락 색 · 모든 기기</p><SegBar label="등락 색" options={UPDOWN} value={prefs.settings.updown} onChange={u => { setS({ updown: u }); applyUpdown(u) }} /></div>
-            <div><p className="m-0 mb-1 text-12 text-ink-2">화면 모드</p><SegBar label="화면 모드" options={THEMES} value={t} onChange={applyTheme} /></div>
-            <div><p className="m-0 mb-1 text-12 text-ink-2">금액 단위(내 자산)</p><SegBar label="금액 단위" options={UNITS} value={prefs.settings.unit} onChange={u => setS({ unit: u })} /></div>
+            <div><p className="m-0 mb-1 text-13 text-ink-2">등락 색 · 모든 기기</p><SegBar label="등락 색" options={UPDOWN} value={prefs.settings.updown} onChange={u => { setS({ updown: u }); applyUpdown(u) }} /></div>
+            <div><p className="m-0 mb-1 text-13 text-ink-2">화면 모드</p><SegBar label="화면 모드" options={THEMES} value={t} onChange={applyTheme} /></div>
+            <div><p className="m-0 mb-1 text-13 text-ink-2">금액 단위(내 자산)</p><SegBar label="금액 단위" options={UNITS} value={prefs.settings.unit} onChange={u => setS({ unit: u })} /></div>
           </div>
         </Card>
         <MyData onRestored={() => setPrefs(readPrefs())} />
@@ -54,7 +54,7 @@ export default function Settings() {
         <Fold title="고급"><Advanced s={prefs.settings} setS={setS} member={me?.role === 'member'} /></Fold>
       </div>
       {/* 전환 단계 A(공존): 현행 화면으로 가는 길 하나. 같은 origin 이라 PIN·보유·관심이 그대로다. */}
-      <p className="m-0 text-12 text-ink-3">{me?.role === 'owner' && <><a href={new URL('legacy.html', ROOT).href} className="text-ink-3 hover:text-ink-1">옛 화면으로</a> · </>}폰 알림은 이 화면을 홈 화면에 추가한 기기로만 옵니다.</p>
+      <p className="m-0 text-13 text-ink-3">{me?.role === 'owner' && <><a href={new URL('legacy.html', ROOT).href} className="text-ink-3 hover:text-ink-1">옛 화면으로</a> · </>}폰 알림은 이 화면을 홈 화면에 추가한 기기로만 옵니다.</p>
     </div>
   )
 }
@@ -66,7 +66,7 @@ function Fold({ title, children }: { title: string; children: ReactNode }) {
     <Card>
       <details open={open} onToggle={e => setOpen(e.currentTarget.open)}>
         <summary className="list-none cursor-pointer [&::-webkit-details-marker]:hidden flex items-center gap-2">
-          <h3 className="m-0 text-14 font-bold text-ink-1">{title}</h3>
+          <h3 className="m-0 text-15 font-bold text-ink-1">{title}</h3>
           <ChevronDown size={16} aria-hidden className={`ml-auto text-ink-3 ${open ? 'rotate-180' : ''}`} />
         </summary>
         {open && <div className="mt-3">{children}</div>}
@@ -109,7 +109,7 @@ function Security() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" disabled={busy} className={BTN}>{busy ? '확인 중' : has ? '바꾸기' : '켜기'}</button>
-          <span role="alert" className="text-12 text-ink-2">{note}</span>
+          <span role="alert" className="text-13 text-ink-2">{note}</span>
         </div>
       </form>
       <dl className="mt-3 mb-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-13">
@@ -148,7 +148,7 @@ function MyData({ onRestored }: { onRestored: () => void }) {
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <button type="button" className={BTN2} disabled={busy || (lock && !p1)} onClick={download}>{busy ? '만드는 중' : '내 자료 내려받기'}</button>
-          <span className="text-12 text-ink-3">보유 · 하루 평가 기록 · 입출금·배당 기록 · 관심 · 알림 조건 · 설정 · 시나리오</span>
+          <span className="text-13 text-ink-3">보유 · 하루 평가 기록 · 입출금·배당 기록 · 관심 · 알림 조건 · 설정 · 시나리오</span>
         </div>
         <Switch on={lock} onChange={v => { setLock(v); setNote('') }} label="암호로 잠근 파일" />
         {lock && (
@@ -157,10 +157,10 @@ function MyData({ onRestored }: { onRestored: () => void }) {
               <Field label="파일 암호 · 10자 이상"><input type="password" autoComplete="new-password" className={INPUT} value={p1} onChange={e => setP1(e.target.value)} /></Field>
               <Field label="한 번 더"><input type="password" autoComplete="new-password" className={INPUT} value={p2} onChange={e => setP2(e.target.value)} /></Field>
             </div>
-            <p className="m-0 text-12 text-ink-3">파일 암호를 잊으면 이 파일은 못 엽니다. 이 화면은 암호를 저장하지 않고, 잠금 PIN 과 같은 암호는 받지 않습니다.</p>
+            <p className="m-0 text-13 text-ink-3">파일 암호를 잊으면 이 파일은 못 엽니다. 이 화면은 암호를 저장하지 않고, 잠금 PIN 과 같은 암호는 받지 않습니다.</p>
           </>
         )}
-        {note && <p role="status" className="m-0 text-12 text-ink-3">{note}</p>}
+        {note && <p role="status" className="m-0 text-13 text-ink-3">{note}</p>}
       </div>
 
       <Restore onDone={onRestored} />
@@ -170,7 +170,7 @@ function MyData({ onRestored }: { onRestored: () => void }) {
         {step === 1 && (
           <div className="flex flex-col gap-2">
             <p className="m-0 text-13 text-ink-1">지울 것: 보유 종목 · 하루 평가 기록 · 입출금·배당 기록 · 관심 · 알림 조건 · 표시 설정 · 렌즈 시나리오 · 최근 검색 · 이 기기의 앱키 기록 · 옛 화면에 남은 앱키와 암호.</p>
-            <p className="m-0 text-12 text-ink-3">옛 화면도 같은 보유·하루 평가 기록·입출금·배당 기록을 쓰므로 거기서도 사라집니다. 잠금 PIN 은 남깁니다. 이 기기에서 나가고 폰 알림도 끊습니다(ecom에 저장된 것은 남습니다).</p>
+            <p className="m-0 text-13 text-ink-3">옛 화면도 같은 보유·하루 평가 기록·입출금·배당 기록을 쓰므로 거기서도 사라집니다. 잠금 PIN 은 남깁니다. 이 기기에서 나가고 폰 알림도 끊습니다(ecom에 저장된 것은 남습니다).</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={BTN2} onClick={() => setStep(2)}>계속</button>
               <button type="button" className={BTN2} onClick={() => setStep(0)}>그만두기</button>
@@ -266,10 +266,10 @@ function Restore({ onDone }: { onDone: () => void }) {
             c.holdings != null && `보유 ${c.holdings}종목`, c.ledger != null && `입출금·배당 기록 ${c.ledger}`, c.snapshots != null && `하루 평가 기록 ${c.snapshots}`,
             c.watch != null && `관심 ${c.watch}`, c.alerts != null && `조건 ${c.alerts}`, c.scenarios != null && `시나리오 ${c.scenarios}`,
           ].filter(Boolean).join(' · ')}</p>
-          <p className="m-0 text-12 text-ink-3">{got.at ? `${kstDay(Date.parse(got.at))} 내려받음` : '내려받은 날짜 모름'}</p>
-          {!got.legacy && kept.length > 0 && <p className="m-0 text-12 text-ink-3">이 파일에 없어서 그대로 두는 것: {kept.join(' · ')}</p>}
-          {got.legacy && <p className="m-0 text-12 text-ink-3">옛 화면 백업 — 보유 · 하루 평가 기록만 가져옵니다. 노트 · 스터디 · 홈 배치 같은 나머지는 옛 화면 「설정 › 데이터 백업·복구」에서 복원하세요.</p>}
-          {linked && <p className="m-0 text-12 text-warn">덮으면 관심 · 알림 조건 · 설정 · 보유가 같은 앱키로 들어온 다른 기기에서도 곧 이 파일 것으로 바뀝니다.</p>}
+          <p className="m-0 text-13 text-ink-3">{got.at ? `${kstDay(Date.parse(got.at))} 내려받음` : '내려받은 날짜 모름'}</p>
+          {!got.legacy && kept.length > 0 && <p className="m-0 text-13 text-ink-3">이 파일에 없어서 그대로 두는 것: {kept.join(' · ')}</p>}
+          {got.legacy && <p className="m-0 text-13 text-ink-3">옛 화면 백업 — 보유 · 하루 평가 기록만 가져옵니다. 노트 · 스터디 · 홈 배치 같은 나머지는 옛 화면 「설정 › 데이터 백업·복구」에서 복원하세요.</p>}
+          {linked && <p className="m-0 text-13 text-warn">덮으면 관심 · 알림 조건 · 설정 · 보유가 같은 앱키로 들어온 다른 기기에서도 곧 이 파일 것으로 바뀝니다.</p>}
           {!sure ? <button type="button" className={`${BTN2} self-start`} onClick={() => setSure(true)}>이 기기를 이 파일로 덮기</button> : (
             <div className="flex flex-col gap-2">
               <p role="alert" className="m-0 text-13 font-bold text-warn">이 기기의 {what} 모두 파일 내용으로 바뀝니다. 되돌릴 수 없습니다.</p>
@@ -281,7 +281,7 @@ function Restore({ onDone }: { onDone: () => void }) {
           )}
         </div>
       )}
-      {msg && <p role="status" className="m-0 text-12 text-ink-2">{msg}</p>}
+      {msg && <p role="status" className="m-0 text-13 text-ink-2">{msg}</p>}
     </div>
   )
 }
@@ -312,13 +312,13 @@ function DataStatus() {
           {HEALTH.filter(h => (s[h.key] ?? 0) > 0 || h.key === 'ok').map(h => (
             <li key={h.key} className="inline-flex items-center gap-1.5 text-13"><Pill tone={h.tone}>{h.label}</Pill><span className="num text-ink-1">{s[h.key] ?? 0}</span></li>
           ))}
-          <li className="text-12 text-ink-3 self-center">전체 <span className="num">{s.total ?? '—'}</span>개</li>
+          <li className="text-13 text-ink-3 self-center">전체 <span className="num">{s.total ?? '—'}</span>개</li>
         </ul>
       )}
       {!!m.health?.issues?.length && (
         <ul className="m-0 p-0 list-none">
           {m.health.issues.slice(0, 6).map(i => (
-            <li key={i.path} className="flex items-baseline gap-2 py-1 border-b border-line last:border-b-0 text-12">
+            <li key={i.path} className="flex items-baseline gap-2 py-1 border-b border-line last:border-b-0 text-13">
               <span className="min-w-0 flex-1 text-ink-2">{i.path}</span>
               <span className="text-ink-3">{HEALTH.find(h => h.key === i.state)?.label ?? i.state}{i.ageDays != null ? ` · ${i.ageDays}일` : ''}</span>
             </li>
@@ -336,7 +336,7 @@ function Advanced({ s, setS, member }: { s: S; setS: (k: Partial<S>) => void; me
       {!member && <Kakao s={s} setS={setS} />}{/* 멤버는 카톡을 받지 않는다(카톡은 마스터 계정 「나에게 보내기」) — 칸 · 낱말을 두지 않는다 */}
       <div className="pt-3 border-t border-line">
         <Switch on={s.autoQuiet} onChange={v => setS({ autoQuiet: v })} label={`90일 동안 알림 화면을 안 열면 알림 양을 「${QUIET_PKG}」로 내리기`} />
-        <p className="mt-1 mb-0 text-12 text-ink-3">이 기기만. 내려가면 알림 화면 맨 위에 한 줄로 알립니다. 끄면 알림 양을 그대로 둡니다.</p>
+        <p className="mt-1 mb-0 text-13 text-ink-3">이 기기만. 내려가면 알림 화면 맨 위에 한 줄로 알립니다. 끄면 알림 양을 그대로 둡니다.</p>
       </div>
       <div className="pt-3 border-t border-line"><UsageTable /></div>
     </div>
@@ -351,12 +351,12 @@ function Kakao({ s, setS }: { s: S; setS: (k: Partial<S>) => void }) {
   const setRcp = (i: number, p: Partial<S['kakaoRecipients'][number]>) => setS({ kakaoRecipients: rcp.map((r, j) => (j === i ? { ...r, ...p } : r)) })
   return (
     <div>
-      <p className="m-0 mb-2 text-13 font-bold text-ink-1">카톡 <span className="font-normal text-12 text-ink-3">오늘 <span className="num">{today ?? '—'}/20</span>통</span></p>
+      <p className="m-0 mb-2 text-13 font-bold text-ink-1">카톡 <span className="font-normal text-13 text-ink-3">오늘 <span className="num">{today ?? '—'}/20</span>통</span></p>
       <Switch on={s.kakaoFriends} onChange={v => setS({ kakaoFriends: v })} label="친구 모드로 받기" />
-      <p className="mt-1 mb-0 text-12 text-ink-3">보조 계정이 친구인 나에게 사진 카드로 보냅니다. 운영 쪽에서 친구 모드를 켜기 전에는 모든 알림이 「나와의 채팅」에 메모로 쌓입니다(카카오 정책상 소리 없음). 카카오 한도는 받는 사람마다 하루 20통입니다.</p>
+      <p className="mt-1 mb-0 text-13 text-ink-3">보조 계정이 친구인 나에게 사진 카드로 보냅니다. 운영 쪽에서 친구 모드를 켜기 전에는 모든 알림이 「나와의 채팅」에 메모로 쌓입니다(카카오 정책상 소리 없음). 카카오 한도는 받는 사람마다 하루 20통입니다.</p>
       {s.kakaoFriends && (
         <div className="mt-3 flex flex-col gap-2">
-          <p className="m-0 text-12 text-ink-2">받는 사람 <span className="num">{rcp.length}</span>/5</p>
+          <p className="m-0 text-13 text-ink-2">받는 사람 <span className="num">{rcp.length}</span>/5</p>
           {rcp.map((r, i) => (
             <div key={i} className="flex flex-wrap items-end gap-2">
               <Field label="이름(카톡 친구 이름 그대로)" className="flex-1 min-w-40"><input className={INPUT} value={r.name} maxLength={20} onChange={e => setRcp(i, { name: e.target.value })} /></Field>

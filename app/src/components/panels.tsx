@@ -39,9 +39,9 @@ export function Panel({ title, icon: Icon, unit, source, asOf, state, liveUntil,
   const body = <Boundary where={id} resetKey={String(rev)}>{children}</Boundary>
   const head = (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${open ? 'mb-3' : ''}`}>
-      <h2 className="m-0 inline-flex items-center gap-1.5 text-14 font-bold text-ink-1">{Icon && <Icon size={16} aria-hidden />}{title}</h2>
+      <h2 className="m-0 inline-flex items-center gap-1.5 text-17 font-bold text-ink-1">{Icon && <Icon size={16} aria-hidden />}{title}</h2>
       {(unit || source || asOf || state) && (
-        <span className="flex flex-wrap items-center gap-x-2 text-11 text-ink-3">
+        <span className="flex flex-wrap items-center gap-x-2 text-12 text-ink-3">
           {unit && <span>{unit}</span>}
           {source && <span>{source}</span>}
           <AsOfBadge asOf={asOf} state={state} liveUntil={liveUntil} />
@@ -79,7 +79,7 @@ export function More<R>({ rows, children, name = '목록', unit = '행' }: { row
       {children(rest ? rows.slice(0, rows.length - rest) : rows)}
       {rest > 0 && (
         <button type="button" onClick={() => { setAll(true); countUse('more', foldId(pathname, name)) }}
-          className="inline-flex items-center gap-1 h-8 mt-1 px-0 border-0 bg-transparent cursor-pointer text-12 text-ink-2 hover:text-ink-1">
+          className="inline-flex items-center gap-1 h-8 mt-1 px-0 border-0 bg-transparent cursor-pointer text-13 text-ink-2 hover:text-ink-1">
           <span className="num">{rest}</span>{unit} 더 보기<ChevronDown size={14} aria-hidden />
         </button>
       )}
@@ -121,7 +121,7 @@ export function StripCard({ item: raw, selected, onSelect, to, watched, onWatch,
   const body = (
     <>
       {/* PC 는 줄 고정(8열 정렬), 모바일 2열 격자(약 150px)에선 긴 이름을 자르지 않고 줄을 바꾼다(최장 데이터 게이트 360) */}
-      <span className={`block text-12 text-ink-2 ${tag ? '' : 'pc:whitespace-nowrap'} [overflow-wrap:anywhere] ${onWatch ? 'pr-7' : ''}`}>
+      <span className={`block text-13 text-ink-2 ${tag ? '' : 'pc:whitespace-nowrap'} [overflow-wrap:anywhere] ${onWatch ? 'pr-7' : ''}`}>
         <span className="hidden pc:inline">{name}</span>
         <span className="pc:hidden">{item.shortM || name}</span>
         {tag && <span className="ml-1 inline-flex align-middle">{tag}</span>}
@@ -131,23 +131,23 @@ export function StripCard({ item: raw, selected, onSelect, to, watched, onWatch,
         <AsOfBadge asOf={item.asOf} state={item.state} liveUntil={item.liveUntil} cell />
         <Sparkline values={item.spark} dir={dir} />
       </span>
-      <span key={flash?.n ?? 0} className={`block num text-18 font-bold leading-tight text-ink-1 rounded-inner ${flash ? `flash-${flash.dir}` : ''}`}>
+      <span key={flash?.n ?? 0} className={`block num text-17 font-bold leading-tight text-ink-1 rounded-inner ${flash ? `flash-${flash.dir}` : ''}`}>
         {breadth ? `${item.up}/${item.down}` : rd ? fmtRead(rd.main) : fmtNumber(v, item.decimals)}
-        {unit && <span className="ml-0.5 text-12 font-normal text-ink-3">{unit}</span>}
+        {unit && <span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span>}
       </span>
       {rd ? (
-        <span className="block num text-12 mt-1 text-ink-3">
+        <span className="block num text-13 mt-1 text-ink-3">
           {[rd.main.short, rd.prev != null ? `${prevWord(rd.freq)} ${fmtRead(cellAt(rd.main, rd.prev))}` : ''].filter(Boolean).join(' · ') || ' '}
           {rd.main.src === 'calc' && <span className="ml-1 align-middle"><CalcTag /></span>}
         </span>
       ) : (
-        <span className={`block num text-12 mt-1 ${DIR_TEXT[dir]}`}>
+        <span className={`block num text-13 mt-1 ${DIR_TEXT[dir]}`}>
           {chg != null ? fmtChange(chg, item.changePct, item.decimals) : pctOnly ? fmtPct(item.changePct) : breadth ? `보합 ${item.flat ?? '—'}` : ' '}
         </span>
       )}
       {/* 이유는 한 줄이 목표지만 PC 8열 카드(약 115px)엔 안 들어간다 — 자르지 않고 줄을 바꾼다 */}
       {(item.reason || item.reasonShort) && (
-        <span className="block mt-1 text-11 leading-snug text-ink-3">
+        <span className="block mt-1 text-12 leading-snug text-ink-3">
           <span className="hidden pc:inline">{item.reason || item.reasonShort}</span>
           <span className="pc:hidden">{item.reasonShort || item.reason}</span>
         </span>
@@ -156,10 +156,10 @@ export function StripCard({ item: raw, selected, onSelect, to, watched, onWatch,
   )
   const pad = 'flex flex-col justify-start w-full h-full p-3 text-left'   // 버튼은 내용을 세로 가운데에 두므로 위로 붙인다
   return (
-    <div className={`relative h-full min-w-0 bg-card border rounded-card ${selected ? 'border-accent' : 'border-line'}`}>
+    <div className={`relative h-full min-w-0 fill-box ${selected ? 'bg-accent-soft ring-[1.5px] ring-inset ring-accent' : ''}`}>
       {onSelect
-        ? <button type="button" onClick={onSelect} aria-pressed={!!selected} className={`${pad} bg-transparent border-0 rounded-card text-ink-1 cursor-pointer`}>{body}</button>
-        : to ? <Link to={to} className={`${pad} no-underline text-ink-1 rounded-card`}>{body}</Link>
+        ? <button type="button" onClick={onSelect} aria-pressed={!!selected} className={`${pad} bg-transparent border-0 rounded-inner text-ink-1 cursor-pointer`}>{body}</button>
+        : to ? <Link to={to} className={`${pad} no-underline text-ink-1 rounded-inner`}>{body}</Link>
           : <div className={pad}>{body}</div>}
       {onWatch && <WatchStar on={!!watched} onToggle={onWatch} label={name} className="absolute top-1.5 right-1.5" />}
     </div>
@@ -204,7 +204,7 @@ function cmp(a: unknown, b: unknown): number | null {
  * onPick 을 주면 행 누르기 = 그 행 고르기(selectedKey 와 rowKey 가 같은 행이 옅은 바탕). 모바일도 시트 대신 onPick 이다.
  * 행이 많으면 More(모바일 5 · PC 10행 + 「N행 더 보기」) — 정렬은 전체 행에 먼저 건다.
  * 행 전체가 마우스 자리이고, 키보드·읽기 도구용으로 이름 칸 내용을 버튼으로 감싼다(핸들러 없이 행으로 버블링).
- * note = 행 아래 회색 한 줄(홈 거래대금의 「왜 움직였나」). PC(980 이상) 표에서만, 표 폭 전체를 쓰는 둘째 줄로 — 이름 칸 폭을 늘리지 않는다.
+ * note = 행 아래 회색 한 줄(발견 거래대금의 「왜 움직였나」). 표(768 이상)는 표 폭 전체를 쓰는 둘째 줄로 — 이름 칸 폭을 늘리지 않는다. 폰 목록은 이름 아래 두 줄까지.
  */
 export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selectedKey, note }: {
   cols: Col<R>[]; rows: R[]; rowKey: (r: R) => string; lead?: (r: R) => ReactNode; label: string
@@ -245,10 +245,10 @@ export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selected
                 const on = sort?.key === c.key
                 return (
                   <th key={c.key} scope="col" aria-sort={on ? (sort!.dir === 1 ? 'ascending' : 'descending') : 'none'}
-                    className={`px-2 py-0 font-normal text-12 text-ink-3 whitespace-nowrap ${c.num ? 'text-right' : 'text-left'}`}>
+                    className={`px-2 py-0 font-normal text-13 text-ink-3 whitespace-nowrap ${c.num ? 'text-right' : 'text-left'}`}>
                     <button type="button" onClick={() => cycle(c.key)}
-                      className={`h-8 inline-flex items-center gap-1 p-0 border-0 bg-transparent cursor-pointer text-12 ${on ? 'text-ink-1 font-bold' : 'text-ink-3 hover:text-ink-1'}`}>
-                      {c.label}<span aria-hidden className="text-11">{on ? (sort!.dir === 1 ? '▲' : '▼') : '⇅'}</span>
+                      className={`h-8 inline-flex items-center gap-1 p-0 border-0 bg-transparent cursor-pointer text-13 ${on ? 'text-ink-1 font-bold' : 'text-ink-3 hover:text-ink-1'}`}>
+                      {c.label}<span aria-hidden className="text-12">{on ? (sort!.dir === 1 ? '▲' : '▼') : '⇅'}</span>
                     </button>
                   </th>
                 )
@@ -263,7 +263,7 @@ export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selected
               return (
                 <Fragment key={rowKey(r)}>
                   <tr onClick={onPick && (() => onPick(r))}
-                    className={`h-10 border-b border-line ${nt ? 'pc:border-b-0' : 'last:border-b-0'} ${pick}`}>
+                    className={`h-10 border-b border-line ${nt ? 'md:border-b-0' : 'last:border-b-0'} ${pick}`}>
                     {lead && <td className="w-8 p-0">{lead(r)}</td>}
                     {cols.map(c => (
                       <td key={c.key} className={`px-2 py-1 ${c.num ? 'text-right num' : ''}`}>
@@ -274,9 +274,9 @@ export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selected
                     ))}
                   </tr>
                   {nt && (
-                    <tr onClick={onPick && (() => onPick(r))} className={`hidden pc:table-row border-b border-line last:border-b-0 ${pick}`}>
+                    <tr onClick={onPick && (() => onPick(r))} className={`hidden md:table-row border-b border-line last:border-b-0 ${pick}`}>
                       {lead && <td className="p-0" />}
-                      <td colSpan={cols.length} className="px-2 pt-0 pb-2 text-11 leading-snug text-ink-3 [overflow-wrap:anywhere]">{nt}</td>
+                      <td colSpan={cols.length} className="px-2 pt-0 pb-2 text-12 leading-snug text-ink-3 [overflow-wrap:anywhere]">{nt}</td>
                     </tr>
                   )}
                 </Fragment>
@@ -288,19 +288,21 @@ export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selected
 
       <ul className="md:hidden m-0 p-0 list-none" aria-label={label}>
         {vis.map(r => {
+          const nt = note?.(r)
           const inner = (
             <>
               <span className="min-w-0">
-                <span className="block text-13 font-bold text-ink-1">{text(nameC, r)}</span>
-                {subC && <span className="block num text-12 text-ink-3">{cell(subC, r)}</span>}
+                <span className="block text-15 font-bold text-ink-1">{text(nameC, r)}</span>
+                {subC && <span className="block num text-13 text-ink-3">{cell(subC, r)}</span>}
+                {nt && <span className="block mt-0.5 text-12 leading-snug text-ink-3 line-clamp-2 [overflow-wrap:anywhere]">{nt}</span>}
               </span>
-              <span className="shrink-0 text-right">
-                {valueC && <span className="block num text-13 text-ink-1">{cell(valueC, r)}</span>}
-                {changeC && <span className="block num text-12">{cell(changeC, r)}</span>}
+              <span className="shrink-0 self-start text-right">
+                {valueC && <span className="block num text-15 text-ink-1">{cell(valueC, r)}</span>}
+                {changeC && <span className="block num text-13">{cell(changeC, r)}</span>}
               </span>
             </>
           )
-          const row = 'flex-1 min-w-0 flex items-center justify-between gap-3 py-2 text-left'
+          const row = 'flex-1 min-w-0 flex items-center justify-between gap-3 py-2.5 text-left'
           const on = isOn(r)
           return (
             <li key={rowKey(r)} className={`flex items-center gap-1 border-b border-line last:border-b-0 ${on ? 'bg-ink-3/10' : ''}`}>

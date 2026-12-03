@@ -25,7 +25,7 @@ function PinInput({ value, onChange, onSubmit, disabled, label }: {
       {Array.from({ length: CELLS }, (_, i) => (
         <div key={i} aria-hidden
           className={`size-11 rounded-inner border bg-card flex items-center justify-center ${focused && i === Math.min(value.length, CELLS - 1) ? 'border-accent' : 'border-line'}`}>
-          {value[i] && <span className="size-2.5 rounded-chip bg-ink-1" />}
+          {value[i] && <span className="size-2.5 rounded-full bg-ink-1" />}
         </div>
       ))}
       <input ref={ref} type="password" inputMode="numeric" autoComplete="off" maxLength={CELLS} aria-label={label}
@@ -83,7 +83,7 @@ export function PinGate({ children }: { children: ReactNode }) {
       <>
         <div className="flex justify-end mb-2">
           <button type="button" onClick={() => { lock(); setMode('unlock'); setMsg('') }}
-            className="h-8 px-3 rounded-btn text-13 border border-line bg-card text-ink-2">잠그기</button>
+            className="h-8 px-3 rounded-btn text-13 border-0 bg-ink-1/6 text-ink-2 cursor-pointer">잠그기</button>
         </div>
         {children}
       </>
@@ -123,8 +123,8 @@ export function PinGate({ children }: { children: ReactNode }) {
   const note = busy ? '확인 중' : waiting ? `PIN 을 ${readFail().n}번 틀렸습니다 · ${Math.ceil(left / 1000)}초 뒤 다시` : msg
 
   return (
-    <Card className="max-w-[420px] mx-auto">
-      <h2 className="m-0 text-18 font-bold">{head[0]}</h2>
+    <Card box className="max-w-[420px] mx-auto">
+      <h2 className="m-0 text-17 font-bold">{head[0]}</h2>
       <p className="mt-1 mb-4 text-13 text-ink-2">{head[1]}</p>
       {!canHash() ? (
         <p role="alert" className="text-13 text-warn m-0">이 환경(https 아님)에서는 잠금을 쓸 수 없습니다. https 주소로 접속하세요.</p>
@@ -134,7 +134,7 @@ export function PinGate({ children }: { children: ReactNode }) {
       ) : (
         <PinInput value={pin} onChange={setPinText} onSubmit={submit} disabled={busy || waiting} label={head[0]} />
       )}
-      {mode !== 'forgot' && <p role="alert" className="min-h-5 mt-2 mb-0 text-12 text-warn">{note}</p>}
+      {mode !== 'forgot' && <p role="alert" className="min-h-5 mt-2 mb-0 text-13 text-warn">{note}</p>}
       {mode === 'unlock' && canHash() && (
         <button type="button" className={`${BTN2} mt-3`} onClick={() => { setMsg(''); setMode('forgot') }}>PIN 잊음</button>
       )}
@@ -190,9 +190,9 @@ function Forgot({ onCleared, onBack }: { onCleared: () => void; onBack: () => vo
           <button type="submit" disabled={busy || !key.trim()} className={BTN}>{busy && !step ? '확인 중' : '확인'}</button>
         </form>
       )}
-      <p role="alert" className={`${owner ? 'min-h-5 mt-2 mb-0' : 'empty:hidden m-0 mb-2'} text-12 text-warn`}>{msg}</p>
+      <p role="alert" className={`${owner ? 'min-h-5 mt-2 mb-0' : 'empty:hidden m-0 mb-2'} text-13 text-warn`}>{msg}</p>
       <div className={`flex flex-col items-start gap-2 ${owner ? 'mt-3 pt-3 border-t border-line' : ''}`}>
-        <p className="m-0 text-12 text-ink-2">{owner ? '앱키가 없으면 이 기기 자료를 지운 뒤 새로 정해야 합니다.' : 'PIN 은 마스터만 앱키로 지울 수 있습니다. 이 기기 자료를 지운 뒤 새로 정하세요.'}</p>
+        <p className="m-0 text-13 text-ink-2">{owner ? '앱키가 없으면 이 기기 자료를 지운 뒤 새로 정해야 합니다.' : 'PIN 은 마스터만 앱키로 지울 수 있습니다. 이 기기 자료를 지운 뒤 새로 정하세요.'}</p>
         {step === 0 && <button type="button" className={BTN2} onClick={() => setStep(1)}>이 기기 자료 지우기</button>}
         {step === 1 && <>
           <p className="m-0 text-13 text-ink-1">지울 것: 이 기기에 들어온 모든 사람의 보유 · 하루 평가 기록 · 입출금·배당 기록 · 관심 · 알림 조건 · 설정 · 렌즈 시나리오, 그리고 이 기기 PIN. 이 기기에서 나가고 폰 알림도 끊습니다. ecom에 저장된 것은 남습니다.</p>

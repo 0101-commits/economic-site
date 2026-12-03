@@ -14,8 +14,8 @@ export function ReadBig({ r, size = 'M' }: { r: Read; size?: 'M' | 'L' }) {
   const m = r.main
   return (
     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-      <span className={`num font-bold leading-tight text-ink-1 ${size === 'L' ? 'text-24' : 'text-18'}`}>{fmtRead(m)}</span>
-      {m.word && <span className="text-12 text-ink-3">{m.word}</span>}
+      <span className={`num font-bold leading-tight text-ink-1 ${size === 'L' ? 'text-22' : 'text-17'}`}>{fmtRead(m)}</span>
+      {m.word && <span className="text-13 text-ink-3">{m.word}</span>}
       {m.src === 'calc' && <CalcTag />}
     </span>
   )
@@ -40,13 +40,13 @@ export function ReadLines({ r }: { r: Read }) {
   return (
     <>
       {(r.subs.length > 0 || prev) && (
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-12 text-ink-2">
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-13 text-ink-2">
           {r.subs.map((c, i) => <SubCell key={i} c={c} />)}
           {prev && <span>{prevWord(r.freq)} <b className="num font-bold text-ink-1">{prev}</b></span>}
         </span>
       )}
       {cons && (
-        <span className="flex flex-wrap items-center gap-x-2 text-12 text-ink-2">
+        <span className="flex flex-wrap items-center gap-x-2 text-13 text-ink-2">
           컨센서스 <b className="num font-bold text-ink-1">{fmtRead(cellAt(r.main, r.cons))}</b>
           <span>·</span><b className="font-bold text-ink-1">{cons}</b>
           {r.size && <Pill tone="n">평소보다 {r.size === '매우 큼' ? '매우 큰' : '큰'} 차이</Pill>}
@@ -80,12 +80,12 @@ export function ReadCard({ it, on, onPick }: { it: StripItem & { read: Read }; o
   const cn = COUNTRY[it.country ?? '']
   return (
     <button type="button" onClick={onPick} aria-pressed={on}
-      className={`w-full h-full flex flex-col gap-1 p-3 text-left bg-card border rounded-card cursor-pointer ${on ? 'border-accent' : 'border-line'}`}>
-      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-12 text-ink-2">
+      className={`w-full h-full flex flex-col gap-1 p-3 text-left fill-box border-0 cursor-pointer ${on ? 'bg-accent-soft ring-[1.5px] ring-inset ring-accent' : ''}`}>
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-13 text-ink-2">
         {cn && <Pill tone="o">{cn}</Pill>}
         <span>{r.name ?? it.short ?? it.label}</span>
         <span className="num font-bold text-ink-1">{refLabel(r.ref)}</span>
-        {r.released && <span className="ml-auto num text-11 text-ink-3">{releasedLabel(r.released)}</span>}
+        {r.released && <span className="ml-auto num text-12 text-ink-3">{releasedLabel(r.released)}</span>}
       </span>
       <ReadBig r={r} />
       <ReadLines r={r} />
@@ -114,7 +114,7 @@ export function ReleasesChart({ r }: { r: Read }) {
   const fmt = (v: number) => fmtRead({ ...r.main, value: v }, false)
   return (
     <figure className="m-0">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-1 text-12 text-ink-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-1 text-13 text-ink-2">
         <span className="inline-flex items-center gap-1.5"><span aria-hidden className="inline-block w-2.5 h-2.5 rounded-[2px] bg-ink-3" />발표값</span>
         <span className="inline-flex items-center gap-1.5"><span aria-hidden className="inline-block w-2.5 h-2.5 rounded-full border-2 border-up-fill" />컨센서스</span>
         <span className="text-ink-3">{r.main.word} · 최근 {rel.length}회</span>
@@ -123,7 +123,7 @@ export function ReleasesChart({ r }: { r: Read }) {
         {ticks.map(t => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={sy(t)} y2={sy(t)} className="stroke-line" strokeWidth={Math.abs(t) < 1e-9 ? 1.4 : 0.7} />
-            <text x={L - 6} y={sy(t) + 4} textAnchor="end" className="fill-ink-3 text-11">{fmt(t)}</text>
+            <text x={L - 6} y={sy(t) + 4} textAnchor="end" className="fill-ink-3 text-12">{fmt(t)}</text>
           </g>
         ))}
         {rel.map(([ref, a, c], i) => {
@@ -134,8 +134,8 @@ export function ReleasesChart({ r }: { r: Read }) {
             <g key={ref}>
               <rect x={cx - cw * 0.28} y={top} width={cw * 0.56} height={h} rx={2} className={last ? 'fill-ink-1' : 'fill-ink-3'} opacity={last ? 1 : 0.45} />
               {c != null && <circle cx={cx} cy={sy(c)} r={4} className="fill-card stroke-up-fill" strokeWidth={2} />}
-              <text x={cx} y={H - B + 16} textAnchor="middle" className="fill-ink-3 text-11">{refLabel(ref).replace(/월분$/, '월')}</text>
-              {last && <text x={cx} y={top - 6} textAnchor="middle" className="fill-ink-1 text-12 font-bold">{fmt(a as number)}</text>}
+              <text x={cx} y={H - B + 16} textAnchor="middle" className="fill-ink-3 text-12">{refLabel(ref).replace(/월분$/, '월')}</text>
+              {last && <text x={cx} y={top - 6} textAnchor="middle" className="fill-ink-1 text-13 font-bold">{fmt(a as number)}</text>}
             </g>
           )
         })}

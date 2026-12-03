@@ -83,16 +83,16 @@ export default function Commodities({ b, selId, setS }: BodyProps<CommoditiesBun
       {gp?.pct != null ? (
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline gap-2">
-            <span className="num text-24 font-bold text-ink-1">{`${gp.pct > 0 ? '+' : ''}${fmtNumber(gp.pct, 2)}%`}</span>
-            <span className="text-12 text-ink-2">국내 금이 국제 금보다 {gp.pct >= 0 ? '비쌈' : '쌈'}</span>
+            <span className="num text-22 font-bold text-ink-1">{`${gp.pct > 0 ? '+' : ''}${fmtNumber(gp.pct, 2)}%`}</span>
+            <span className="text-13 text-ink-2">국내 금이 국제 금보다 {gp.pct >= 0 ? '비쌈' : '쌈'}</span>
           </div>
-          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-12">
+          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-13">
             <dt className="text-ink-3">국내 금</dt><dd className="m-0 num text-ink-1">{fmtNumber(gp.krwPerG)}원/g</dd>
             <dt className="text-ink-3">국제 금</dt><dd className="m-0 num text-ink-1">{fmtNumber(gp.usdPerOz, 1)}$/oz</dd>
             <dt className="text-ink-3">달러/원</dt><dd className="m-0 num text-ink-1">{fmtNumber(gp.usdkrw, 2)}</dd>
             <dt className="text-ink-3">기준</dt><dd className="m-0 text-ink-2">{BASIS[gp.basis ?? ''] ?? gp.basis ?? '—'}</dd>
           </dl>
-          {gp.formula && <p className="m-0 text-11 text-ink-3">{gp.formula}</p>}
+          {gp.formula && <p className="m-0 text-12 text-ink-3">{gp.formula}</p>}
         </div>
       ) : <Empty>금 프리미엄 자료가 없습니다.</Empty>}
     </Panel>

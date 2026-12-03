@@ -45,11 +45,11 @@ export function FlowPanel({ name, short, pts, decimals, value, base, limit, cmp,
     <Panel className={className} title={title}>
       {fail ? <p className="m-0 text-13 text-ink-3">{fail}</p> : ov ? (
         <>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-12">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-13">
             <span className="inline-flex items-center gap-1.5 text-ink-1"><span aria-hidden className="w-4 h-0.5 bg-ink-1" />{name}</span>
             <span className="inline-flex items-center gap-1.5 text-ink-2"><span aria-hidden className="w-4 h-0.5 bg-ink-3" />{cmp!.name}</span>
-            <span className="text-11 text-ink-3">첫 날 = 100</span>
-            <button type="button" onClick={onCmpOff} className="ml-auto h-8 px-2 rounded-btn border border-line bg-card text-12 text-ink-2 hover:text-ink-1 cursor-pointer whitespace-nowrap">겹침 끄기</button>
+            <span className="text-12 text-ink-3">첫 날 = 100</span>
+            <button type="button" onClick={onCmpOff} className="ml-auto h-8 px-2 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-2 hover:text-ink-1 cursor-pointer whitespace-nowrap">겹침 끄기</button>
           </div>
           <LineChart label={`${name} · ${cmp!.name} 겹침`} name={short ?? name} periods={ov.main} compare={[{ name: cmp!.short ?? cmp!.name, periods: ov.other }]}
             period={p} onPeriod={setP} decimals={1} />
@@ -90,7 +90,7 @@ export function Related({ items, cmp, onCmp, canOverlay, title = '함께 볼 지
   if (!items.length) return null
   return (
     <section className="pc:col-span-12 flex flex-col gap-2" aria-label={title}>
-      <h2 className="m-0 text-14 font-bold text-ink-1">{title}</h2>
+      <h2 className="m-0 text-15 font-bold text-ink-1">{title}</h2>
       <div className="grid grid-cols-2 pc:grid-cols-4 gap-2">
         {items.map(({ reg: r, item: it }) => {
           const on = cmp === r.id
@@ -102,7 +102,7 @@ export function Related({ items, cmp, onCmp, canOverlay, title = '함께 볼 지
               </div>
               {canOverlay && !!it?.series?.length && (
                 <button type="button" onClick={() => onCmp(on ? '' : r.id)} aria-pressed={on}
-                  className={`h-8 rounded-btn border text-12 cursor-pointer whitespace-nowrap ${on ? 'border-accent bg-accent text-on-accent font-bold' : 'border-line bg-card text-ink-2 hover:text-ink-1'}`}>
+                  className={`h-8 rounded-btn border-0 text-13 cursor-pointer whitespace-nowrap ${on ? 'bg-ink-1 text-card font-bold' : 'bg-ink-1/6 text-ink-2 hover:text-ink-1'}`}>
                   {on ? '겹치는 중' : '겹쳐 보기'}
                 </button>
               )}

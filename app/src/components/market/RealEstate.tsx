@@ -107,7 +107,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
               <li key={it.id} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5 border-b border-line last:border-b-0">
                 <span className="text-13 text-ink-1">{it.short || it.label}</span>
                 <span className="flex items-baseline gap-2">
-                  <span className="num text-14 font-bold text-ink-1">{fmtNumber(scaled(it.value, it.scale), 0)}</span>
+                  <span className="num text-15 font-bold text-ink-1">{fmtNumber(scaled(it.value, it.scale), 0)}</span>
                   <ChangeText chg={it.change} pct={it.changePct} />
                   <AsOfBadge asOf={it.asOf} state={it.state} />
                 </span>
@@ -124,7 +124,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
             <>
               <LineChart key={kind} label={`${capLines.map(l => l.name).join('·')} 아파트 ${kindLabel}가격지수(기간 시작 100)`}
                 name={capLines[0].name} periods={capLines[0].periods} compare={capLines.slice(1)} decimals={1} />
-              {kind === 'jns' && <p className="m-0 mt-2 text-11 text-ink-3">전국 전세지수는 주택종합이라 아파트 시도와 겹치지 않았습니다.</p>}
+              {kind === 'jns' && <p className="m-0 mt-2 text-12 text-ink-3">전국 전세지수는 주택종합이라 아파트 시도와 겹치지 않았습니다.</p>}
             </>
           ) : <Empty>{SERIES_WAIT}</Empty>}
         </Panel>
@@ -146,7 +146,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
               { key: 'nat', label: '전국', value: nat },
               ...CAPITAL.map(c => ({ key: c.key, label: c.label, value: reg.get(c.key) ?? null })),
             ]} />
-            <p className="m-0 mt-2 text-11 text-ink-3">전국 = 아파트 매매지수 전월비, 시도 = 지역별 표</p>
+            <p className="m-0 mt-2 text-12 text-ink-3">전국 = 아파트 매매지수 전월비, 시도 = 지역별 표</p>
           </Panel>
         )
       },
@@ -160,10 +160,10 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
               <>
                 <Heatmap label="시도별 매매가격지수 전월비" minCell={72} cells={regions.map(x => ({ key: x.code, name: x.name ?? x.code, value: x.chgPct }))}
                   onPick={c => setPick(c.key)} />
-                <p className="m-0 mt-2 text-11 text-ink-3">시도를 누르면 그 지역의 지수 흐름이 차트에 나옵니다.</p>
+                <p className="m-0 mt-2 text-12 text-ink-3">시도를 누르면 그 지역의 지수 흐름이 차트에 나옵니다.</p>
                 {vw?.regionSub?.items[pick] && (
                   <button type="button" onClick={() => { setSido(pick); setV('sigungu') }}
-                    className="mt-2 h-8 px-3 rounded-btn border border-line bg-card text-13 text-ink-2 hover:text-ink-1 cursor-pointer">{name} 시군구 표 보기</button>
+                    className="mt-2 h-8 px-3 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-2 hover:text-ink-1 cursor-pointer">{name} 시군구 표 보기</button>
                 )}
               </>
             ) : <Empty>시도 자료가 없습니다.</Empty>}
@@ -191,8 +191,8 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
         const area = vw?.regionSub?.items[sido]
         return (
           <Panel className={cls} title={`${area?.name ?? ''} 시군구`} source={REGION_NOTE} asOf={area?.period} state={vw?.regionSub?.state}>
-            <label className="flex items-center gap-2 mb-3 text-12 text-ink-2">시도
-              <select value={sido} onChange={e => setSido(e.target.value)} className="h-8 px-2 rounded-btn border border-line bg-card text-13 text-ink-1">
+            <label className="flex items-center gap-2 mb-3 text-13 text-ink-2">시도
+              <select value={sido} onChange={e => setSido(e.target.value)} className="h-8 px-2 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-1">
                 {subKeys.map(k => <option key={k} value={k}>{vw!.regionSub!.items[k].name ?? k}</option>)}
               </select>
             </label>
@@ -207,7 +207,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
         const us = (id: string) => pool.get(id)
         const pair = (k: string, label: string, krV: number | null | undefined, usV: number | null | undefined) => (
           <div key={k}>
-            <p className="m-0 mb-1 text-12 text-ink-2">{label}</p>
+            <p className="m-0 mb-1 text-13 text-ink-2">{label}</p>
             <DivergingBars decimals={2} label={`한·미 ${label}`} bars={[{ key: 'kr', label: '한국', value: krV ?? null }, { key: 'us', label: '미국', value: usV ?? null }]} />
           </div>
         )

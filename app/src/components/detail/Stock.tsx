@@ -34,7 +34,7 @@ type CorpEvent = { date: string; code: string; kind?: string; title?: string; de
 type DomBundle = { views?: { corpEvents?: { asOf?: string | null; state?: string; items?: CorpEvent[] } } }
 const CORP_KIND: Record<string, string> = { dividend: '배당', earnings: '실적' }
 const dartUrl = (rcpNo: string) => `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${encodeURIComponent(rcpNo)}`
-const CHIP = 'inline-flex items-center gap-1 min-h-7 px-2.5 py-0.5 rounded-chip border border-line text-12 text-ink-2 [overflow-wrap:anywhere]'
+const CHIP = 'inline-flex items-center gap-1 min-h-7 px-2.5 py-0.5 rounded-chip bg-ink-1/6 text-13 text-ink-2 [overflow-wrap:anywhere]'
 
 type Info = {
   row?: StockRow; flow?: StockFlow; flowState?: string; columns?: string[]; related: { reg: RegRow; item?: StripItem }[]
@@ -101,7 +101,7 @@ export default function StockDetail({ id }: { id: string }) {
   const row = info?.row
   const name = row?.name ?? (kr ? id : chart?.name ?? id)
   const mentions = useMemo(() => (posts ? merMentions(posts, merNames(kr, id, kr ? row?.name : row?.name ?? chart?.name, row?.short)) : []), [posts, kr, row, chart?.name, id])
-  if (!info) return <p className="m-0 text-14 text-ink-3">불러오는 중</p>
+  if (!info) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
 
   // 지금 값: 묶음 행이 있으면 그것(화면 다른 곳과 같은 값), 없으면 일봉 끝값.
   // 일봉이 있는데 행에 기준 시각이 없거나 행 날짜가 일봉 마지막 체결 날짜보다 앞이면(이어 쓴 지난 목록) 일봉 쪽. 행 기준 시각은 묶음 보기의 asOf(상승 · 하락 · ETF 포함).
@@ -128,21 +128,21 @@ export default function StockDetail({ id }: { id: string }) {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
-        <p className="m-0 text-12 text-ink-3">
+        <p className="m-0 text-13 text-ink-3">
           <span className="num">{id}</span> · {market}{info.rank != null && <> · 거래대금 <span className="num">{info.rank}</span>위</>}
         </p>
         <div className="flex items-center gap-2">
-          <h1 className="m-0 text-24 font-bold text-ink-1 [overflow-wrap:anywhere]">{name}</h1>
+          <h1 className="m-0 text-22 font-bold text-ink-1 [overflow-wrap:anywhere]">{name}</h1>
           <WatchStar on={watch.has(id)} onToggle={() => watch.toggle(id)} label={name} />
         </div>
         <NumBlock value={price} decimals={decimals} size="L" />
-        {price != null && <p className={`m-0 num text-14 ${DIR_TEXT[dir]}`}>{changeLine(chg, pct, decimals, kr ? '원' : '달러')}</p>}
-        <p className="m-0 text-12 text-ink-3">
+        {price != null && <p className={`m-0 num text-15 ${DIR_TEXT[dir]}`}>{changeLine(chg, pct, decimals, kr ? '원' : '달러')}</p>}
+        <p className="m-0 text-13 text-ink-3">
           어제보다{basis?.asOf && <> · <AsOfBadge {...basis} /></>}{info.mkLabel && <> · {info.mkLabel}</>}
         </p>
         {/* 기준 시각은 머리 한 곳 — 거래대금 · 거래량 시각이 머리 배지와 같은 글자면 다시 적지 않는다 */}
         {(amt != null || vol) && (
-          <p className="m-0 text-12 text-ink-3">
+          <p className="m-0 text-13 text-ink-3">
             {amt != null && <>거래대금 <span className="num">{amt >= 1e12 ? `${fmtNumber(amt / 1e12, 2)}조` : `${fmtNumber(amt / 1e8, 0)}억`}</span>{row!.amountAt && !sameAsHead(row!.amountAt) && <> <AsOfBadge asOf={row!.amountAt.asOf} state={row!.amountAt.state} liveUntil={row!.amountAt.liveUntil} /></>}</>}
             {amt != null && vol && ' · '}
             {vol && <>거래량 <span className="num">{fmtShares(vol.value)}</span>
@@ -157,7 +157,7 @@ export default function StockDetail({ id }: { id: string }) {
           <p className="m-0 text-13 text-ink-1">{why.line}</p>
           <ul aria-label="근거" className="m-0 mt-2 p-0 list-none flex flex-wrap gap-1.5">
             {why.refs.map((r, i) => {
-              const body = <>{r.kind && <span className="text-ink-3">{r.kind}</span>}{r.label}</>
+              const body = <>{r.kind && <span className="shrink-0 whitespace-nowrap text-ink-3">{r.kind}</span>}{r.label}</>
               return <li key={i}>{r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer" className={`${CHIP} no-underline hover:text-ink-1`}>{body}</a> : <span className={CHIP}>{body}</span>}</li>
             })}
           </ul>
@@ -166,7 +166,7 @@ export default function StockDetail({ id }: { id: string }) {
 
       {/* D7: 수급 · 왜 움직였나 자료가 둘 다 이 종목에 없으면 한 줄로 알린다(칸을 말없이 숨기지 않는다) */}
       {!why && !(f && f.investor.length > 0) && (
-        <p className="m-0 text-12 text-ink-3">수집 대상이 아닌 종목입니다 — 시세 · 차트 · 알림은 그대로 됩니다</p>
+        <p className="m-0 text-13 text-ink-3">수집 대상이 아닌 종목입니다 — 시세 · 차트 · 알림은 그대로 됩니다</p>
       )}
 
       <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
@@ -184,11 +184,11 @@ export default function StockDetail({ id }: { id: string }) {
                   <li key={`${e.rcpNo ?? e.date}-${i}`} className="py-1.5 border-b border-line last:border-b-0">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-13">
                       <Pill tone="o">{CORP_KIND[e.kind ?? ''] ?? '공시'}</Pill>
-                      <span className="num text-12 text-ink-3">{shortDate(e.date)}</span>
+                      <span className="num text-13 text-ink-3">{shortDate(e.date)}</span>
                       {e.title && <span className="text-ink-1">{e.title}</span>}
                     </div>
                     {(e.detail || e.rcpNo) && (
-                      <p className="m-0 mt-0.5 text-12 text-ink-3 [overflow-wrap:anywhere]">
+                      <p className="m-0 mt-0.5 text-13 text-ink-3 [overflow-wrap:anywhere]">
                         {e.detail}{e.detail && e.rcpNo ? ' · ' : ''}
                         {e.rcpNo && <a href={dartUrl(e.rcpNo)} target="_blank" rel="noopener noreferrer" className="text-ink-2 hover:text-ink-1">원문</a>}
                       </p>
@@ -210,7 +210,7 @@ export default function StockDetail({ id }: { id: string }) {
                       <dt className="text-ink-3">{label}</dt>
                       <dd className="m-0 text-right num text-ink-1">
                         {f[key] == null ? '—' : `${key === 'program' && f[key]! > 0 ? '+' : ''}${fmtNumber(f[key])}주`}
-                        {d && <span className="ml-1 text-11 text-ink-3">{shortDate(d)}</span>}
+                        {d && <span className="ml-1 text-12 text-ink-3">{shortDate(d)}</span>}
                       </dd>
                     </Fragment>
                   )
@@ -230,8 +230,8 @@ export default function StockDetail({ id }: { id: string }) {
                 <li key={`${m.title}-${m.date}`} className="py-1.5 border-b border-line last:border-b-0">
                   {m.href ? <a href={m.href} target="_blank" rel="noopener noreferrer" className="block text-13 text-ink-1 no-underline hover:underline [overflow-wrap:anywhere]">{m.title}</a>
                     : <span className="block text-13 text-ink-1 [overflow-wrap:anywhere]">{m.title}</span>}
-                  {m.date && <span className="num text-11 text-ink-3">{shortDate(m.date)}</span>}
-                  {m.snip && <p className="m-0 mt-0.5 text-12 text-ink-2 [overflow-wrap:anywhere]">{m.snip[0]}<b className="text-ink-1">{m.snip[1]}</b>{m.snip[2]}</p>}
+                  {m.date && <span className="num text-12 text-ink-3">{shortDate(m.date)}</span>}
+                  {m.snip && <p className="m-0 mt-0.5 text-13 text-ink-2 [overflow-wrap:anywhere]">{m.snip[0]}<b className="text-ink-1">{m.snip[1]}</b>{m.snip[2]}</p>}
                 </li>
               ))}
             </ul>

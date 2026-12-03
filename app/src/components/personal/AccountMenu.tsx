@@ -33,13 +33,13 @@ export function AccountMenu() {
   return (
     <div ref={box} className="relative">
       <button type="button" onClick={() => (open ? close() : setOpen(true))} aria-haspopup="menu" aria-expanded={open} aria-label={`${me.name} 메뉴`} title={me.name}
-        className="size-8 ml-1 inline-flex items-center justify-center rounded-chip border border-line bg-bg text-13 font-bold text-ink-1 cursor-pointer">
+        className="size-8 ml-1 inline-flex items-center justify-center rounded-full border border-line bg-bg text-13 font-bold text-ink-1 cursor-pointer">
         {[...me.name][0] ?? '?'}
       </button>
       {open && (
         <div role="menu" aria-label="내 메뉴" className="absolute right-0 top-full mt-2 z-50 w-64 max-w-[calc(100vw-2rem)] py-1 rounded-card border border-line bg-card shadow-lg">
           <p className="m-0 px-3 py-2 text-13 text-ink-1 border-b border-line [overflow-wrap:anywhere]">
-            <b>{me.name}</b> <span className="text-12 text-ink-3">{me.role === 'owner' ? '마스터' : '멤버'}</span>
+            <b>{me.name}</b> <span className="text-13 text-ink-3">{me.role === 'owner' ? '마스터' : '멤버'}</span>
           </p>
           <Link to="/settings" role="menuitem" onClick={close} className={ITEM}>내 계정</Link>
           {me.role === 'owner' && <Link to="/members" role="menuitem" onClick={close} className={ITEM}>멤버 관리</Link>}
@@ -47,7 +47,7 @@ export function AccountMenu() {
             <button type="button" role="menuitem" onClick={() => setSure(true)} className={`${ITEM} border-t border-line`}>이 기기에서 나가기</button>
           ) : (
             <div className="px-3 py-2 border-t border-line flex flex-col gap-2">
-              <p role="alert" className="m-0 text-12 text-ink-2">이 기기에서 나가면 앱키를 다시 넣어야 합니다. 기기 안 기록은 남습니다.</p>
+              <p role="alert" className="m-0 text-13 text-ink-2">이 기기에서 나가면 앱키를 다시 넣어야 합니다. 기기 안 기록은 남습니다.</p>
               <div className="flex gap-2">
                 <button type="button" disabled={busy} onClick={() => void leave()} className={BTN}>{busy ? '나가는 중' : '나가기'}</button>
                 <button type="button" disabled={busy} onClick={() => setSure(false)} className={BTN2}>그만두기</button>

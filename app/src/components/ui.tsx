@@ -1,4 +1,5 @@
-// 공통 부품 — 화면은 이 부품과 토큰 클래스만 쓴다. 색 띠 상자·그림자·그라데이션 금지.
+// 공통 부품 — 화면은 이 부품과 토큰 클래스만 쓴다. 카드 테두리 · 그림자 · 그라데이션 금지(판 2 과제 1 — tokens.css 머리 주석).
+// 구역 = Card(폰은 화면 끝까지 차고 위 띠 8px 로 갈림, PC 는 띠 색 바탕 위 흰 상자) · 구역 안 묶음 = fill-box(app.css) · 고르기 = 칩(SegBar).
 // 장 상태 줄(MarketLine) · 값 시각 줄(DataTime) · 칸막이(Boundary)도 여기 — 홈 · 시장 머리와 패널 · 화면 단위가 같이 쓴다.
 import { Component, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import { RotateCw, TriangleAlert } from 'lucide-react'
@@ -8,28 +9,34 @@ import { countUse } from '../lib/usage'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 
-/** 카드 상자. dense = 안쪽 여백 12(띠 카드처럼 좁은 칸), 기본 16. */
-export function Card({ title, children, dense, className = '' }: { title?: ReactNode; children: ReactNode; dense?: boolean; className?: string }) {
+/**
+ * 구역 상자(토스 짜임). 폰(<980): 화면 끝까지 차고(main 여백 24 를 되돌림) 위에 8px 띠 — 구역 사이 띠는 이것 하나로 생긴다.
+ * PC: 띠 색 바탕 위 흰 상자, 둥글기 16, 테두리 없음.
+ * box = 홀로 선 상자(입장 · PIN · 다른 상자 안) — 끝까지 차지 않고 띠도 없다. dense = 구역 안 작은 값 칸(채움 상자).
+ */
+export const SECTION = 'ecom-card bg-card max-pc:-mx-6 max-pc:px-6 max-pc:pt-6 max-pc:pb-2 max-pc:border-t-8 max-pc:border-band pc:rounded-card pc:p-5'
+export function Card({ title, children, dense, box, className = '' }: { title?: ReactNode; children: ReactNode; dense?: boolean; box?: boolean; className?: string }) {
+  const cls = dense ? 'fill-box p-3' : box ? 'ecom-card bg-card rounded-card p-5' : SECTION
   return (
-    <section className={`bg-card border border-line rounded-card ${dense ? 'p-3' : 'p-4'} ${className}`}>
-      {title != null && <h3 className="m-0 mb-3 text-14 font-bold text-ink-1">{title}</h3>}
+    <section className={`${cls} ${className}`}>
+      {title != null && <h3 className="m-0 mb-3 text-17 font-bold text-ink-1">{title}</h3>}
       {children}
     </section>
   )
 }
 
-/** 큰 숫자 한 덩어리: L 24 · M 18 · S 14, 등락은 그 아래 한 줄. */
-const NUM_SIZE = { L: 'text-24', M: 'text-18', S: 'text-14' } as const
+/** 큰 숫자 한 덩어리: L 28(토스 큰 가격) · M 17 · S 15, 등락은 그 아래 한 줄. */
+const NUM_SIZE = { L: 'text-28', M: 'text-17', S: 'text-15' } as const
 export function NumBlock({ value, decimals = 0, chg, pct, size = 'M', unit }: {
   value: number | null | undefined; decimals?: number; chg?: number | null; pct?: number | null; size?: keyof typeof NUM_SIZE; unit?: string
 }) {
   return (
     <div className="min-w-0">
       <div className={`num font-bold leading-tight text-ink-1 ${NUM_SIZE[size]}`}>
-        {fmtNumber(value, decimals)}{unit && <span className="ml-0.5 text-12 font-normal text-ink-3">{unit}</span>}
+        {fmtNumber(value, decimals)}{unit && <span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span>}
       </div>
       {chg !== undefined && (
-        <div className={`num text-12 mt-1 ${DIR_TEXT[changeDir(chg, decimals)]}`}>{fmtChange(chg, pct, decimals)}</div>
+        <div className={`num text-13 mt-1 ${DIR_TEXT[changeDir(chg, decimals)]}`}>{fmtChange(chg, pct, decimals)}</div>
       )}
     </div>
   )
@@ -63,7 +70,7 @@ export function AsOfBadge({ asOf, state, liveUntil, filled, now = new Date(), ce
   const c = cell && ctx ? cellLabel(kind, asOf || '', now, ctx) : null
   if (c && !c.text) return null
   const tone = kind === 'delayed' || c?.late ? 'text-warn' : 'text-ink-3'
-  return <span className={`num text-11 ${tone}`} title={kind === 'filled' ? '이번에 못 받아 직전 값을 이어 쓴 값' : undefined}>{c ? c.text : asOfLabel(kind, asOf || '', now, krOpenDay(), ctx)}</span>
+  return <span className={`num text-12 ${tone}`} title={kind === 'filled' ? '이번에 못 받아 직전 값을 이어 쓴 값' : undefined}>{c ? c.text : asOfLabel(kind, asOf || '', now, krOpenDay(), ctx)}</span>
 }
 
 /**
@@ -87,8 +94,8 @@ export function MarketLine({ market }: { market: Market | null | undefined }) {
   return (
     <>
       {lines.map(l => (
-        <span key={l.key} className="inline-flex items-center gap-1.5 min-h-6 px-2.5 py-0.5 rounded-chip border border-line bg-card text-12 text-ink-2 tabular-nums">
-          <span aria-hidden className={`size-2 shrink-0 rounded-chip ${l.on ? 'bg-ok' : 'bg-ink-3'}`} />
+        <span key={l.key} className="inline-flex items-center gap-1.5 min-h-6 px-2.5 py-0.5 rounded-chip bg-ink-1/6 text-13 text-ink-2 tabular-nums">
+          <span aria-hidden className={`size-2 shrink-0 rounded-full ${l.on ? 'bg-ok' : 'bg-ink-3'}`} />
           {l.text}
         </span>
       ))}
@@ -104,11 +111,11 @@ export function DataTime({ cachedAt, failed }: { cachedAt?: string | null; faile
   const meta = useMeta()
   const at = (iso: string) => { const [d, hm] = mdHm(iso).split(' '); return hm && d === mdHm(new Date()).split(' ')[0] ? hm : `${d}${hm ? ` ${hm}` : ''}` }
   if (cachedAt !== undefined) {
-    return <span className="ml-auto text-12 text-warn">{cachedAt ? <span className="num">{at(cachedAt)} 값 · </span> : null}{failed ? '새 값을 받지 못했습니다' : '새 값 받는 중'}</span>
+    return <span className="ml-auto text-13 text-warn">{cachedAt ? <span className="num">{at(cachedAt)} 값 · </span> : null}{failed ? '새 값을 받지 못했습니다' : '새 값 받는 중'}</span>
   }
   if (!meta?.dataUpdated) return null
   const next = meta.nextAt && Date.parse(meta.nextAt) > Date.now() ? at(meta.nextAt) : ''
-  return <span className="ml-auto num text-12 text-ink-3">{at(meta.dataUpdated)} 값{next && ` · 다음 ${next}`}</span>
+  return <span className="ml-auto num text-13 text-ink-3">{at(meta.dataUpdated)} 값{next && ` · 다음 ${next}`}</span>
 }
 
 /**
@@ -129,7 +136,7 @@ export class Boundary extends Component<{ where: string; screen?: boolean; reset
         <TriangleAlert size={16} aria-hidden className="shrink-0 text-warn" />
         {this.props.screen ? '이 화면' : '이 부분'}을 그리지 못했습니다
         <button type="button" onClick={() => this.setState(s => ({ err: false, n: s.n + 1 }))}
-          className="inline-flex items-center gap-1 h-8 px-3 rounded-btn text-13 border border-line bg-card text-ink-1 cursor-pointer">
+          className="inline-flex items-center gap-1 h-8 px-3 rounded-chip text-13 border-0 bg-ink-1/6 text-ink-1 cursor-pointer">
           <RotateCw size={14} aria-hidden />다시 시도
         </button>
       </div>
@@ -140,8 +147,11 @@ export class Boundary extends Component<{ where: string; screen?: boolean; reset
 /**
  * 고르기 버튼 줄. 한 줄에 7개까지만 둔다(넘치면 줄이 바뀐다 — 8개 이상이면 묶음을 나눌 것).
  * scroll = 줄을 바꾸지 않고 한 줄 가로 스크롤(좁은 화면의 자산군 줄). 가려진 쪽 끝을 흐리게 하고, 고른 버튼을 줄 가운데로 민다.
- * 선택 = 검정 바탕·700. 왼쪽·오른쪽 화살표로 옮긴다(라디오 묶음과 같은 키보드 규칙).
+ * 칩(토스 짜임): 꺼짐 = 옅은 회색 채움(글 색 6% — 흰 구역 · 띠 바탕 어디서나 보인다) · 고름 = 글 색 채움 + 흰 글자 · 700. 테두리 없음.
+ * 왼쪽·오른쪽 화살표로 옮긴다(라디오 묶음과 같은 키보드 규칙).
  */
+export const CHIP_ON = 'bg-ink-1 text-card font-bold'
+export const CHIP_OFF = 'bg-ink-1/6 text-ink-2 hover:text-ink-1'
 export function SegBar<T extends string>({ options, value, onChange, label, scroll }: {
   options: readonly { key: T; label: string }[]; value: T; onChange: (key: T) => void; label: string; scroll?: boolean
 }) {
@@ -187,7 +197,7 @@ export function SegBar<T extends string>({ options, value, onChange, label, scro
         return (
           <button key={o.key} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.key)}
-            className={`h-8 px-3 rounded-btn text-13 whitespace-nowrap border ${on ? 'bg-accent text-on-accent border-accent font-bold' : 'bg-card text-ink-2 border-line hover:text-ink-1'}`}>
+            className={`h-8 px-3 rounded-chip text-13 whitespace-nowrap border-0 cursor-pointer ${on ? CHIP_ON : CHIP_OFF}`}>
             {o.label}
           </button>
         )
@@ -199,7 +209,7 @@ export function SegBar<T extends string>({ options, value, onChange, label, scro
 /** 상태 표시 알약: x 돌파(빨강) · n 주시(주황) · o 해당 없음(회색) · g 정상(초록). 테두리만 칠한다. */
 const PILL = { x: 'text-up', n: 'text-warn', o: 'text-ink-3', g: 'text-ok' } as const
 export function Pill({ tone, children }: { tone: keyof typeof PILL; children: ReactNode }) {
-  return <span className={`inline-flex items-center h-5 px-2 rounded-chip border border-current text-11 whitespace-nowrap ${PILL[tone]}`}>{children}</span>
+  return <span className={`inline-flex items-center h-5 px-2 rounded-chip border border-current text-12 whitespace-nowrap ${PILL[tone]}`}>{children}</span>
 }
 
 /** 아래에서 올라오는 시트 자리. 브라우저 기본 dialog 를 써서 Esc·초점 가두기를 그대로 얻는다. */
@@ -213,10 +223,11 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
   }, [open])
   return (
     <dialog ref={ref} onClose={onClose} aria-label={title}
-      className="m-0 mt-auto w-full max-w-none max-h-[80dvh] bg-card text-ink-1 border border-line rounded-t-card p-4 backdrop:bg-ink-1/40">
+      className="m-0 mt-auto w-full max-w-none max-h-[80dvh] bg-card text-ink-1 border-0 rounded-t-[22px] px-6 pt-2.5 pb-6 backdrop:bg-ink-1/45 pc:mx-auto pc:max-w-[560px] pc:mb-auto pc:rounded-card">
+      <div aria-hidden className="mx-auto mb-3 h-1 w-9 rounded-full bg-faint pc:hidden" />
       <div className="flex items-center justify-between mb-3">
-        <h2 className="m-0 text-14 font-bold">{title}</h2>
-        <button type="button" onClick={onClose} className="h-8 px-3 rounded-btn text-13 border border-line bg-card text-ink-2">닫기</button>
+        <h2 className="m-0 text-17 font-bold">{title}</h2>
+        <button type="button" onClick={onClose} className="h-8 px-3 rounded-chip text-13 border-0 bg-ink-1/6 text-ink-2 cursor-pointer">닫기</button>
       </div>
       {children}
     </dialog>

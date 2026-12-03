@@ -17,7 +17,7 @@ export function emphasize(text: string): ReactNode {
 
 /** 묶음 brief + 근거 칸(C3 — 아직 없는 묶음도 있다). */
 type BriefData = NonNullable<HomeBundle['brief']> & { day?: string; items?: unknown; sources?: unknown; dropped?: unknown; check?: unknown }
-const NAV = 'inline-flex items-center gap-0.5 h-8 px-1.5 rounded-btn border-0 bg-transparent cursor-pointer text-12 font-normal text-ink-2 hover:text-ink-1'
+const NAV = 'inline-flex items-center gap-0.5 h-8 px-1.5 rounded-btn border-0 bg-transparent cursor-pointer text-13 font-normal text-ink-2 hover:text-ink-1'
 
 export default function Brief({ brief, children }: { brief?: BriefData | null; children?: ReactNode }) {
   const today = kstDay()
@@ -52,7 +52,7 @@ export default function Brief({ brief, children }: { brief?: BriefData | null; c
   return (
     <section aria-labelledby="home-brief" className="-mt-2 max-w-[44em]">
       <div className="mb-1 flex flex-wrap items-center gap-x-2">
-        <h2 id="home-brief" className="m-0 flex flex-wrap items-baseline gap-x-2 text-12 font-bold text-ink-2">
+        <h2 id="home-brief" className="m-0 flex flex-wrap items-baseline gap-x-2 text-13 font-bold text-ink-2">
           AI 요약{head && <span className="num font-normal text-ink-3">{head} 작성</span>}
         </h2>
         {runs.length > 1 && (
@@ -68,22 +68,22 @@ export default function Brief({ brief, children }: { brief?: BriefData | null; c
             {items.map((it, k) => (
               <li key={k} className={k >= 2 && !open ? 'hidden pc:list-item' : undefined}>
                 {emphasize(it.text)}
-                {it.refs.length > 0 && <span className="num ml-1 text-11 text-ink-3">{it.refs.map(n => `[${n}]`).join('')}</span>}
+                {it.refs.length > 0 && <span className="num ml-1 text-12 text-ink-3">{it.refs.map(n => `[${n}]`).join('')}</span>}
               </li>
             ))}
           </ul>
           {(rest > 0 || srcs.length > 0 || chk) && (
             <button type="button" onClick={() => setOpen(o => !o)} aria-expanded={open}
-              className="pc:hidden inline-flex items-center gap-1 h-8 mt-1 px-0 border-0 bg-transparent cursor-pointer text-12 text-ink-2 hover:text-ink-1">
+              className="pc:hidden inline-flex items-center gap-1 h-8 mt-1 px-0 border-0 bg-transparent cursor-pointer text-13 text-ink-2 hover:text-ink-1">
               {open ? '접기' : <>{rest > 0 && <>외 <span className="num">{rest}</span>줄 · </>}근거 <span className="num">{srcs.length}</span></>}
               <ChevronDown size={14} aria-hidden className={open ? 'rotate-180' : ''} />
             </button>
           )}
           {(chk || srcs.length > 0) && (
             <div className={`${open ? '' : 'hidden pc:block'} mt-2 flex flex-col gap-1`}>
-              {chk && <p className="m-0 text-12 text-ink-3">{chk}</p>}
+              {chk && <p className="m-0 text-13 text-ink-3">{chk}</p>}
               {srcs.length > 0 && (
-                <ol aria-label="근거" className="m-0 p-0 list-none flex flex-col gap-1 text-12">
+                <ol aria-label="근거" className="m-0 p-0 list-none flex flex-col gap-1 text-13">
                   {srcs.map(s => (
                     <li key={s.n} className="flex items-baseline gap-2 min-w-0">
                       <span className="num w-7 shrink-0 text-ink-3">[{s.n}]</span>
@@ -99,7 +99,7 @@ export default function Brief({ brief, children }: { brief?: BriefData | null; c
               )}
             </div>
           )}
-          <p className="m-0 mt-2 text-11 text-ink-3">AI 요약은 참고용이며 숫자는 근거 값이 기준입니다</p>
+          <p className="m-0 mt-2 text-12 text-ink-3">AI 요약은 참고용이며 숫자는 근거 값이 기준입니다</p>
         </>
       ) : lines.length ? (
         <ul className="m-0 pl-5 list-disc marker:text-ink-3 flex flex-col gap-1 text-13 text-ink-2">

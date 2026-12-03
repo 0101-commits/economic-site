@@ -89,7 +89,7 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
           <Field label="값">
             <span className="flex items-center gap-1.5 min-w-0">
               <input className={INPUT} value={value} onChange={e => setValue(e.target.value)} inputMode="decimal" />
-              {unit && <span className="shrink-0 text-12 text-ink-3">{unit}</span>}
+              {unit && <span className="shrink-0 text-13 text-ink-3">{unit}</span>}
             </span>
           </Field>
         </div>
@@ -100,14 +100,14 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
           <SegBar label="움직임 크기" value={strength === 'huge' ? 'huge' : 'big'} onChange={setStrength}
             options={[{ key: 'big' as Strength, label: `±${tiers[0]}%부터${tierN ? ` · 1년 ${tierN[0]}회` : ''}` },
               ...(tiers.length > 1 ? [{ key: 'huge' as Strength, label: `±${tiers[1]}%부터${tierN ? ` · 1년 ${tierN[1]}회` : ''}` }] : [])]} />
-          <p className="m-0 mt-1 text-12 text-ink-3">단계({tiers.map(t => `±${t}%`).join(' · ')})를 넘을 때마다 한 번. 맨 위 단계는 {LV.alarm}입니다.</p>
+          <p className="m-0 mt-1 text-13 text-ink-3">단계({tiers.map(t => `±${t}%`).join(' · ')})를 넘을 때마다 한 번. 맨 위 단계는 {LV.alarm}입니다.</p>
         </Row>
       )}
       {swing && !tiers && (
         <Row label="세기">
           <SegBar label="세기" value={strength} onChange={setStrength}
             options={STRENGTH_OPTS.map(o => ({ ...o, label: counts?.[o.key] != null ? `${o.label} · 1년 ${counts[o.key]}회` : o.label }))} />
-          {counts && <p className="m-0 mt-1 text-12 text-ink-3">{new Set(Object.values(counts)).size === 1
+          {counts && <p className="m-0 mt-1 text-13 text-ink-3">{new Set(Object.values(counts)).size === 1
             ? '지난 1년 하루 등락이 그 세기를 넘은 날 수입니다. 이 지표는 변동이 커서 세 세기 모두 상한 5%에서 걸립니다 — 세기를 바꿔도 횟수가 같습니다.'
             : '지난 1년 하루 등락이 그 세기를 넘은 날 수입니다.'}</p>}
         </Row>
@@ -115,16 +115,16 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
       <Row label="등급"><SegBar label="등급" options={levelChoices(base).map(l => ({ key: l, label: LV[l] }))} value={(level || base) as Level} onChange={setLevel} /></Row>
       <Row label="반복">
         <SegBar label="반복" options={REPEAT_OPTS} value={repeat} onChange={setRepeat} />
-        <p className="m-0 mt-1 text-12 text-ink-3">{repeatNote(ev.id, repeat)}{repeat === 'once' ? ' 알림 화면에서 「다시 켜기」로 다시 켭니다.' : ''}</p>
+        <p className="m-0 mt-1 text-13 text-ink-3">{repeatNote(ev.id, repeat)}{repeat === 'once' ? ' 알림 화면에서 「다시 켜기」로 다시 켭니다.' : ''}</p>
       </Row>
       <Switch on={ring} onChange={setRing} label="폰 알림으로 받기(끄면 알림 기록에만 남음)" />
-      {had && <p className="m-0 text-12 text-ink-3">이 사건의 조건이 이미 있어 저장하면 그것을 바꿉니다.</p>}
+      {had && <p className="m-0 text-13 text-ink-3">이 사건의 조건이 이미 있어 저장하면 그것을 바꿉니다.</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="submit" className={BTN}>조건 저장</button>
-        <span role="alert" className="text-12 text-warn">{err}</span>
-        {!err && note && <span role="status" className="text-12 text-ink-2">{note}</span>}
+        <span role="alert" className="text-13 text-warn">{err}</span>
+        {!err && note && <span role="status" className="text-13 text-ink-2">{note}</span>}
       </div>
-      <Link to={`/alerts?v=cond&id=${encodeURIComponent(id)}`} className="self-start text-12 text-ink-2 no-underline hover:text-ink-1">알림 화면에서 이름 붙여 만들기</Link>
+      <Link to={`/alerts?v=cond&id=${encodeURIComponent(id)}`} className="self-start text-13 text-ink-2 no-underline hover:text-ink-1">알림 화면에서 이름 붙여 만들기</Link>
     </form>
   )
 }
