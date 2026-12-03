@@ -354,10 +354,12 @@ jobs:
           "
 
       # 📑 종목 펀더멘털 (fundamentals.json) — 일일 풀런에서만. 관심목록(alerts_config.json
-      # tracking) 대상 KR=OpenDART / US=yfinance. 키 미설정·개별 실패 = 기존 값 보존.
+      # tracking) + 배당·실적 일정 대상 + 시가총액 · 거래대금 상위 주식(판 2 과제 8) KR=OpenDART / US=yfinance.
+      # 키 미설정·개별 실패 = 기존 값 보존. 3일 안에 받은 종목은 다시 받지 않는다(첫 런만 ~60종목 × 4호출).
       - name: Fetch fundamentals (일일 런)
         if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily' || github.event_name == 'workflow_dispatch')
         continue-on-error: true
+        timeout-minutes: 8
         env:
           OPENDART_API_KEY: ${{ secrets.OPENDART_API_KEY }}
         run: python scripts/fetch_fundamentals.py
