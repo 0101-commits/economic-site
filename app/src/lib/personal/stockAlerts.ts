@@ -55,8 +55,8 @@ export function putCond(alerts: AlertCond[], a: AlertCond, cur?: number | null):
 
 // ── 종목 알림 시트 ─────────────────────────────────────
 /** 시트의 켬 · 끔 줄(사전 사건). 국내 종목만 — 미국 종목은 가격 변동만(eventsFor). */
-export type Kind = 'F1' | 'D5' | 'F2'
-export const KINDS: Kind[] = ['F1', 'D5', 'F2']
+export type Kind = 'F1' | 'F4' | 'D5' | 'F2'
+export const KINDS: Kind[] = ['F1', 'F4', 'D5', 'F2']
 export type Level1 = { dir: 'up' | 'down'; value: number }
 export type StockForm = { pct: { on: boolean; value: number }; levels: Level1[]; kinds: Record<Kind, boolean> }
 export const PCT_DEFAULT = 3
@@ -122,15 +122,16 @@ export function applyStockForm(alerts: AlertCond[], code: string, form: StockFor
     if (typeof a !== 'string') add(armU1(a, cur, [], undefined, now))
   }
 
-  // 사전 사건 줄(D5 · F1 · F2)
+  // 사전 사건 줄(D5 · F1 · F2 · F4)
   for (const k of shown) {
     if (form.kinds[k] === was.kinds[k]) continue
     const old = next.find(a => a.event === k && a.target === code)
     if (form.kinds[k]) {
       const level: Level = old?.level === 'alarm' ? 'alarm' : 'alert'
+      const base: Level = k === 'F4' ? 'record' : 'notice'           // 사전 등급(F4 뉴스 = 기록, 나머지 = 안내)
       if (old) next = next.map(a => (a === old ? { ...old, level, ring: true, enabled: true } : a))
       else {
-        const a = makeCond({ event: k, target: code, repeat: 'each', ring: true, level, base: 'notice' }, mkId())
+        const a = makeCond({ event: k, target: code, repeat: 'each', ring: true, level, base }, mkId())
         if (typeof a !== 'string') add(a)
       }
     } else next = next.filter(a => !(a.event === k && a.target === code))

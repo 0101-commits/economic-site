@@ -613,6 +613,38 @@ def movers_record(ctx: Context, ev: dict) -> list[Hit]:
         fields={"name": r.get("name")}) for r in rows[:3]])
 
 
+@judge("stock_news_new")
+def stock_news_new(ctx: Context, ev: dict) -> list[Hit]:
+    """F4 — 종목 기사(data.stockNews — stock_reasons.py: 제목에 종목 이름이 든 24시간 안 기사, 대상 ≤30종목)의 그날 첫 기사.
+    종목마다 하루 한 번(asOf = 날짜 → 같은 날 두 번째 기사는 _unseen 이 거른다). 오늘(KST) 기사만 본다 — 어제 저녁 기사가
+    아침 첫 런에 「새 뉴스」로 울리지 않게. 사전 등급은 기록 — 종목 알림 시트에서 켠 사람만(등급 alert + ring 조건) 울린다."""
+    today = _today(ctx)
+    names = {}
+    listed = _read_json(os.path.join(ctx.root, "bundles", "stocks-kr.json")) or {}
+    for r in listed.get("rows") or []:
+        if isinstance(r, list) and len(r) >= 2:
+            names[str(r[0])] = r[1]
+    hits = []
+    for code, arts in ((ctx.data.get("stockNews") or {}).get("items") or {}).items():
+        todays = []
+        for a in arts if isinstance(arts, list) else []:
+            try:
+                at = dt.datetime.fromisoformat(str((a or {}).get("at")))
+            except ValueError:
+                continue
+            if at.tzinfo is None:
+                at = at.replace(tzinfo=KST)
+            if at.astimezone(KST).date() == today and (a.get("title") or "").strip():
+                todays.append((at, a))
+        if not todays:
+            continue
+        at, a = max(todays, key=lambda x: x[0])                 # 그날 가장 새 기사 한 건
+        hits.append(Hit(target=str(code), dir="new", value=a["title"].strip(), unit="", asOf=today.isoformat(),
+                        fresh="live", fields={"name": names.get(str(code)) or str(code), "headline": a["title"].strip(),
+                                              "news_src": a.get("src") or a.get("source") or "", "news_url": a.get("url") or ""}))
+    return _unseen(ctx, ev, hits)
+
+
 # ── G 렌즈 · 메르 ────────────────────────────────────────────────────────
 @judge("regime_change")
 def regime_change(ctx: Context, ev: dict) -> list[Hit]:

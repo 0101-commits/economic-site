@@ -1,6 +1,6 @@
 // 종목 알림 시트(판 2 과제 10 — 카카오페이 「받고 싶은 알림」 켬 · 끔, 네이버페이 「어제보다 ± n%」 단계, 토스 현재가 대비 칩).
 // 저장은 지금 「내 조건」 그대로(lib/personal/stockAlerts — 벨 시트와 같은 함수). 세부 조건은 「직접 입력」 = 지금 벨 시트.
-// 줄은 판정이 실제로 도는 것만 낸다: 가격 변동(U2 · U1 — 모든 종목), 국내 종목 실적 · 배당 공시(F1),
+// 줄은 판정이 실제로 도는 것만 낸다: 가격 변동(U2 · U1 — 모든 종목), 국내 종목 실적 · 배당 공시(F1) · 뉴스(F4 — 그날 첫 기사),
 // 수급(D5) · 거래소 지정(F2)은 수급을 모으는 종목(market-flows views.stocks)일 때만.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -19,6 +19,7 @@ const dict = dictJson as unknown as Dict
 const PCT_MIN = 1, PCT_MAX = 30
 const KIND_TEXT: Record<Kind, { title: string; desc: string }> = {
   F1: { title: '실적 · 배당 공시', desc: '실적이나 배당 공시가 나오면' },
+  F4: { title: '뉴스', desc: '제목에 종목 이름이 든 기사가 나오면(하루 한 번)' },
   D5: { title: '수급', desc: '외국인이 사다가 팔거나, 팔다가 사면' },
   F2: { title: '거래소 지정', desc: '투자 주의 · 경고 같은 지정이 바뀌면' },
 }
@@ -56,7 +57,7 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
       if (Object.values(b.views ?? {}).some(v => v?.items?.some?.(x => x.code === id && x.isEtf))) setEtf(true)
     }, () => {})
   }, [id, kr])
-  const kinds: Kind[] = kr ? [...(etf ? [] : (['F1'] as Kind[])), ...(mine ? (['D5', 'F2'] as Kind[]) : [])] : []
+  const kinds: Kind[] = kr ? [...(etf ? [] : (['F1', 'F4'] as Kind[])), ...(mine ? (['D5', 'F2'] as Kind[]) : [])] : []
   const s = readPrefs().settings
   const quiet = s.package === 'quiet'
   const offFam = kinds.some(k => s.families[k === 'D5' ? 'D' : 'F'] === false)
@@ -121,13 +122,13 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
       ))}
       {kr && (
         <div className="flex flex-col gap-1 text-12 text-ink-3">
-          {!etf && <p className="m-0">공시는 OpenDART에서 거래대금 상위 등 30개 종목만 봐요(ETF 제외).</p>}
+          {!etf && <p className="m-0">공시 · 뉴스는 거래대금 상위 등 30개 종목만 봐요(ETF 제외).</p>}
           {tracked != null && !mine && <p className="m-0">수급 · 거래소 지정 알림은 수급을 모으는 {tracked}개 종목만 돼요.</p>}
         </div>
       )}
       {(quiet || offFam) && kinds.length > 0 && (
         <p className="m-0 text-13 text-warn">
-          {quiet ? `알림 양이 「${pkgName}」이라 공시 · 수급 · 거래소 지정은 기록에만 남아요. ` : '꺼 둔 알림 종류가 있어 일부 줄은 기록에만 남아요. '}
+          {quiet ? `알림 양이 「${pkgName}」이라 공시 · 뉴스 · 수급 · 거래소 지정은 기록에만 남아요. ` : '꺼 둔 알림 종류가 있어 일부 줄은 기록에만 남아요. '}
           <Link to="/alerts?v=cond" className="text-ink-2 hover:text-ink-1">알림 설정</Link>
         </p>
       )}
