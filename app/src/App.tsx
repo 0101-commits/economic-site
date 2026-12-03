@@ -225,7 +225,7 @@ function Shell() {
 
       {note && !welcome && (
         <div className="bg-card border-b border-line">
-          <div role="status" className="mx-auto max-w-[1200px] px-4 py-2 flex flex-wrap items-center gap-2 text-13 text-ink-1">
+          <div role="status" className="mx-auto max-w-[1366px] pc:px-6 px-4 py-2 flex flex-wrap items-center gap-2 text-13 text-ink-1">
             <RotateCw size={16} aria-hidden className="shrink-0 text-ink-3" />
             <span className="min-w-0 flex-1">{note}</span>
             <button type="button" onClick={clearNote} className="h-8 px-3 rounded-btn text-13 border-0 bg-ink-1/6 text-ink-2 hover:text-ink-1 cursor-pointer">닫기</button>
