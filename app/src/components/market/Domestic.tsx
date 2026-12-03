@@ -5,13 +5,15 @@ import { useNavigate } from 'react-router-dom'
 import type { Flows, Stock, StripItem } from '../../lib/bundle'
 import { fmtNumber, fmtPct, fmtShares, mdHm, shortDate } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
-import { AsOfBadge, Pill, SegBar } from '../ui'
+import { AsOfBadge, Pill, SegBar, Switch } from '../ui'
+import { useHideLev } from '../../lib/hideLev'
+import { isLevInv } from '../../lib/signals'
 import { DivergingBars, Heatmap } from '../charts'
 import { More, Panel, RankTable, type Col } from '../panels'
 import { BigChart, ChangeText, counted, Empty, MarketGrid, poolOf, Toc, type Block, type BodyProps } from './parts'
 import { derivedSeries } from './calc'
 
-type Mover = Stock & { volume?: number | null }
+export type Mover = Stock & { volume?: number | null; isEtf?: boolean }
 type Breadth = { up?: number; down?: number; flat?: number; limitUp?: number; limitDown?: number; as_of?: string }
 type Halt = { id: string; type: string; market?: string; stage?: number; direction?: string; reason?: string; triggeredAt?: string; resumeAt?: string | null; endOfDay?: boolean; resolvedAt?: string | null }
 /** 기준 시각 한 벌(묶음 칸의 asOf · state · liveUntil). */
@@ -58,7 +60,7 @@ const CORP_KIND: Record<string, string> = { dividend: '배당', earnings: '실�
 const dartUrl = (rcpNo: string) => `https://dart.fss.or.kr/dsaf001/main.do?rcpNo=${encodeURIComponent(rcpNo)}`
 
 /** 상승·하락 목록. 묶음의 kospi·kosdaq 목록에 두 시장이 섞여 오므로 합친 뒤 종목의 market 으로 다시 거른다. */
-function movers(v: DomesticBundle['views'], kind: 'gainers' | 'losers', scope: Scope): Mover[] {
+export function movers(v: DomesticBundle['views'], kind: 'gainers' | 'losers', scope: Scope): Mover[] {
   if (scope === 'etf') return v?.etf?.[kind] ?? []
   const seen = new Set<string>()
   const all = [...(v?.[kind]?.kospi ?? []), ...(v?.[kind]?.kosdaq ?? [])].filter(x => !seen.has(x.code) && !!seen.add(x.code))
@@ -132,6 +134,9 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
   const [, setV] = useViewParam<View>('v', 'amount', VIEWS.map(o => o.key))
   const [sector, setSector] = useState<{ name: string; value: number | null } | null>(null)
   const toStock = useToStock()
+  const [hideLev, setHideLev] = useHideLev()
+  // 레버리지 · 인버스 숨김(발견 순위와 같은 설정) — 거래대금 · 체결 · 상승 · 하락 목록에 건다
+  const lev = <R extends { name: string }>(rows: R[]) => (hideLev ? rows.filter(x => !isLevInv(x.name)) : rows)
   const vw = b.views
   const inv = vw?.flows
   const invCol = (k: string) => (inv?.columns ?? ['date', 'foreign', 'inst', 'retail']).indexOf(k)
@@ -192,7 +197,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
   const panels: Record<View, (cls: string, primary: boolean) => ReactNode> = {
     amount: (cls, primary) => {
       const items = vw?.amount?.items ?? []
-      const rows = items.filter(x => (m === 'etf' ? x.isEtf : !MARKET[m] || x.market === MARKET[m]))
+      const rows = lev(items.filter(x => (m === 'etf' ? x.isEtf : !MARKET[m] || x.market === MARKET[m])))
       return (
         <Panel className={cls} title={`거래대금 상위 · ${scopeName}`} asOf={vw?.amount?.asOf} state={vw?.amount?.state} liveUntil={vw?.amount?.liveUntil} fold={!primary}>
           {rows.length ? <RankTable label="거래대금 상위 종목" cols={amountCols} rows={rows.slice(0, primary ? 20 : 10)} rowKey={r => r.code} onPick={toStock} />
@@ -202,7 +207,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
     },
     toss: (cls, primary) => {
       const t = vw?.tossAmount
-      const rows = (t?.items ?? []).filter(x => (m === 'etf' ? x.isEtf : !MARKET[m] || x.market === MARKET[m]))
+      const rows = lev((t?.items ?? []).filter(x => (m === 'etf' ? x.isEtf : !MARKET[m] || x.market === MARKET[m])))
       return (
         <Panel className={cls} title={`체결 Top20 · ${scopeName}`} source="토스증권 체결 기준" asOf={t?.asOf} state={t?.state} liveUntil={t?.liveUntil} fold={!primary}>
           {rows.length ? <RankTable label="토스 체결 상위 종목" cols={tossCols} rows={rows} rowKey={r => r.code} onPick={toStock} />
@@ -214,8 +219,8 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
     volume: krxPanel('volume'),
     high52: krxPanel('high52'),
     low52: krxPanel('low52'),
-    gainers: (cls, primary) => <MoverPanel cls={cls} primary={primary} all={m === 'all'} title={`상승 · ${scopeName}`} rows={movers(vw, 'gainers', m)} at={moverAt(vw, 'gainers', m)} />,
-    losers: (cls, primary) => <MoverPanel cls={cls} primary={primary} all={m === 'all'} title={`하락 · ${scopeName}`} rows={movers(vw, 'losers', m)} at={moverAt(vw, 'losers', m)} />,
+    gainers: (cls, primary) => <MoverPanel cls={cls} primary={primary} all={m === 'all'} title={`상승 · ${scopeName}`} rows={lev(movers(vw, 'gainers', m))} at={moverAt(vw, 'gainers', m)} />,
+    losers: (cls, primary) => <MoverPanel cls={cls} primary={primary} all={m === 'all'} title={`하락 · ${scopeName}`} rows={lev(movers(vw, 'losers', m))} at={moverAt(vw, 'losers', m)} />,
     sectors: (cls, primary) => (
       <Panel className={cls} title={`업종 ${vw?.sectors?.items.length ?? ''}`} asOf={vw?.sectors?.asOf} state={vw?.sectors?.state} fold={!primary}>
         {vw?.sectors?.items.length ? (
@@ -288,7 +293,10 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
 
   return (
     <>
-      <SegBar label="범위" options={SCOPES} value={m} onChange={counted('국내 범위', SCOPES, setM)} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <SegBar label="범위" options={SCOPES} value={m} onChange={counted('국내 범위', SCOPES, setM)} />
+        <Switch on={hideLev} onChange={setHideLev} label="레버리지 · 인버스 숨김" />
+      </div>
       <Toc where="국내" items={views} onPick={setV} />
       {m === 'etf' && <p className="m-0 text-13 text-ink-3">ETF 는 시가총액 · 거래량 · 52주 신고가 · 신저가 순위가 없습니다(KRX 주식 일별표 기준).</p>}
       <MarketGrid blocks={[['big', cls => <BigChart className={cls} item={sel} />], ...views.map((o): [string, Block] => [o.key, panels[o.key]]), ['corp', corpPanel]]} />

@@ -1,5 +1,6 @@
 // 시장 — 기획안 v4 4장. 머리(장 상태 줄 · 값 시각) → 자산군 버튼 7(a=) → 지표 띠(s=) → 자산군별 보기 바(v=, 범위·나라 m=) → 격자(PC 12열 / 모바일 1열).
 // 판 2: 위 탭 셋(t=) — 한눈에(자산군 본문 + 맨 아래 분위기 5칸, 홈 묶음) · 뉴스(과제 5, components/market/NewsTab) · 일정(홈 묶음 일정 + 거시 달력 길).
+// 판 2 과제 6: 띠 아래 자산군 한 줄(묶음 line — 규칙 문장), 국내는 「오늘 시황 한 장」(components/market/Today) — PC 는 왼쪽 띠 · 오른쪽 한 장 두 단.
 // 자산군마다 묶음 하나(bundles/market-<이름>.json)만 받는다. 한 번 받은 묶음은 bundle.ts 가 기억해 다시 고르면 그 자리에서 바뀐다.
 import { useEffect, useState, type ComponentType } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -9,6 +10,8 @@ import { useWatch } from '../lib/watch'
 import { DataTime, MarketLine, SegBar, TopTabs } from '../components/ui'
 import { Panel, StripCard } from '../components/panels'
 import { MoodGrid } from '../components/home/parts'
+import { RankMini, TodayCard } from '../components/market/Today'
+import type { DomesticBundle } from '../components/market/Domestic'
 import type { BodyProps, MarketBundle } from '../components/market/parts'
 import Domestic from '../components/market/Domestic'
 import Global from '../components/market/Global'
@@ -65,6 +68,9 @@ export default function Market() {
   const mk = ok?.market
   const selId = s || ok?.strip[0]?.id || ''
   const Body = def.Body as ComponentType<BodyProps<never>>
+  const line = (ok as (MarketBundle & { line?: { pc?: string; mobile?: string } }) | null)?.line?.pc
+  // 국내만 두 단(왼쪽 띠 · 한 줄, 오른쪽 「오늘 시황 한 장」) — 홈 묶음이 와야 한 장을 그린다
+  const two = a === 'kr' && !!home
 
   return (
     <div className="flex flex-col gap-4">
@@ -89,11 +95,20 @@ export default function Market() {
       {b === 'err' ? <p className="m-0 text-15 text-ink-2">자료를 불러오지 못했습니다.</p>
         : !ok ? <p className="m-0 text-15 text-ink-3">불러오는 중</p> : (
           <>
-            <div className={`grid grid-cols-2 sm:grid-cols-3 ${STRIP_COLS[ok.strip.length] ?? 'pc:grid-cols-6'} gap-2`}>
-              {ok.strip.map(it => (
-                <StripCard key={it.id} item={it} selected={it.id === selId} onSelect={() => setS(it.id)}
-                  watched={watch.has(it.id)} onWatch={() => watch.toggle(it.id)} />
-              ))}
+            {/* 국내 두 단: 폰 = 띠 · 한 줄 → 시황 한 장 → 순위, PC = 왼쪽(띠 · 한 줄 / 순위) · 오른쪽(시황 한 장, 두 줄 걸침) */}
+            <div className={two ? 'grid grid-cols-1 pc:grid-cols-12 gap-4 items-start' : 'contents'}>
+              <div className={two ? 'pc:col-span-8 flex flex-col gap-3' : 'flex flex-col gap-3'}>
+                <div className={`grid grid-cols-2 sm:grid-cols-3 ${two ? 'pc:grid-cols-3' : STRIP_COLS[ok.strip.length] ?? 'pc:grid-cols-6'} gap-2`}>
+                  {ok.strip.map(it => (
+                    <StripCard key={it.id} item={it} selected={it.id === selId} onSelect={() => setS(it.id)}
+                      watched={watch.has(it.id)} onWatch={() => watch.toggle(it.id)} />
+                  ))}
+                </div>
+                {/* 자산군 한 줄(수집기 규칙 문장 — 값 · 방향 · 수급만, 새 숫자 없음) */}
+                {line && <p className="m-0 text-15 font-bold text-ink-1">{line}</p>}
+              </div>
+              {two && home && <TodayCard home={home} className="pc:col-span-4 pc:row-span-2" />}
+              {two && <RankMini b={ok as DomesticBundle} className="pc:col-span-8" />}
             </div>
             <Body key={a} b={ok as never} selId={selId} setS={setS} />
           </>
