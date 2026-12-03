@@ -57,8 +57,17 @@ def _kakao_count_today(ledger) -> int:
     return sum(1 for r in ledger.rows if (r.get("sent") or {}).get("kakao"))
 
 
+_KST = dt.timezone(dt.timedelta(hours=9))
+
+
+def _kst_date(ts: dt.datetime) -> dt.date:
+    return (ts if ts.tzinfo else ts.replace(tzinfo=_KST)).astimezone(_KST).date()
+
+
 def in_cooldown(row: dict, ev: dict, history: list[dict], rung_only: bool = False) -> bool:
     """사전 cooldown {per:[…], days:N} — 같은 묶음 키로 N일 안에 나간 행이 있으면 참.
+    days=1 은 굴러가는 24시간이 아니라 **같은 KST 날짜**(2026-12-03: 12-01 11:54 울린 코스피가 12-02 09:45 의 같은 방향
+    +3.1% 를 막았다). 이틀 이상(7·365 …)은 종전대로 굴러가는 창.
     rung_only = 울림(푸시 · 카톡 · 경보 디스코드)만 센다(울림 판정용). 경보는 경보만 센다 — 같은 날 2.5σ 알림 뒤의
     3σ 경보 격상을 막지 않게."""
     cd = ev.get("cooldown") or {}
@@ -73,7 +82,8 @@ def in_cooldown(row: dict, ev: dict, history: list[dict], rung_only: bool = Fals
     if any(v is None for v in me):
         return False                                   # 묶음 키를 모르면 막지 않는다(옛 행 · 값 없는 판정) — None 끼리 같다고 보지 않는다
     try:
-        since = dt.datetime.fromisoformat(row["ts"]) - dt.timedelta(days=days)
+        now = dt.datetime.fromisoformat(row["ts"])
+        since = now - dt.timedelta(days=days)
     except (KeyError, ValueError):
         return False
     for r in history:
@@ -89,7 +99,8 @@ def in_cooldown(row: dict, ev: dict, history: list[dict], rung_only: bool = Fals
         if not (rang if rung_only else (rang or s.get("discord") or s.get("memo"))):
             continue
         try:
-            if dt.datetime.fromisoformat(r["ts"]) >= since:
+            then = dt.datetime.fromisoformat(r["ts"])
+            if (_kst_date(then) == _kst_date(now)) if days == 1 else (then >= since):
                 return True
         except (KeyError, ValueError):
             continue

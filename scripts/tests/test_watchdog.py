@@ -586,3 +586,15 @@ def test_main_survives_recovery_check_crash(monkeypatch):
         raise RuntimeError("x")
     calls = _main_calls(monkeypatch, [("Y", "끊김")], boom)
     assert len(calls) == 1 and "✅ 회복" not in calls[0][1], calls
+
+
+def test_kakao_daily_not_watched_under_alerts_v2(monkeypatch):
+    """알림 v2(ALERTS_V2=1)에서는 Worker 가 kakao-daily 를 깨우지 않는다 — 런이 없는 게 정상이라 침묵 감시를 끈다."""
+    wf = next(w for w in W.WATCH if w[0] == "kakao-daily.yml")
+    import datetime
+    noon = datetime.datetime(2026, 12, 2, 12, 0, tzinfo=W.KST)           # 평일 낮 — 슬롯 시간대
+    monkeypatch.delenv("ALERTS_V2", raising=False)
+    assert W._threshold(wf, noon) is not None
+    monkeypatch.setenv("ALERTS_V2", "1")
+    assert W._threshold(wf, noon) is None
+    assert "ALERTS_V2: ${{ vars.ALERTS_V2" in WATCHDOG_YML                  # 워크플로가 변수를 넘긴다

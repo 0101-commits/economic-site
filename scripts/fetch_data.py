@@ -1273,6 +1273,8 @@ def _krx_a19(data, prev):
         if mk == "kosdaq":
             g, l = _krx_movers(parsed) if parsed else ([], [])
             for key, lst in (("kosdaqGainers", g), ("kosdaqLosers", l)):
+                if (data["stockMovers"].get(key) or [{}])[0].get("as_of") == _kr_session_date()                         and str(data["sources"].get(f"stockMovers.{key}", "")).startswith(_TOSS_SRC):
+                    continue    # 토스 스냅샷(오늘 거래일)이 이미 채움 — KRX 전일 확정치로 덮지 않는다
                 # 판정표가 이 목록을 코스피 목록의 소스 라벨·FAILED 로 읽지 않게 경로별 소스를 단다
                 if _is_valid_mover_list(lst, allow_extreme=True):   # 공식 등락률 — 상한가 과반인 날이 실제로 있다
                     data["stockMovers"][key] = lst
@@ -1703,6 +1705,12 @@ def _naver_session():
     return sess
 
 
+def _is_daily_run():
+    """일일 런(KST 09·16·22시, workflow 가 AV_FETCH_FULL=1 을 건다)인가. 죽은 예비 경로(중계 Worker · allorigins ·
+    kr.investing — 7일 내내 매 런 연속 실패, 2026-12-03 감사)는 여기서만 부른다 — 풀·경량 런은 호출 자체를 하지 않는다."""
+    return os.environ.get("AV_FETCH_FULL", "").strip() in ("1", "true", "yes")
+
+
 def _get_via_proxies(target_url, headers=None, timeout=15, expect_json=True):
     """대상 URL 을 직접 호출하고, 실패 시 프록시 여러 개 순차 시도.
 
@@ -1712,12 +1720,13 @@ def _get_via_proxies(target_url, headers=None, timeout=15, expect_json=True):
     반환: 응답 JSON (또는 expect_json=False 일 때 raw text).
     """
     headers = headers or {}
-    candidates = [
-        target_url,
-        f"https://ecom-dashboard-proxy.e-hcg.workers.dev/?url={quote_plus(target_url)}",
-        # corsproxy.io(늘 403) · api.codetabs.com(늘 시간 초과)는 2026-11-04 뺐다 — 한 번도 성공한 적이 없다(1,000런+)
-        f"https://api.allorigins.win/raw?url={quote_plus(target_url)}",
-    ]
+    candidates = [target_url]
+    if _is_daily_run():        # 중계 Worker(HTTP 400) · allorigins(시간 초과) 는 일일 런에서만 — 풀·경량 런은 매번 헛호출이었다
+        candidates += [
+            f"https://ecom-dashboard-proxy.e-hcg.workers.dev/?url={quote_plus(target_url)}",
+            # corsproxy.io(늘 403) · api.codetabs.com(늘 시간 초과)는 2026-11-04 뺐다 — 한 번도 성공한 적이 없다(1,000런+)
+            f"https://api.allorigins.win/raw?url={quote_plus(target_url)}",
+        ]
     for url in candidates:
         try:
             r = requests.get(url, headers=headers, timeout=timeout)
@@ -1735,58 +1744,10 @@ def _get_via_proxies(target_url, headers=None, timeout=15, expect_json=True):
     return None
 
 
-def fetch_naver_api_movers(market="KOSPI", direction="up", top_n=10):
-    """네이버 증권 모바일 JSON API (m.stock.naver.com)로 등락 상위/하위 조회.
-
-    엔드포인트: https://m.stock.naver.com/api/stocks/{up|down}/{KOSPI|KOSDAQ}?page=1&pageSize=20 (2026-11-04 주소 변경)
-    응답 구조: {"stocks": [{"itemCode","stockName","closePrice","fluctuationsRatio", ...}]}
-
-    GHA 러너 IP 차단 회피 — 직접 호출 실패 시 저장소 Worker · allorigins.win 순차 시도.
-    """
-    market = market.upper()
-    market = "KOSDAQ" if market == "KOSDAQ" else "KOSPI"
-    direction = "up" if direction == "up" else "down"
-    headers = {
-        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
-                      "(KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
-        "Accept": "application/json,text/plain,*/*",
-        "Accept-Language": "ko-KR,ko;q=0.9",
-        "Referer": "https://m.stock.naver.com/",
-        "Origin":  "https://m.stock.naver.com",
-    }
-    today = datetime.now(KST).strftime("%Y-%m-%d")
-    targets = [
-        # 2026-11-04: 옛 모바일 주소(/api/stocks/exchange/{시장}/{방향})는 404 — 같은 응답 모양의 새 주소로 바꿨다
-        f"https://m.stock.naver.com/api/stocks/{direction}/{market}?page=1&pageSize=30",
-        f"https://api.stock.naver.com/stock/exchange/{market}/{direction}?page=1&pageSize=30",
-    ]
-    for url in targets:
-        data = _get_via_proxies(url, headers=headers, timeout=15, expect_json=True)
-        if not data:
-            log(f"[NaverAPI] {url} 모든 시도 실패")
-            continue
-        stocks = data.get("stocks") or data.get("result") or []
-        items = []
-        for s in stocks:
-            name = s.get("stockName") or s.get("name") or s.get("itemName") or ""
-            code = (s.get("itemCode") or s.get("code") or "").strip()
-            price = _parse_num(s.get("closePrice") or s.get("nowVal") or s.get("currentPrice"))
-            chg = _parse_num(s.get("fluctuationsRatio") or s.get("changeRate") or s.get("cttr"))
-            vol = _parse_num(s.get("accumulatedTradingVolume") or s.get("aq") or s.get("volume"))
-            if name and price and chg is not None:
-                items.append({"name": name.strip(), "code": code, "price": price, "chg": chg, "vol": vol or 0, "as_of": today})
-        if items:
-            log(f"[NaverAPI] {market} {direction} {len(items)}건 수집 성공 ({url.split('?')[0]})")
-            return items[:top_n]
-    log(f"[NaverAPI] {market} {direction} 모든 엔드포인트 실패")
-    return []
-
-
 def fetch_naver_stock_movers(market="kospi", top_n=10):
-    """네이버 금융 등락률 페이지/모바일 JSON API 통합 폴백.
+    """네이버 금융 등락률 페이지 폴백.
 
-    1차: m.stock.naver.com JSON API (CORS 친화적, 안정적)
-    2차: finance.naver.com HTML 스크래핑 (백업)
+    finance.naver.com HTML 스크래핑. (m.stock.naver.com 모바일 JSON 경로는 2026-11-12 이후 HTTP 400 만 받아 2026-12-03 삭제)
     """
     import re as _re
     market_lc = "kosdaq" if market == "kosdaq" else "kospi"
@@ -1794,15 +1755,7 @@ def fetch_naver_stock_movers(market="kospi", top_n=10):
     sosok = "1" if market == "kosdaq" else "0"
     today = datetime.now(KST).strftime("%Y-%m-%d")
 
-    # 1차: 모바일 JSON API
-    gainers = fetch_naver_api_movers(market_uc, "up", top_n)
-    losers  = fetch_naver_api_movers(market_uc, "down", top_n)
-    if gainers and losers:
-        log(f"[Naver] {market_uc} JSON API 성공 → 상승 {len(gainers)}건 / 하락 {len(losers)}건")
-        return gainers, losers
-
-    # 2차: HTML 스크래핑 폴백
-    log(f"[Naver] {market_uc} JSON API 실패 → HTML 스크래핑 시도")
+    log(f"[Naver] {market_uc} HTML 스크래핑 시도")
     sess = _naver_session()
 
     def _scrape(url):
@@ -2851,17 +2804,23 @@ def fetch_toss_stock_movers(top_n=10):
     return gainers, losers
 
 
-def _snapshot_kospi_movers(snap, today):
-    """PC 스냅샷의 코스피 등락상위 (상승, 하락). 오늘 거래일 목록만, KOSPI 행만 — 2026-10-02 이전 수집기는
+def _snapshot_movers(snap, today, market="KOSPI"):
+    """PC 스냅샷의 시장별 등락상위 (상승, 하락). 오늘 거래일 목록만, 그 시장 행만 — 2026-10-02 이전 수집기는
     코스닥을 kospi* 에 섞어 담았다(옛 스냅샷이 남아 있을 수 있다). 거른 뒤 모자라면 있는 만큼만."""
     sm = (snap or {}).get("stockMovers") or {}
+    mk = market.upper()
+    kg, kl = MOVER_MARKETS[mk.lower()]
 
     def pick(key):
         rows = sm.get(key) or []
         if not rows or not all(r.get("as_of") == today for r in rows):
             return None     # 어제 상한가를 오늘 화면에 올리면 그게 곧 오답이다
-        return [r for r in rows if r.get("market") == "KOSPI"] or None
-    return pick("kospiGainers"), pick("kospiLosers")
+        return [r for r in rows if r.get("market") == mk] or None
+    return pick(kg), pick(kl)
+
+
+def _snapshot_kospi_movers(snap, today):
+    return _snapshot_movers(snap, today, "KOSPI")
 
 
 def _investor_align_portal(inv, prev_daily=None, days=10, backfill=40):
@@ -5952,7 +5911,7 @@ def fetch_vkospi():
             "Accept": "text/html,application/xhtml+xml",
             "Accept-Language": "ko,en;q=0.8",
         }
-        for url in ("https://kr.investing.com/indices/kospi-volatility",):   # 영문판은 늘 403 — 뺐다(2026-11-04)
+        for url in (("https://kr.investing.com/indices/kospi-volatility",) if _is_daily_run() else ()):   # 영문판은 늘 403 — 뺐다(2026-11-04). 한국판도 늘 403 이라 일일 런에서만
             try:
                 r = requests.get(url, headers=headers, timeout=15)
                 if r.status_code != 200 or not r.text:
@@ -7485,6 +7444,13 @@ def build_data():
     if _is_valid_mover_list(_tl, allow_extreme=True):
         data["stockMovers"]["kospiLosers"] = _tl
         data["sources"].setdefault("stockMovers", "토스증권 Open API")
+    # 코스닥도 같은 스냅샷에서(오늘 거래일 목록만). 안 그러면 _krx_a19 가 KRX 전일 확정치로 채워
+    # 장중 내내 전 거래일 목록이 뜬다(2026-12-03 실측). 스냅샷이 없으면 아래 A19 가 종전대로 채운다.
+    _kg, _kl = _snapshot_movers(_toss_snapshot(), _kr_session_date(), "KOSDAQ")
+    for _key, _rows in (("kosdaqGainers", _kg), ("kosdaqLosers", _kl)):
+        if _is_valid_mover_list(_rows, allow_extreme=True):
+            data["stockMovers"][_key] = _rows
+            data["sources"][f"stockMovers.{_key}"] = _TOSS_SRC
     if not toss_api.enabled():
         log("[TOSS] TOSS_CLIENT_ID/SECRET 미설정 — 기존 소스 체인 사용")
 
@@ -9172,10 +9138,9 @@ def fetch_news_articles(query, count=5, timeout=10):
         "Accept": "application/rss+xml,application/xml,text/xml,*/*",
     }
     xml_text = None
-    candidates = [
-        rss_url,
-        f"https://api.allorigins.win/raw?url={quote_plus(rss_url)}",   # corsproxy · codetabs 는 늘 실패 — 뺐다(2026-11-04)
-    ]
+    candidates = [rss_url]
+    if _is_daily_run():        # allorigins 는 일일 런에서만(풀·경량 런은 매번 시간 초과) — corsproxy · codetabs 는 2026-11-04 뺐다
+        candidates.append(f"https://api.allorigins.win/raw?url={quote_plus(rss_url)}")
     for url in candidates:
         try:
             r = requests.get(url, timeout=timeout, headers=headers)
@@ -9284,10 +9249,9 @@ def fetch_bing_news_articles(query, count=5, timeout=10):
                       "(KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
         "Accept": "application/rss+xml,application/xml,text/xml,*/*",
     }
-    candidates = [
-        rss_url,
-        f"https://api.allorigins.win/raw?url={quote_plus(rss_url)}",   # corsproxy 는 늘 403 — 뺐다(2026-11-04)
-    ]
+    candidates = [rss_url]
+    if _is_daily_run():        # allorigins 는 일일 런에서만 — corsproxy 는 2026-11-04 뺐다
+        candidates.append(f"https://api.allorigins.win/raw?url={quote_plus(rss_url)}")
     xml_text = None
     for url in candidates:
         try:
@@ -10368,6 +10332,9 @@ def _light_toss(data):
     tg, tl = _snapshot_kospi_movers(snap, today)
     _put("stockMovers", "kospiGainers", tg if _is_valid_mover_list(tg, allow_extreme=True) else None)
     _put("stockMovers", "kospiLosers", tl if _is_valid_mover_list(tl, allow_extreme=True) else None)
+    kg, kl = _snapshot_movers(snap, today, "KOSDAQ")
+    _put("stockMovers", "kosdaqGainers", kg if _is_valid_mover_list(kg, allow_extreme=True) else None)
+    _put("stockMovers", "kosdaqLosers", kl if _is_valid_mover_list(kl, allow_extreme=True) else None)
     etf = snap.get("etfMovers") or {}
     for key in ("etfGainers", "etfLosers"):
         rows = etf.get(key)

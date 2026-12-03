@@ -106,6 +106,12 @@ await fire(Date.UTC(2026, 9, 10, 12, 6));
 check('토 12:05 · 12:06 → alerts-cron dispatch 1번', sent.map((x) => x[1]).join(','), 'alerts-cron');
 check('dispatch 주소', sent.length && sent[0][0].endsWith('/dispatches'), true);
 
+// 카톡 시황(kakao-daily) 깨움 — 알림 v2 에서는 전부 건너뛰어지는 런이라 기본은 보내지 않고, KAKAO_DAILY_DISPATCH=1 일 때만 보낸다.
+const slotAt = Date.UTC(2026, 9, 12, 3, 0);   // 월 12:00 KST — 카톡 슬롯(평일 07~22시) · 5분 틱
+const fireWith = async (ms, env) => { sent.length = 0; const w = []; await worker.scheduled({ cron: '* * * * *', scheduledTime: ms }, env, { waitUntil: (p) => w.push(p) }); await Promise.all(w); return sent.map((x) => x[1]); };
+check('카톡 슬롯 · 변수 없음 → kakao-send 안 보냄', (await fireWith(slotAt, { GH_DISPATCH_TOKEN: 't' })).includes('kakao-send'), false);
+check('카톡 슬롯 · KAKAO_DAILY_DISPATCH=1 → kakao-send 보냄', (await fireWith(slotAt + 5 * 60000, { GH_DISPATCH_TOKEN: 't', KAKAO_DAILY_DISPATCH: '1' })).includes('kakao-send'), true);
+
 // 발표 직후 풀 런(P4) — 미국 CPI 11/12 22:30 KST(13:30Z) + 같은 분 다른 발표 · 틀린 꼴은 무시
 const rel = ['2026-11-12T13:30Z', '2026-11-12T13:30Z', 'bad', 42];
 const ru = (h, m) => releaseWakeTicks(new Date(Date.UTC(2026, 10, 12, h, m)), rel).join(',');

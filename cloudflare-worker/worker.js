@@ -1835,7 +1835,11 @@ async function ghDispatch(env, eventType, payload, ua) {
   return false;
 }
 
+// 알림 v2(ALERTS_V2=1, 현재 운영)에서는 kakao-daily 자동 슬롯이 게이트에서 전부 건너뛰어진다 — 하루 약 285번 깨워도 런만
+// 쌓였다(2026-12 감사: 7일 2,037건 전부 skipped). 그래서 기본은 깨우지 않고, 알림 v2 를 끄고(ALERTS_V2=0) 현행 시황 발송으로
+// 되돌릴 때만 Worker 변수 KAKAO_DAILY_DISPATCH=1 로 켠다(watchdog 도 같은 ALERTS_V2 로 kakao-daily 감시를 끈다).
 async function triggerKakaoDispatch(env, cron) {
+  if (!env || String(env.KAKAO_DAILY_DISPATCH || '') !== '1') return true;   // 건너뜀 = 실패 아님(재시도 롤백 안 함)
   return ghDispatch(env, 'kakao-send', { cron: cron || '' }, 'ecom-kakao-cron');
 }
 

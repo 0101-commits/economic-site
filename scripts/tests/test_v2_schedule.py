@@ -158,3 +158,22 @@ def test_merge_sent_keeps_story_label():
     m = _merge_sent({"story": "2026-11-06:kr", "push": 1}, {"push": 0})
     assert m["story"] == "2026-11-06:kr" and m["push"] == 1
     assert _merge_sent({"push": 0}, {"story": "2026-11-06:us"})["story"] == "2026-11-06:us"
+
+
+def test_cooldown_days1_is_same_kst_date_not_rolling_24h(tmp_path):
+    """12-01 11:54 코스피 알림 뒤 12-02 09:45 같은 방향 +3.1% 는 이제 울린다(날짜가 바뀌었다). 같은 날은 여전히 막는다."""
+    led = Ledger(day=dt.date(2026, 12, 2), root=str(tmp_path))
+    prev = _row(1, ts="2026-12-01T11:54:00+09:00", day="2026-12-01"); prev["sent"]["push"] = 1
+    nxt = dict(_row(1, ts="2026-12-02T09:45:00+09:00", day="2026-12-02"))
+    assert schedule.in_cooldown(nxt, EV["A1"], [prev]) is False
+    assert len(schedule.plan([Decision(nxt, "alert", True)], led, _ctx(9, 45, dt.date(2026, 12, 2)), events_by_id=EV,
+                             history=[prev])) == 1
+    late = _row(1, ts="2026-12-01T23:50:00+09:00", day="2026-12-01"); late["sent"]["push"] = 1
+    same = dict(_row(1, ts="2026-12-01T00:10:00+09:00", day="2026-12-01"), key="A1:kospi1:up:2026-12-01b")
+    assert schedule.in_cooldown(same, EV["A1"], [late]) is True               # 같은 KST 날짜면 시각 순서와 무관하게 막는다
+    utc = _row(1, ts="2026-12-01T16:00:00+00:00", day="2026-12-02")           # = KST 12-02 01:00 — UTC 날짜로 보면 12-01
+    assert schedule.in_cooldown(utc, EV["A1"], [prev]) is False
+    # 이틀 이상 쿨다운은 종전대로 굴러가는 창
+    ev7 = {"id": "X", "cooldown": {"per": ["target", "dir"], "days": 7}}
+    old = _row(1, ts="2026-11-27T10:00:00+09:00", day="2026-11-27"); old["sent"]["push"] = 1
+    assert schedule.in_cooldown(nxt, ev7, [old]) is True

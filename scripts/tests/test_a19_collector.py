@@ -412,3 +412,17 @@ def test_rone_misread_tables_renamed_and_daily_table_probe(monkeypatch):
     monkeypatch.setenv("AV_FETCH_FULL", "")                              # 일일 런이 아니면 목록을 묻지 않는다
     fd.fetch_realestate_kr()
     assert ("", None, 1000) not in cats
+
+
+def test_a19_keeps_todays_toss_kosdaq_movers(monkeypatch):
+    """토스 스냅샷이 오늘 코스닥 목록을 채웠으면 KRX 전일 확정치로 덮지 않는다(2026-12-03)."""
+    _krx_env(monkeypatch, {"/sto/ksq_bydd_trd": KOSDAQ_ROWS, "/sto/stk_bydd_trd": KOSPI_ROWS})
+    monkeypatch.setattr(fd, "_kr_session_date", lambda: "2026-12-03")
+    toss = [{"name": "오늘", "as_of": "2026-12-03", "chg": 5.0, "price": 1000, "vol": 10, "market": "KOSDAQ"}]
+    data = _blank()
+    data["stockMovers"]["kosdaqGainers"] = toss
+    data["sources"]["stockMovers.kosdaqGainers"] = fd._TOSS_SRC
+    fd._krx_a19(data, prev={})
+    assert data["stockMovers"]["kosdaqGainers"] == toss
+    assert data["stockMovers"]["kosdaqLosers"][0]["name"] == "엡실론"    # 스냅샷이 없던 쪽은 KRX 로 채움
+    assert data["marketBreadth"]["kosdaq"]["as_of"] == "2026-09-29"     # 등락 종목 수는 KRX 일별표뿐(스냅샷에 없음)
