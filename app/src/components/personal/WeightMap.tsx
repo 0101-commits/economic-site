@@ -20,9 +20,9 @@ export function WeightMap({ cells, label }: { cells: { key: string; name: string
         return (
           <li key={c.key} title={tip} aria-label={tip} style={{ flex: `${c.weight} 1 0`, minWidth: 56, background: bg(step) }}
             className={`h-16 min-w-0 rounded-inner px-1 flex flex-col items-center justify-center text-center ${Math.abs(step) === 3 ? 'text-on-fill' : 'text-ink-1'}`}>
-            <span className="block w-full text-11 leading-tight ellipsis-ok">{c.name}</span>
-            <span className="block num text-11 font-bold">{fmtPct(c.value)}</span>
-            <span className="block num text-11">{`비중 ${fmtNumber(share, 0)}%`}</span>
+            <span className="block w-full text-12 leading-tight ellipsis-ok">{c.name}</span>
+            <span className="block num text-12 font-bold">{fmtPct(c.value)}</span>
+            <span className="block num text-12">{`비중 ${fmtNumber(share, 0)}%`}</span>
           </li>
         )
       })}

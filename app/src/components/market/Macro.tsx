@@ -40,14 +40,14 @@ function MacroCard({ it, on, onPick }: { it: MacroItem; on: boolean; onPick: () 
   const name = it.short || it.label
   return (
     <button type="button" onClick={onPick} aria-pressed={on}
-      className={`w-full h-full flex flex-col gap-1 p-3 text-left bg-card border rounded-card cursor-pointer ${on ? 'border-accent' : 'border-line'}`}>
+      className={`w-full h-full flex flex-col gap-1 p-3 text-left fill-box border-0 cursor-pointer ${on ? 'bg-accent-soft ring-[1.5px] ring-inset ring-accent' : ''}`}>
       <span className="flex items-baseline justify-between gap-2">
-        <span className="text-12 text-ink-2">{cn && <span className="mr-1 inline-flex align-middle"><Pill tone="o">{cn}</Pill></span>}{cn ? name.replace(`${cn} `, '') : name}</span>
+        <span className="text-13 text-ink-2">{cn && <span className="mr-1 inline-flex align-middle"><Pill tone="o">{cn}</Pill></span>}{cn ? name.replace(`${cn} `, '') : name}</span>
         <AsOfBadge asOf={it.asOf} state={it.state} />
       </span>
-      <span className="num text-18 font-bold leading-tight text-ink-1">{fmtNumber(v, it.decimals)}</span>
-      {it.unit && <span className="text-11 text-ink-3">{it.unit}</span>}
-      <span className="flex flex-wrap gap-x-3 text-11 text-ink-3">
+      <span className="num text-17 font-bold leading-tight text-ink-1">{fmtNumber(v, it.decimals)}</span>
+      {it.unit && <span className="text-12 text-ink-3">{it.unit}</span>}
+      <span className="flex flex-wrap gap-x-3 text-12 text-ink-3">
         <span>전월 <span className="num text-ink-2">{fmtNumber(prev, it.decimals)}</span></span>
         <span>전년 <span className="num text-ink-2">{fmtNumber(ya, it.decimals)}</span></span>
       </span>
@@ -76,13 +76,13 @@ const calCols = (today: string): Col<CalEv>[] => [
   { key: 'name', label: '일정', get: e => e.full, role: 'name', render: e => (
     <>
       {CNAME[(e.cc ?? '').toLowerCase()] && <span className="mr-1.5 inline-flex align-middle"><Pill tone="o">{CNAME[(e.cc ?? '').toLowerCase()]}</Pill></span>}
-      {e.name}{e.ref && <span className="ml-1 num text-11 text-ink-3">{refLabel(e.ref)}</span>}{!!e.stars && <span className="ml-1.5 text-11 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
+      {e.name}{e.ref && <span className="ml-1 num text-12 text-ink-3">{refLabel(e.ref)}</span>}{!!e.stars && <span className="ml-1.5 text-12 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
     </>
   ) },
   { key: 'prev', label: '지난 값', get: e => e.prev, num: true },
   { key: 'fore', label: '컨센서스', get: e => e.fore, num: true, role: 'change', render: e => (e.fore == null ? null : <><span className="md:hidden text-ink-3">컨센서스 </span>{e.fore}</>) },
   { key: 'act', label: '발표', get: e => e.act, num: true, role: 'value', render: e => (e.act != null ? <span className={`font-bold ${BEAT[String(e.beat)] ?? 'text-ink-1'}`}>{e.act}</span>
-    : uncollected(e, today) ? <span className="text-12 text-ink-3">미수집</span> : null) },
+    : uncollected(e, today) ? <span className="text-13 text-ink-3">미수집</span> : null) },
 ]
 
 /** 거시 「달력」: 나라 칩 · 월 격자(7열, 날짜 칸에 건수 · 별 3 점 = 그날 가장 높은 중요도, 오늘 테두리) · 그 달(누른 날) 목록. */
@@ -107,11 +107,11 @@ function CalendarPanel({ className, events, today }: { className: string; events
         <SegBar label="나라" options={nations} value={cc} onChange={k => { setCc(k); setDay(null) }} />
         <div className="flex items-center justify-between">
           <button type="button" className={navBtn} aria-label="이전 달" disabled={ym <= lo} onClick={() => move(-1)}><ChevronLeft size={16} aria-hidden /></button>
-          <span className="num text-14 font-bold text-ink-1">{ym.slice(0, 4)}년 {+ym.slice(5)}월</span>
+          <span className="num text-15 font-bold text-ink-1">{ym.slice(0, 4)}년 {+ym.slice(5)}월</span>
           <button type="button" className={navBtn} aria-label="다음 달" disabled={ym >= hi} onClick={() => move(1)}><ChevronRight size={16} aria-hidden /></button>
         </div>
         <div>
-          <div aria-hidden className="grid grid-cols-7 gap-1 mb-1 text-center text-11 text-ink-3">{WEEK.map(w => <span key={w}>{w}</span>)}</div>
+          <div aria-hidden className="grid grid-cols-7 gap-1 mb-1 text-center text-12 text-ink-3">{WEEK.map(w => <span key={w}>{w}</span>)}</div>
           <ol className="m-0 p-0 list-none grid grid-cols-7 gap-1" aria-label={`${+ym.slice(5)}월 달력`}>
             {monthCells(ym).map((d, i) => {
               if (!d) return <li key={`x${i}`} aria-hidden />
@@ -119,9 +119,9 @@ function CalendarPanel({ className, events, today }: { className: string; events
               const isToday = d === today, on = d === day
               const inner = (
                 <>
-                  <span className={`num text-12 ${isToday ? 'font-bold text-ink-1' : 'text-ink-2'}`}>{+d.slice(8)}</span>
-                  {n > 0 && <span className="num text-11 text-ink-1">{n}건</span>}
-                  {n > 0 && <span aria-hidden className="flex gap-0.5">{[1, 2, 3].map(k => <span key={k} className={`size-1.5 rounded-chip ${k <= top ? 'bg-ink-1' : 'bg-line'}`} />)}</span>}
+                  <span className={`num text-13 ${isToday ? 'font-bold text-ink-1' : 'text-ink-2'}`}>{+d.slice(8)}</span>
+                  {n > 0 && <span className="num text-12 text-ink-1">{n}건</span>}
+                  {n > 0 && <span aria-hidden className="flex gap-0.5">{[1, 2, 3].map(k => <span key={k} className={`size-1.5 rounded-full ${k <= top ? 'bg-ink-1' : 'bg-line'}`} />)}</span>}
                 </>
               )
               const box = `w-full h-16 flex flex-col items-center gap-0.5 pt-1 rounded-inner border ${on ? 'border-accent' : isToday ? 'border-ink-1' : 'border-transparent'}`
@@ -136,11 +136,11 @@ function CalendarPanel({ className, events, today }: { className: string; events
               )
             })}
           </ol>
-          {ym === lo && <p className="m-0 mt-1 text-11 text-ink-3">이 달은 <span className="num">{shortDate(dates[0])}</span>부터 실려 있습니다.</p>}
+          {ym === lo && <p className="m-0 mt-1 text-12 text-ink-3">이 달은 <span className="num">{shortDate(dates[0])}</span>부터 실려 있습니다.</p>}
         </div>
-        <div className="flex items-center gap-2 text-12 text-ink-2">
+        <div className="flex items-center gap-2 text-13 text-ink-2">
           <span>{day ? `${shortDate(day)} 일정` : `${+ym.slice(5)}월 일정`} <span className="num">{rows.length}</span>건</span>
-          {day && <button type="button" onClick={() => setDay(null)} className="h-8 px-0 border-0 bg-transparent cursor-pointer text-12 text-ink-2 hover:text-ink-1 underline">이 달 전체</button>}
+          {day && <button type="button" onClick={() => setDay(null)} className="h-8 px-0 border-0 bg-transparent cursor-pointer text-13 text-ink-2 hover:text-ink-1 underline">이 달 전체</button>}
         </div>
         {rows.length ? <RankTable key={`${ym}-${day}-${cc}`} label="경제 일정" cols={calCols(today ?? '')} rows={rows} rowKey={e => `${e.date}-${e.time}-${e.full}`} />
           : <Empty>이 달에 실린 일정이 없습니다.</Empty>}

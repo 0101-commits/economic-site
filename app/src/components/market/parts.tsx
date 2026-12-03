@@ -26,13 +26,13 @@ export const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' }
 export function ChangeText({ chg, pct, decimals = 2, suffix = '' }: { chg?: number | null; pct?: number | null; decimals?: number; suffix?: string }) {
   const dir = changeDir(pct ?? chg, pct != null ? 2 : decimals)
   const text = pct != null ? fmtPct(pct) : chg == null ? '—' : `${fmtChange(chg, null, decimals)}${suffix}`
-  return <span className={`num text-12 ${DIR_TEXT[dir]}`}>{text}</span>
+  return <span className={`num text-13 ${DIR_TEXT[dir]}`}>{text}</span>
 }
 
 export const Empty = ({ children }: { children: ReactNode }) => <p className="m-0 text-13 text-ink-3">{children}</p>
 
 export function MoreLink({ to, children }: { to: string; children: ReactNode }) {
-  return <Link to={to} className="inline-flex items-center text-12 text-ink-2 no-underline hover:text-ink-1">{children}<ChevronRight size={14} aria-hidden /></Link>
+  return <Link to={to} className="inline-flex items-center text-13 text-ink-2 no-underline hover:text-ink-1">{children}<ChevronRight size={14} aria-hidden /></Link>
 }
 
 /** 띠 + 보기 칸을 id 로 합친다. 같은 id 면 뒤 목록 칸(시계열 있음)을 앞 칸(작은 차트·이유) 위에 덮는다. */
@@ -130,14 +130,14 @@ export function NewsPanel({ topic, n, more, title, className = '' }: { topic?: s
             <li key={x.url} className="py-1.5 border-b border-line last:border-b-0">
               {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="block text-13 text-ink-1 no-underline hover:underline [overflow-wrap:anywhere]">{x.title}</a>
                 : <span className="block text-13 text-ink-1 [overflow-wrap:anywhere]">{x.title}</span>}
-              <span className="text-11 text-ink-3">{x.source}{x.source && x.at ? ' · ' : ''}{x.at && <span className="num">{mdHm(x.at)}</span>}</span>
+              <span className="text-12 text-ink-3">{x.source}{x.source && x.at ? ' · ' : ''}{x.at && <span className="num">{mdHm(x.at)}</span>}</span>
             </li>
           )
         })}
       </ul>
       {more && !all && items.length > n && (
         <button type="button" onClick={() => { setAll(true); countUse('more', foldId(pathname, title)) }}
-          className="inline-flex items-center gap-1 h-8 mt-1 px-0 border-0 bg-transparent cursor-pointer text-12 text-ink-2 hover:text-ink-1">
+          className="inline-flex items-center gap-1 h-8 mt-1 px-0 border-0 bg-transparent cursor-pointer text-13 text-ink-2 hover:text-ink-1">
           <span className="num">{items.length - n}</span>건 더 보기<ChevronDown size={14} aria-hidden />
         </button>
       )}
@@ -262,11 +262,11 @@ export function EventList({ events, today, tag }: { events: Ev[]; today?: string
         const nums = [['지난 값', s(e.prev)], ['컨센서스', s(e.fore)], ['발표', s(e.act)]].filter(([, x]) => x)
         return (
           <li key={`${e.date}-${e.name}-${i}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 border-b border-line last:border-b-0">
-            <span className="w-[5.5rem] shrink-0 num text-12 text-ink-3">{`${e.date === today ? '오늘' : shortDate(e.date)}${e.time ? ` ${e.time}` : ''}`}</span>
-            <span className="flex-1 min-w-[8rem] text-13 text-ink-1">{tag && <span className="mr-1.5 inline-flex align-middle">{tag(e)}</span>}{e.name}{e.ref ? <span className="ml-1 num text-11 text-ink-3">{refLabel(e.ref)}</span> : null}{e.approx ? <span className="text-ink-3"> (추정)</span> : null}</span>
-            {!!e.stars && <span className="shrink-0 text-11 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
+            <span className="w-[5.5rem] shrink-0 num text-13 text-ink-3">{`${e.date === today ? '오늘' : shortDate(e.date)}${e.time ? ` ${e.time}` : ''}`}</span>
+            <span className="flex-1 min-w-[8rem] text-13 text-ink-1">{tag && <span className="mr-1.5 inline-flex align-middle">{tag(e)}</span>}{e.name}{e.ref ? <span className="ml-1 num text-12 text-ink-3">{refLabel(e.ref)}</span> : null}{e.approx ? <span className="text-ink-3"> (추정)</span> : null}</span>
+            {!!e.stars && <span className="shrink-0 text-12 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
             {nums.length > 0 && (
-              <span className="basis-full pl-[6.25rem] text-11 text-ink-3">
+              <span className="basis-full pl-[6.25rem] text-12 text-ink-3">
                 {nums.map(([k, x]) => <span key={k} className="mr-3">{k} <span className="num text-ink-2">{x}</span></span>)}
               </span>
             )}
@@ -297,15 +297,15 @@ export function CurveChart({ curve, label }: { curve: Curve; label: string }) {
   return (
     <figure className="m-0" aria-label={label}>
       <div className="flex gap-2">
-        <div className="flex flex-col justify-between text-11 text-ink-3 num"><span>{fmtNumber(hi, 2)}</span><span>{fmtNumber(lo, 2)}</span></div>
+        <div className="flex flex-col justify-between text-12 text-ink-3 num"><span>{fmtNumber(hi, 2)}</span><span>{fmtNumber(lo, 2)}</span></div>
         <svg viewBox={`0 -2 ${W} ${H + 4}`} preserveAspectRatio="none" className="block flex-1 min-w-0 h-20" aria-hidden>
           {lines.map(l => l.vals.some(x => x != null) && (
             <polyline key={l.name} points={path(l.vals)} fill="none" className={l.cls} strokeWidth={1.5} strokeDasharray={l.dash} vectorEffect="non-scaling-stroke" />
           ))}
         </svg>
       </div>
-      <div className="flex justify-between pl-9 mt-1 text-11 text-ink-3 num">{curve.tenors.map(t => <span key={t}>{t}</span>)}</div>
-      <figcaption className="mt-1 flex gap-3 text-11 text-ink-3">
+      <div className="flex justify-between pl-9 mt-1 text-12 text-ink-3 num">{curve.tenors.map(t => <span key={t}>{t}</span>)}</div>
+      <figcaption className="mt-1 flex gap-3 text-12 text-ink-3">
         <span><span aria-hidden className="inline-block w-4 h-px align-middle bg-ink-1 mr-1" />현재</span>
         <span><span aria-hidden className="inline-block w-4 align-middle border-t border-dashed border-ink-3 mr-1" />1년 전</span>
       </figcaption>
@@ -320,7 +320,7 @@ export function CurveTable({ curve }: { curve: Curve }) {
   return (
     <div className="table-box">
       <table className="w-full border-collapse text-13">
-        <thead><tr className="h-8 border-b border-line text-12 text-ink-3">
+        <thead><tr className="h-8 border-b border-line text-13 text-ink-3">
           <th scope="col" className="px-2 font-normal text-left">만기</th>
           {['현재', '전월', '1년 전'].map(h => <th key={h} scope="col" className="px-2 font-normal text-right">{h}</th>)}
         </tr></thead>

@@ -77,11 +77,11 @@ export default function Global({ b, selId, setS }: BodyProps<GlobalBundle>) {
                   className={`w-full flex items-baseline justify-between gap-3 py-2 border-0 bg-transparent text-left cursor-pointer ${sel?.id === it.id ? 'font-bold' : ''}`}>
                   <span className="text-13 text-ink-1">{it.short || it.label}</span>
                   <span className="shrink-0 text-right">
-                    <span className="num text-14 text-ink-1">{fmtNumber(it.value, it.decimals)}</span>
-                    {it.rating && <span className="ml-2 text-12 text-ink-2">{RATING[it.rating.replace('_', ' ')] ?? it.rating}</span>}
+                    <span className="num text-15 text-ink-1">{fmtNumber(it.value, it.decimals)}</span>
+                    {it.rating && <span className="ml-2 text-13 text-ink-2">{RATING[it.rating.replace('_', ' ')] ?? it.rating}</span>}
                     <span className="block">
                       {it.change == null && moodOf.has(it.id)
-                        ? <><span className="mr-1 text-11 text-ink-3">1주</span><ChangeText chg={moodOf.get(it.id)!.change} decimals={Math.max(it.decimals, 2)} /></>
+                        ? <><span className="mr-1 text-12 text-ink-3">1주</span><ChangeText chg={moodOf.get(it.id)!.change} decimals={Math.max(it.decimals, 2)} /></>
                         : <ChangeText chg={it.change} pct={it.changePct} decimals={it.decimals} />}
                     </span>
                   </span>
@@ -143,7 +143,7 @@ function CompareChart({ compare, lead, ids, name, className }: {
         <>
           <LineChart label="지수 비교(시작=100)" name={name(main)} periods={periods(main)} period={p} onPeriod={setP} decimals={1}
             compare={others.map(id => ({ name: name(id), periods: periods(id) }))} />
-          <p className="m-0 mt-2 text-12 text-ink-3">기간 끝 값: {picked.map(id => {
+          <p className="m-0 mt-2 text-13 text-ink-3">기간 끝 값: {picked.map(id => {
             const pts = periods(id)[p] ?? periods(id)['3m']
             const last = pts?.[pts.length - 1]?.[1]
             return <span key={id} className="mr-3">{name(id)} <span className="num text-ink-2">{last == null ? '—' : fmtPct(last - 100)}</span></span>

@@ -648,6 +648,12 @@ python scripts/validate_data.py   # verify output
 - **게이트**: `test_v2_*.py`(사전 · 원장 · 문구 · 구독 · 편성 · 발송 · 카드 · 판정 · 파리티 · 재생). `python scripts/alerts_v2/replay.py --days 400 --watch …` 가 400일 재생 표(`docs/alerts_v2_replay.md`)를 만든다 — 사전 임계를 바꾸면 다시 돌려 하루 평균 ≤4 를 확인할 것.
 - **함정**: 격리 워크트리 에이전트는 main 에서 시작하므로 `alerts-v2` 로 올리지 못하면 커밋을 cherry-pick 한다 · 테스트는 `mer_signals.json` 을 더럽히므로 `git checkout -- mer_signals.json` · Windows 콘솔은 `PYTHONIOENCODING=utf-8`.
 
+## 새 화면(app/) 디자인 판 2 — 토스 값 · 탭 4칸 (2026-12-03, 기획서 XX2jjMrMJLggiJ9zgGUGCn)
+
+- **값은 `app/src/styles/tokens.css` 한 곳**(토스증권 실측). 머리 주석이 규칙이다: 구역은 띠(`band`)로 가르고 구역 안 묶음은 채움 상자(`fill-box`), 카드 테두리 · 그림자 금지, 강조 파랑은 단추 · 링크 · 초점만, 고른 칩은 `CHIP_ON`(글 색 채움 — `components/ui.tsx`). 글자 크기는 `text-12/13/15/17/22/28`(+ 아래 탭 `text-10`)만 — 11 · 14 · 18 · 24 · 30 은 없다. 새 색 이름은 `app.css` `@theme inline` 에도 적어야 클래스가 생긴다.
+- **`Card` 는 구역**: 폰은 화면 끝까지 차고 위 띠 8px, PC 는 흰 둥근 상자. 구역 안에 또 상자를 둘 땐 `<Card dense>`(채움) · 혼자 서는 상자는 `<Card box>`. 동그라미는 `rounded-full`(`rounded-chip` 은 12px).
+- **아래 탭 4칸 = 홈 · 관심(`/watch`) · 발견(`/discover`) · 시장.** 렌즈 · 내 자산 · 알림은 탭에서 빠졌지만 주소는 그대로(렌즈 = 발견 맨 아래, 내 자산 = 홈 맨 위 한 줄 + PC 머리 단추, 알림 = 머리 종). 홈은 구역 넷(내 자산 · 관심 5줄 · 오늘 시장 · 일정)뿐 — 큰 차트 · 업종 · 거래대금 · 투자자 매매는 시장 「국내」, 분위기 · 뉴스는 시장 아래, 렌즈 오늘 · 거래대금 이유는 발견. 나눈 조각은 `components/home/parts.tsx`.
+
 ## 멤버 · 입장 키 (2026-10-27 · 설계 `docs/superpowers/specs/2026-10-27-members-address-logo-design.md`)
 
 - **사람 표(Worker KV)**: `user:<uid>`(사람 기록) · `ukey:<keyHash>`(키 해시 → uid) · `users:index`(명단) · `auth:migrated`(이전 끝 표시) · 사람별 `prefs:<uid>` · `push:<uid>` · `hold:<uid>`(+ `:prev:<KST 날짜>`) · `fired:<uid>`(받은 알림) · `aiq:<uid>`(멤버 AI 하루 30회) · `seen:<uid>`(마지막 접속).

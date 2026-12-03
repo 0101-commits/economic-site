@@ -1,11 +1,14 @@
-// 화면 골격: PC(≥980px) 상단 네비 5 + 검색·종·톱니 / 모바일 하단 탭 5.
+// 화면 골격(판 2, 토스 짜임): PC(≥980px) 상단 네비 4(홈 · 관심 · 발견 · 시장) + 검색 · 내 자산 · 종 · 톱니 / 모바일 하단 탭 4 + 머리 검색 · 종.
+// 렌즈 · 내 자산 · 알림은 탭에서 빠졌지만 주소(/lens · /my · /alerts)는 그대로다 — 북마크 · 폰 알림 링크가 깨지지 않게(기획 판 2 과제 2).
 // 주소는 해시 방식(#/market?a=kr) — GitHub Pages 는 없는 경로를 index.html 로 돌려주지 않아서,
 // 경로 방식이면 /next/market 을 새로 고칠 때 404 가 난다.
 // 머리 아래 띠 둘(매매중단 · 새 화면 판) · 화면 단위 칸막이(오류가 나도 머리 · 탭은 남는다)도 여기.
 import { useEffect, useState } from 'react'
 import { HashRouter, Link, Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { Bell, ChartCandlestick, ChevronRight, House, Moon, RotateCw, Search, Settings as Gear, Sun, SunMoon, Telescope, Wallet, type LucideIcon } from 'lucide-react'
+import { Bell, ChartCandlestick, ChevronRight, Compass, Heart, House, Moon, RotateCw, Search, Settings as Gear, Sun, SunMoon, Wallet, type LucideIcon } from 'lucide-react'
 import Home from './screens/Home'
+import Watch from './screens/Watch'
+import Discover from './screens/Discover'
 import Market from './screens/Market'
 import Lens from './screens/Lens'
 import My from './screens/My'
@@ -43,12 +46,12 @@ applyUpdown(readPrefs().settings.updown)
   if (to) history.replaceState(null, '', location.pathname + '#' + to)
 }
 
-const TABS: { to: string; label: string; icon: LucideIcon }[] = [
+// 탭 4(토스 · 카카오페이증권과 같은 짜임). on = 그 탭이 켜지는 다른 주소(렌즈는 발견 안에서 들어간다).
+const TABS: { to: string; label: string; icon: LucideIcon; on?: string[] }[] = [
   { to: '/', label: '홈', icon: House },
+  { to: '/watch', label: '관심', icon: Heart },
+  { to: '/discover', label: '발견', icon: Compass, on: ['/lens'] },
   { to: '/market', label: '시장', icon: ChartCandlestick },
-  { to: '/lens', label: '렌즈', icon: Telescope },
-  { to: '/my', label: '내 자산', icon: Wallet },
-  { to: '/alerts', label: '알림', icon: Bell },
 ]
 
 /** 검색 여는 단추. PC = 검색창 모양(`/` 단축키 안내), 모바일 = 돋보기 아이콘. 결과는 오버레이(components/personal/SearchOverlay). */
@@ -63,16 +66,16 @@ function SearchButton({ onOpen, compact }: { onOpen: () => void; compact?: boole
   }
   return (
     <button type="button" onClick={onOpen} aria-label="검색 (단축키 /)"
-      className="relative w-60 mr-1 h-9 pl-8 pr-3 rounded-btn border border-line bg-bg text-14 text-ink-3 text-left cursor-pointer inline-flex items-center justify-between">
+      className="relative w-60 mr-1 h-9 pl-8 pr-3 rounded-btn border-0 bg-ink-1/6 text-15 text-ink-3 text-left cursor-pointer inline-flex items-center justify-between">
       <Search size={16} aria-hidden className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
-      종목·지표 검색<kbd className="num text-11 text-ink-3 border border-line rounded-inner px-1.5">/</kbd>
+      종목·지표 검색<kbd className="num text-12 text-ink-3 border border-line rounded-inner px-1.5">/</kbd>
     </button>
   )
 }
 
 /** 안 읽은 알림이 있다는 작은 점(아이콘 오른쪽 위). 뜻은 링크의 aria-label 이 말한다. */
 function Dot({ at }: { at: string }) {
-  return <span aria-hidden className={`absolute ${at} size-2 rounded-chip bg-warn`} />
+  return <span aria-hidden className={`absolute ${at} size-2 rounded-full bg-up`} />
 }
 
 /** dot = 점의 뜻(있으면 점을 찍고 이름 뒤에 붙인다). */
@@ -172,19 +175,20 @@ function Shell() {
   return (
     <div className={`min-h-dvh ${welcome ? '' : 'pc:pr-12'} ${rail.open && !welcome ? 'min-[90rem]:pr-75' : ''}`}>
       {/* PC 상단 */}
-      {!welcome && <header className="hidden pc:block bg-card border-b border-line">
+      {!welcome && <header className="hidden pc:block bg-card">
         <div className="mx-auto max-w-[1200px] px-4 h-14 flex items-stretch gap-6">
           <Link to="/" aria-label="ECOM 홈" className="self-center inline-flex shrink-0 items-center text-brand-logo no-underline"><BrandLockup className="h-[26px] w-auto" /></Link>
           <nav aria-label="주 메뉴" className="flex gap-5">
-            {TABS.map(({ to, label, icon: Icon }) => (
+            {TABS.map(({ to, label, icon: Icon, on }) => (
               <NavLink key={to} to={to} end={to === '/'}
-                className={({ isActive }) => `inline-flex items-center gap-1.5 text-14 no-underline border-b-2 ${isActive ? 'border-accent text-ink-1 font-bold' : 'border-transparent text-ink-2 hover:text-ink-1'}`}>
+                className={({ isActive }) => `inline-flex items-center gap-1.5 text-15 no-underline border-b-2 ${isActive || on?.includes(pathname) ? 'border-ink-1 text-ink-1 font-bold' : 'border-transparent text-ink-2 hover:text-ink-1'}`}>
                 <Icon size={18} aria-hidden /> {label}
               </NavLink>
             ))}
           </nav>
           <div className="ml-auto self-center flex items-center gap-1">
             <SearchButton onOpen={() => setSearch(true)} />
+            <IconLink to="/my" label="내 자산" icon={Wallet} />
             <IconLink to="/alerts" label="알림" icon={Bell} dot={unseen ? '안 읽은 알림 있음' : undefined} />
             <IconLink to="/settings" label="설정" icon={Gear} dot={gearDot} />
             <ThemeButton />
@@ -193,10 +197,11 @@ function Shell() {
         </div>
       </header>}
 
-      {/* 모바일 상단: 이름 + 검색 + 톱니 */}
-      {!welcome && <header className="pc:hidden bg-card border-b border-line px-4 h-12 flex items-center gap-2">
-        <Link to="/" aria-label="ECOM 홈" className="mr-auto inline-flex shrink-0 items-center text-brand-logo no-underline"><BrandLockup className="h-[26px] w-auto" /></Link>
+      {/* 모바일 상단: 이름 + 검색 + 종(알림 — 안 읽음 점) + 톱니 · 화면 모드 · 계정. 테두리 없이 흰 띠(토스) */}
+      {!welcome && <header className="pc:hidden bg-card px-4 h-12 flex items-center gap-1">
+        <Link to="/" aria-label="ECOM 홈" className="mr-auto pl-2 inline-flex shrink-0 items-center text-brand-logo no-underline"><BrandLockup className="h-[26px] w-auto" /></Link>
         <SearchButton compact onOpen={() => setSearch(true)} />
+        <IconLink to="/alerts" label="알림" icon={Bell} dot={unseen ? '안 읽은 알림 있음' : undefined} />
         <IconLink to="/settings" label="설정" icon={Gear} dot={gearDot} />
         <ThemeButton />
         <AccountMenu />
@@ -224,11 +229,13 @@ function Shell() {
         </div>
       )}
 
-      <main className={welcome ? undefined : 'mx-auto max-w-[1200px] px-4 py-4 pb-24 pc:pb-8'}>
+      <main className={welcome ? undefined : 'mx-auto max-w-[1200px] px-6 pc:px-4 py-4 pb-24 pc:pb-8'}>
         {/* 화면 단위 칸막이 — 한 화면이 그리다 오류를 내도 머리 · 탭은 남는다. 다른 화면으로 가면 풀린다 */}
         <Boundary screen where={screen} resetKey={`${pathname}:${rev}`}>
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/watch" element={<Watch />} />
+            <Route path="/discover" element={<Discover />} />
             <Route path="/market" element={<Market />} />
             <Route path="/lens" element={<Lens />} />
             <Route path="/my" element={<My />} />
@@ -237,7 +244,7 @@ function Shell() {
             <Route path="/welcome" element={<Welcome />} />
             <Route path="/settings" element={<PinGate><Settings /></PinGate>} />
             <Route path="/members" element={<PinGate><Members /></PinGate>} />
-            <Route path="*" element={<p className="text-14 text-ink-2">없는 화면입니다. <Link to="/">홈으로</Link></p>} />
+            <Route path="*" element={<p className="text-15 text-ink-2">없는 화면입니다. <Link to="/">홈으로</Link></p>} />
           </Routes>
         </Boundary>
       </main>
@@ -245,13 +252,12 @@ function Shell() {
       {!welcome && <SearchOverlay open={search} onClose={() => setSearch(false)} />}
       {!welcome && <Rail />}
 
-      {/* 모바일 하단 탭 */}
-      {!welcome && <nav aria-label="주 메뉴" className="pc:hidden fixed bottom-0 inset-x-0 bg-card border-t border-line grid grid-cols-5 pb-[env(safe-area-inset-bottom)]">
-        {TABS.map(({ to, label, icon: Icon }) => (
+      {/* 모바일 하단 탭 4 — 고른 칸만 진한 글 · 굵게 · 아이콘 선 굵게(채우면 나침반이 검은 원이 된다) */}
+      {!welcome && <nav aria-label="주 메뉴" className="pc:hidden fixed bottom-0 inset-x-0 z-20 bg-card border-t border-line grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">
+        {TABS.map(({ to, label, icon: Icon, on }) => (
           <NavLink key={to} to={to} end={to === '/'}
-            aria-label={to === '/alerts' && unseen ? `${label} · 안 읽은 알림 있음` : undefined}
-            className={({ isActive }) => `h-14 flex flex-col items-center justify-center gap-1 no-underline ${isActive ? 'text-accent font-bold' : 'text-ink-3'}`}>
-            <span className="relative inline-flex"><Icon size={20} aria-hidden />{to === '/alerts' && unseen && <Dot at="-top-0.5 right-0" />}</span>
+            className={({ isActive }) => `h-14 flex flex-col items-center justify-center gap-1 no-underline ${isActive || on?.includes(pathname) ? 'text-ink-1 font-bold [&_svg]:stroke-[2.6]' : 'text-ink-3'}`}>
+            <Icon size={21} aria-hidden />
             <span className="text-10 leading-none">{label}</span>
           </NavLink>
         ))}

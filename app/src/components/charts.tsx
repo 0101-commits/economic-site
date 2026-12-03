@@ -111,30 +111,30 @@ export function LineChart({ periods, period, onPeriod, name, compare = [], decim
             {showBase && (
               <g>
                 <line x1={0} x2={iw} y1={Y(base.value)} y2={Y(base.value)} className="stroke-ink-3" strokeDasharray="3 3" />
-                <text x={2} y={Y(base.value) - 4} className="fill-ink-3 text-11 num">{base.label} {fmtNumber(base.value, decimals)}</text>
+                <text x={2} y={Y(base.value) - 4} className="fill-ink-3 text-12 num">{base.label} {fmtNumber(base.value, decimals)}</text>
               </g>
             )}
             {limit && (
               <g>
                 <line x1={0} x2={iw} y1={Y(limit.value)} y2={Y(limit.value)} className="stroke-warn" strokeDasharray="4 3" />
                 {/* 선 끝(오른쪽)은 끝점 자리라 라벨은 왼쪽. 전일선과 같이 있으면 선 아래로 내려 겹치지 않게 */}
-                <text x={2} y={Y(limit.value) + (showBase ? 12 : -4)} className="fill-warn text-11 num">{limit.label} {fmtNumber(limit.value, decimals)}</text>
+                <text x={2} y={Y(limit.value) + (showBase ? 12 : -4)} className="fill-warn text-12 num">{limit.label} {fmtNumber(limit.value, decimals)}</text>
               </g>
             )}
             {lines.map((l, j) => l.length >= 2 && (
               <g key={j}>
                 <path d={d(l)} fill="none" className={style(j).s} strokeWidth={j ? 1.5 : 2} strokeDasharray={style(j).dash} strokeLinejoin="round" />
                 <circle cx={X(l.length - 1, l.length)} cy={Y(l[l.length - 1][1])} r={3} className={style(j).f} />
-                {cmp && <text x={iw + 6} y={ends[j]} className={`${style(j).f} text-11`}>{names[j]}</text>}
+                {cmp && <text x={iw + 6} y={ends[j]} className={`${style(j).f} text-12`}>{names[j]}</text>}
               </g>
             ))}
-            <text x={0} y={h - 4} className="fill-ink-3 text-11 num">{shortDate(main[0][0])}</text>
-            <text x={iw} y={h - 4} textAnchor="end" className="fill-ink-3 text-11 num">{shortDate(main[main.length - 1][0])}</text>
+            <text x={0} y={h - 4} className="fill-ink-3 text-12 num">{shortDate(main[0][0])}</text>
+            <text x={iw} y={h - 4} textAnchor="end" className="fill-ink-3 text-12 num">{shortDate(main[main.length - 1][0])}</text>
             {hover != null && <line x1={hx} x2={hx} y1={padT} y2={padT + ih} className="stroke-ink-3" />}
           </svg>
         )}
         {cur && hover != null && main[hover] && (
-          <div className="absolute top-0 pointer-events-none bg-card border border-line rounded-inner px-2 py-1 text-11"
+          <div className="absolute top-0 pointer-events-none bg-card border border-line rounded-inner px-2 py-1 text-12"
             style={hx > w / 2 ? { right: w - hx + 8 } : { left: hx + 8 }}>
             {main[hover][0] && <div className="num text-ink-3">{main[hover][0]}</div>}
             {lines.map((l, j) => l.length >= 2 && (
@@ -173,9 +173,9 @@ export function Range52({ low, high, value, decimals = 2 }: { low?: number | nul
       {/* 점은 바깥 상자 기준으로 놓고, 선은 양끝에 점 반지름(5px)만큼 여백 — 0%·100% 에서 점이 어떤 요소 밖으로도 나가지 않는다(넘침 게이트 T1) */}
       <div className="relative h-2.5 my-1">
         <div className="absolute inset-x-1.5 top-1/2 h-1 -translate-y-1/2 rounded-chip bg-line" />
-        <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-chip bg-ink-1" style={{ left: `calc(5px + ${pos / 100} * (100% - 10px))` }} />
+        <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-1" style={{ left: `calc(5px + ${pos / 100} * (100% - 10px))` }} />
       </div>
-      <div className="flex justify-between gap-2 text-11 text-ink-3">
+      <div className="flex justify-between gap-2 text-12 text-ink-3">
         <span>52주 최저 <span className="num text-ink-2">{fmtNumber(low, decimals)}</span></span>
         <span>최고 <span className="num text-ink-2">{fmtNumber(high, decimals)}</span></span>
       </div>
@@ -214,8 +214,8 @@ export function Heatmap({ cells, onPick, minCell = 56, label, text = c => fmtPct
         const tip = `${c.name} ${t}`
         const body = (
           <>
-            <span className="block w-full px-0.5 text-11 leading-tight ellipsis-ok @max-[28px]:hidden">{c.name}</span>
-            <span className="block num text-11 font-bold @max-[40px]:hidden">{t}</span>
+            <span className="block w-full px-0.5 text-12 leading-tight ellipsis-ok @max-[28px]:hidden">{c.name}</span>
+            <span className="block num text-12 font-bold @max-[40px]:hidden">{t}</span>
           </>
         )
         return (
@@ -259,7 +259,7 @@ export function DivergingBars({ bars, decimals = 0, vertical, label, signed: sig
   return (
     <ul aria-label={label} className="m-0 p-0 list-none flex flex-col gap-2">
       {bars.map(b => (
-        <li key={b.key} className="grid grid-cols-[3.5rem_minmax(0,1fr)_5.5rem] items-center gap-2 text-12">
+        <li key={b.key} className="grid grid-cols-[3.5rem_minmax(0,1fr)_5.5rem] items-center gap-2 text-13">
           <span className="text-ink-2 whitespace-nowrap">{b.label}</span>
           <span className="relative h-3">
             {sign && <span aria-hidden className="absolute inset-y-0 left-1/2 w-px bg-line" />}

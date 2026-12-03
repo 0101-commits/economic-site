@@ -158,7 +158,7 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
                   setAct(a => Math.max(0, Math.min(rows.length - 1, a + (e.key === 'ArrowDown' ? 1 : -1))))
                 }
               }}
-              className="w-full h-11 pl-8 pr-3 rounded-btn border border-line bg-card text-14 text-ink-1 placeholder:text-ink-3" />
+              className="w-full h-11 pl-8 pr-3 rounded-btn border border-line bg-card text-15 text-ink-1 placeholder:text-ink-3" />
           </div>
           <button type="button" onClick={onClose} aria-label="검색 닫기" title="닫기 (Esc)"
             className="size-11 shrink-0 inline-flex items-center justify-center rounded-btn border border-line bg-card text-ink-2 cursor-pointer"><X size={18} aria-hidden /></button>
@@ -218,9 +218,9 @@ function HitList({ hits, onPick, label, vals, act, start = 0 }: { hits: Hit[]; o
           <>
             <Pill tone="o">{h.kind}</Pill>
             <span className="flex-1 min-w-0">
-              <span className="block text-14 text-ink-1">{h.label}</span>
-              {h.sub && <span className="block text-12 text-ink-3">{h.sub}</span>}
-              {h.snip && <span className="block mt-0.5 text-12 text-ink-2 [overflow-wrap:anywhere]">{h.snip[0]}<b className="text-ink-1">{h.snip[1]}</b>{h.snip[2]}</span>}
+              <span className="block text-15 text-ink-1">{h.label}</span>
+              {h.sub && <span className="block text-13 text-ink-3">{h.sub}</span>}
+              {h.snip && <span className="block mt-0.5 text-13 text-ink-2 [overflow-wrap:anywhere]">{h.snip[0]}<b className="text-ink-1">{h.snip[1]}</b>{h.snip[2]}</span>}
             </span>
             <ValueCell item={vals.get(idOf(h.to))} />
             <ChevronRight size={14} aria-hidden className="shrink-0 text-ink-3" />

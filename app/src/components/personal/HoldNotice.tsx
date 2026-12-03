@@ -23,7 +23,7 @@ export function HoldNotice({ onPulled }: { onPulled: () => void }) {
   const fixable = hold.kind === 'old' || hold.kind === 'broken'
   return (
     <div className="flex flex-col gap-2">
-      <p role={warn ? 'alert' : 'status'} className={`m-0 text-12 ${warn ? 'text-warn' : 'text-ink-3'}`}>{hold.text}</p>
+      <p role={warn ? 'alert' : 'status'} className={`m-0 text-13 ${warn ? 'text-warn' : 'text-ink-3'}`}>{hold.text}</p>
       {hold.kind === 'old' && (
         <form onSubmit={unlock} className="flex flex-wrap items-end gap-2" aria-label="예전 암호로 보유 열기">
           <Field label="예전 평단가 암호 또는 바꾸기 전 앱키" className="flex-1 min-w-48">
@@ -34,13 +34,13 @@ export function HoldNotice({ onPulled }: { onPulled: () => void }) {
       )}
       {fixable && !sure && (
         <button type="button" disabled={busy} onClick={() => setSure(true)}
-          className="self-start p-0 border-0 bg-transparent text-12 text-ink-2 underline underline-offset-2 cursor-pointer disabled:opacity-60">
+          className="self-start p-0 border-0 bg-transparent text-13 text-ink-2 underline underline-offset-2 cursor-pointer disabled:opacity-60">
           {hold.kind === 'old' ? '예전 암호를 모르면: 이 기기 보유로 새로 잠그기' : '이 기기 보유로 새로 잠그기'}
         </button>
       )}
       {fixable && sure && (
         <div className="flex flex-col gap-2">
-          <p role="alert" className="m-0 text-12 text-ink-1">저장돼 있던 보유 대신 이 기기 보유를 지금 앱키로 잠가 둡니다. 저장돼 있던 것은 이 기기에 잠긴 채 한 벌 남습니다.</p>
+          <p role="alert" className="m-0 text-13 text-ink-1">저장돼 있던 보유 대신 이 기기 보유를 지금 앱키로 잠가 둡니다. 저장돼 있던 것은 이 기기에 잠긴 채 한 벌 남습니다.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy} className={BTN} onClick={() => void run(replaceHoldings)}>{busy ? '잠그는 중' : '새로 잠그기'}</button>
             <button type="button" disabled={busy} className={BTN2} onClick={() => setSure(false)}>그만두기</button>

@@ -5,7 +5,7 @@
 // 시세: 묶음에 있는 종목은 묶음 값, 없는 종목은 Worker 프록시로 Yahoo(lib/personal/quotes.ts) — 잠금 안에서만 받는다.
 // 묶음 다시 읽기(lib/bundle.ts rev) 뒤엔 시세만 다시 맞춘다 — 입력 중인 칸 · 고른 보기는 남는다.
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Pencil, Trash2, Wallet } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { PinGate } from '../components/PinGate'
 import { AsOfBadge, Card, SegBar } from '../components/ui'
 import { Panel, RankTable, type Col } from '../components/panels'
@@ -143,27 +143,27 @@ function Holdings() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="m-0 inline-flex items-center gap-1.5 text-18 font-bold text-ink-1"><Wallet size={18} aria-hidden />내 자산</h1>
-        {md?.quotesAsOf && <span className="inline-flex items-center gap-1 text-12 text-ink-3">시세 <AsOfBadge asOf={md.quotesAsOf} state={md.home?.topAmount?.state} liveUntil={md.home?.topAmount?.liveUntil} /></span>}
-        {!qs && <span className="text-12 text-ink-3">시세 불러오는 중</span>}
-        {yahooN > 0 && <span className="text-12 text-ink-3">{`${yahooN}종목은 지연 시세`}</span>}
+        <h1 className="m-0 text-22 font-bold text-ink-1">내 자산</h1>
+        {md?.quotesAsOf && <span className="inline-flex items-center gap-1 text-13 text-ink-3">시세 <AsOfBadge asOf={md.quotesAsOf} state={md.home?.topAmount?.state} liveUntil={md.home?.topAmount?.liveUntil} /></span>}
+        {!qs && <span className="text-13 text-ink-3">시세 불러오는 중</span>}
+        {yahooN > 0 && <span className="text-13 text-ink-3">{`${yahooN}종목은 지연 시세`}</span>}
       </header>
       <HoldNotice onPulled={() => setPf(readPortfolio())} />
 
       {/* 첫 블록 */}
       <Card>
-        <p className="m-0 text-12 text-ink-2">총평가</p>
-        <p className="m-0 num text-30 font-bold leading-tight text-ink-1">{has ? fmtMoney(t.value, unit) : '—'}</p>
-        <p className={`mt-1 mb-0 num text-14 ${DIR_TEXT[moneyDir(t.today.total, unit)]}`}>
-          <span className="text-12 text-ink-2">오늘 </span>{has ? fmtMoneyChange(t.today.total, t.today.pct, unit) : '—'}
+        <p className="m-0 text-13 text-ink-2">총평가</p>
+        <p className="m-0 num text-28 font-bold leading-tight text-ink-1">{has ? fmtMoney(t.value, unit) : '—'}</p>
+        <p className={`mt-1 mb-0 num text-15 ${DIR_TEXT[moneyDir(t.today.total, unit)]}`}>
+          <span className="text-13 text-ink-2">오늘 </span>{has ? fmtMoneyChange(t.today.total, t.today.pct, unit) : '—'}
         </p>
         <p className="mt-2 mb-0 text-13 text-ink-2">
           원금 <span className="num text-ink-1">{fmtMoney(t.cost || null, unit)}</span> · 총 수익률{' '}
           <span className={`num ${DIR_TEXT[changeDir(t.pnlPct, 2)]}`}>{fmtPct(t.pnlPct)}</span>
         </p>
         {!has && <p className="mt-2 mb-0 text-13 text-ink-3">아직 담은 종목이 없습니다. 아래 보유 패널에서 종목을 넣으세요.</p>}
-        {qs && t.missing > 0 && <p className="mt-2 mb-0 text-12 text-ink-3">시세 없는 {t.missing}종목은 총평가에서 뺐습니다. ecom 시세에도 없고 외부 시세도 받지 못한 종목입니다.</p>}
-        {msg && <p role="alert" className="mt-2 mb-0 text-12 text-warn">{msg}</p>}
+        {qs && t.missing > 0 && <p className="mt-2 mb-0 text-13 text-ink-3">시세 없는 {t.missing}종목은 총평가에서 뺐습니다. ecom 시세에도 없고 외부 시세도 받지 못한 종목입니다.</p>}
+        {msg && <p role="alert" className="mt-2 mb-0 text-13 text-warn">{msg}</p>}
       </Card>
 
       {/* 띠 카드 4 */}
@@ -181,13 +181,13 @@ function Holdings() {
         <Panel title="보유" unit={unitLabel}>
           <HoldTable rows={rows} unit={unit} onEdit={setEdit} />
           <HoldingForm key={edit?.id ?? 'new'} edit={edit} onSave={saveHolding} onDelete={removeHolding} onCancel={() => setEdit(null)} />
-          <p className="mt-4 mb-0 pt-3 border-t border-line text-12 text-ink-3">저장할 때마다 앱키로 잠가 두고, 같은 앱키로 들어온 기기끼리 저절로 같아집니다. 운영자도 내용을 읽지 못합니다.</p>
+          <p className="mt-4 mb-0 pt-3 border-t border-line text-13 text-ink-3">저장할 때마다 앱키로 잠가 두고, 같은 앱키로 들어온 기기끼리 저절로 같아집니다. 운영자도 내용을 읽지 못합니다.</p>
         </Panel>
       )}
       {v === 'pnl' && (
         <Panel title="손익 분해" unit={unitLabel}>
           <PnlTable rows={rows} unit={unit} />
-          <p className="mt-2 mb-0 text-12 text-ink-3">오늘 몫은 전일가 = 지금가 ÷ (1 + 등락률)로 거꾸로 구했습니다. 달러 종목의 환차는 지금가 × 수량 × 환율 변화입니다.</p>
+          <p className="mt-2 mb-0 text-13 text-ink-3">오늘 몫은 전일가 = 지금가 ÷ (1 + 등락률)로 거꾸로 구했습니다. 달러 종목의 환차는 지금가 × 수량 × 환율 변화입니다.</p>
         </Panel>
       )}
       {v === 'risk' && <RiskPanel rk={rk} snaps={snaps} unit={unit} />}
@@ -201,12 +201,12 @@ function Holdings() {
             <WeightMap label="보유 종목 비중과 오늘 등락률"
               cells={rows.filter(r => r.value).sort((a, b) => b.value! - a.value!).map(r => ({ key: r.h.id, name: r.h.name || r.h.symbol, value: r.q?.pct ?? null, weight: r.value! }))} />
           ) : <p className="m-0 text-13 text-ink-3">시세 있는 보유 종목이 없습니다.</p>}
-          {t.missing > 0 && <p className="mt-2 mb-0 text-12 text-ink-3">시세 없는 {t.missing}종목은 지도에 없습니다.</p>}
+          {t.missing > 0 && <p className="mt-2 mb-0 text-13 text-ink-3">시세 없는 {t.missing}종목은 지도에 없습니다.</p>}
         </Panel>
 
         <Panel className="pc:col-span-6" title="평가액 추이" unit={unitLabel} source={`하루 평가 기록 ${snaps.length}건`}>
           <LineChart label="평가액" periods={trend} decimals={0} empty="하루 평가 기록이 2건 이상 쌓이면 그립니다(하루 1건)" />
-          {snapNote && <p className="mt-2 mb-0 text-12 text-ink-3">{snapNote}</p>}
+          {snapNote && <p className="mt-2 mb-0 text-13 text-ink-3">{snapNote}</p>}
         </Panel>
 
         <Panel className="pc:col-span-4" title="오늘 손익 분해" unit={unitLabel}>
@@ -224,7 +224,7 @@ function Holdings() {
             <ShareBar label="나" pct={has && t.value > 0 ? share(t.domestic, t.value) : null} />
             <ShareBar label="국민연금" pct={npsShare} tone="ink-3" />
           </ul>
-          <p className="mt-2 mb-0 text-12 text-ink-3">
+          <p className="mt-2 mb-0 text-13 text-ink-3">
             주식 가운데 국내 비중입니다. 국민연금은 국내주식 ÷ (국내주식 + 해외주식)으로 셌고{npsShare == null ? ' 자료가 없습니다' : ''}, 나는 상장 시장 기준입니다.
           </p>
         </Panel>
@@ -242,9 +242,9 @@ function Holdings() {
 function Stat({ label, value, sub, small }: { label: string; value: string; sub: string; small?: boolean }) {
   return (
     <Card dense>
-      <p className="m-0 text-12 text-ink-2">{label}</p>
-      <p className={`mt-1 mb-0 font-bold leading-tight text-ink-1 ${small ? 'text-14' : 'num text-18'}`}>{value}</p>
-      <p className="mt-1 mb-0 text-11 leading-snug text-ink-3">{sub}</p>
+      <p className="m-0 text-13 text-ink-2">{label}</p>
+      <p className={`mt-1 mb-0 font-bold leading-tight text-ink-1 ${small ? 'text-15' : 'num text-17'}`}>{value}</p>
+      <p className="mt-1 mb-0 text-12 leading-snug text-ink-3">{sub}</p>
     </Card>
   )
 }
@@ -338,9 +338,9 @@ function HoldingForm({ edit, onSave, onDelete, onCancel }: {
             <Trash2 size={14} aria-hidden /> 빼기
           </button>
         )}
-        <span role="alert" className="text-12 text-warn">{err}</span>
+        <span role="alert" className="text-13 text-warn">{err}</span>
       </div>
-      <p className="mt-2 mb-0 text-12 text-ink-3">달러 종목은 평단가를 넣는 순간의 달러원을 매입 환율로 적어 두고, 환차를 그 값으로 가릅니다.</p>
+      <p className="mt-2 mb-0 text-13 text-ink-3">달러 종목은 평단가를 넣는 순간의 달러원을 매입 환율로 적어 두고, 환차를 그 값으로 가릅니다.</p>
     </form>
   )
 }
@@ -368,14 +368,14 @@ function RiskPanel({ rk, snaps, unit }: { rk: ReturnType<typeof risk>; snaps: Sn
         ) : (
           <>
             <dl className="m-0 grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div><dt className="text-12 text-ink-2">하루 최대 손실(95%)</dt><dd className="m-0 num text-18 font-bold text-down">{fmtMoney(rk.var95, unit)}</dd></div>
-              <div><dt className="text-12 text-ink-2">하루 변동성</dt><dd className="m-0 num text-18 font-bold text-ink-1">{`${fmtNumber(rk.sd! * 100, 2)}%`}</dd></div>
-              <div><dt className="text-12 text-ink-2">최대 낙폭</dt><dd className="m-0 num text-18 font-bold text-down">{`${fmtNumber(rk.mdd, 1)}%`}</dd></div>
-              <div><dt className="text-12 text-ink-2" title="1년 기준으로 환산한 값입니다. 클수록 흔들린 것에 비해 많이 번 것입니다.">위험 대비 수익(샤프)</dt><dd className="m-0 num text-18 font-bold text-ink-1">{ratio(rk.sharpe)}</dd></div>
-              <div><dt className="text-12 text-ink-2" title="1년 기준으로 환산한 값입니다. 손실 난 날의 흔들림만 위험으로 보고 견줍니다.">손실 대비 수익(소르티노)</dt><dd className="m-0 num text-18 font-bold text-ink-1">{ratio(rk.sortino)}</dd></div>
+              <div><dt className="text-13 text-ink-2">하루 최대 손실(95%)</dt><dd className="m-0 num text-17 font-bold text-down">{fmtMoney(rk.var95, unit)}</dd></div>
+              <div><dt className="text-13 text-ink-2">하루 변동성</dt><dd className="m-0 num text-17 font-bold text-ink-1">{`${fmtNumber(rk.sd! * 100, 2)}%`}</dd></div>
+              <div><dt className="text-13 text-ink-2">최대 낙폭</dt><dd className="m-0 num text-17 font-bold text-down">{`${fmtNumber(rk.mdd, 1)}%`}</dd></div>
+              <div><dt className="text-13 text-ink-2" title="1년 기준으로 환산한 값입니다. 클수록 흔들린 것에 비해 많이 번 것입니다.">위험 대비 수익(샤프)</dt><dd className="m-0 num text-17 font-bold text-ink-1">{ratio(rk.sharpe)}</dd></div>
+              <div><dt className="text-13 text-ink-2" title="1년 기준으로 환산한 값입니다. 손실 난 날의 흔들림만 위험으로 보고 견줍니다.">손실 대비 수익(소르티노)</dt><dd className="m-0 num text-17 font-bold text-ink-1">{ratio(rk.sortino)}</dd></div>
             </dl>
-            <p className="mt-2 mb-0 text-12 text-ink-3">하루 수익률 {rk.n}건 기준 · 평가액 × 하루 변동성 × 1.645 · 정규분포를 가정한 추정이며 최악을 보증하지 않습니다.</p>
-            <p className="mt-1 mb-0 text-12 text-ink-3">하루 수익률은 그날 산 돈 · 판 돈을 뺀 값입니다. 위험 대비 수익(샤프) · 손실 대비 수익(소르티노)은 예금 같은 안전 수익을 0 으로 두고 하루 평균 수익률 ÷ 하루 변동성(소르티노는 손실 난 날만) × √252(1년 환산)로 셌습니다.</p>
+            <p className="mt-2 mb-0 text-13 text-ink-3">하루 수익률 {rk.n}건 기준 · 평가액 × 하루 변동성 × 1.645 · 정규분포를 가정한 추정이며 최악을 보증하지 않습니다.</p>
+            <p className="mt-1 mb-0 text-13 text-ink-3">하루 수익률은 그날 산 돈 · 판 돈을 뺀 값입니다. 위험 대비 수익(샤프) · 손실 대비 수익(소르티노)은 예금 같은 안전 수익을 0 으로 두고 하루 평균 수익률 ÷ 하루 변동성(소르티노는 손실 난 날만) × √252(1년 환산)로 셌습니다.</p>
           </>
         )}
       </Panel>
@@ -392,7 +392,7 @@ function RiskPanel({ rk, snaps, unit }: { rk: ReturnType<typeof risk>; snaps: Sn
                     <span className="text-ink-3">{` (${shortDate(lines[0].periods[cur]![0][0])} = 100)`}</span>
                   </p>
                   <LineChart label="시장 대비" name="나" periods={lines[0].periods} period={cur} onPeriod={setP} decimals={1} compare={lines.slice(1)} />
-                  <p className="mt-2 mb-0 text-12 text-ink-3">나 = 날마다 그날 수익률만 이어 곱한 값(넣고 뺀 돈의 영향을 뺀 수익률)이라 추가 매수 · 매도가 선을 끌어올리거나 내리지 않습니다. 판 날은 판 종목도 전체와 같은 수익률이었다고 봅니다. 지수는 기록한 날짜의 종가(없으면 7일 안의 직전 값)이고 배당은 양쪽 다 빠져 있습니다.</p>
+                  <p className="mt-2 mb-0 text-13 text-ink-3">나 = 날마다 그날 수익률만 이어 곱한 값(넣고 뺀 돈의 영향을 뺀 수익률)이라 추가 매수 · 매도가 선을 끌어올리거나 내리지 않습니다. 판 날은 판 종목도 전체와 같은 수익률이었다고 봅니다. 지수는 기록한 날짜의 종가(없으면 7일 안의 직전 값)이고 배당은 양쪽 다 빠져 있습니다.</p>
                 </>
               )}
       </Panel>
@@ -422,7 +422,7 @@ function LedgerList({ items, unit, onDelete }: { items: Ledger[]; unit: Unit; on
     <ul className="m-0 mt-2 p-0 list-none">
       {[...items].reverse().map(l => (
         <li key={l.id} className="flex items-center gap-3 py-1.5 border-b border-line last:border-b-0 text-13">
-          <span className="w-[4.5rem] shrink-0 num text-12 text-ink-3">{shortDate(l.d)}</span>
+          <span className="w-[4.5rem] shrink-0 num text-13 text-ink-3">{shortDate(l.d)}</span>
           <span className="w-10 shrink-0 text-ink-2">{KIND[l.kind] ?? l.kind}</span>
           <span className="flex-1 min-w-0 text-ink-3">{l.memo}</span>
           <span className="shrink-0 num text-ink-1">{fmtMoney(l.amt, unit)}</span>
@@ -465,7 +465,7 @@ function LedgerPanel({ ledger, today, unit, onSave }: { ledger: Ledger[]; today:
         <Field label="메모"><input className={INPUT} value={memo} onChange={e => setMemo(e.target.value)} maxLength={40} placeholder="선택" /></Field>
         <button type="submit" className={BTN}>기록</button>
       </form>
-      <p role="alert" className="min-h-5 mt-1 mb-0 text-12 text-warn">{err}</p>
+      <p role="alert" className="min-h-5 mt-1 mb-0 text-13 text-warn">{err}</p>
       {ledger.length ? <LedgerList items={ledger} unit={unit} onDelete={id => onSave(ledger.filter(l => l.id !== id))} /> : <p className="m-0 text-13 text-ink-3">기록이 없습니다. 배당을 적으면 오늘 손익 분해와 배당 보기에 들어갑니다.</p>}
     </Panel>
   )
@@ -478,14 +478,14 @@ function SchedulePanel({ items, today, all, className }: { items: Sched[]; today
         <ul className="m-0 p-0 list-none">
           {items.map((e, i) => (
             <li key={`${e.date}-${e.name}-${i}`} className="flex items-baseline gap-3 py-1.5 border-b border-line last:border-b-0">
-              <span className="w-[5.5rem] shrink-0 num text-12 text-ink-3">{`${e.date === today ? '오늘' : shortDate(e.date)}${e.time ? ` ${e.time}` : ''}`}</span>
+              <span className="w-[5.5rem] shrink-0 num text-13 text-ink-3">{`${e.date === today ? '오늘' : shortDate(e.date)}${e.time ? ` ${e.time}` : ''}`}</span>
               <span className="flex-1 min-w-0 text-13 text-ink-1">{e.name}{e.approx ? <span className="text-ink-3"> (추정)</span> : null}</span>
-              {!!e.stars && <span className="shrink-0 text-11 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
+              {!!e.stars && <span className="shrink-0 text-12 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
             </li>
           ))}
         </ul>
       ) : <p className="m-0 text-13 text-ink-3">다가오는 일정이 없습니다.</p>}
-      {all && <p className="mt-2 mb-0 text-12 text-ink-3">종목별 일정(실적 발표·배당락)은 자료에 없어 나라별 지표 일정만 보입니다.</p>}
+      {all && <p className="mt-2 mb-0 text-13 text-ink-3">종목별 일정(실적 발표·배당락)은 자료에 없어 나라별 지표 일정만 보입니다.</p>}
     </Panel>
   )
 }
@@ -499,7 +499,7 @@ function FxWhatIf({ value, usdValue, usdMissing, fxNow, unit }: { value: number;
   return (
     <div className="flex flex-col gap-2">
       <label className="flex flex-col gap-1">
-        <span className="text-12 text-ink-2">달러원 <span className="num text-ink-1">{`${p > 0 ? '+' : ''}${p}%`}</span>
+        <span className="text-13 text-ink-2">달러원 <span className="num text-ink-1">{`${p > 0 ? '+' : ''}${p}%`}</span>
           {fxNow != null && <> · <span className="num">{`${fmtNumber(fxNow * (1 + p / 100), 1)}원`}</span></>}</span>
         <input type="range" min={-10} max={10} step={1} value={p} onChange={e => setP(Number(e.target.value))} className="w-full accent-accent" aria-label="달러원 변화율" />
       </label>
@@ -507,7 +507,7 @@ function FxWhatIf({ value, usdValue, usdMissing, fxNow, unit }: { value: number;
         총평가 <span className="num font-bold text-ink-1">{fmtMoney(r.total, unit)}</span>{' '}
         <span className={`num ${DIR_TEXT[moneyDir(r.delta, unit)]}`}>{fmtMoneyChange(r.delta, null, unit)}</span>
       </p>
-      <p className="m-0 text-12 text-ink-3">추정입니다. 주가는 그대로 두고 달러 자산 {fmtMoney(usdValue, unit)}의 원화 값만 움직였습니다.</p>
+      <p className="m-0 text-13 text-ink-3">추정입니다. 주가는 그대로 두고 달러 자산 {fmtMoney(usdValue, unit)}의 원화 값만 움직였습니다.</p>
     </div>
   )
 }

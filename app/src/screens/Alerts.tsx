@@ -8,7 +8,7 @@
 // 조건 행의 상태 7과 다시 켜기 규칙은 lib/personal/alertStatus.ts, 자동 정리는 lib/personal/housekeeping.ts.
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { Bell, ChevronRight, Trash2 } from 'lucide-react'
+import { ChevronRight, Trash2 } from 'lucide-react'
 import { SegBar } from '../components/ui'
 import { Panel } from '../components/panels'
 import { BTN, BTN2, Field, INPUT, LevelPill, LV, Row, Switch } from '../components/personal/bits'
@@ -187,8 +187,8 @@ export default function Alerts() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="m-0 inline-flex items-center gap-1.5 text-18 font-bold text-ink-1"><Bell size={18} aria-hidden />알림</h1>
-        <span className="text-12 text-ink-2">
+        <h1 className="m-0 text-22 font-bold text-ink-1">알림</h1>
+        <span className="text-13 text-ink-2">
           오늘 폰 알림 <span className="num">{todays.filter(x => x.level !== 'notice' && x.level !== 'brief').length}</span> · 안내 <span className="num">{todays.filter(x => x.level === 'notice').length}</span>
           {' · '}알림 양 {PKG_OPTS.find(o => o.key === prefs.settings.package)?.label} · {scopeText(sync.on, pushOn)}
         </span>
@@ -196,7 +196,7 @@ export default function Alerts() {
       {demoted > 0 && <p role="status" className="m-0 text-13 text-ink-1">90일 동안 알림 화면을 열지 않아 알림 양을 「{PKG_OPTS[0].label}」로 내렸습니다({mdHm(new Date(demoted))}). 설정 탭에서 바꿀 수 있고, 저절로 내리지 않게 하려면 설정 › 고급에서 끕니다.</p>}
 
       <SegBar label="알림 보기" options={TABS} value={tab === 'chan' ? 'cond' : tab} onChange={setTab} />
-      {msg && <p role="alert" className="m-0 text-12 text-warn">{msg}</p>}
+      {msg && <p role="alert" className="m-0 text-13 text-warn">{msg}</p>}
 
       {tab === 'inbox' && <Inbox feed={feed} ledger={ledger} state={state} today={today} yesterday={yesterday} />}
       {(tab === 'cond' || tab === 'chan') && (
@@ -216,8 +216,8 @@ function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; led
   const any = feed.some(x => passes(x, f))
   return (
     <Panel title="지난 7일" source={ledger ? '알림 기록 · 생길 때마다 갱신' : '옛 발송 기록'}>
-      {ledger === null && <p className="m-0 mb-2 text-12 text-ink-3">알림 기록이 아직 없습니다. 옛 발송 기록으로 보여 줍니다.</p>}
-      {ledger === null && state === null && <p className="m-0 mb-2 text-12 text-warn">발송 이력도 불러오지 못했습니다.</p>}
+      {ledger === null && <p className="m-0 mb-2 text-13 text-ink-3">알림 기록이 아직 없습니다. 옛 발송 기록으로 보여 줍니다.</p>}
+      {ledger === null && state === null && <p className="m-0 mb-2 text-13 text-warn">발송 이력도 불러오지 못했습니다.</p>}
       <div className="mb-3"><SegBar label="알림 거르기" options={FILTER_OPTS} value={f} onChange={setF} /></div>
       {ledger === undefined ? <p className="m-0 text-13 text-ink-3">불러오는 중</p> : !any ? (
         <p className="m-0 text-13 text-ink-3">{f === 'all' ? '지난 7일 사이 알림 기록이 없습니다.' : `이 기간에 받은 ${FILTER_LABEL[f]} 알림이 없습니다.`}</p>
@@ -228,7 +228,7 @@ function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; led
           <DayGroup head="그 전" items={g.older} f={f} showDay />
         </div>
       )}
-      <p className="mt-3 mb-0 text-12 text-ink-3">내 조건 이름은 이 기기에 있는 조건에서 찾습니다. 다른 기기에서 만든 조건은 ecom이 붙인 제목으로 보입니다.</p>
+      <p className="mt-3 mb-0 text-13 text-ink-3">내 조건 이름은 이 기기에 있는 조건에서 찾습니다. 다른 기기에서 만든 조건은 ecom이 붙인 제목으로 보입니다.</p>
     </Panel>
   )
 }
@@ -244,12 +244,12 @@ function DayGroup({ head, items, f, showDay }: { head: string; items: FeedRow[];
   const rang = items.filter(x => x.level !== 'notice').length
   return (
     <section>
-      <h3 className="m-0 mb-1 text-12 font-bold text-ink-2">
+      <h3 className="m-0 mb-1 text-13 font-bold text-ink-2">
         {head}{!showDay && <span className="font-normal text-ink-3"> · 폰 알림 <span className="num">{rang}</span> · 안내 <span className="num">{items.length - rang}</span></span>}
       </h3>
       <FeedList items={open ? [...main, ...notes].sort((a, b) => b.at - a.at) : main} showDay={showDay} />
       {notes.length > 0 && (
-        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 h-8 px-0 bg-transparent border-0 text-12 text-ink-2 hover:text-ink-1 cursor-pointer">
+        <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 h-8 px-0 bg-transparent border-0 text-13 text-ink-2 hover:text-ink-1 cursor-pointer">
           {open ? '안내 접기' : `안내 ${notes.length}건 더`}
         </button>
       )}
@@ -269,12 +269,12 @@ function FeedList({ items, showDay }: { items: FeedRow[]; showDay?: boolean }) {
         const sub = [x.why, x.next].filter(Boolean).join(' · ')
         const body = (
           <>
-            <span className={`${showDay ? 'w-[4.5rem]' : 'w-10'} shrink-0 num text-12 text-ink-3`}>{when}</span>
+            <span className={`${showDay ? 'w-[4.5rem]' : 'w-10'} shrink-0 num text-13 text-ink-3`}>{when}</span>
             <span className="flex-1 min-w-0">
               <span className="block text-13 text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>
               <span className="mt-0.5 flex items-start gap-2">
                 <LevelPill level={x.level} />
-                {sub && <span className="min-w-0 flex-1 text-12 text-ink-3 line-clamp-2 [overflow-wrap:anywhere]">{sub}</span>}
+                {sub && <span className="min-w-0 flex-1 text-13 text-ink-3 line-clamp-2 [overflow-wrap:anywhere]">{sub}</span>}
               </span>
             </span>
             {x.to && <ChevronRight size={14} aria-hidden className="shrink-0 mt-0.5 text-ink-3" />}
@@ -298,20 +298,20 @@ function StoryItem({ card }: { card: StoryCard }) {
     <span className="flex-1 min-w-0">
       <span className="flex items-baseline justify-between gap-2">
         <span className="text-13 font-bold text-ink-1">{card.label}</span>
-        <span className="num text-12 text-ink-3">{hm(first.at)}~{hm(last.at)} · {card.rows.length}건</span>
+        <span className="num text-13 text-ink-3">{hm(first.at)}~{hm(last.at)} · {card.rows.length}건</span>
       </span>
       <ol tabIndex={0} className="m-0 mt-2 p-0 list-none flex gap-0 overflow-x-auto" aria-label={`${card.label} 이어진 알림 ${card.rows.length}건`}>
         {card.rows.map(r => (
           <li key={r.key} className="relative flex-1 min-w-[4.5rem] text-center">
             <span aria-hidden className="absolute top-[5px] left-0 right-0 h-px bg-line" />
             <span aria-hidden className={`relative mx-auto block size-3 rounded-full border ${r.rung ? 'bg-accent border-accent' : 'bg-card border-ink-3'}`} />
-            <span className="block mt-1 num text-11 text-ink-3">{hm(r.at)}</span>
-            <span className="block text-11 text-ink-2 line-clamp-2 [overflow-wrap:anywhere]">{r.title}</span>
+            <span className="block mt-1 num text-12 text-ink-3">{hm(r.at)}</span>
+            <span className="block text-12 text-ink-2 line-clamp-2 [overflow-wrap:anywhere]">{r.title}</span>
             <span className="sr-only">{r.rung ? '폰 알림으로 보냄' : '알림 기록에만'}</span>
           </li>
         ))}
       </ol>
-      <span className="mt-1 flex items-center gap-2"><LevelPill level={card.level} /><span className="text-11 text-ink-3">채운 점 = 폰 알림으로 보낸 때</span></span>
+      <span className="mt-1 flex items-center gap-2"><LevelPill level={card.level} /><span className="text-12 text-ink-3">채운 점 = 폰 알림으로 보낸 때</span></span>
     </span>
   )
   const row = 'flex items-start gap-3 py-2'
@@ -359,14 +359,14 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
     <>
       <Panel title="알림 양">
         <SegBar label="알림 양" options={PKG_OPTS} value={want ?? pkg} onChange={k => setWant(k === pkg ? null : k)} />
-        <p className="mt-2 mb-0 text-12 text-ink-2">{PKG_NOTE[want ?? pkg]}{' '}{statsLine(stats, want ?? pkg, next ? next.cap : prefs.settings.dailyCap, !!prefs.settings.quiet)}</p>
+        <p className="mt-2 mb-0 text-13 text-ink-2">{PKG_NOTE[want ?? pkg]}{' '}{statsLine(stats, want ?? pkg, next ? next.cap : prefs.settings.dailyCap, !!prefs.settings.quiet)}</p>
         {want && next ? (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className="text-13 text-ink-1">하루 최대 <span className="num">{prefs.settings.dailyCap}→{next.cap}</span>통 · 브리핑 <span className="num">{briefN(prefs.settings.briefings)}→{briefN(next.briefings)}</span>개로 바뀝니다</span>
             <button type="button" className={BTN} onClick={() => { save({ ...prefs, settings: setPackage(prefs.settings, want) }); setWant(null) }}>바꾸기</button>
             <button type="button" className={BTN2} onClick={() => setWant(null)}>그만두기</button>
           </div>
-        ) : <p className="mt-1 mb-0 text-12 text-ink-3">바꾸면 하루 최대와 브리핑 시각이 따라 바뀝니다. 아래 사건마다 고친 세기 · 등급은 그대로 둡니다.</p>}
+        ) : <p className="mt-1 mb-0 text-13 text-ink-3">바꾸면 하루 최대와 브리핑 시각이 따라 바뀝니다. 아래 사건마다 고친 세기 · 등급은 그대로 둡니다.</p>}
       </Panel>
 
       {channels}
@@ -390,14 +390,14 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
                   <Switch on={a.enabled} label={<span className="sr-only">{name} 켜고 끄기</span>} onChange={on => toggle(a, on)} />
                   <span className="min-w-0 flex-1">
                     <span className="block text-13 text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{name}</span>
-                    <span className="block text-12 text-ink-3 [overflow-wrap:anywhere]">
+                    <span className="block text-13 text-ink-3 [overflow-wrap:anywhere]">
                       {EV.get(a.event)?.name ?? a.event} · {a.repeat === 'once' ? '한 번' : '매번'}{a.ring === false ? ' · 폰 알림 끔' : ''}
                       {show && <> · <span className={`num ${st.kind === 'rang' || st.kind === 'stopped' ? 'text-ink-1' : ''}`}>{st.text}</span></>}
                     </span>
                     {/* 다시 켠 것은 /prefs 로 올라가야 서버가 본다 — 들어와 있지 않으면 눌러도 소용없다 */}
                     {st.kind === 'stopped' && (sync.on ? (
                       <button type="button" className={`${BTN2} mt-1`} aria-label={`${name} 다시 켜기`} onClick={() => setAlert(a.id, x => rearm(x, ledger, fired[a.id], Date.now(), cur(x.target)))}>다시 켜기</button>
-                    ) : <span className="block text-12 text-ink-3">앱키로 다시 들어오면 다시 켤 수 있습니다</span>)}
+                    ) : <span className="block text-13 text-ink-3">앱키로 다시 들어오면 다시 켤 수 있습니다</span>)}
                   </span>
                   <button type="button" onClick={() => put(prefs.alerts.filter(x => x.id !== a.id))} aria-label={`${name} 지우기`} title="지우기"
                     className="size-8 shrink-0 inline-flex items-center justify-center rounded-btn border-0 bg-transparent text-ink-3 hover:text-ink-1 cursor-pointer">
@@ -408,12 +408,12 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
             })}
           </ul>
         ) : <p className="m-0 text-13 text-ink-3">아직 만든 조건이 없습니다. 지표 · 종목 상세의 벨이나 아래 「새 조건」에서 만듭니다.</p>}
-        <p className="mt-2 mb-0 text-12 text-ink-3">같은 앱키로 들어온 기기끼리 조건이 저절로 같아지고, ecom이 이 조건을 보고 알림을 보냅니다. 「한 번」 조건은 보내면 멈추고, 「다시 켜기」를 누르면 새 값이 들어온 뒤 다시 보냅니다. 180일 동안 보내지 않은 「한 번」 조건은 저절로 꺼집니다(지우지는 않음).</p>
+        <p className="mt-2 mb-0 text-13 text-ink-3">같은 앱키로 들어온 기기끼리 조건이 저절로 같아지고, ecom이 이 조건을 보고 알림을 보냅니다. 「한 번」 조건은 보내면 멈추고, 「다시 켜기」를 누르면 새 값이 들어온 뒤 다시 보냅니다. 180일 동안 보내지 않은 「한 번」 조건은 저절로 꺼집니다(지우지는 않음).</p>
         <LegacyImport alerts={prefs.alerts} sync={sync} onAdd={add => put([...prefs.alerts, ...add.map(a => armU1(a, cur(a.target)))])} />
       </Panel>
 
       <NewCondition rows={rows} labelOf={labelOf} sync={sync} full={prefs.alerts.length >= ALERT_CAP} onAdd={a => put([...prefs.alerts, armU1(a, cur(a.target))])} />
-      <p className="m-0 text-12 text-ink-3">
+      <p className="m-0 text-13 text-ink-3">
         옛 화면(<a href={new URL('legacy.html?p=portfolio', ROOT).href} className="text-ink-2">보기</a>)에서 만든 조건은 알림 v2 로 바뀐 뒤 더 이상 폰 알림이 가지 않습니다. 위 「옛 화면 조건 가져오기」로 옮기면 여기서 보냅니다.
       </p>
     </>
@@ -459,7 +459,7 @@ function LegacyImport({ alerts, sync, onAdd }: { alerts: AlertCond[]; sync: Sync
       {pre && (
         <div className="flex flex-col gap-2" role="group" aria-label="옛 화면 조건 가져오기 미리보기">
           <p className="m-0 text-13 text-ink-1">가져올 조건 <span className="num">{pre.add.length}</span>건 · 건너뜀 <span className="num">{skipped}</span>건 <span className="text-ink-3">(읽은 <span className="num">{pre.total}</span>건)</span></p>
-          <ul className="m-0 pl-4 text-12 text-ink-2">
+          <ul className="m-0 pl-4 text-13 text-ink-2">
             {pre.dup > 0 && <li>이미 있거나 겹치는 조건 {pre.dup}건은 건너뜀(52주 신고가 · 신저가는 한 사건이라 대상당 한 건)</li>}
             {pre.cross > 0 && <li>골든/데드크로스 {pre.cross}건은 사전에 없어 가져오지 않음</li>}
             {pre.other > 0 && <li>그 밖의 종류 {pre.other}건은 가져오지 않음</li>}
@@ -473,8 +473,8 @@ function LegacyImport({ alerts, sync, onAdd }: { alerts: AlertCond[]; sync: Sync
           </div>
         </div>
       )}
-      {err && <p role="alert" className="m-0 mt-2 text-12 text-warn">{err}</p>}
-      {done && <p role="status" className="m-0 mt-2 text-12 text-ink-2">{savedNote(sync, done.at, `${done.n}건 가져왔습니다`)}</p>}
+      {err && <p role="alert" className="m-0 mt-2 text-13 text-warn">{err}</p>}
+      {done && <p role="status" className="m-0 mt-2 text-13 text-ink-2">{savedNote(sync, done.at, `${done.n}건 가져왔습니다`)}</p>}
     </div>
   )
 }
@@ -492,7 +492,7 @@ function FamilyRow({ fam, prefs, save, adjust }: { fam: { id: string; name: stri
           className="min-w-0 flex-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 p-0 bg-transparent border-0 text-left cursor-pointer">
           <ChevronRight size={14} aria-hidden className={`shrink-0 text-ink-3 ${open ? 'rotate-90' : ''}`} />
           <span className="text-13 font-bold text-ink-1">{fam.name}</span>
-          <span className="text-12 text-ink-3">켜짐 <span className="num">{c.on}</span> · 관심 <span className="num">{c.watch}</span></span>
+          <span className="text-13 text-ink-3">켜짐 <span className="num">{c.on}</span> · 관심 <span className="num">{c.watch}</span></span>
         </button>
         <Switch on={on} label={<span className="sr-only">{fam.name} 켜고 끄기</span>}
           onChange={v => save({ ...prefs, settings: { ...prefs.settings, families: { ...prefs.settings.families, [fam.id]: v } } })} />
@@ -507,7 +507,7 @@ function FamilyRow({ fam, prefs, save, adjust }: { fam: { id: string; name: stri
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="min-w-0 flex-1 text-13 text-ink-1 [overflow-wrap:anywhere]">{e.name}</span>
                   <LevelPill level={level} />
-                  <span className="text-12 text-ink-3">{e.defaultOn.length ? '기본 켜짐' : '관심 대상만'}</span>
+                  <span className="text-13 text-ink-3">{e.defaultOn.length ? '기본 켜짐' : '관심 대상만'}</span>
                 </div>
                 {e.strength && <SegBar label={`${e.name} 세기`} options={STRENGTH_OPTS} value={adj?.strength ?? 'big'} onChange={s => adjust(e, { strength: s })} />}
                 {e.level !== 'record' && (
@@ -610,13 +610,13 @@ function NewCondition({ rows, labelOf, sync, full, onAdd }: { rows: RegRow[]; la
           <Row label="세기">
             <SegBar label="세기" value={strength} onChange={setStrength}
               options={STRENGTH_OPTS.map(o => ({ ...o, label: counts?.[o.key] != null ? `${o.label} · 1년 ${counts[o.key]}회` : o.label }))} />
-            {counts && <p className="m-0 mt-1 text-12 text-ink-3">지난 1년 하루 등락이 그 세기를 넘은 날 수입니다.</p>}
+            {counts && <p className="m-0 mt-1 text-13 text-ink-3">지난 1년 하루 등락이 그 세기를 넘은 날 수입니다.</p>}
           </Row>
         )}
         <Row label="등급"><SegBar label="등급" options={levelChoices(base).map(l => ({ key: l, label: LV[l] }))} value={(level || base) as Level} onChange={setLevel} /></Row>
         <Row label="반복">
           <SegBar label="반복" options={REPEAT_OPTS} value={repeat} onChange={setRepeat} />
-          <p className="m-0 mt-1 text-12 text-ink-3">{repeatNote(ev?.id ?? '', repeat)}{repeat === 'once' ? ' 「다시 켜기」로 다시 켭니다.' : ''}</p>
+          <p className="m-0 mt-1 text-13 text-ink-3">{repeatNote(ev?.id ?? '', repeat)}{repeat === 'once' ? ' 「다시 켜기」로 다시 켭니다.' : ''}</p>
         </Row>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-end">
           <Field label="이름(비우면 「대상 조건」)"><input className={INPUT} value={name} maxLength={40} onChange={e => setName(e.target.value)} autoComplete="off" /></Field>
@@ -624,8 +624,8 @@ function NewCondition({ rows, labelOf, sync, full, onAdd }: { rows: RegRow[]; la
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" className={BTN}>조건 저장</button>
-          <span role="alert" className="text-12 text-warn">{err}</span>
-          {!err && note && <span role="status" className="text-12 text-ink-2">{note}</span>}
+          <span role="alert" className="text-13 text-warn">{err}</span>
+          {!err && note && <span role="status" className="text-13 text-ink-2">{note}</span>}
         </div>
       </form>
     </Panel>
@@ -653,7 +653,7 @@ function Channels({ prefs, setS, member }: { prefs: Prefs; setS: (k: Partial<Set
   ]
   return (
     <>
-      <p className="m-0 text-12 text-ink-2">앱키 · 받는 기기는 <Link to="/settings" className="text-ink-1">설정 › 내 계정</Link>에서</p>
+      <p className="m-0 text-13 text-ink-2">앱키 · 받는 기기는 <Link to="/settings" className="text-ink-1">설정 › 내 계정</Link>에서</p>
       <div className="grid grid-cols-1 pc:grid-cols-2 gap-4 items-start">
         <Panel title="받는 곳 · 하루 최대">
           <dl className="m-0 mb-3 grid grid-cols-[5rem_1fr] gap-x-2 gap-y-1 text-13">
@@ -664,7 +664,7 @@ function Channels({ prefs, setS, member }: { prefs: Prefs; setS: (k: Partial<Set
             <Field label="직접" className="w-20"><input type="number" min={1} max={50} className={INPUT} value={s.dailyCap}
               onChange={e => { const n = Math.round(Number(e.target.value)); if (n >= 1 && n <= 50) setS({ dailyCap: n }) }} /></Field>
           </div>
-          <p className="mt-1 mb-0 text-12 text-ink-3">{LV.alarm} · 브리핑은 세지 않습니다. 넘으면 남은 알림을 한 통으로 묶습니다.</p>
+          <p className="mt-1 mb-0 text-13 text-ink-3">{LV.alarm} · 브리핑은 세지 않습니다. 넘으면 남은 알림을 한 통으로 묶습니다.</p>
         </Panel>
         <Panel title="조용한 시간">
           <Switch on={!!quiet} onChange={on => setQuiet(on ? { from: '23:00', to: '07:00' } : null)} label="조용한 시간 쓰기" />
@@ -675,7 +675,7 @@ function Channels({ prefs, setS, member }: { prefs: Prefs; setS: (k: Partial<Set
             </div>
           )}
           <div className="mt-3"><Switch on={s.quietAlarm} onChange={v => setS({ quietAlarm: v })} label={`${LV.alarm}는 조용한 시간에도 받기`} /></div>
-          <p className="mt-2 mb-0 text-12 text-ink-3">한국 시각 기준입니다. 이 시간에 생긴 알림은 아침 07:30 브리핑에 넣습니다.</p>
+          <p className="mt-2 mb-0 text-13 text-ink-3">한국 시각 기준입니다. 이 시간에 생긴 알림은 아침 07:30 브리핑에 넣습니다.</p>
         </Panel>
         {member ? (
           <Panel title="브리핑">
@@ -692,7 +692,7 @@ function Channels({ prefs, setS, member }: { prefs: Prefs; setS: (k: Partial<Set
                 <li key={b.key}><Switch on={s.briefings[b.key]} onChange={v => setS({ briefings: { ...s.briefings, [b.key]: v } })} label={b.label} /></li>
               ))}
             </ul>
-            <p className="mt-2 mb-0 text-12 text-ink-3">아침 · 점심 · 마감 브리핑은 폰 알림으로도 갑니다.</p>
+            <p className="mt-2 mb-0 text-13 text-ink-3">아침 · 점심 · 마감 브리핑은 폰 알림으로도 갑니다.</p>
           </Panel>
         )}
       </div>

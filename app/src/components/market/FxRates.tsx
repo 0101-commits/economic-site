@@ -75,8 +75,8 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
             {vw.centralBanks.map(x => (
               <li key={x.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 border-b border-line last:border-b-0">
                 <span className="text-13 text-ink-1">{x.short || x.label}</span>
-                <span className="num text-14 font-bold text-ink-1">{fmtNumber(x.value, 2)}%</span>
-                <span className="basis-full flex flex-wrap gap-x-3 text-11 text-ink-3">
+                <span className="num text-15 font-bold text-ink-1">{fmtNumber(x.value, 2)}%</span>
+                <span className="basis-full flex flex-wrap gap-x-3 text-12 text-ink-3">
                   <span>변경 <ChangeText chg={x.change} decimals={2} suffix="%p" /></span>
                   <AsOfBadge asOf={x.asOf} state={x.state} />
                   <span>다음 회의 {x.nextMeeting?.date ? <span className="num text-ink-2">{mdHm(x.nextMeeting.date)}{x.nextMeeting.time ? ` ${x.nextMeeting.time}` : ''}{x.nextMeeting.approx ? ' (추정)' : ''}</span> : '—'}</span>

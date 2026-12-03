@@ -3,7 +3,6 @@
 //   상태어는 돌파·주시·정상 / 도달·추정·미도달 만. 실측 실선 · 추정 점선. 글은 제목·날짜·링크만, 본문 전재 없음. 금액 계산 없음.
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Telescope } from 'lucide-react'
 import { SegBar } from '../components/ui'
 import { loadBundle } from '../lib/bundle'
 import { changeDir, fmtChange, mdHm, shortDate } from '../lib/format'
@@ -52,8 +51,8 @@ export default function Lens() {
   }, { replace: true })
   const best = useMemo(() => (b ? rankChains(b.chains, new Map(b.triggers.map(t => [t.id, t])))[0] : undefined), [b])
 
-  if (err) return <p className="m-0 text-14 text-ink-2">렌즈 자료를 불러오지 못했습니다.</p>
-  if (!b) return <p className="m-0 text-14 text-ink-3">불러오는 중</p>
+  if (err) return <p className="m-0 text-15 text-ink-2">렌즈 자료를 불러오지 못했습니다.</p>
+  if (!b) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
 
   const crossed = b.triggers.filter(t => t.state === 'crossed')
   const near = b.triggers.filter(t => t.state === 'near')
@@ -66,8 +65,8 @@ export default function Lens() {
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="m-0 inline-flex items-center gap-1.5 text-18 font-bold text-ink-1"><Telescope size={18} aria-hidden />렌즈</h1>
-        <span className="text-12 text-ink-3">{basis} · 신호 갱신 <span className="num">{mdHm(b.asOf)}</span></span>
+        <h1 className="m-0 text-22 font-bold text-ink-1">렌즈</h1>
+        <span className="text-13 text-ink-3">{basis} · 신호 갱신 <span className="num">{mdHm(b.asOf)}</span></span>
       </header>
 
       {b.regime && <RegimeBand regime={b.regime} />}

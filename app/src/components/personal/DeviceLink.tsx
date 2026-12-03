@@ -6,7 +6,7 @@ import { pushCount, pushSubscribed, pushSupported, subscribePush, unsubscribePus
 import { changeKey, getKeyHash, useSyncStatus } from '../../lib/personal/sync'
 
 const PUSH_MAX = 5   // Worker PUSH_MAX 와 같은 값 — 넘으면 가장 먼저 켠 기기가 빠진다
-export const NOTE = 'mt-1 mb-0 text-12 text-ink-3'
+export const NOTE = 'mt-1 mb-0 text-13 text-ink-3'
 
 /** 앱키 바꾸기: 지금 앱키 · 새 앱키 두 번. 검사(12자 · 다름 · PIN 과 다름)와 요청은 sync.ts changeKey. */
 export function KeyChange({ onDone }: { onDone: (msg: string) => void }) {
@@ -36,9 +36,9 @@ export function KeyChange({ onDone }: { onDone: (msg: string) => void }) {
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={s.busy || !cur || !n1} className={BTN}>{s.busy ? '바꾸는 중' : '바꾸기'}</button>
         <button type="button" className={BTN2} onClick={() => onDone('')}>그만두기</button>
-        <span role="alert" className="text-12 text-warn">{err}</span>
+        <span role="alert" className="text-13 text-warn">{err}</span>
       </div>
-      <p className="m-0 text-12 text-ink-3">잠금 PIN 과 다른 앱키를 쓰세요. 바꾸면 보유를 새 앱키로 다시 잠그고 이 기기 폰 알림도 옮깁니다. 다른 기기는 새 앱키로 다시 들어와야 합니다.</p>
+      <p className="m-0 text-13 text-ink-3">잠금 PIN 과 다른 앱키를 쓰세요. 바꾸면 보유를 새 앱키로 다시 잠그고 이 기기 폰 알림도 옮깁니다. 다른 기기는 새 앱키로 다시 들어와야 합니다.</p>
     </form>
   )
 }
@@ -71,7 +71,7 @@ export function PushScope() {
         ? <Switch on={on} onChange={v => void toggle(v)} disabled={busy} label="이 기기로 폰 알림 받기" />
         : <p className="m-0 text-13 text-ink-2">이 브라우저는 폰 알림을 지원하지 않습니다. 아이폰은 Safari 공유 메뉴의 「홈 화면에 추가」로 연 앱에서만 켤 수 있습니다.</p>}
       <p className={NOTE}>받는 기기 <span className="num">{n ?? '—'}/{PUSH_MAX}</span> · {PUSH_MAX}대를 넘으면 가장 먼저 켠 기기가 빠집니다.</p>
-      {msg && <p role="status" className="mt-1 mb-0 text-12 text-ink-2">{msg}</p>}
+      {msg && <p role="status" className="mt-1 mb-0 text-13 text-ink-2">{msg}</p>}
     </li>
   )
 }

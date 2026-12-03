@@ -53,7 +53,7 @@ const shares = (v: number | null | undefined, sign = false) => {
   return s + (a < 1e4 ? fmtNumber(a) : `${fmtNumber(a / 1e4, a < 1e6 ? 1 : 0)}만`)
 }
 /** 공매도 · 대차 · 프로그램 한 칸: 값 + 표 기준일보다 오래된 값이면 그 날짜(작게). */
-const extraCell = (r: StockRow, k: Extra) => <>{shares(r.extra[k], k === 'program')}{r.old[k] && <span className="ml-1 text-11 text-ink-3">{shortDate(r.old[k]!)}</span>}</>
+const extraCell = (r: StockRow, k: Extra) => <>{shares(r.extra[k], k === 'program')}{r.old[k] && <span className="ml-1 text-12 text-ink-3">{shortDate(r.old[k]!)}</span>}</>
 const holdText = (r: StockRow) => (r.hold == null ? null : `${fmtNumber(r.hold * 100, 2)}%`)
 const flowCol = (key: 'f' | 'i' | 'r', label: string, role?: 'value'): Col<StockRow> => ({ key, label, get: r => r[key], num: true, role, render: r => shares(r[key], true) })
 // 넓은 표(모바일 · 768~980): 여덟 열. 모바일은 이름 · 보유 / 외국인, 나머지는 행을 누르면 종목 상세(수급 패널)에.
@@ -75,7 +75,7 @@ const nameCell = (withFlows: boolean) => (r: StockRow) => {
     <>
       <span className="block break-keep">{r.name}</span>
       {bits.length > 0 && (
-        <span className="block text-11 text-ink-3">
+        <span className="block text-12 text-ink-3">
           {bits.map(([k, x], i) => <Fragment key={k}>{i > 0 && ' · '}<span className="whitespace-nowrap">{k} <span className="num">{x}</span></span></Fragment>)}
         </span>
       )}
@@ -121,13 +121,13 @@ export default function Flows({ b, selId }: BodyProps<FlowsBundle>) {
           <div className="flex flex-col gap-4">
             {WHO.map(w => (
               <div key={w.key}>
-                <p className="m-0 mb-1 text-12 text-ink-2">{w.label} {tail.length}{GRAIN[grain].label}</p>
+                <p className="m-0 mb-1 text-13 text-ink-2">{w.label} {tail.length}{GRAIN[grain].label}</p>
                 <DivergingBars vertical label={`${w.label} ${tail.length}${GRAIN[grain].label} 순매수`}
                   bars={tail.map(r => ({ key: r[0], label: r[0], value: r[w.key] }))} />
               </div>
             ))}
-            <div className="flex justify-between -mt-3 text-11 text-ink-3 num"><span>{shortDate(tail[0][0])}</span><span>{shortDate(tail[tail.length - 1][0])}</span></div>
-            <p className="md:hidden m-0 -mb-2 text-11 text-ink-3">숫자는 외국인 · 행을 누르면 기관·개인</p>
+            <div className="flex justify-between -mt-3 text-12 text-ink-3 num"><span>{shortDate(tail[0][0])}</span><span>{shortDate(tail[tail.length - 1][0])}</span></div>
+            <p className="md:hidden m-0 -mb-2 text-12 text-ink-3">숫자는 외국인 · 행을 누르면 기관·개인</p>
             <RankTable label={`투자자 순매수 ${VIEWS.find(o => o.key === grain)!.label}`} cols={flowCols} rows={[...rows].reverse().slice(0, 20)} rowKey={r => r[0]} />
           </div>
         ) : <Empty>수급 자료가 없습니다.</Empty>}
@@ -151,7 +151,7 @@ export default function Flows({ b, selId }: BodyProps<FlowsBundle>) {
       <Panel className={cls} title="종목별 순매수" unit={`주 · 최근 ${days}거래일 합`} asOf={st?.asOf} state={st?.state} fold={!primary}>
         {rows.length ? (
           <>
-            <p className="md:hidden m-0 mb-1 text-11 text-ink-3">숫자는 외국인 · 행을 누르면 종목 상세(기관·개인·공매도·대차·프로그램)</p>
+            <p className="md:hidden m-0 mb-1 text-12 text-ink-3">숫자는 외국인 · 행을 누르면 종목 상세(기관·개인·공매도·대차·프로그램)</p>
             <RankTable label="종목별 투자자 순매수" cols={!pc ? stockCols : wide ? stockColsPc : stockColsPcNarrow} rows={rows} rowKey={r => r.code}
               onPick={r => nav(`/i/${r.code}`)} />
           </>
@@ -166,7 +166,7 @@ export default function Flows({ b, selId }: BodyProps<FlowsBundle>) {
         {n?.allocation.length ? (
           <ul className="m-0 p-0 list-none flex flex-col gap-2">
             {n.allocation.map(a => (
-              <li key={a.asset} className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-12">
+              <li key={a.asset} className="grid grid-cols-[4.5rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-13">
                 <span className="text-ink-2">{a.asset}</span>
                 <span className="relative h-3 bg-line rounded-chip"><span className="absolute inset-y-0 left-0 bg-ink-2 rounded-chip" style={{ width: `${Math.min(100, a.pct ?? 0)}%` }} /></span>
                 <span className="num text-right text-ink-1">{a.pct == null ? '—' : `${fmtNumber(a.pct, 1)}%`}</span>
@@ -199,11 +199,11 @@ function FxPanel({ foreign, unit, className }: { foreign: Pt[]; unit?: string; c
     <Panel className={className} title="외국인 vs 환율" source="같은 기간">
       <div className="flex flex-col gap-4">
         <div>
-          <p className="m-0 mb-1 text-12 text-ink-2">외국인 누적 순매수({unit ?? '억원'}, 기간 시작 = 0)</p>
+          <p className="m-0 mb-1 text-13 text-ink-2">외국인 누적 순매수({unit ?? '억원'}, 기간 시작 = 0)</p>
           <LineChart label="외국인 누적 순매수" periods={fPeriods} period={p} onPeriod={setP} decimals={0} />
         </div>
         <div>
-          <p className="m-0 mb-1 text-12 text-ink-2">달러/원</p>
+          <p className="m-0 mb-1 text-13 text-ink-2">달러/원</p>
           <LineChart label="달러/원" periods={slicePeriods(usd)} period={p} onPeriod={setP} decimals={1} empty={usd === null ? '불러오는 중' : '시계열 준비 중'} />
         </div>
       </div>

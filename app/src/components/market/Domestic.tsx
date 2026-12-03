@@ -69,7 +69,7 @@ function movers(v: DomesticBundle['views'], kind: 'gainers' | 'losers', scope: S
 const nameCol: Col<Stock> = { key: 'name', label: '종목', get: r => r.short || r.name, role: 'name' }
 // 범위가 전체일 때: 종목 이름 아래 작은 글씨로 시장(코스피·코스닥)을 단다 — 열을 늘리지 않는다
 const MARKET_KO: Record<string, string> = { KOSPI: '코스피', KOSDAQ: '코스닥' }
-const nameMarketCol: Col<Mover> = { ...nameCol, render: r => <>{r.short || r.name}{r.market && <span className="block text-11 font-normal text-ink-3">{MARKET_KO[r.market] ?? r.market}</span>}</> }
+const nameMarketCol: Col<Mover> = { ...nameCol, render: r => <>{r.short || r.name}{r.market && <span className="block text-12 font-normal text-ink-3">{MARKET_KO[r.market] ?? r.market}</span>}</> }
 const priceCol: Col<Stock> = { key: 'price', label: '현재가', get: r => r.price, num: true, role: 'value' }
 const pctCol: Col<Stock> = { key: 'pct', label: '등락률', get: r => r.chgPct, num: true, role: 'change', render: r => <ChangeText pct={r.chgPct} /> }
 const amountCols: Col<Stock>[] = [nameCol, priceCol, pctCol,
@@ -116,7 +116,7 @@ function BreadthRow({ name, b }: { name: string; b?: Breadth }) {
         <span className="num text-up">상승 {fmtNumber(b.up)}</span>
         <span className="num text-down">하락 {fmtNumber(b.down)}</span>
         <span className="num text-ink-3">보합 {fmtNumber(b.flat)}</span>
-        {(b.limitUp != null || b.limitDown != null) && <span className="num text-11 text-ink-3">상한 {b.limitUp ?? '—'} · 하한 {b.limitDown ?? '—'}</span>}
+        {(b.limitUp != null || b.limitDown != null) && <span className="num text-12 text-ink-3">상한 {b.limitUp ?? '—'} · 하한 {b.limitDown ?? '—'}</span>}
       </div>
       <div role="img" aria-label={`${name} 상승 ${b.up}, 보합 ${b.flat ?? 0}, 하락 ${b.down}`} className="flex h-3 rounded-chip overflow-hidden bg-line">
         <span className="bg-up-fill" style={{ width: w(b.up) }} />
@@ -171,12 +171,12 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
             <li key={`${e.code}-${e.date}-${e.kind}-${i}`} className="py-1.5 border-b border-line last:border-b-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-13">
                 <Pill tone="o">{CORP_KIND[e.kind ?? ''] ?? '공시'}</Pill>
-                <span className="num text-12 text-ink-3">{shortDate(e.date)}</span>
+                <span className="num text-13 text-ink-3">{shortDate(e.date)}</span>
                 <span className="font-bold text-ink-1">{e.name ?? e.code}</span>
                 {e.title && <span className="text-ink-2">{e.title}</span>}
               </div>
               {(e.detail || e.rcpNo) && (
-                <p className="m-0 mt-0.5 text-12 text-ink-3">
+                <p className="m-0 mt-0.5 text-13 text-ink-3">
                   {e.detail}{e.detail && e.rcpNo ? ' · ' : ''}
                   {e.rcpNo && <a href={dartUrl(e.rcpNo)} target="_blank" rel="noopener noreferrer" className="text-ink-2 hover:text-ink-1">원문</a>}
                 </p>
@@ -185,7 +185,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
           ))}
         </ul>
       )}</More> : <Empty>관심 종목 공시 없음</Empty>}
-      {ce && ce.items.length > 10 && <p className="m-0 mt-2 text-11 text-ink-3">최근 10건 · 전체 {ce.items.length}건</p>}
+      {ce && ce.items.length > 10 && <p className="m-0 mt-2 text-12 text-ink-3">최근 10건 · 전체 {ce.items.length}건</p>}
     </Panel>
   )
 
@@ -242,10 +242,10 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
             ]} />
             {flow20.length > 1 && (
               <div>
-                <p className="m-0 mb-1 text-12 text-ink-2">외국인 {flow20.length}거래일</p>
+                <p className="m-0 mb-1 text-13 text-ink-2">외국인 {flow20.length}거래일</p>
                 <DivergingBars vertical label={`외국인 ${flow20.length}거래일 순매수`}
                   bars={flow20.map(r => ({ key: String(r[0]), label: shortDate(String(r[0])), value: r[invCol('foreign')] as number | null }))} />
-                <div className="flex justify-between mt-1 text-11 text-ink-3 num">
+                <div className="flex justify-between mt-1 text-12 text-ink-3 num">
                   <span>{shortDate(String(flow20[0][0]))}</span><span>{shortDate(String(flow20[flow20.length - 1][0]))}</span>
                 </div>
               </div>
@@ -274,9 +274,9 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
             <ul className="m-0 p-0 list-none">
               {[...(h?.active ?? []), ...(h?.recent ?? [])].map((x, i) => (
                 <li key={`${x.id}-${i}`} className="flex flex-wrap items-baseline gap-x-2 py-1.5 border-b border-line last:border-b-0 text-13">
-                  <span className="num text-12 text-ink-3">{x.triggeredAt ? mdHm(x.triggeredAt) : '—'}</span>
+                  <span className="num text-13 text-ink-3">{x.triggeredAt ? mdHm(x.triggeredAt) : '—'}</span>
                   <span className="text-ink-1">{x.market} {HALT_TYPE[x.type] ?? x.type}{x.stage ? ` ${x.stage}단계` : ''}</span>
-                  {x.reason && <span className="text-12 text-ink-2">{x.reason}</span>}
+                  {x.reason && <span className="text-13 text-ink-2">{x.reason}</span>}
                 </li>
               ))}
             </ul>
@@ -290,7 +290,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
     <>
       <SegBar label="범위" options={SCOPES} value={m} onChange={counted('국내 범위', SCOPES, setM)} />
       <Toc where="국내" items={views} onPick={setV} />
-      {m === 'etf' && <p className="m-0 text-12 text-ink-3">ETF 는 시가총액 · 거래량 · 52주 신고가 · 신저가 순위가 없습니다(KRX 주식 일별표 기준).</p>}
+      {m === 'etf' && <p className="m-0 text-13 text-ink-3">ETF 는 시가총액 · 거래량 · 52주 신고가 · 신저가 순위가 없습니다(KRX 주식 일별표 기준).</p>}
       <MarketGrid blocks={[['big', cls => <BigChart className={cls} item={sel} />], ...views.map((o): [string, Block] => [o.key, panels[o.key]]), ['corp', corpPanel]]} />
     </>
   )

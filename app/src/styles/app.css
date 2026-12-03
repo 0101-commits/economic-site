@@ -13,12 +13,16 @@
 }
 @theme inline {
   --color-bg: var(--c-bg);
+  --color-band: var(--c-band);
   --color-card: var(--c-card);
+  --color-fill: var(--c-fill);
   --color-ink-1: var(--c-ink-1);
   --color-ink-2: var(--c-ink-2);
   --color-ink-3: var(--c-ink-3);
+  --color-faint: var(--c-faint);
   --color-line: var(--c-line);
   --color-accent: var(--c-accent);
+  --color-accent-soft: var(--c-accent-soft);
   --color-on-accent: var(--c-on-accent);
   --color-up: var(--c-up);
   --color-up-fill: var(--c-up-fill);
@@ -38,24 +42,25 @@
   --radius-chip: var(--r-chip);
 
   --text-10: var(--fs-10);
-  --text-11: var(--fs-11);
   --text-12: var(--fs-12);
   --text-13: var(--fs-13);
-  --text-14: var(--fs-14);
-  --text-18: var(--fs-18);
-  --text-24: var(--fs-24);
-  --text-30: var(--fs-30);
+  --text-15: var(--fs-15);
+  --text-17: var(--fs-17);
+  --text-22: var(--fs-22);
+  --text-28: var(--fs-28);
 
   --font-sans: var(--font-body);
 }
 
 /* 공통 규칙 — 화면마다 다시 쓰지 않는다. */
 @layer base {
+  /* 폰 = 흰 바탕(구역은 위 띠로 갈림, ui.tsx Card) · PC = 띠 색 바탕 위 흰 구역 */
   html, body { background: var(--c-bg); color: var(--c-ink-1); }
+  @media (min-width: 61.25rem) { html, body { background: var(--c-band); } }
   body {
     margin: 0;
     font-family: var(--font-body);
-    font-size: var(--fs-14);
+    font-size: var(--fs-15);
     line-height: 1.5;
     word-break: keep-all;          /* 한글은 낱말 단위로 줄바꿈 */
     overflow-wrap: break-word;     /* 너무 긴 낱말만 예외로 끊는다 */
@@ -72,6 +77,12 @@
   .grid > * { min-width: 0; }
   /* 표는 이 상자 안에서만 가로로 밀린다 — 화면 전체가 밀리면 안 된다 */
   .table-box { max-width: 100%; overflow-x: auto; }
+  /* 구역 안 채움 상자(판 2): 폰 · PC 구역 안 = 채움 회색, PC 띠 바탕 위에 홀로 놓이면 흰 상자(띠 색과 채움 색이 거의 같아서). */
+  .fill-box { background: var(--c-fill); border-radius: var(--r-inner); }
+  @media (min-width: 61.25rem) {
+    .fill-box { background: var(--c-card); }
+    .ecom-card .fill-box { background: var(--c-fill); }
+  }
   /* 말줄임은 이 클래스를 붙인 곳에서만 허용한다(그 밖에서 truncate 금지) */
   .ellipsis-ok { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* 바뀐 값 1초 옅은 바탕(panels.tsx StripCard — 다시 읽기로 값이 바뀐 칸만). 움직임 줄이기 설정이면 칠하지 않는다. */
