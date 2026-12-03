@@ -37,6 +37,10 @@ EXTRA_ROWS = {
               "dataPath": "yieldCurve.jp:30Y"},
 }
 FRESH_STATES = ("live", "prev", "stale", "kept", "missing")    # 번들 신선도 5종(meta.json states)
+# 허브(Worker GET /live — LiveHub DO, 데이터 신선도 4b). 공개 · 무키 읽기라 비밀이 없다. peek=1 = 시청자로 세지 않는 읽기.
+LIVE_URL = os.environ.get("LIVE_URL", "https://ecom-dashboard-proxy.e-hcg.workers.dev/live")
+LIVE_KEYS = ("kospi", "kosdaq", "sp500", "nasdaq", "sox", "btc")   # A1 대상 중 허브가 드는 지수 + 비트코인(A4)
+LIVE_MAX_AGE = dt.timedelta(minutes=15)                            # 원천 시각이 이보다 오래된 허브 값은 쓰지 않는다
 KR_CODE = re.compile(r"[0-9][0-9A-Z]{5}")         # 국내 종목 코드(check_alerts.KR_CODE 와 같은 꼴 — 신규 ETF 0018Z0)
 US_TICKER = re.compile(r"[A-Z][A-Z0-9.\-]{0,9}")  # 미국 티커. 사전 · 레지스트리 id 는 소문자라 겹치지 않는다(2026-10-09 127행 실측)
 
@@ -113,6 +117,26 @@ def _yahoo_btc(timeout: float = 6.0) -> dict | None:
             "at": dt.datetime.fromtimestamp(t, tz=dt.timezone.utc).isoformat()}
 
 
+def _live_hub(timeout: float = 3.0) -> dict:
+    """허브 시장 칸 {대상: {p, c, cp, t(원천 시각), src, closed?}}. 실패는 예외(부르는 쪽이 삼킨다)."""
+    import requests
+    r = requests.get(LIVE_URL, params={"peek": "1"}, headers={"User-Agent": "economic-site-bot"}, timeout=timeout)
+    r.raise_for_status()
+    return (r.json() or {}).get("items") or {}
+
+
+def _when(v) -> dt.datetime | None:
+    """ISO 시각 → aware datetime(시간대 없으면 KST). 날짜만이거나 못 읽으면 None."""
+    s = str(v or "")
+    if "T" not in s:
+        return None
+    try:
+        t = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=KST)
+
+
 @dataclass
 class Context:
     now: dt.datetime
@@ -126,6 +150,7 @@ class Context:
     _snaps: dict = field(default_factory=dict)       # 종목 → check_alerts 스냅샷(None = 실패), 한 런 캐시
     _stock_rows: dict | None = None                  # 묶음의 종목 행(값은 오늘 live 칸만) — 처음 물을 때 만든다
     redact_codes: bool = False                       # 참 = 멤버 판정 중 — 종목 조회 실패 로그에 코드를 찍지 않는다(run._pipeline_b)
+    hub_err: str = ""                                # 허브 값을 못 받은 까닭(예외 이름) — 런 로그 한 줄용
 
     @classmethod
     def load(cls, now: dt.datetime | None = None, root: str = ROOT) -> "Context":
@@ -243,6 +268,49 @@ class Context:
         s.pop("fresh", None)
         self._strip["btc"] = s
         return ["btc"]
+
+    def apply_live_hub(self, fetch=None) -> list[str]:
+        """허브 값(LiveHub — 국내 · 미국 지수 네이버 실시간, 비트코인 Yahoo)을 지금 값보다 새로울 때만 쓴다(데이터 신선도 4b).
+
+        light 런이 apply_live_kr · apply_live_btc 다음에 부른다 — 미국 지수 · 필라 반도체는 이것만 분 단위 값이고, 나머지는 직접
+        받기가 실패했을 때의 대체다. 쓰는 조건: 장이 열린 칸(closed 아님) · 원천 시각이 15분 안(5분 넘게 앞서지 않음) · 지금 값의
+        시각(띠 srcAt · asOf, 잎 srcAt 중 가장 늦은 것)보다 나중. 비트코인은 apply_live_btc 로 넘긴다(A4 는 일봉 끝 봉을 본다).
+        임계 · 원장 키는 그대로다 — 같은 런 규칙에 더 새로운 값만 댄다. fetch() -> items 를 주입하면 그것을 쓴다(시험).
+        못 받으면 아무것도 안 바꾸고 까닭을 hub_err 에 둔다. 바꾼 대상 목록을 돌려준다."""
+        try:
+            items = (fetch or _live_hub)()
+        except Exception as e:                             # noqa: BLE001 — 허브가 없어도 런은 종전 값으로
+            self.hub_err = type(e).__name__
+            return []
+        if not isinstance(items, dict):
+            self.hub_err = "bad_body"
+            return []
+        done = []
+        for t in LIVE_KEYS:
+            it = items.get(t)
+            if not isinstance(it, dict) or it.get("closed"):
+                continue
+            p, cp, at = it.get("p"), it.get("cp"), _when(it.get("t"))
+            if not isinstance(p, (int, float)) or p <= 0 or not isinstance(cp, (int, float)) or cp <= -100 or at is None:
+                continue
+            if not -dt.timedelta(minutes=5) <= self.now - at <= LIVE_MAX_AGE:
+                continue
+            s = self.strip(t) or {}
+            cur = [x for x in (_when(s.get("srcAt")), _when(s.get("asOf")), self.src_at(t)) if x is not None]
+            if cur and at <= max(cur):
+                continue
+            if t == "btc":
+                if self.apply_live_btc(lambda: {"price": float(p), "prev": p / (1 + cp / 100), "at": at.isoformat()}):
+                    done.append(t)
+                continue
+            kst = at.astimezone(KST).isoformat(timespec="seconds")
+            s = dict(s or {"id": self.rid(t)})
+            s.update(value=float(p), change=it.get("c"), changePct=float(cp), asOf=kst, srcAt=kst, state="live",
+                     src=str(it.get("src") or "live"))
+            s.pop("fresh", None)
+            self._strip[self.rid(t)] = s
+            done.append(t)
+        return done
 
     def src_at(self, target: str):
         """값이 소스에서 매겨진 시각(srcAt, KST aware) — 번들 띠 → data.json 시세 잎 순. 모르면 None(= 가드 없음)."""
