@@ -109,6 +109,8 @@ console.log('멈춘 멤버');
 await patchUser(env, B.user.uid, { status: 'paused' });
 const pb = await call('GET', '/prefs', { hash: hB });
 check('B 403 paused', [pb.status, pb.j], [403, { error: 'paused' }]);
+check('멈춘 B 판 확인(?v=1)도 403', (await call('GET', '/prefs?v=1', { hash: hB })).status, 403);
+check('A 판 확인 = A 공간 시각', (await call('GET', '/prefs?v=1', { hash: hA })).j.updatedAt, JSON.parse(kv.get('prefs:' + A.user.uid)).updatedAt);
 check('멈춘 B /ai 403', (await post('/ai', hB, { snapshot: {} })).status, 403);
 {
   // 주인이 멈춘 뒤에도 멤버의 뜨거운 경로(/ai · touchSeen)가 user 기록을 되살리지 않는다.

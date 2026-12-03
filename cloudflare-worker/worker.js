@@ -32,6 +32,7 @@
 import { resolveUser, touchSeen, normalizeEntryKey, getOwner, setUserKeyHash, hexEq, _clearUserCache,
   createUser, listUsers, patchUser, rekeyUser, deleteUser, issueBackupKey, migrateOwner, readSeen } from './users.js';
 import { LiveHub as LiveHubBase, handleLive } from './live.js';
+import { PrefsHub as PrefsHubBase, callPrefsHub } from './prefs.js';
 
 // 허용 호스트 — 대시보드가 실제로 호출하는 금융 데이터 출처만.
 const ALLOWED_HOSTS = [
@@ -995,6 +996,13 @@ async function handleSyncKey(request, env, ctx) {
     const doc = await env.ECON_PORTFOLIO.get('prefs:' + oh.slice(0, 16));
     if (doc && !(await env.ECON_PORTFOLIO.get('prefs:' + nh.slice(0, 16)))) await env.ECON_PORTFOLIO.put('prefs:' + nh.slice(0, 16), doc);
   } catch (_) { /* 위 주석 */ }
+  // 설정 DO(PrefsHub)가 있으면 옛 공간 DO 의 문서를 새 공간 DO 에 넣는다(빈 공간일 때만) — 새 DO 가 KV 복사본을 아직 못 보는 지역에 있어도 옮겨지게.
+  if (env.PREFS) {
+    try {
+      const o = await callPrefsHub(env, 'prefs:' + oh.slice(0, 16), '/doc');
+      if (o.j && o.j.doc) await callPrefsHub(env, 'prefs:' + nh.slice(0, 16), '/seed', { method: 'POST', body: JSON.stringify({ doc: o.j.doc }) });
+    } catch (_) { /* 위 주석 — 비었으면 앱이 이 기기 것을 올린다 */ }
+  }
   return jsonResponse({ ok: true, changed: true });
 }
 
@@ -1299,28 +1307,36 @@ async function _readJsonBody(request, maxBytes) {
 }
 
 // GET /prefs — 없으면 빈 기본값 200. PUT /prefs — 전체 교체.
-//   If-Match: <updatedAt> 이 있으면 저장본의 updatedAt 과 다를 때 409(다른 기기가 먼저 저장함).
-//   저장본이 없을 때는 If-Match 가 "" 또는 "null" 이어야 통과한다.
+//   If-Match: <판 번호 version> 또는 <updatedAt>(옛 화면) 이 저장본과 다를 때 409(다른 기기가 먼저 저장함) + 지금 문서(doc).
+//   저장본이 없을 때는 If-Match 가 "" 또는 "null"(또는 판 0) 이어야 통과한다.
 //   값 비교만 한다 — `*`·약한 비교(W/"…")는 지원하지 않아 409 가 된다.
-// ponytail: KV 는 트랜잭션이 없고 다른 지역에 반영되기까지 최대 약 60초 걸린다. 그 사이 다른 지역 기기의 PUT 은
-//   서로 덮어쓸 수 있다(같은 기기·같은 지역의 연속 저장은 잡힌다). 엄밀한 비교-후-쓰기가 필요하면 Durable Object 로 옮긴다.
-// 발송기 읽기(B6) — 헤더 X-Push-Read-Key 가 오면 그 길로만 판단하고 GET 만 받는다. CI 가 동기화 키를 갖지 않게 하려는
-//   길이라 쓰기는 여전히 동기화 키만 된다. 이 헤더는 CORS 허용 헤더에 없어 브라우저에서는 쓸 수 없다(서버 간 호출 전용).
-async function handlePrefs(request, env, ctx) {
+// 저장소: 바인딩 PREFS(Durable Object PrefsHub, cloudflare-worker/prefs.js)가 있으면 공간마다 DO 하나가 문서 · 판 번호를 들고
+//   비교-후-쓰기를 한 곳에서 한다(KV 는 지역 간 반영이 약 60초라 다른 지역 기기끼리 서로 덮을 수 있었다). KV prefs:<공간> 은 거울로 계속 쓴다
+//   (발송기 · /prefs/all · 조용한 시간 읽기). 바인딩이 없을 때(옛 배포 · 노드 시험)만 옛 KV 길을 쓴다. DO 가 실패하면 503 — KV 로 대신 쓰지 않는다.
+// GET /prefs?v=1 = 판 확인(앱이 보이는 동안 15초마다) — { version, updatedAt, lastActiveDay } 만. 관문은 handleUserData(PREFS_LIMITER).
+// GET /prefs?prev=1 · ?prev=YYYY-MM-DD = 날짜별 이전 판 목록 · 한 판(README 「설정 이전 판」). 내 공간만.
+// 발송기 읽기(B6) — 헤더 X-Push-Read-Key 가 오면 그 길로만 판단하고 GET 만 받는다(KV 거울을 읽는다 · v · prev 는 보지 않는다). CI 가 동기화 키를
+//   갖지 않게 하려는 길이라 쓰기는 여전히 동기화 키만 된다. 이 헤더는 CORS 허용 헤더에 없어 브라우저에서는 쓸 수 없다(서버 간 호출 전용).
+const _emptyPrefs = () => ({ v: 2, updatedAt: null, ..._sanitizePrefs({}) });
+async function handlePrefs(request, env, ctx, pre) {
   const reader = request.headers.has('X-Push-Read-Key');
   if (reader && request.method !== 'GET') return jsonResponse({ error: 'read_only' }, 403);
-  let a;
-  if (reader) {
+  let a = pre;   // 판 확인(handlePrefsVersion)은 인증을 이미 끝내고 넘긴다
+  if (!a && reader) {
     const s = await _pushReadSpace(request, env);
     a = s.denied ? s : { kvKey: 'prefs:' + s.space };
-  } else {
+  } else if (!a) {
     a = await _userKvKey(request, env, 'prefs:', ctx);
   }
   if (a.denied) return a.denied;
+  if (!reader && env.PREFS) return _prefsViaHub(request, env, a.kvKey);
   let cur;
   try { cur = await env.ECON_PORTFOLIO.get(a.kvKey, 'json'); }
   catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503); }
-  if (request.method === 'GET') return jsonResponse(cur || { v: 2, updatedAt: null, ..._sanitizePrefs({}) });
+  if (request.method === 'GET') {
+    if (!reader && new URL(request.url).searchParams.get('v') === '1') return jsonResponse({ version: null, updatedAt: (cur && cur.updatedAt) || null });
+    return jsonResponse(cur || _emptyPrefs());
+  }
 
   const b = await _readJsonBody(request, PREFS_MAX_BYTES);
   if (b.err) return b.err;
@@ -1352,6 +1368,88 @@ async function handlePrefs(request, env, ctx) {
   try { await env.ECON_PORTFOLIO.put(a.kvKey, out); }
   catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502); }
   return jsonResponse(doc);
+}
+
+// PUT 본문 검사(크기 · 깊이 · 보유 이름 · 정리) — DO 로 넘기기 전에 Worker 가 끝낸다. { clean, hasGroups } 또는 { err }.
+async function _prefsClean(request) {
+  const b = await _readJsonBody(request, PREFS_MAX_BYTES);
+  if (b.err) return { err: b.err };
+  if (!_validateDepth(b.body, 6)) return { err: jsonResponse({ error: 'too_deep' }, 400) };
+  const t2 = _findTier2Key(b.body);
+  if (t2) {
+    return { err: jsonResponse({ error: 'tier2_field_rejected', field: t2,
+      message: '금액·수량·평단가 같은 보유정보는 /prefs 에 저장할 수 없습니다.' }, 400) };
+  }
+  let clean;
+  try { clean = _sanitizePrefs(b.body); }
+  catch (e) { if (typeof e === 'string') return { err: jsonResponse({ error: e }, 400) }; throw e; }
+  return { clean, hasGroups: 'watchGroups' in clean };
+}
+
+// 인증된 공간(kvKey = _userKvKey 가 정한 prefs:<공간>)의 DO 로 넘긴다. 응답 문서에는 판 번호(version)와 마지막 접속일(lastActiveDay)을 붙인다.
+async function _prefsViaHub(request, env, kvKey) {
+  const url = new URL(request.url);
+  const down = () => jsonResponse({ error: 'prefs_unavailable' }, 503);
+  try {
+    if (request.method === 'GET') {
+      const prev = url.searchParams.get('prev');
+      if (prev !== null) {
+        const r = await callPrefsHub(env, kvKey, prev === '1' ? '/prev' : '/prev?day=' + encodeURIComponent(prev));
+        return r.j ? jsonResponse(r.j, r.status) : down();
+      }
+      const light = url.searchParams.get('v') === '1';
+      const r = await callPrefsHub(env, kvKey, light ? '/v' : '/doc');
+      if (r.status !== 200 || !r.j) return down();
+      if (light) return jsonResponse({ version: r.j.version, updatedAt: r.j.updatedAt, lastActiveDay: r.j.lastActiveDay });
+      return jsonResponse({ ...(r.j.doc || _emptyPrefs()), version: r.j.version, lastActiveDay: r.j.lastActiveDay });
+    }
+    const c = await _prefsClean(request);
+    if (c.err) return c.err;
+    const r = await callPrefsHub(env, kvKey, '/doc', { method: 'PUT', body: JSON.stringify({
+      clean: c.clean, hasGroups: c.hasGroups, ifMatch: request.headers.get('If-Match') }) });
+    if (r.status === 409 && r.j) {
+      return jsonResponse({ error: 'conflict', updatedAt: r.j.updatedAt || null, version: r.j.version,
+        doc: { ...(r.j.doc || _emptyPrefs()), version: r.j.version } }, 409);
+    }
+    if (r.status === 413 && r.j) return jsonResponse({ ...r.j, message: '정리한 문서가 32KB 를 넘습니다. 항목을 줄여 주세요.' }, 413);
+    if (r.status !== 200 || !r.j || !r.j.doc) return down();
+    return jsonResponse({ ...r.j.doc, version: r.j.version });
+  } catch (e) {
+    console.log('[prefs-hub] 실패:', String((e && e.message) || e));
+    return down();
+  }
+}
+
+// GET /prefs?v=1 — 판 확인(앱이 보이는 동안 15초마다 · 초점 · 다시 온라인). 응답은 { version, updatedAt, lastActiveDay } 뿐(100바이트 안팎).
+//   제한기: PREFS_LIMITER(분당 30, fail-open) — AI_LIMITER(분당 10, /ai · 저장 · 키 확인 공용)를 15초 확인이 먹지 않게.
+//   키 대입 막기: 이 isolate 에서 최근 10분 안에 인증을 통과한 적 없는 키 해시는 인증 전에 AI_LIMITER(fail-closed)도 하나 쓴다 —
+//   남의 키를 맞혀 보는 요청은 늘 모르는 해시라 다른 인증 경로와 같은 분당 10회에 묶인다. 아는 해시가 틀리면(키가 바뀜) 그때 AI_LIMITER 를 쓴다.
+//   정상 기기는 isolate 마다 10분에 한 번만 AI_LIMITER 를 쓴다. 기억은 메모리에만(해시 → 만료 시각, 200개).
+const PREFS_KNOWN_MS = 10 * 60_000, PREFS_KNOWN_MAX = 200;
+const _prefsKnown = new Map();
+async function handlePrefsVersion(request, env, ctx) {
+  const rl = await _rateLimited(env, 'PREFS_LIMITER', request, false);
+  if (rl) return rl;
+  const h = String(request.headers.get('X-Sync-Key-Hash') || '').toLowerCase();
+  const now = Date.now();
+  const known = (_prefsKnown.get(h) || 0) > now;
+  if (!known) {
+    const strict = await _rateLimited(env, 'AI_LIMITER', request, true);
+    if (strict) return strict;
+  }
+  const a = await _userKvKey(request, env, 'prefs:', ctx);
+  if (a.denied) {
+    if (known) {
+      _prefsKnown.delete(h);
+      const strict = await _rateLimited(env, 'AI_LIMITER', request, true);
+      if (strict) return strict;
+    }
+    return a.denied;
+  }
+  _prefsKnown.delete(h);
+  _prefsKnown.set(h, now + PREFS_KNOWN_MS);
+  if (_prefsKnown.size > PREFS_KNOWN_MAX) _prefsKnown.delete(_prefsKnown.keys().next().value);
+  return handlePrefs(request, env, ctx, a);
 }
 
 // GET /push/subscribe — { vapidPublicKey, count } (브라우저 pushManager.subscribe 의 applicationServerKey 용).
@@ -1475,10 +1573,16 @@ async function handleUserData(request, env, path, ctx) {
   }
   const o = request.headers.get('Origin');
   if (o && !_corsOriginOk(o, env)) return jsonResponse({ error: 'forbidden_origin' }, 403, pc);
-  const rl = await _rateLimited(env, 'AI_LIMITER', request, true);
+  // 판 확인(GET /prefs?v=1)은 제한기가 따로다 — handlePrefsVersion 머리 주석. 발송기 읽기 키 길은 v 를 보지 않는다.
+  //   prev(이전 판 문서)가 붙으면 판 확인이 아니다 — 문서 전체를 주므로 받기와 같은 AI_LIMITER 로.
+  const sp = new URL(request.url).searchParams;
+  const light = path === '/prefs' && request.method === 'GET' && !request.headers.has('X-Push-Read-Key') &&
+    sp.get('v') === '1' && !sp.has('prev');
+  const rl = light ? null : await _rateLimited(env, 'AI_LIMITER', request, true);
   if (rl) return _withCors(rl, pc);
   try {
-    const resp = path === '/prefs' ? await handlePrefs(request, env, ctx)
+    const resp = light ? await handlePrefsVersion(request, env, ctx)
+      : path === '/prefs' ? await handlePrefs(request, env, ctx)
       : path === '/snaps' ? await handleSnaps(request, env, ctx) : await handlePushSubscribe(request, env, ctx);
     return _withCors(resp, pc);
   } catch (e) {
@@ -1658,7 +1762,10 @@ async function _memberRoute(request, env, path, ctx) {
       if (method === 'DELETE') {
         if (legacy) return notMigrated();
         const r = await deleteUser(env, uid);
-        return r.error ? fail(r) : jsonResponse({ ok: true });
+        if (r.error) return fail(r);
+        // 설정 DO(문서 · 이전 판 · 마지막 접속일)도 지운다 — deleteUser 는 KV 칸만 지운다. 실패해도 그 uid 로는 다시 인증되지 않는다.
+        if (env.PREFS) { try { await callPrefsHub(env, 'prefs:' + uid, '/doc', { method: 'DELETE' }); } catch (_) { /* 위 */ } }
+        return jsonResponse({ ok: true });
       }
       return jsonResponse({ error: 'method_not_allowed', allow: ['PATCH', 'DELETE'] }, 405);
     }
@@ -1683,8 +1790,18 @@ async function handleMigrate(request, env) {
   const kh = _isObj(b.body) && typeof b.body.keyHash === 'string' ? b.body.keyHash.toLowerCase() : '';
   if (!legacy || !_hexEq(kh, legacy)) return jsonResponse({ error: 'unauthorized' }, 401, _NC);
   if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503, _NC);
-  try { return jsonResponse(await migrateOwner(env, legacy), 200, _NC); }
+  let m;
+  try { m = await migrateOwner(env, legacy); }
   catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502, _NC); }
+  // 설정 DO(PrefsHub)가 있으면 옛 공간 DO 의 문서를 마스터 uid 공간 DO 에 넣는다(빈 공간일 때만 — 다시 불러도 덮지 않는다).
+  //   migrateOwner 가 KV 도 복사하지만, 새 DO 가 그 복사본을 아직 못 보는 지역에서 먼저 열리면 빈 공간으로 시작하기 때문이다.
+  if (env.PREFS && m && m.uid) {
+    try {
+      const o = await callPrefsHub(env, 'prefs:' + legacy.slice(0, 16), '/doc');
+      if (o.j && o.j.doc) await callPrefsHub(env, 'prefs:' + m.uid, '/seed', { method: 'POST', body: JSON.stringify({ doc: o.j.doc }) });
+    } catch (_) { /* KV 복사본이 남아 있다 — 새 DO 가 처음 열릴 때 읽는다 */ }
+  }
+  return jsonResponse(m, 200, _NC);
 }
 
 // GET /prefs/all · GET /push/subscriptions/all — 발송기(CI)가 사람마다 한 번에 읽는다. 멈춘 사람은 뺀다.
@@ -2651,4 +2768,10 @@ export class LiveHub extends LiveHubBase {
     if (await _alertsWaiting(this.env)) return 'queued';
     return ghDispatch(this.env, 'alerts-cron', {}, 'ecom-alert-cron');
   }
+}
+
+// 🗂 PrefsHub(Durable Object, wrangler.jsonc durable_objects PREFS) — 본체는 prefs.js. 그룹 잇기 · 크기 상한만 여기 규칙을 쓴다.
+export class PrefsHub extends PrefsHubBase {
+  groupsFor(groups, watch) { return _sanitizeGroups(groups, watch); }
+  get maxBytes() { return PREFS_MAX_BYTES; }
 }

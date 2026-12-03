@@ -37,20 +37,27 @@
   //   GET 프록시(PROXY_LIMITER)는 fail-open 이라 미설정이어도 중계는 계속되지만, 한도 보호를 위해 함께 둔다.
   "ratelimits": [
     { "name": "AI_LIMITER",    "namespace_id": "1001", "simple": { "limit": 10,  "period": 60 } },
-    { "name": "PROXY_LIMITER", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } }
+    { "name": "PROXY_LIMITER", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } },
+    // PREFS_LIMITER: GET /prefs?v=1(설정 판 확인 — 앱이 보이는 동안 15초마다) 분당 30회, fail-open.
+    //   키 대입은 따로 막는다 — 이 isolate 가 모르는 키 해시는 인증 전에 AI_LIMITER 도 쓴다(worker.js handlePrefsVersion).
+    { "name": "PREFS_LIMITER", "namespace_id": "1003", "simple": { "limit": 30,  "period": 60 } }
   ],
   // 📡 근실시간 값(단계 3) — Durable Object LiveHub 하나(idFromName('main')). 본체 cloudflare-worker/live.js,
   //   클래스는 worker.js 가 내보낸다(장 창만 덧씌운 하위 클래스). GET /live · /live/health 가 이 바인딩으로 넘긴다.
   //   무료 요금제는 SQLite 저장 클래스만 된다 → migrations 의 new_sqlite_classes(KV 저장 클래스 new_classes 로 바꾸면 배포가 막힌다).
   //   무료 한도: DO 요청 하루 10만 · 행 쓰기 10만 · 행 읽기 500만 — 값은 메모리에 두고 저장은 1분에 한 번 이하(행 하나).
   //   이 migrations 줄은 지우거나 tag 를 고치지 말 것 — 다음 클래스 변경은 새 tag 를 아래에 더한다.
+  // 🗂 설정 문서(단계 6) — Durable Object PrefsHub, 설정 공간마다 하나(idFromName("prefs:<공간>") — 공간은 인증 뒤 Worker 만 정한다).
+  //   본체 cloudflare-worker/prefs.js, 클래스는 worker.js 가 내보낸다. KV prefs:<공간> 은 거울로 계속 쓴다(발송기 · /prefs/all). tag v2-prefs.
   "durable_objects": {
     "bindings": [
-      { "name": "LIVE", "class_name": "LiveHub" }
+      { "name": "LIVE", "class_name": "LiveHub" },
+      { "name": "PREFS", "class_name": "PrefsHub" }
     ]
   },
   "migrations": [
-    { "tag": "v1-live", "new_sqlite_classes": ["LiveHub"] }
+    { "tag": "v1-live", "new_sqlite_classes": ["LiveHub"] },
+    { "tag": "v2-prefs", "new_sqlite_classes": ["PrefsHub"] }
   ],
   // ⏰ Cron Triggers — 카카오 시황 자동 발송 트리거(GitHub Actions 스케줄이 best-effort 라 누락되는
   // 문제 해소). 이 시각에 Worker 의 scheduled() 가 GitHub repository_dispatch 로 kakao-daily 워크플로를

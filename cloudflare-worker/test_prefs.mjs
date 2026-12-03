@@ -143,6 +143,12 @@ check('낡은 updatedAt → 409', [r.status, r.j && r.j.updatedAt], [409, second
 check('따옴표 붙은 값도 비교', (await call('PUT', '/prefs', { body: good, headers: { 'If-Match': `"${second}"` } })).status, 200);
 check('If-Match 없으면 덮어씀', (await call('PUT', '/prefs', { body: good })).status, 200);
 
+console.log('판 확인 ?v=1 — DO 바인딩(PREFS)이 없는 옛 KV 길');
+r = await call('GET', '/prefs?v=1');
+check('{ version: null, updatedAt } 만', [r.status, Object.keys(r.j), r.j.version, r.j.updatedAt === JSON.parse(kv.get('prefs:' + KEY.slice(0, 16))).updatedAt], [200, ['version', 'updatedAt'], null, true]);
+check('틀린 키 401', (await call('GET', '/prefs?v=1', { hash: sha('x') })).status, 401);
+check('AI_LIMITER 가 없어도 아는 키는 됨(PREFS_LIMITER 만)', (await call('GET', '/prefs?v=1', { e: { ...env, AI_LIMITER: undefined } })).status, 200);
+
 console.log('키 해시별 공간');
 const NEW = sha('a new long passphrase');
 kv.set('auth:syncKeyHash', NEW);                     // 사이트에서 「키 바꾸기」를 한 상태

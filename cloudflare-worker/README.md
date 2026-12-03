@@ -112,12 +112,14 @@ Yahoo VIX/MOVE, Stooq 시계열, CNN 공포·탐욕, 환율, 뉴스)를 안정�
   CI(`scripts/prefs_client.py`)가 동기화 키를 갖지 않게 하려는 길입니다. 이 헤더가 오면 다른 메서드는 403 `read_only`,
   시크릿이 없으면 503, 틀리면 401 입니다. CORS 허용 헤더에 없어서 브라우저에서는 쓸 수 없습니다(서버 간 호출 전용).
 - 레이트리밋: `AI_LIMITER`(IP당 분당 10회, `/ai`·`/portfolio` 와 같은 바구니). 바인딩이 없으면 503. 설정을 바꿀 때마다 PUT 하면 429 가 나기 쉬우니 화면에서 모아 보냅니다.
+  판 확인 `GET /prefs?v=1` 만 따로 `PREFS_LIMITER`(IP당 분당 30회, 바인딩이 없으면 통과)를 씁니다 — 아래 「판 확인」.
 - 응답: 인증이 필요한 경로라 모든 응답에 `Cache-Control: no-store` 가 붙습니다. 예상 못 한 오류도 CORS 가 붙은 500 `internal_error` 로 돌아옵니다.
 - 출처: 운영 출처만 허용하고, 개발 출처는 아래 「출처(CORS)」의 플래그가 있을 때만 허용합니다.
 
 ### `GET /prefs`
 
-저장본이 없으면 빈 기본값을 200 으로 줍니다.
+저장본이 없으면 빈 기본값을 200 으로 줍니다. `version` 은 판 번호(저장마다 1씩, 저장본이 없으면 0),
+`lastActiveDay` 는 이 공간이 어느 기기에서든 마지막으로 쓰인 한국 날짜(오늘 요청 전, 모르면 `null`)입니다 — 아래 「PrefsHub」.
 
 ```sh
 curl -H "X-Sync-Key-Hash: <키 해시>" https://ecom-dashboard-proxy.e-hcg.workers.dev/prefs
@@ -125,14 +127,26 @@ curl -H "X-Sync-Key-Hash: <키 해시>" https://ecom-dashboard-proxy.e-hcg.worke
 
 ```json
 { "v": 1, "updatedAt": null, "watch": [], "alerts": [],
-  "settings": { "theme": "system", "updown": "kr", "unit": "man", "quiet": null }, "scenarios": [] }
+  "settings": { "theme": "system", "updown": "kr", "unit": "man", "quiet": null }, "scenarios": [],
+  "version": 0, "lastActiveDay": null }
 ```
+
+### `GET /prefs?v=1` — 판 확인
+
+문서 없이 `{ "version": 7, "updatedAt": "…", "lastActiveDay": "2026-12-02" }` 만 줍니다(100바이트 안팎). 새 화면은 앱이 보이는 동안
+15초마다 · 창에 초점이 올 때 · 다시 온라인일 때 이것만 묻고, 판이 달라졌을 때만 문서를 받습니다(`app/src/lib/personal/sync.ts`).
+인증은 `GET /prefs` 와 같습니다(마스터 · 멤버 각자 자기 공간, 멈춘 멤버 403). 발송기 머리(`X-Push-Read-Key`)는 이 경로를 쓰지 않습니다.
+
+- 제한기는 `PREFS_LIMITER`(분당 30, 바인딩이 없거나 고장이면 통과) — 15초 확인이 저장 · AI 질문의 분당 10회를 먹지 않게.
+- 키 대입 막기: 이 Worker 인스턴스에서 최근 10분 안에 인증을 통과한 적 없는 키 해시는 인증 전에 `AI_LIMITER`(바인딩 없으면 503)도
+  하나 씁니다. 남의 키를 맞혀 보는 요청은 늘 모르는 해시라 다른 인증 경로와 같은 분당 10회에 묶이고, 인증 실패도 그 바구니에 남습니다.
+- `PREFS` 바인딩이 없는 배포(KV 길)에서는 `{ "version": null, "updatedAt": … }` — 앱은 `updatedAt` 으로 견줍니다.
 
 ### `PUT /prefs` — 전체 교체
 
 ```sh
 curl -X PUT -H "X-Sync-Key-Hash: <키 해시>" -H "content-type: application/json" \
-     -H "If-Match: 2026-10-01T03:00:00.000Z" \
+     -H "If-Match: 7" \
      -d '{"watch":[{"id":"kospi","kind":"indicator"}],"alerts":[{"id":"a1","target":"005930","type":"price","cond":{"op":">=","value":90000},"repeat":"once","channels":["push"],"enabled":true}],"settings":{"theme":"dark"}}' \
      https://ecom-dashboard-proxy.e-hcg.workers.dev/prefs
 ```
@@ -154,8 +168,38 @@ curl -X PUT -H "X-Sync-Key-Hash: <키 해시>" -H "content-type: application/jso
   단독 `amount`·`금액`·`balance` 는 막지 않습니다. 수급 알림 `cond` 의 금액 기준이나 시나리오 입력이 정당하게 쓰기 때문입니다. 이름 목록이라 작정하고 바꾼 이름은 못 막습니다. 목적은 화면이 실수로 보유정보를 섞는 것을 막는 것입니다.
 - **400**: `cond` 가 512자를 넘을 때(`cond_too_large`), 중첩이 너무 깊을 때(`too_deep`, 본문 6단까지라 `cond`·`inputs` 안은 2단까지), JSON 이 아닐 때.
 - **413**: 본문이 32KB(UTF-8 바이트 기준)를 넘을 때(`payload_too_large`). 정리한 저장 문서가 기본값이 채워져 32KB 를 넘을 때도 413 입니다(`prefs_too_large`).
-- **409 `conflict`**: `If-Match` 가 저장본의 `updatedAt` 과 다를 때. 다른 기기가 먼저 저장했다는 뜻이므로 다시 읽고 합쳐서 저장합니다. 저장본이 없을 때는 `If-Match: ""` 또는 `null` 이 통과합니다. `If-Match` 를 빼면 확인 없이 덮어씁니다. 값 비교만 하므로 `*` 와 `W/"…"` 는 409 가 됩니다.
-  KV 에는 트랜잭션이 없고, 다른 지역에 반영되기까지 최대 약 60초 걸립니다. 그 사이 다른 지역 기기끼리 저장하면 서로 덮어쓸 수 있습니다. 같은 기기의 연속 저장은 잡힙니다.
+- **409 `conflict`**: `If-Match` 가 저장본과 다를 때. 숫자면 판 번호(`version`), 그 밖이면 `updatedAt`(옛 화면)과 견줍니다. 다른 기기가 먼저 저장했다는 뜻이고, 응답 `doc` 에 지금 저장본(`version` 포함)이 실려 오므로 다시 받지 않고 합쳐서 저장합니다. 저장본이 없을 때는 `If-Match: ""` · `null` · `0` 이 통과합니다. `If-Match` 를 빼면 확인 없이 덮어씁니다. 값 비교만 하므로 `*` 와 `W/"…"` 는 409 가 됩니다.
+  판 확인과 저장은 공간마다 하나뿐인 PrefsHub(Durable Object)가 차례로 처리합니다. 다른 지역 기기 둘이 같은 판에서 동시에 저장하면 하나만 통과하고 다른 하나는 409 를 받습니다. `PREFS` 바인딩이 없는 배포는 예전 KV 길이라 다른 지역 반영까지 최대 약 60초 동안 서로 덮어쓸 수 있습니다.
+- **503 `prefs_unavailable`**: PrefsHub 를 부르지 못했을 때. 이때 KV 에 따로 쓰지 않습니다(둘이 갈라지지 않게). 앱은 잠시 뒤 다시 보냅니다.
+
+### PrefsHub(Durable Object) · KV 거울 · 이전 판
+
+`cloudflare-worker/prefs.js`. 공간(`prefs:<키 해시 앞 16자>` 또는 `prefs:<uid>`)마다 객체 하나, 이름은 `idFromName(공간 키)` 입니다.
+공간 키는 인증(`_userKvKey` — 마스터 · 멤버 · legacy)이 정한 값만 쓰고, 요청 본문 · 주소 · 머리에서 이름을 받지 않습니다.
+
+- **원본은 DO, KV `prefs:*` 는 거울**입니다. DO 는 처음 불릴 때 같은 키의 KV 문서를 한 번 읽어 판 1(없으면 0)로 삼고, 그 뒤로 KV 를 다시 읽지 않습니다.
+  저장 때 내용이 바뀌었을 때만 KV 를 다시 씁니다(같은 내용 다시 저장 = 판만 오르고 KV 쓰기 0). KV 쓰기가 실패하면 5분 뒤 알람이 다시 씁니다.
+  발송기(`X-Push-Read-Key`) · `GET /prefs/all` · `/push/subscriptions` 의 `quiet` 는 그대로 KV 거울을 읽습니다(최대 약 60초 늦음).
+- **KV 를 손으로 고쳐도 DO 가 생긴 공간에는 반영되지 않습니다**(다음 저장이 거울을 다시 덮습니다). 고칠 때는 아래 HTTP 길로 저장합니다.
+  같은 이유로, `PREFS` 가 없는 판으로 Worker 를 되돌렸다가 다시 올리면 그 사이 KV 에만 들어간 저장은 DO 가 모릅니다 — 되돌린 동안 쓴 공간은 앱에서 한 번 다시 저장합니다.
+- **이전 판**: 내용이 바뀐 저장마다 그날(한국 날짜) 첫 덮기 직전 판을 DO 저장소 `prev:<YYYY-MM-DD>` 에 하나 남기고, 30일 지난 것은 지웁니다(보유 prev 와 같은 규칙).
+- **마지막 사용일**: 판 확인 · 읽기 · 저장이 하루 한 번 DO 에 그날을 적습니다. `lastActiveDay` 는 오늘 요청 전 마지막 날이고, 앱의 「90일 동안 어느 기기에서도 앱을 열지 않으면 알림 양 내리기」가 이것을 봅니다.
+- 멤버를 지우면(`DELETE /admin/users/<uid>`) 그 공간의 DO 도 비웁니다. 동기화 키를 바꾸거나 사람 표로 옮길 때는 옛 공간 DO 의 문서를 새 공간에 심습니다(새 공간이 비어 있을 때만).
+- 마이그레이션 꼬리표 `v2-prefs`(`new_sqlite_classes`, 무료 등급). Workers Builds 미리보기는 DO 마이그레이션을 못 하므로 실패가 정상입니다.
+
+**설정 이전 판으로 되돌리기**(그 공간의 키 해시가 있는 사람만, 저장소 루트가 아니어도 됨):
+
+```sh
+H=<키 해시>; W=https://ecom-dashboard-proxy.e-hcg.workers.dev
+curl -H "X-Sync-Key-Hash: $H" "$W/prefs?prev=1"                   # { items: [{ day, version, updatedAt }…] } 새 날짜 먼저
+curl -H "X-Sync-Key-Hash: $H" "$W/prefs?prev=2026-12-01" > prev.json   # { day, version, doc } · 없으면 404
+curl -H "X-Sync-Key-Hash: $H" "$W/prefs?v=1"                      # 지금 판 번호 N
+node -e "process.stdout.write(JSON.stringify(require('./prev.json').doc))" > doc.json
+curl -X PUT -H "X-Sync-Key-Hash: $H" -H "content-type: application/json" -H "If-Match: <N>" \
+     --data-binary @doc.json "$W/prefs" && rm prev.json doc.json
+```
+
+되살리기도 보통 저장이라 판이 오르고, 그날 첫 덮기라면 되살리기 직전 판이 다시 `prev:` 에 남습니다. 다른 기기는 15초 안에 받습니다.
 
 ### `/push/subscribe` — 웹 푸시 구독 보관
 
@@ -255,7 +299,7 @@ npx wrangler kv key put  --binding ECON_PORTFOLIO --remote "user:<uid>" '<backup
 
 | 키 | 값 |
 |---|---|
-| `prefs:<키 해시 앞 16자>` | `/prefs` 문서(JSON) |
+| `prefs:<키 해시 앞 16자>` | `/prefs` 문서(JSON) — PrefsHub 의 거울(원본은 DO, 위 「PrefsHub」) |
 | `push:<키 해시 앞 16자>` | 구독 배열(JSON, 최대 5개) `[{ endpoint, expirationTime, keys: { p256dh, auth } }]` |
 | `auth:syncKeyHash` | 사이트에서 바꾼 동기화 키의 해시(기존) |
 | `portfolio:encHoldings` | 암호화 보유정보(기존) |
