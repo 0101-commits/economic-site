@@ -10,6 +10,7 @@ import type { Holding, Quote } from './calc'
 import type { Pt } from '../format'
 import type { StripItem } from '../bundle'
 import type { StockRow } from '../detail'
+import type { Candle } from '../ta'
 import { WORKER, watchKind } from './remote.ts'
 import { storeKey } from './who.ts'
 
@@ -27,7 +28,7 @@ export function yahooSymbols(h: Pick<Holding, 'symbol' | 'market'> & { yahoo?: u
 export const chartUrl = (sym: string, range = '5d') =>
   `${WORKER}/?url=${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${range}&interval=1d`)}`
 
-type Chart = { chart?: { result?: { meta?: Record<string, unknown>; timestamp?: number[]; indicators?: { quote?: { close?: (number | null)[]; volume?: (number | null)[] }[] } }[] | null } }
+type Chart = { chart?: { result?: { meta?: Record<string, unknown>; timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }[] } }[] | null } }
 const pos = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
 type ChartRes = NonNullable<NonNullable<Chart['chart']>['result']>[number]
 /** i 번째 일봉의 거래소 현지 날짜(타임스탬프가 없으면 null). */
@@ -231,7 +232,11 @@ export async function holdingQuotes(items: Holding[], have: Map<string, Quote>, 
  * vol = 마지막 일봉(pts 끝 날짜)의 거래량(주) — 그 봉에 거래량이 없으면 없다(앞 날 거래량을 끌어오지 않는다).
  * session = 지금 정규장 시작 · 끝(ms, Yahoo meta.currentTradingPeriod.regular) — 기준 표기(chartBasis)가 장 중인지 가른다.
  */
-export type StockChart = { pts: Pt[]; price: number; prev: number | null; name?: string; asOf?: string; vol?: { day: string; value: number }; session?: { start: number; end: number } }
+export type StockChart = { pts: Pt[]; price: number; prev: number | null; name?: string; asOf?: string; vol?: { day: string; value: number }; session?: { start: number; end: number }
+  /** 캔들(판 2 과제 8) — 시가 · 고가 · 저가 · 종가가 모두 있는 봉만(하나라도 비면 그 봉은 뺀다 · pts 와 길이가 다를 수 있다). 같은 날이 둘이면 뒤 것. */
+  ohlc?: Candle[]
+  /** 받은 Yahoo 심볼(.KS = 코스피 · .KQ = 코스닥) — 지수 대비 수익률의 지수를 고른다. */
+  sym?: string }
 
 /**
  * 일봉 값의 기준 시각(배지에 넘길 asOf · state). 정규장 중이면 마지막 체결 시각 + 실시간 기한 15분(지나면 「HH:MM 기준」 — 주황 「지연」은 묶음 stale 만 쓴다),
@@ -255,9 +260,11 @@ export function parseSeries(j: Chart | null | undefined, exchange?: string): Sto
   const res = j?.chart?.result?.[0]
   if (!p || !res) return null
   const meta = res.meta ?? {}
-  const closes = res.indicators?.quote?.[0]?.close ?? []
-  const vols = res.indicators?.quote?.[0]?.volume ?? []
+  const q = res.indicators?.quote?.[0]
+  const closes = q?.close ?? []
+  const vols = q?.volume ?? []
   const pts: Pt[] = []
+  const ohlc: Candle[] = []
   let vol: StockChart['vol']
   // 장중엔 오늘 일봉이 하나 더 붙어 같은 날짜가 둘 오는 일이 있다 — 날짜마다 마지막 값만(차트 끝에 같은 날 점이 겹치지 않게)
   ;(res.timestamp ?? []).forEach((_, i) => {
@@ -267,31 +274,50 @@ export function parseSeries(j: Chart | null | undefined, exchange?: string): Sto
     else pts.push([d, c])
     const v = pos(vols[i])
     vol = v == null ? undefined : { day: d, value: v }
+    const o = pos(q?.open?.[i]), h = pos(q?.high?.[i]), l = pos(q?.low?.[i])
+    if (o == null || h == null || l == null) return
+    const k: Candle = { d, o, h: Math.max(h, o, c), l: Math.min(l, o, c), c, v }
+    if (ohlc.length && ohlc[ohlc.length - 1].d === d) ohlc[ohlc.length - 1] = k
+    else ohlc.push(k)
   })
   if (pts.length < 2) return null
   const name = typeof meta.longName === 'string' ? meta.longName : typeof meta.shortName === 'string' ? meta.shortName : undefined
   const asOf = typeof meta.regularMarketTime === 'number' ? new Date(meta.regularMarketTime * 1000).toISOString() : undefined
   const reg = (meta.currentTradingPeriod as { regular?: { start?: unknown; end?: unknown } } | undefined)?.regular
   const session = typeof reg?.start === 'number' && typeof reg?.end === 'number' ? { start: reg.start * 1000, end: reg.end * 1000 } : undefined
-  return { pts, ...p, name, asOf, ...(vol ? { vol } : {}), ...(session ? { session } : {}) }
+  return { pts, ...p, name, asOf, ...(vol ? { vol } : {}), ...(session ? { session } : {}), ...(ohlc.length >= 2 ? { ohlc } : {}) }
 }
 
-const SERIES_KEY = 'econStockSeries_v1'
-/** 종목 1년 일봉(국내 .KS 다음 .KQ). 받은 것은 sessionStorage 에 10분(보유 시세와 같은 방식). 못 받으면 null. */
-export async function stockSeries(code: string, kr: boolean, now = Date.now()): Promise<StockChart | null> {
+const SERIES_KEY = 'econStockSeries_v2'   // v2 = 봉(ohlc) 실음 — v1 저장본엔 봉이 없어 차트가 비었다
+const SERIES5_KEY = 'econStockSeries5y_v1'
+/** 지수 대비 수익률의 지수 Yahoo 심볼 — 코스닥 종목(.KQ) = 코스닥, 그 밖 국내 = 코스피, 미국 = S&P 500. */
+export const indexSymbol = (kr: boolean, sym?: string) => (!kr ? '^GSPC' : sym?.endsWith('.KQ') ? '^KQ11' : '^KS11')
+export const INDEX_NAME: Record<string, string> = { '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': 'S&P 500' }
+
+/**
+ * 종목 일봉(국내 .KS 다음 .KQ) — range 1y(기본, 머리 · 52주 · 차트) 또는 5y(「5년」 칩 · 주봉 · 월봉을 고를 때만).
+ * 받은 것은 sessionStorage 에 10분(보유 시세와 같은 방식). 5년 저장본은 마지막 한 종목만 둔다(1,200봉 ≈ 수십 KB — 저장 칸을 채우지 않게).
+ * code 가 ^ 로 시작하면 지수(지수 대비 수익률) — 그 심볼 그대로 묻는다. 못 받으면 null.
+ * hint = 1년 일봉에서 이미 맞힌 심볼(코스닥 종목이 5년에서 .KS 를 한 번 더 헛짚지 않게) — 그것부터 묻는다.
+ */
+export async function stockSeries(code: string, kr: boolean, now = Date.now(), range: '1y' | '5y' = '1y', hint?: string): Promise<StockChart | null> {
+  const key = range === '5y' ? SERIES5_KEY : SERIES_KEY
   let cache: Record<string, StockChart & { t: number }> = {}
-  try { cache = JSON.parse(sessionStorage.getItem(SERIES_KEY) || '{}') || {} } catch { /* 없는 것으로 */ }
+  try { cache = JSON.parse(sessionStorage.getItem(key) || '{}') || {} } catch { /* 없는 것으로 */ }
   const c = cache[code]
   if (c && now - c.t < TTL_MS && c.pts?.length) return c
-  for (const sym of yahooSymbols({ symbol: code, market: kr ? 'KR' : 'US' })) {
+  const cand = code.startsWith('^') ? [code] : yahooSymbols({ symbol: code, market: kr ? 'KR' : 'US' })
+  const syms = hint && cand.includes(hint) ? [hint, ...cand.filter(x => x !== hint)] : cand
+  for (const sym of syms) {
     try {
-      const r = await fetch(chartUrl(sym, '1y'), { signal: AbortSignal.timeout(8_000) })
+      const r = await fetch(chartUrl(sym, range), { signal: AbortSignal.timeout(range === '5y' ? 12_000 : 8_000) })
       const s = r.ok ? parseSeries(await r.json(), KR_EXCHANGE[sym.slice(-3)]) : null
       if (!s) continue
-      // 지난 저장본은 버리고 이번 것만 더한다(탭 안에서 본 종목 수만큼만 남는다)
-      const keep = Object.fromEntries(Object.entries(cache).filter(([, v]) => now - v.t < TTL_MS))
-      try { sessionStorage.setItem(SERIES_KEY, JSON.stringify({ ...keep, [code]: { t: now, ...s } })) } catch { /* 못 두면 다음에 다시 받는다 */ }
-      return s
+      const got = { ...s, sym }
+      // 지난 저장본은 버리고 이번 것만 더한다(탭 안에서 본 종목 수만큼만 남는다) — 5년은 지수(^ — 셋뿐) 말고는 이번 것 하나만
+      const keep = Object.fromEntries(Object.entries(cache).filter(([k, v]) => now - v.t < TTL_MS && (range !== '5y' || k.startsWith('^'))))
+      try { sessionStorage.setItem(key, JSON.stringify({ ...keep, [code]: { t: now, ...got } })) } catch { /* 못 두면 다음에 다시 받는다 */ }
+      return got
     } catch { /* 다음 후보 */ }
   }
   return null
