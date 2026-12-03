@@ -46,11 +46,11 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, classNa
   const idxSym = indexSymbol(kr, chart?.sym)
 
   useEffect(() => {
-    if (span !== '5y' || c5 !== undefined) return
+    if (span !== '5y' || c5 !== undefined || chart === undefined) return   // 1년을 다 받은 뒤 — 맞힌 심볼(.KS · .KQ)을 넘긴다
     let live = true
-    stockSeries(id, kr, Date.now(), '5y').then(s => { if (live) setC5(s) }, () => { if (live) setC5(null) })
+    stockSeries(id, kr, Date.now(), '5y', chart?.sym).then(s => { if (live) setC5(s) }, () => { if (live) setC5(null) })
     return () => { live = false }
-  }, [span, id, kr, c5])
+  }, [span, id, kr, c5, chart])
   useEffect(() => {
     if (!chart) return
     const k = span === '5y' ? 'y5' : 'y1'

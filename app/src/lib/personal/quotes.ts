@@ -288,7 +288,7 @@ export function parseSeries(j: Chart | null | undefined, exchange?: string): Sto
   return { pts, ...p, name, asOf, ...(vol ? { vol } : {}), ...(session ? { session } : {}), ...(ohlc.length >= 2 ? { ohlc } : {}) }
 }
 
-const SERIES_KEY = 'econStockSeries_v1'
+const SERIES_KEY = 'econStockSeries_v2'   // v2 = 봉(ohlc) 실음 — v1 저장본엔 봉이 없어 차트가 비었다
 const SERIES5_KEY = 'econStockSeries5y_v1'
 /** 지수 대비 수익률의 지수 Yahoo 심볼 — 코스닥 종목(.KQ) = 코스닥, 그 밖 국내 = 코스피, 미국 = S&P 500. */
 export const indexSymbol = (kr: boolean, sym?: string) => (!kr ? '^GSPC' : sym?.endsWith('.KQ') ? '^KQ11' : '^KS11')
@@ -298,14 +298,16 @@ export const INDEX_NAME: Record<string, string> = { '^KS11': '코스피', '^KQ11
  * 종목 일봉(국내 .KS 다음 .KQ) — range 1y(기본, 머리 · 52주 · 차트) 또는 5y(「5년」 칩 · 주봉 · 월봉을 고를 때만).
  * 받은 것은 sessionStorage 에 10분(보유 시세와 같은 방식). 5년 저장본은 마지막 한 종목만 둔다(1,200봉 ≈ 수십 KB — 저장 칸을 채우지 않게).
  * code 가 ^ 로 시작하면 지수(지수 대비 수익률) — 그 심볼 그대로 묻는다. 못 받으면 null.
+ * hint = 1년 일봉에서 이미 맞힌 심볼(코스닥 종목이 5년에서 .KS 를 한 번 더 헛짚지 않게) — 그것부터 묻는다.
  */
-export async function stockSeries(code: string, kr: boolean, now = Date.now(), range: '1y' | '5y' = '1y'): Promise<StockChart | null> {
+export async function stockSeries(code: string, kr: boolean, now = Date.now(), range: '1y' | '5y' = '1y', hint?: string): Promise<StockChart | null> {
   const key = range === '5y' ? SERIES5_KEY : SERIES_KEY
   let cache: Record<string, StockChart & { t: number }> = {}
   try { cache = JSON.parse(sessionStorage.getItem(key) || '{}') || {} } catch { /* 없는 것으로 */ }
   const c = cache[code]
   if (c && now - c.t < TTL_MS && c.pts?.length) return c
-  const syms = code.startsWith('^') ? [code] : yahooSymbols({ symbol: code, market: kr ? 'KR' : 'US' })
+  const cand = code.startsWith('^') ? [code] : yahooSymbols({ symbol: code, market: kr ? 'KR' : 'US' })
+  const syms = hint && cand.includes(hint) ? [hint, ...cand.filter(x => x !== hint)] : cand
   for (const sym of syms) {
     try {
       const r = await fetch(chartUrl(sym, range), { signal: AbortSignal.timeout(range === '5y' ? 12_000 : 8_000) })
