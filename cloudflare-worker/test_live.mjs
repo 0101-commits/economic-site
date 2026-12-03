@@ -5,7 +5,7 @@
 //
 // 실행: node cloudflare-worker/test_live.mjs
 import worker, { LiveHub } from './worker.js';
-import {
+import { liveWho,
   naverTime, parseNaver, parseNaverRow, parseUpbit, parseYahoo, liveNextDelay, liveCodes, NAVER_KR, NAVER_US,
   LIVE_FAST_MS, LIVE_FAST_SLOW_MS, LIVE_OPEN_MS, LIVE_IDLE_MS,
 } from './live.js';
@@ -199,11 +199,25 @@ console.log('DO — 사람마다 따로(보안 검토): 남이 묻던 코드라�
   check('한 사람 상한 60 — 넘는 새 코드는 무시', h3.callers.get([...h3.callers.keys()].find(k => h3.callers.get(k).has('100000'))).size, 60);
   await h3.fetch(rw(batch(300000), 'D'));
   await h3.fetch(rw(batch(400000), 'E'));
-  check('전체 상한에서 멈춤 · 남(A)의 코드는 그대로', [h3.codes.size <= 150, h3.codes.has('005930'), h3.codes.has('300000'), h3.codes.has('400059')], [true, true, true, false]);
+  const sizeOf = code => h3.callers.get([...h3.callers.keys()].find(k => h3.callers.get(k).has(code))).size;
+  check('전체 상한 → 공평 나눔: 많이 든 사람(C · D)의 오래된 코드를 비우고 E 도 받음 · A 코드 그대로', [h3.codes.size <= 150, h3.codes.has('005930'), sizeOf('400000') >= 45, Math.abs(sizeOf('400000') - sizeOf('100059')) <= 1, h3.codes.has('400059')], [true, true, true, true, false]);
+  // 표가 차고 더 비울 몫이 없으면(모두 나보다 적거나 같음) 남이 묻는 코드든 아니든 똑같이 거절 — 받는지로 남의 관심을 알 수 없다
+  const h4 = new LiveHub(fakeState(), {});
+  for (const who of ['P', 'Q']) await h4.fetch(rw(batch(600000 + (who === 'Q' ? 60 : 0)).split(',').slice(0, 60).join(','), who));
+  await h4.fetch(rw(batch(700000), 'R'));
+  await h4.fetch(rw(batch(800000), 'S'));
+  const sizes = [...h4.callers.values()].map(m => m.size);
+  check('네 사람이 60씩 원하면 150 을 고르게 나눔(누구도 다른 이보다 2 넘게 많지 않음)', Math.max(...sizes) - Math.min(...sizes) <= 2 && h4.codes.size <= 150, true);
+  const before2 = h4.codes.size;
+  const t1 = await (await h4.fetch(rw('600000', 'T'))).json();
+  const t2 = await (await h4.fetch(rw('999999', 'U'))).json();
+  check('표가 찬 뒤 새 사람: 남이 묻는 코드(600000)와 아무도 안 묻는 코드(999999)를 똑같이 다룬다', [h4.callers.get([...h4.callers.keys()].pop()).size, '600000' in t1.items, '999999' in t2.items, h4.codes.size <= 150 && before2 <= 150], [1, false, false, true]);
   const before = s3.alarm;
   await h3.fetch(rw(batch(500000), 'F'));
   check('새 코드로 당겨도 갱신 사이 15초', s3.alarm - h3.lastRun >= LIVE_FAST_MS || s3.alarm === before, true);
 }
+
+check('IPv6 는 앞 64비트로 묶는다 · IPv4 그대로', [liveWho('2001:db8:aa:bb:1:2:3:4'), liveWho('2001:db8:aa:bb::9'), liveWho('2001:db8::1'), liveWho('1.2.3.4')], ['2001:db8:aa:bb::/64', '2001:db8:aa:bb::/64', '2001:db8:0:0::/64', '1.2.3.4']);
 
 console.log('DO — 저장: 1분에 한 번 이하 · 시장 칸만');
 check('alarm 두 번(6초 사이) → 저장 한 번', st.puts, 1);
