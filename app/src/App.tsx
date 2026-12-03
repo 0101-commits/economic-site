@@ -179,7 +179,7 @@ function Shell() {
     <div className={`min-h-dvh ${welcome ? '' : 'pc:pr-12'} ${rail.open && !welcome ? 'min-[90rem]:pr-75' : ''}`}>
       {/* PC 상단 */}
       {!welcome && <header className="hidden pc:block bg-card">
-        <div className="mx-auto max-w-[1200px] px-4 h-14 flex items-stretch gap-6">
+        <div className="mx-auto max-w-[1366px] px-6 h-14 flex items-stretch gap-6">
           <Link to="/" aria-label="ECOM 홈" className="self-center inline-flex shrink-0 items-center text-brand-logo no-underline"><BrandLockup className="h-[26px] w-auto" /></Link>
           <nav aria-label="주 메뉴" className="flex gap-5">
             {TABS.map(({ to, label, icon: Icon, on }) => (
@@ -216,7 +216,7 @@ function Shell() {
       {/* 매매중단 배너 —지금 발동 중인 서킷브레이커 · 사이드카(알림의 같은 사건). 누르면 국내 매매중단 패널 */}
       {halt && !welcome && (
         <Link to="/market?a=kr&v=halts&m=all" className="block bg-card border-b border-line no-underline">
-          <span className="mx-auto max-w-[1200px] px-4 py-2 flex items-center gap-2 text-13 text-ink-1">
+          <span className="mx-auto max-w-[1366px] pc:px-6 px-4 py-2 flex items-center gap-2 text-13 text-ink-1">
             <Pill tone="x">매매중단</Pill><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{halt}</span><ChevronRight size={16} aria-hidden className="shrink-0 text-ink-3" />
           </span>
         </Link>
@@ -224,7 +224,7 @@ function Shell() {
 
       {newBuild && newBuild !== shut && (
         <div className="bg-card border-b border-line">
-          <div role="status" className="mx-auto max-w-[1200px] px-4 py-2 flex flex-wrap items-center gap-2 text-13 text-ink-1">
+          <div role="status" className="mx-auto max-w-[1366px] pc:px-6 px-4 py-2 flex flex-wrap items-center gap-2 text-13 text-ink-1">
             <RotateCw size={16} aria-hidden className="shrink-0 text-ink-3" />
             <span className="min-w-0 flex-1">새 화면이 나왔습니다</span>
             <button type="button" onClick={() => location.reload()} className="h-8 px-3 rounded-btn text-13 font-bold bg-accent text-on-accent border border-accent cursor-pointer">새로고침</button>
@@ -233,7 +233,7 @@ function Shell() {
         </div>
       )}
 
-      <main className={welcome ? undefined : 'mx-auto max-w-[1200px] px-6 pc:px-4 py-4 pb-24 pc:pb-8'}>
+      <main className={welcome ? undefined : 'mx-auto max-w-[1366px] px-6 py-4 pb-24 pc:pb-8'}>
         {/* 화면 단위 칸막이 — 한 화면이 그리다 오류를 내도 머리 · 탭은 남는다. 다른 화면으로 가면 풀린다 */}
         <Boundary screen where={screen} resetKey={`${pathname}:${rev}`}>
           <Routes>

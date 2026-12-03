@@ -7,7 +7,8 @@
 // 묶음을 다시 읽으면(rev) 묶음 쪽 값만 다시 찾는다(일봉은 그대로).
 // 투자 지표 = 수집기 fundamentals.json(lib/fundamentals.ts — PER · PBR · 배당수익률 · 시가총액은 지금 값으로 계산). 이름을 누르면 용어 설명 시트(lib/glossary.ts).
 // (옛 D14 「캔들 · 보조지표 · 펀더멘털은 두지 않는다」는 판 2 사용자 결정으로 바뀌었다 — 2026-12-03)
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useIsPc } from '../../lib/useIsPc'
 import { loadBundle, loadHome, loadIndicator, loadRegistry, loadStocks, useBundleRev, type MarketState, type NewsBundle, type RegRow, type StripItem } from '../../lib/bundle'
 import { changeLine, headChange, headPrev, headVolume, isKrStock, merMentions, merNames, rankNeighbors, reasonOf, type Post, type Reason, type StockRow } from '../../lib/detail'
 import { changeDir, fmtNumber, fmtShares, range52, shortDate } from '../../lib/format'
@@ -311,12 +312,12 @@ export default function StockDetail({ id }: { id: string }) {
   ]
   const lowCur = lows.find(l => l.key === lower) ?? lows[0]
   return (
-    <div className="grid grid-cols-12 gap-4 items-start">
-      <div className="col-span-4 sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto flex flex-col gap-4">
+    <div className="grid grid-cols-[340px_minmax(0,1fr)] gap-4 items-start">
+      <div className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto flex flex-col gap-4">
         <div className="ecom-card bg-card rounded-card p-5">{head}</div>
         {whyPanel}{noData}{fundPanel}{bell}
       </div>
-      <div className="col-span-8 min-w-0 flex flex-col gap-4">
+      <div className="min-w-0 flex flex-col gap-4">
         {chartPanel}
         <div className="flex flex-col gap-2">
           <TopTabs label="종목 정보" options={lows.map(({ key, label }) => ({ key, label }))} value={lowCur.key} onChange={setLower} />
@@ -331,9 +332,3 @@ export default function StockDetail({ id }: { id: string }) {
 
 const TABS = [{ key: 'chart', label: '차트' }, { key: 'info', label: '종목정보' }] as const
 type Lower = 'events' | 'flows' | 'mer' | 'news'
-const PC_Q = '(min-width: 61.25rem)'   // app.css --breakpoint-pc 와 같은 값
-const pcSub = (f: () => void) => { const m = matchMedia(PC_Q); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }
-/** PC 배치인지(폭 980 이상) — 폰은 위 탭 2, PC 는 왼쪽 머리 카드 + 가운데 차트로 칸 차례가 달라 CSS 만으로 못 나눈다. */
-function useIsPc() {
-  return useSyncExternalStore(pcSub, () => matchMedia(PC_Q).matches, () => false)
-}

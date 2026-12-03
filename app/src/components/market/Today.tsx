@@ -1,6 +1,7 @@
 // 시장 › 한눈에 › 국내 「오늘 시황 한 장」(판 2 과제 6 — 카톡 브리핑 아침 · 점심 · 마감을 웹 한 장으로, 카카오페이 시황 요약 차례).
 // 요점 세 줄(투자자 매매 · 거래대금 1위 · 공포탐욕, lib/signals briefFacts) → 주목 종목(거래대금 상위 3 + 왜 움직였나 한 줄)
 // → RSI 70 이상 · 30 이하(거래대금 상위 10 · 관심 종목, 1년 일봉 RSI 14). 판단하는 말은 쓰지 않는다.
+import { useIsPc } from '../../lib/useIsPc'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Info } from 'lucide-react'
@@ -122,9 +123,10 @@ type Mini = typeof MINI[number]['key']
 export function RankMini({ b, className = '' }: { b: DomesticBundle; className?: string }) {
   const [k, setK] = useState<Mini>('amount')
   const [hideLev] = useHideLev()
+  const pc = useIsPc()
   const vw = b.views
   const all: Mover[] = k === 'amount' ? vw?.amount?.items ?? [] : movers(vw, k === 'up' ? 'gainers' : 'losers', 'all')
-  const rows = keepRank(all, x => !hideLev || !isLevInv(x.name)).slice(0, 5)   // 번호 = 원래 순위
+  const rows = keepRank(all, x => !hideLev || !isLevInv(x.name)).slice(0, pc ? 8 : 5)   // 번호 = 원래 순위 — PC 는 옆 「오늘 시황 한 장」 높이에 맞춰 8줄
   const at = k === 'amount' ? vw?.amount : vw?.[k === 'up' ? 'gainers' : 'losers']
   return (
     <Panel className={className} title="순위" asOf={at?.asOf} state={at?.state}>

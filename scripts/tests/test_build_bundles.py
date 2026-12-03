@@ -691,7 +691,8 @@ def test_market_flows_investor_daily_view():
     inv = bb.investor_rows(DATA)[-1]
     assert (kp[-1]["d"], kp[-1]["foreign"]) == (inv["date"], inv["foreign"])
     assert v["state"] and v["asOf"]
-    assert "KOSDAQ" not in v["markets"]                       # 코스닥 행이 없으면 키를 만들지 않는다
+    has_kq = bool(((DATA.get("investorTrading") or {}).get("kosdaq") or {}).get("daily"))
+    assert ("KOSDAQ" in v["markets"]) == has_kq                # 코스닥 행이 있을 때만 키를 만든다(봇 data.json 상태와 무관하게)
 
 
 def test_investor_daily_includes_kosdaq_when_collected():

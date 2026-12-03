@@ -15,12 +15,15 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
  * box = 홀로 선 상자(입장 · PIN · 다른 상자 안) — 끝까지 차지 않고 띠도 없다. dense = 구역 안 작은 값 칸(채움 상자).
  */
 export const SECTION = 'ecom-card bg-card max-pc:-mx-6 max-pc:px-6 max-pc:pt-6 max-pc:pb-2 max-pc:border-t-8 max-pc:border-band pc:rounded-card pc:p-5'
-export function Card({ title, children, dense, box, className = '' }: { title?: ReactNode; children: ReactNode; dense?: boolean; box?: boolean; className?: string }) {
-  const cls = dense ? 'fill-box p-3' : box ? 'ecom-card bg-card rounded-card p-5' : SECTION
+export function Card({ title, children, dense, box, fill, scroll, className = '' }: {
+  title?: ReactNode; children: ReactNode; dense?: boolean; box?: boolean; fill?: boolean; scroll?: boolean; className?: string
+}) {
+  // PC 전용: fill = 옆 칸과 같은 높이로 채움(부모 격자가 items-stretch), scroll = 높이는 옆 칸이 정하고 긴 목록은 안에서 내려감(옆 칸이 비어 보이지 않게 — 격자 안에서만 쓴다)
+  const cls = `${dense ? 'fill-box p-3' : box ? 'ecom-card bg-card rounded-card p-5' : SECTION}${fill || scroll ? ' pc:h-full pc:flex pc:flex-col' : ''}`
   return (
     <section className={`${cls} ${className}`}>
       {title != null && <h3 className="m-0 mb-3 text-17 font-bold text-ink-1">{title}</h3>}
-      {children}
+      {scroll ? <div className="pc:relative pc:flex-1 pc:min-h-64"><div className="pc:absolute pc:inset-0 pc:overflow-y-auto">{children}</div></div> : children}
     </section>
   )
 }

@@ -23,16 +23,32 @@ export default function NewsTab() {
   const empty = n === 'watch'
     ? (watch.ids.length ? '오늘은 관심 종목 이름이 든 기사가 없어요' : '관심에 담은 종목이 없어요')
     : '오늘 모은 기사가 없어요'
+  const head = <span className="inline-flex items-center gap-2">뉴스 {ok && <AsOfBadge asOf={ok.asOf} />}</span>
+  // PC: 목록 8칸 + 오른쪽 4칸 묶음 고르기(세로 목록, 같은 높이). 폰은 위 칩 한 줄.
   return (
-    <Card title={<span className="inline-flex items-center gap-2">뉴스 {ok && <AsOfBadge asOf={ok.asOf} />}</span>}>
-      {b === 'err' ? <p className="m-0 text-15 text-ink-2">뉴스를 불러오지 못했어요.</p>
-        : !ok ? <p className="m-0 text-15 text-ink-3">불러오는 중</p> : (
-          <div className="flex flex-col gap-2">
-            <SegBar scroll label="뉴스 묶음" options={groups} value={n} onChange={setN} />
-            {items.length ? <NewsFeed key={n} items={items} names={ok.names} name="뉴스" />
-              : <p className="m-0 py-4 text-13 text-ink-3">{empty}</p>}
-          </div>
-        )}
-    </Card>
+    <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
+      <Card className="pc:col-span-8" title={head}>
+        {b === 'err' ? <p className="m-0 text-15 text-ink-2">뉴스를 불러오지 못했어요.</p>
+          : !ok ? <p className="m-0 text-15 text-ink-3">불러오는 중</p> : (
+            <div className="flex flex-col gap-2">
+              <div className="pc:hidden"><SegBar scroll label="뉴스 묶음" options={groups} value={n} onChange={setN} /></div>
+              {items.length ? <NewsFeed key={n} items={items} names={ok.names} name="뉴스" />
+                : <p className="m-0 py-4 text-13 text-ink-3">{empty}</p>}
+            </div>
+          )}
+      </Card>
+      <Card className="max-pc:hidden pc:col-span-4 pc:self-start pc:sticky pc:top-4" title="묶음 고르기">
+        <ul className="m-0 p-0 list-none flex flex-col gap-1">
+          {groups.map(g => (
+            <li key={g.key}>
+              <button type="button" aria-pressed={n === g.key} onClick={() => setN(g.key)}
+                className={`w-full h-10 px-3 flex items-center rounded-chip border-0 cursor-pointer text-15 text-left ${n === g.key ? 'bg-fill font-bold text-ink-1' : 'bg-transparent text-ink-2 hover:text-ink-1'}`}>
+                {g.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+    </div>
   )
 }

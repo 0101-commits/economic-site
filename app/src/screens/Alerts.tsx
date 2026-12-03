@@ -9,7 +9,7 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Trash2 } from 'lucide-react'
-import { SegBar } from '../components/ui'
+import { Card, SegBar } from '../components/ui'
 import { Panel } from '../components/panels'
 import { BTN, BTN2, Field, INPUT, LevelPill, LV, Row, Switch } from '../components/personal/bits'
 import { loadRegistry, ROOT, unitWord, type RegRow } from '../lib/bundle'
@@ -214,8 +214,13 @@ function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; led
   const [f, setF] = useState<Filter>('all')
   const g = groupDays(feed, today, yesterday)
   const any = feed.some(x => passes(x, f))
+  const td = feed.filter(x => x.day === today), yd = feed.filter(x => x.day === yesterday)
+  const rang = (xs: FeedRow[]) => xs.filter(x => x.level !== 'notice' && x.level !== 'brief').length
+  const sum: [string, number][] = [['오늘 폰 알림', rang(td)], ['오늘 안내', td.filter(x => x.level === 'notice').length], ['어제 폰 알림', rang(yd)], ['지난 7일 전체', feed.length]]
+  // PC: 목록 8칸 + 오른쪽 4칸 요약(같은 높이) — 한 칸 목록이 1300px 폭으로 늘어져 오른쪽이 비지 않게. 폰은 목록만.
   return (
-    <Panel title="지난 7일" source={ledger ? '알림 기록 · 생길 때마다 갱신' : '옛 발송 기록'}>
+    <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
+    <Panel className="pc:col-span-8" title="지난 7일" source={ledger ? '알림 기록 · 생길 때마다 갱신' : '옛 발송 기록'}>
       {ledger === null && <p className="m-0 mb-2 text-13 text-ink-3">알림 기록이 아직 없습니다. 옛 발송 기록으로 보여 줍니다.</p>}
       {ledger === null && state === null && <p className="m-0 mb-2 text-13 text-warn">발송 이력도 불러오지 못했습니다.</p>}
       <div className="mb-3"><SegBar label="알림 거르기" options={FILTER_OPTS} value={f} onChange={setF} /></div>
@@ -235,6 +240,13 @@ function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; led
       )}
       <p className="mt-3 mb-0 text-13 text-ink-3">내 조건 이름은 이 기기에 있는 조건에서 찾습니다. 다른 기기에서 만든 조건은 ecom이 붙인 제목으로 보입니다.</p>
     </Panel>
+    <Card className="max-pc:hidden pc:col-span-4 pc:self-start pc:sticky pc:top-4" title="알림 요약">
+      <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-15">
+        {sum.map(([k, v]) => <Fragment key={k}><dt className="text-ink-2">{k}</dt><dd className="m-0 num font-bold text-ink-1 text-right">{v}</dd></Fragment>)}
+      </dl>
+      <p className="mt-3 mb-0 text-13 text-ink-3">보낼 알림의 양 · 받는 곳 · 내 조건은 위 「설정」 탭에서 바꿉니다.</p>
+    </Card>
+    </div>
   )
 }
 
@@ -377,6 +389,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
       {channels}
 
       <h2 className="m-0 mt-2 text-16 font-bold text-ink-1">알림 종류</h2>
+      <div className="grid grid-cols-1 pc:grid-cols-2 gap-4 items-stretch">
       <Panel title="알림 분류" source="갈래를 누르면 사건마다 세기 · 등급">
         <ul className="m-0 p-0 list-none">
           {dict.families.map(f => <FamilyRow key={f.id} fam={f} prefs={prefs} save={save} adjust={adjust} />)}
@@ -416,6 +429,8 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
         <p className="mt-2 mb-0 text-13 text-ink-3">같은 앱키로 들어온 기기끼리 조건이 저절로 같아지고, ecom이 이 조건을 보고 알림을 보냅니다. 「한 번」 조건은 보내면 멈추고, 「다시 켜기」를 누르면 새 값이 들어온 뒤 다시 보냅니다. 180일 동안 보내지 않은 「한 번」 조건은 저절로 꺼집니다(지우지는 않음).</p>
         <LegacyImport alerts={prefs.alerts} sync={sync} onAdd={add => put([...prefs.alerts, ...add.map(a => armU1(a, cur(a.target)))])} />
       </Panel>
+
+      </div>
 
       <NewCondition rows={rows} labelOf={labelOf} sync={sync} full={prefs.alerts.length >= ALERT_CAP} onAdd={a => put([...prefs.alerts, armU1(a, cur(a.target))])} />
       <p className="m-0 text-13 text-ink-3">

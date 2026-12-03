@@ -104,9 +104,9 @@ export default function Discover() {
     <div className="flex flex-col gap-4">
       <header><h1 className="m-0 text-22 font-bold text-ink-1">발견</h1></header>
 
-      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
         {/* 왜 많이 움직였을까요 — 순위마다 이유 한 줄 */}
-        <Panel className="pc:col-span-7" title="왜 많이 움직였을까요" asOf={at?.asOf} state={at?.state}
+        <Panel className="pc:col-span-7 pc:h-full" title="왜 많이 움직였을까요" asOf={at?.asOf} state={at?.state}
           tools={<Switch on={hideLev} onChange={setHideLev} label="레버리지 · 인버스 숨김" />}>
           <div className="flex flex-col gap-3">
             <SegBar label="순위" options={RANKS} value={rank} onChange={setRank} />
@@ -138,28 +138,28 @@ export default function Discover() {
           </Card>
 
           {/* 렌즈 오늘 */}
-          <Panel title="렌즈 오늘" source={lens?.asOf ? `${shortDate(lens.asOf)} 기준` : undefined} tools={<MoreLink to="/lens">렌즈로</MoreLink>}>
+          <Panel className="pc:flex-1" title="렌즈 오늘" source={lens?.asOf ? `${shortDate(lens.asOf)} 기준` : undefined} tools={<MoreLink to="/lens">렌즈로</MoreLink>}>
             {lens ? <LensToday lens={lens} /> : <p className="m-0 text-13 text-ink-3">렌즈 자료가 없습니다.</p>}
           </Panel>
-
-          {/* 렌즈 세 보기 */}
-          <Card title="렌즈로 더 보기">
-            <ul className="m-0 p-0 list-none flex flex-col gap-2 max-pc:pb-4">
-              {LENS_WAYS.map(({ to, label, note, icon: Icon }) => (
-                <li key={to}>
-                  <Link to={to} className="fill-box flex items-center gap-3 p-3 no-underline">
-                    <span className="size-9 shrink-0 inline-flex items-center justify-center rounded-full bg-card text-ink-2"><Icon size={18} aria-hidden /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-15 font-bold text-ink-1">{label}</span>
-                      <span className="block text-13 text-ink-3">{note}</span>
-                    </span>
-                    <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-3" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </Card>
         </div>
+
+        {/* 렌즈 세 보기 — PC 는 전체 폭 한 줄에 셋 */}
+        <Card className="pc:col-span-12" title="렌즈로 더 보기">
+          <ul className="m-0 p-0 list-none grid grid-cols-1 pc:grid-cols-3 gap-2 max-pc:pb-4">
+            {LENS_WAYS.map(({ to, label, note, icon: Icon }) => (
+              <li key={to}>
+                <Link to={to} className="fill-box flex items-center gap-3 p-3 no-underline">
+                  <span className="size-9 shrink-0 inline-flex items-center justify-center rounded-full bg-card text-ink-2"><Icon size={18} aria-hidden /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-15 font-bold text-ink-1">{label}</span>
+                    <span className="block text-13 text-ink-3">{note}</span>
+                  </span>
+                  <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-3" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
       </div>
 
       {/* 조건 카드 시트 — 관심 탭과 같은 줄(별 · 이름 · 값), 이름을 누르면 종목 화면 */}
