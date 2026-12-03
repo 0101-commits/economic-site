@@ -282,6 +282,8 @@ jobs:
           # 직전 런에 못 받은 잎(preserved:true)이 있는 묶음만 매시 다시 받는다. 왜: 월간 표를 매시 다시
           # 묻다가 ECOS·R-ONE 이 6런 중 3런 통째 차단됐다(2026-09-30 실측). schedule·push·수동 런은 1.
           FETCH_MACRO: ${{ (github.event_name == 'repository_dispatch' && github.event.client_payload.mode == 'full') && '0' || '1' }}
+          # 발표 직후 깨움(Worker releaseWakeTicks)은 payload macro='release' — 방금 발표된 지표의 거시 묶음만 이번 런에 더 받는다.
+          FETCH_MACRO_RELEASE: ${{ (github.event_name == 'repository_dispatch' && github.event.client_payload.macro == 'release') && 'release' || '' }}
           # AV_FETCH_FULL = 「일일 런」 표식 (Alpha Vantage 는 2026-09-30 제거, 이름만 남음).
           # 일일 cron 을 :05 로 분리했으므로 — 위 schedule 주석 참고 — 이 비교가 실제로 참이 된다.
           AV_FETCH_FULL: ${{ (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily') && '1' || '' }}

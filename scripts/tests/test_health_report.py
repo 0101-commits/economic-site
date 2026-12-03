@@ -38,3 +38,16 @@ def test_diff():
     dif = H.diff(cur, prev)
     assert dif["counts"]["정상"] == -2 and dif["new"] == ["c", "e"] and dif["recovered"] == ["z"]
     assert "정상 -2" in H.build_text(cur, dif, "2026-09")
+
+
+def test_weekly_sections_gap_episodes_lane():
+    d = {"dataHealth": {"items": ITEMS + [{"path": "g", "state": "ok", "gap": {"act": "2026-11", "read": "2026-10", "end": "2026-10"}}]},
+         "diagnostics": {"macroLane": {"fetched": ["intl"], "carried": 40, "releaseWake": True},
+                         "sourceStatus": {"h.com": {"calls": 3, "fails": 3, "consecutiveFailRuns": 12, "earlyAlertedAt": "t", "lastError": "HTTP 503"},
+                                          "ok.com": {"calls": 3, "fails": 0, "consecutiveFailRuns": 0}}}}
+    cur = H.collect(d)
+    assert [g["path"] for g in cur["gaps"]] == ["g"] and [e["host"] for e in cur["episodes"]] == ["h.com"]
+    t = H.build_text(cur, None, "2026-12-07")
+    assert "발표 틈 1건" in t and "일정 2026-11 · 지표 2026-10" in t
+    assert "h.com : 연속 12번 · 먼저 알림 나감" in t and "받은 묶음 intl" in t and "발표 깨움 런" in t and "지난주" in t
+    assert "기록 없음" in H.build_text(H.collect({"dataHealth": {"items": ITEMS}}), None, "2026-12-07")

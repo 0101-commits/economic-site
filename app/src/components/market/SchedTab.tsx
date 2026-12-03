@@ -2,12 +2,12 @@
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import type { HomeBundle } from '../../lib/bundle'
-import { Card } from '../ui'
+import { AsOfBadge, Card } from '../ui'
 import { SchedList } from '../home/parts'
 
 export default function SchedTab({ home }: { home: HomeBundle | null }) {
   return (
-    <Card title="다가오는 일정">
+    <Card title={<span className="inline-flex items-center gap-2">다가오는 일정 {home && <AsOfBadge asOf={home.asOf} />}</span>}>
       {!home ? <p className="m-0 text-15 text-ink-3">불러오는 중</p>
         : home.schedule?.length ? <SchedList rows={home.schedule} today={home.market?.today} />
           : <p className="m-0 py-4 text-13 text-ink-3">다가오는 일정이 없어요</p>}

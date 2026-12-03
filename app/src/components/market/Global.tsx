@@ -1,7 +1,7 @@
 // 시장 › 해외 — 큰 차트 = 띠에서 고른 지수의 자기 차트(기본 S&P 500). 보기 줄은 목차(주소 v), 시작=100 겹침 차트는 맨 아래 넓은 칸.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { loadHome, useBundleRev, type MoodItem, type Sched, type StripItem } from '../../lib/bundle'
-import { fmtNumber, fmtPct, range52, slicePeriods, PERIODS, type PeriodKey, type Pt } from '../../lib/format'
+import { fmtNumber, fmtPct, oldestAsOf, range52, slicePeriods, PERIODS, type PeriodKey, type Pt } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
 import { LineChart, Range52 } from '../charts'
 import { Panel, RankTable, type Col } from '../panels'
@@ -62,13 +62,13 @@ export default function Global({ b, selId, setS }: BodyProps<GlobalBundle>) {
 
   const panels: Record<View, (cls: string, primary: boolean) => ReactNode> = {
     indices: (cls, primary) => (
-      <Panel className={cls} title="세계 지수" fold={!primary}>
+      <Panel className={cls} title="세계 지수" asOf={oldestAsOf(indices)} fold={!primary}>
         {indices.length ? <RankTable label="세계 지수" cols={idxCols} rows={indices} rowKey={r => r.id} /> : <Empty>지수 자료가 없습니다.</Empty>}
       </Panel>
     ),
     compare: cls => <CompareChart className={cls} compare={vw?.compare} lead={sel?.id} name={name} ids={Object.keys(vw?.compare?.series ?? {})} />,
     fear: (cls, primary) => (
-      <Panel className={cls} title="공포·변동성" fold={!primary}>
+      <Panel className={cls} title="공포·변동성" asOf={oldestAsOf(sense)} fold={!primary}>
         {sense.length ? (
           <ul className="m-0 p-0 list-none">
             {sense.map(it => (

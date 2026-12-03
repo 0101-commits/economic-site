@@ -32,8 +32,8 @@ const RANK: Record<string, number> = Object.fromEntries(COUNTRIES.map(([k], i) =
 type View = typeof VIEWS[number]['key']
 
 /** 거시 카드: 나라 꼬리표 · 이름 · 기준 달 → 값(+단위) → 전월 · 전년. 이름 앞의 나라 이름은 꼬리표가 말하므로 뗀다. 누르면 큰 차트. */
-function MacroCard({ it, on, onPick }: { it: MacroItem; on: boolean; onPick: () => void }) {
-  if (it.read && it.read.main.value != null) return <ReadCard it={{ ...it, read: it.read }} on={on} onPick={onPick} />
+function MacroCard({ it, on, onPick, events }: { it: MacroItem; on: boolean; onPick: () => void; events?: Sched[] }) {
+  if (it.read && it.read.main.value != null) return <ReadCard it={{ ...it, read: it.read }} on={on} onPick={onPick} events={events} />
   const v = scaled(it.value, it.scale), prev = v != null && it.change != null ? v - (scaled(it.change, it.scale) ?? 0) : null
   const ya = scaled(yearAgo(it.series), it.scale)
   const cn = CNAME[it.country ?? '']
@@ -172,7 +172,7 @@ export default function Macro({ b, selId, setS }: BodyProps<MacroBundle>) {
     <Panel className={cls} title={`${VIEWS.find(o => o.key === v)!.label} · 나라 ${nations} · 지표 ${cards.length}`}>
       <More key={v} rows={cards} name="거시 카드" unit="개">{shown => (
         <ul className="m-0 p-0 list-none grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {shown.map(it => <li key={it.id}><MacroCard it={it} on={sel?.id === it.id} onPick={() => setS(it.id)} /></li>)}
+          {shown.map(it => <li key={it.id}><MacroCard it={it} on={sel?.id === it.id} onPick={() => setS(it.id)} events={b.views?.calendar} /></li>)}
         </ul>
       )}</More>
     </Panel>

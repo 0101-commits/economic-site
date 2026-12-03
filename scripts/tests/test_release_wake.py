@@ -99,3 +99,43 @@ def test_release_due_unchanged_by_refactor():
     assert not check_releases.release_due(ev, dt.datetime(2026, 11, 12, 22, 29, tzinfo=KST))
     assert check_releases.release_due(ev, dt.datetime(2026, 11, 12, 22, 30, tzinfo=KST))
     assert not check_releases.release_due({"iso": "x"}, dt.datetime(2026, 11, 12, tzinfo=KST))
+
+
+# ---- 발표 깨움 런의 거시 묶음 선택(S5) ----
+def _kst(*a):
+    return dt.datetime(*a, tzinfo=check_releases.KST)
+
+
+def _prev_with(*events):
+    return {"economicCalendar": {"events": list(events)}}
+
+
+def test_release_section_mapping():
+    assert F._release_section("독일 CPI") == "intl"
+    assert F._release_section("일본 제조업 PMI") == "pmi"
+    assert F._release_section("한국 산업활동동향") == "ecos"
+    assert F._release_section("미국 CPI (전월비)") is None        # FRED 미국은 매시 런이 받는다
+    assert F._release_section("미국 주택착공 (Housing Starts)") == "fredre"
+    assert F._release_section("없는 이름") is None
+
+
+def test_release_macro_sections_only_recent_release():
+    now = _kst(2026, 12, 3, 18, 20)
+    evs = _prev_with(
+        {"name": "독일 CPI", "iso": "2026-12-03", "dt": "12/3 18:00"},        # 20분 전 → 포함
+        {"name": "일본 제조업 PMI", "iso": "2026-12-03", "dt": "12/3 17:00"},  # 80분 전 → 제외
+        {"name": "한국 산업활동동향", "iso": "2026-12-03", "dt": "12/3 18:50"},  # 아직 발표 전 → 제외
+        {"name": "미국 CPI (전월비)", "iso": "2026-12-03", "dt": "12/3 18:10"},  # 매핑 없음 → 제외
+    )
+    assert F.release_macro_sections(evs, now) == {"intl"}
+    assert F.release_macro_sections({}, now) == set()
+
+
+def test_lane_plan_adds_release_sections_only_when_flagged(monkeypatch):
+    prev = {"economicIndicators": {"de": {"cpi_de": {"value": 1}}}}
+    monkeypatch.setenv("FETCH_MACRO", "0")
+    monkeypatch.setattr(F, "release_macro_sections", lambda p, now=None, back_min=35: {"intl"})
+    monkeypatch.delenv("FETCH_MACRO_RELEASE", raising=False)
+    base = F._macro_lane_plan(prev)
+    monkeypatch.setenv("FETCH_MACRO_RELEASE", "release")
+    assert F._macro_lane_plan(prev) == base | {"intl"}

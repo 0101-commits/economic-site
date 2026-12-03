@@ -417,7 +417,7 @@ data.json + js/app1.js(macroIndicators) + mer_signals.json
 | `stock-alerts.yml` | Every 5 min during KR/US market hours | same Kakao secrets |
 | `link-check.yml` | Periodic | none |
 | `notice-check.yml` (Notice Check) | Mon 09:20 KST | `DISCORD_WEBHOOK_SYSTEM`, `GEMINI_API_KEY`(없으면 키워드만) — 제공기관 공지판 새 글 중 주소·종료·한도 관련만 #시스템 |
-| `health-report.yml` (Health Report) | 1일 09:30 KST | `DISCORD_WEBHOOK_SYSTEM` — 지표 146 상태·원천별 실패·교차검증·전월 대비 한 통 |
+| `health-report.yml` (Health Report) | 월요일 09:30 KST(주간, 2026-12-03 월 → 주) | `DISCORD_WEBHOOK_SYSTEM` — 지표 상태·발표 틈(gap)·원천별 실패·10번 넘게 이어진 실패·거시 묶음 수집·교차검증·지난주 대비 한 통 |
 | `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체. 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
 
 **PR 은 Tests 가 초록일 때만 병합한다**(`gh pr checks <번호> --watch`). 시험 관문이 운영 워크플로 안에만 있던 동안

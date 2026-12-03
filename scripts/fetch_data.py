@@ -6965,10 +6965,49 @@ def _macro_leaves(prev, name):
                 yield ck, g, k, v
 
 
+def _release_section(name):
+    """일정 이름 → 그 발표가 사는 거시 묶음(없으면 None). 한국 발표만 ecos — ECOS·R-ONE 은 서킷이 걸려서다."""
+    path = (CALENDAR_INDICATOR_MAP.get(name) or (None,))[0]
+    parts = str(path or "").split(".")
+    if len(parts) != 3:
+        return None
+    ck, g, k = parts
+    if ck == "realestate":
+        return "fredre" if g == "us" else None      # 한국 부동산(R-ONE)은 발표 깨움으로 안 부른다
+    if ck != "economicIndicators" or g == "us":      # 미국 FRED 지표는 매시 풀 런이 이미 받는다
+        return None
+    if k.startswith("pmi_"):
+        return "pmi"
+    return "ecos" if g == "kr" else "intl"
+
+
+def release_macro_sections(prev, now=None, back_min=35):
+    """발표 직후 깨움 런(FETCH_MACRO_RELEASE=release)이 받을 거시 묶음 — 직전 일정에서 발표 시각이
+    최근 back_min 분 안인 일정의 묶음. 이름이 표에 없거나 묶음을 모르면 아무것도 더하지 않는다(안전)."""
+    now = now or datetime.now(KST)
+    try:
+        from check_releases import release_at
+    except Exception:
+        return set()
+    out = set()
+    for ev in ((prev or {}).get("economicCalendar") or {}).get("events") or []:
+        if not isinstance(ev, dict):
+            continue
+        sec = _release_section(ev.get("name"))
+        at = release_at(ev) if sec else None
+        if at is not None and 0 <= (now - at).total_seconds() <= back_min * 60:
+            out.add(sec)
+    return out
+
+
 def _macro_lane_plan(prev):
     """이번 런에 새로 받을 거시 묶음 집합. FETCH_MACRO≠0 이면 전부."""
     if os.environ.get("FETCH_MACRO", "1").strip() != "0":
         return set(MACRO_SECTIONS)
+    release_extra = set()
+    if os.environ.get("FETCH_MACRO_RELEASE", "").strip() == "release":
+        release_extra = release_macro_sections(prev)
+        log(f"[lane] 발표 깨움 — 방금 발표된 지표의 묶음: {sorted(release_extra) or '없음'}")
     def marked(v):   # 잎 자체 또는 한 단계 아래(region_sub 의 시도별 칸)에 preserved:True
         return isinstance(v, dict) and (v.get("preserved") is True or any(
             isinstance(c, dict) and c.get("preserved") is True for c in v.values()))
@@ -6978,6 +7017,7 @@ def _macro_lane_plan(prev):
         # 직전에 없거나(첫 런), 일일 런이 못 받아 되살린 잎(preserved:True)이 있으면 이 묶음만 매시 재시도.
         if not leaves or any(marked(v) for v in leaves):
             run.add(name)
+    run |= release_extra
     return run
 
 
@@ -7278,6 +7318,14 @@ def _reconcile_history_with_spot(data, now):
 
 
 SOURCE_ALERT_RUNS = 100   # 풀 런 약 3일치 — 이만큼 연달아 전부 실패하면 제외 후보로 한 번 알린다
+SOURCE_EARLY_RUNS = 10    # 풀 런 약 반나절 — 이만큼 연달아 전부 실패하고 직전 값으로 이은 잎이 있으면 먼저 한 번 알린다(S5)
+# 조기 알림은 거시 · 부동산 잎을 채우는 원천만 — 예비 중계(allorigins · investing · 자체 프록시)는 늘 실패해도 잎이 안 낡는다
+SOURCE_EARLY_HOSTS = frozenset({
+    "api.stlouisfed.org", "api.db.nomics.world", "ecos.bok.or.kr", "kosis.kr", "www.reb.or.kr", "openapi.reb.or.kr",
+    "data-api.ecb.europa.eu", "www.ecb.europa.eu", "ec.europa.eu", "sdmx.oecd.org", "www.ons.gov.uk",
+    "www.bankofengland.co.uk", "www.boj.or.jp", "www.stat-search.boj.or.jp", "www.sca.isr.umich.edu",
+    "en.sse.net.cn", "mods.go.kr", "oapi.koreaexim.go.kr", "tradingeconomics.com",
+})
 
 
 # 수집에서 뺀 호스트(2026-11-04) — 풋콜비율 CBOE · 늘 실패하던 공개 프록시 둘 · investing 영문판 · R-ONE 옛 API
@@ -7308,24 +7356,49 @@ def _source_status(snapshot, prev_ss):
                "consecutiveFailRuns": streak}
         if streak and p.get("alertedAt"):
             rec["alertedAt"] = p["alertedAt"]
+        if streak and p.get("earlyAlertedAt"):
+            rec["earlyAlertedAt"] = p["earlyAlertedAt"]
+        elif not streak and (p.get("earlyAlertedAt") or p.get("recoverPending")):
+            rec["recoverPending"] = p.get("earlyAlertedAt") or p.get("recoverPending")   # 회복 한 줄을 아직 못 냈다
         out[host] = rec
     return out
 
 
-def _alert_dead_sources(ss):
-    """연속 전면 실패가 SOURCE_ALERT_RUNS 이상인데 아직 안 알린 원천을 #시스템 채널로 한 번 알린다.
-    전송이 성공했을 때만 alertedAt 을 찍는다 — 웹훅 미설정이면 조용히 넘어가고 다음 런에 다시 시도."""
-    for host, rec in ss.items():
-        if (rec.get("consecutiveFailRuns") or 0) < SOURCE_ALERT_RUNS or rec.get("alertedAt"):
-            continue
+def _count_preserved(data):
+    """직전 값으로 이어 쓴 잎(preserved: true) 수 — 원천이 죽어 값이 낡아 가는 중인지 본다."""
+    n = 0
+    for ck in ("economicIndicators", "realestate"):
+        for leaves in ((data or {}).get(ck) or {}).values():
+            if isinstance(leaves, dict):
+                n += sum(1 for v in leaves.values() if isinstance(v, dict) and v.get("preserved") is True)
+    return n
+
+
+def _alert_dead_sources(ss, preserved_n=0):
+    """원천 실패를 #시스템 채널로 알린다(웹훅 미설정이면 조용히 넘어가고 다음 런에 다시 시도 — 전송이 성공했을 때만 표식을 찍는다).
+    - 연속 전면 실패 SOURCE_EARLY_RUNS(10) 이상 + 직전 값으로 이은 잎이 있으면 먼저 한 번(earlyAlertedAt, 한 번의 연속 실패당).
+    - 그 알림을 냈던 원천이 다시 응답하면 「✅ 회복」 한 줄(recoverPending → 보낸 뒤 지움, watchdog check_recovered 와 같은 뜻).
+    - SOURCE_ALERT_RUNS(100) 이상이면 제외 후보 알림(alertedAt)."""
+    def send(msg):
         try:
             import notify_discord
-            ok = notify_discord.system(
-                f"원천 {host} 3일 이상 연속 실패 — 제외 후보 (마지막 오류: {rec.get('lastError') or '—'})")
+            return bool(notify_discord.system(msg))
         except Exception:
-            ok = False
-        if ok:
-            rec["alertedAt"] = datetime.now(KST).isoformat(timespec="seconds")
+            return False
+    now = datetime.now(KST).isoformat(timespec="seconds")
+    for host, rec in ss.items():
+        streak = rec.get("consecutiveFailRuns") or 0
+        if rec.get("recoverPending") and not streak:
+            if send(f"✅ 회복 — 원천 {host} 다시 응답한다"):
+                rec.pop("recoverPending", None)
+        if (host in SOURCE_EARLY_HOSTS and SOURCE_EARLY_RUNS <= streak and preserved_n > 0
+                and not rec.get("earlyAlertedAt")):
+            if send(f"원천 {host} 연속 {streak}번 실패 — 직전 값으로 이은 지표 {preserved_n}개 (마지막 오류: {rec.get('lastError') or '—'})"):
+                rec["earlyAlertedAt"] = now
+        if streak < SOURCE_ALERT_RUNS or rec.get("alertedAt"):
+            continue
+        if send(f"원천 {host} 3일 이상 연속 실패 — 제외 후보 (마지막 오류: {rec.get('lastError') or '—'})"):
+            rec["alertedAt"] = now
 
 
 def _pykrx_runs(prev_runs, ok):
@@ -8325,7 +8398,8 @@ def build_data():
     # 건너뛴 월간 묶음은 여기서(거시 구간 끝, 캘린더 백필·보존 단계 전) 직전 값을 lane 으로 잇는다 —
     # 뒤의 보존 단계가 비었다고 보고 preserved:True 를 달기 전에 채워 둔다.
     _lane_n = _carry_lane(data, prev, set(MACRO_SECTIONS) - _macro)
-    data["diagnostics"]["macroLane"] = {"fetched": sorted(_macro), "carried": _lane_n}
+    data["diagnostics"]["macroLane"] = {"fetched": sorted(_macro), "carried": _lane_n,
+                                         "releaseWake": os.environ.get("FETCH_MACRO_RELEASE", "").strip() == "release"}
     if _lane_n:
         log(f"[lane] 건너뛴 묶음 잎 {_lane_n}개를 직전 값으로 이음")
 
@@ -8854,7 +8928,7 @@ def build_data():
     try:
         _ss = _source_status(requests.status_snapshot(),
                              ((prev or {}).get("diagnostics") or {}).get("sourceStatus"))
-        _alert_dead_sources(_ss)
+        _alert_dead_sources(_ss, _count_preserved(data))
         # KRX 는 이용신청이 서비스별이라 호스트 실패 수만으로는 어느 표가 미승인인지 모른다 — 401 엔드포인트를 적는다
         if _KRX_DENIED and isinstance(_ss.get("data-dbg.krx.co.kr"), dict):
             _ss["data-dbg.krx.co.kr"]["denied"] = sorted(_KRX_DENIED)

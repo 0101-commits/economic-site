@@ -165,6 +165,10 @@ def _extract_asof(node):
     if isinstance(items, list) and items:
         ds = [x for x in (_extract_asof(i) for i in items) if x]
         if ds:
+            # 수익률 곡선(만기별 series)은 가장 오래된 만기의 날짜가 곡선의 기준일이다 — 한 만기만 새로우면 곡선이
+            # 통째로 새것처럼 보인다(2026-12-03 S5). 만기 칸(tenor)이 있는 묶음에만 적용.
+            if all(isinstance(i, dict) and "tenor" in i for i in items):
+                return min(ds)
             return max(ds)
     # 컨테이너 폴백 — 자식들이 각자 as-of 를 갖는 묶음(예: case_shiller_state 의 주별 항목,
     # yieldCurve.<cc>.series[].data). 가장 최신 자식이 이 블록의 as-of 다.
@@ -435,11 +439,65 @@ def _range_checks(data):
     return bad
 
 
-def build_health(data, today=None, sources=None):
+def _period_key(ref):
+    """'2026-10' → (2026, 10, 'M') · '2026-Q3' → (2026, 3, 'Q'). 못 읽으면 None."""
+    m = re.match(r"^(\d{4})-(?:Q([1-4])|(\d{2}))", str(ref or ""))
+    if not m:
+        return None
+    return (int(m.group(1)), int(m.group(2)), "Q") if m.group(2) else (int(m.group(1)), int(m.group(3)), "M")
+
+
+def _calendar_leaf_paths():
+    """일정 이름 → 잎 경로 표(fetch_data.CALENDAR_INDICATOR_MAP). check_releases 와 같은 지연 import — 못 읽으면 빈 표."""
+    try:
+        import fetch_data
+        return {k: v[0] for k, v in (fetch_data.CALENDAR_INDICATOR_MAP or {}).items()}
+    except Exception:
+        return {}
+
+
+def _gap_for(node, asof, events, name_to_path, path):
+    """발표 틈(gap) — 경제 일정에 이 잎의 실제 값(act)이 더 새 기간으로 올라와 있는데 잎의 읽는 값 기준 기간(read.ref)이나
+    차트 끝(asOf)이 아직 그 전이면 {act, read, end} 를 돌려준다(원천 반영 지연 — 앱 「속보」 칩과 같은 뜻). 없으면 None."""
+    if not isinstance(node, dict) or not events:
+        return None
+    read_ref = _period_key((node.get("read") or {}).get("ref"))
+    end = (asof.year, asof.month, "M") if asof else None
+    base = read_ref or end
+    if not base:
+        return None
+    best = None
+    for ev in events:
+        if not isinstance(ev, dict) or not ev.get("act") or name_to_path.get(ev.get("name")) != path:
+            continue
+        k = _period_key(ev.get("refPeriod"))
+        if not k:
+            continue
+        if base[2] == "Q":                     # 분기 잎이면 일정 기간(월)도 분기로
+            k = (k[0], (k[1] - 1) // 3 + 1, "Q") if k[2] == "M" else k
+        if k[2] != base[2]:
+            continue
+        if best is None or k > best:
+            best = k
+    if best is None:
+        return None
+    if read_ref and best > read_ref:
+        pass
+    elif not read_ref and end and best > end:
+        pass
+    else:
+        return None
+    fmt = lambda k: None if not k else (f"{k[0]}-Q{k[1]}" if k[2] == "Q" else f"{k[0]}-{k[1]:02d}")
+    return {"act": fmt(best), "read": fmt(read_ref), "end": fmt(end)}
+
+
+def build_health(data, today=None, sources=None, cal_map=None):
     """data.json dict → dataHealth 블록. fetch_data.py 와 validate_data.py 가 공유한다."""
     today = today or date.today()
     _TODAY[0] = today
     sources = sources if sources is not None else (data.get("sources") or {})
+    cal_events = (data.get("economicCalendar") or {}).get("events") or []
+    cal_paths = (cal_map if cal_map is not None else _calendar_leaf_paths()) if cal_events else {}
     items = []
     for path, node in _walk_paths(data):
         sla_days, tier = _rule_for(path)
@@ -487,6 +545,10 @@ def build_health(data, today=None, sources=None):
         }
         if leaf_preserved:
             item["preserved"] = True
+        if top == "economicIndicators" and not preserved:
+            gap = _gap_for(node, asof, cal_events, cal_paths, path)
+            if gap:
+                item["gap"] = gap
         items.append(item)
 
     # 통째 실종 감지 — 있어야 할 최상위 블록이 키째 없으면 missing
@@ -540,6 +602,7 @@ def build_health(data, today=None, sources=None):
             "unknown": counts.get("unknown", 0),
             "missing": counts.get("missing", 0),
             "suspect": counts.get("suspect", 0),
+            "gap": sum(1 for it in items if it.get("gap")),
         },
         "blocking": blocking,
         "items": sorted(items, key=lambda x: (x["state"] == "ok", x["path"])),

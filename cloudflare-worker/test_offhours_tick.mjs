@@ -4,7 +4,7 @@
 // 2026-09-08 진단의 원인(장외 공백 최장 324분)이 그대로 돌아온다.
 //
 // 실행: node cloudflare-worker/test_offhours_tick.mjs
-import worker, { isOffHoursFetchTick, fullFetchMode, inMarketHours, isKrHoliday, v2Ticks, isEveAlertsTick, releaseWakeTicks, isMarketFetchTick, preOpenKey } from './worker.js';
+import worker, { isOffHoursFetchTick, fullFetchMode, inMarketHours, isKrHoliday, v2Ticks, isEveAlertsTick, releaseWakeTicks, RELEASE_WAKE_PAYLOAD, isMarketFetchTick, preOpenKey } from './worker.js';
 
 const at = (dowUtcDate, hUtc, mUtc) => new Date(Date.UTC(2026, 8, dowUtcDate, hUtc, mUtc));
 // 2026-09: 07일=월 … 11일=금, 12일=토, 13일=일
@@ -164,6 +164,8 @@ check('08:55 KST(UTC 전날 23:55) → fetch-data 1번', await fireAt(Date.UTC(2
 check('08:56 KST 보강 → 이미 보냈으니 0번', await fireAt(Date.UTC(2026, 8, 7, 23, 56)), 0);
 check('21:55 KST(UTC 12:55) → fetch-data 1번', await fireAt(Date.UTC(2026, 8, 8, 12, 55)), 1);
 check('토 08:55 KST(금 UTC 23:55) → 0번', await fireAt(Date.UTC(2026, 8, 11, 23, 55)), 0);
+
+check('발표 깨움 payload = 풀 런 + macro release', JSON.stringify(RELEASE_WAKE_PAYLOAD), '{"mode":"full","macro":"release"}');
 
 console.log(fails ? `실패 ${fails}건` : '실패 0건');
 process.exit(fails ? 1 : 0);

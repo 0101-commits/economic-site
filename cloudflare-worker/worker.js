@@ -1949,6 +1949,8 @@ const _v2Done = new Set();
 //   +9 · +29 는 나스닥이 발표값을 늦게 올리는 날 몫이다. 같은 분의 두 발표는 한 번만 깨운다.
 //   자가 점검: node cloudflare-worker/test_offhours_tick.mjs
 export const RELEASE_WAKE_MIN = [2, 9, 29];
+// 발표 깨움 런은 방금 발표된 지표의 거시 묶음도 받는다(fetch_data.release_macro_sections) — 차트가 다음 일일 런까지 안 기다린다.
+export const RELEASE_WAKE_PAYLOAD = { mode: 'full', macro: 'release' };
 export const releaseWakeTicks = (d, list) => {
   const now = Math.floor(d.getTime() / 60000);
   const out = new Set();
@@ -2364,7 +2366,7 @@ export default {
             // 풀 런 대기 자리가 이미 찼으면 깨우지 않는다 — 새 dispatch 가 대기 런을 밀어내 취소시킨다(「Canceled by higher
             //   priority waiting request」). 대기 런이 곧 돌아 같은 발표값을 받는다. 실행 중이기만 하면 대기 자리를 채운다.
             if (await _fullQueued(env)) { console.log(`[release-wake] ${k} 대기 중인 풀 런 있음 — 생략`); continue; }
-            if (await ghDispatch(env, 'fetch-data', { mode: 'full' }, 'ecom-fetch-release') === false) _relDone.delete(k);
+            if (await ghDispatch(env, 'fetch-data', RELEASE_WAKE_PAYLOAD, 'ecom-fetch-release') === false) _relDone.delete(k);
             else console.log(`[release-wake] ${k} 풀 런 깨움`);
           }
         })());

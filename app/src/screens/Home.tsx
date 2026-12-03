@@ -8,7 +8,7 @@ import { ChevronRight, Wallet } from 'lucide-react'
 import { loadHome, readHomeCache, useBundleRev, type HomeBundle } from '../lib/bundle'
 import { dayLabel } from '../lib/format'
 import { useWatch } from '../lib/watch'
-import { Card, DataTime, MarketLine } from '../components/ui'
+import { AsOfBadge, Card, DataTime, MarketLine } from '../components/ui'
 import { StripCard } from '../components/panels'
 import { BTN, INPUT } from '../components/personal/bits'
 import Brief, { emphasize } from '../components/home/Brief'
@@ -24,10 +24,10 @@ import { getKeyHash, lastReqAt, noteReq, useSyncStatus } from '../lib/personal/s
 const HOME_WATCH = 5   // 홈 관심 줄 상한 — 나머지는 관심 탭(/watch)
 
 /** 구역 제목 줄: 이름(+ 셈) · 오른쪽 「더 보기」 링크. */
-function Head({ title, count, to, more }: { title: string; count?: number; to: string; more: string }) {
+function Head({ title, count, to, more, asOf }: { title: string; count?: number; to: string; more: string; asOf?: string }) {
   return (
     <span className="flex items-center gap-2">
-      {title}{!!count && <span className="num text-15 font-normal text-ink-3">{count}</span>}
+      {title}{!!count && <span className="num text-15 font-normal text-ink-3">{count}</span>}{asOf && <AsOfBadge asOf={asOf} />}
       <MoreLink to={to} className="ml-auto font-normal">{more}</MoreLink>
     </span>
   )
@@ -115,7 +115,7 @@ export default function Home() {
         </Card>
 
         {/* 일정 — 오늘 바뀐 것(알림 원장) · 다가오는 일정 */}
-        <Card className="pc:col-span-12" title={<Head title="일정" to="/alerts" more="알림 기록" />}>
+        <Card className="pc:col-span-12" title={<Head title="일정" to="/alerts" more="알림 기록" asOf={home.asOf} />}>
           {changed.rows.length > 0 && (
             <section aria-label="오늘 바뀐 것" className="mb-4">
               <h3 className="m-0 mb-1 text-13 font-bold text-ink-2">오늘 바뀐 것 <span className="num font-normal text-ink-3">{changed.total}</span></h3>

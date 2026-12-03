@@ -1,7 +1,7 @@
 // 자가검사: npm test --prefix app  (node --test, 추가 도구 없음)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtShares, fmtNumber, fmtChange, changeDir, changeFromPct, scaled, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, fmtPct, dayLabel, mdHm, marketCtx, marketLines, shortDate, heatStep, slicePeriods, range52, safeHref, type Market, type Pt } from './format.ts'
+import { fmtShares, fmtNumber, fmtChange, changeDir, changeFromPct, scaled, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, fmtPct, dayLabel, mdHm, marketCtx, marketLines, shortDate, heatStep, slicePeriods, range52, safeHref, oldestAsOf, type Market, type Pt } from './format.ts'
 
 // 계약 C1 의 장 상태 — 10/14(수) 국내 정규장 · 미국은 그날 밤 22:30 개장(서머타임: 마감 05:00)
 const MK: Market = {
@@ -272,4 +272,10 @@ test('liveSrcLabel: 90초 안 실시간, 5분 안 「HH:MM 값」(묶음 길 나
   assert.deepEqual(liveSrcLabel('2026-10-14T11:00:20+09:00', now), { text: '실시간', late: false })     // 시계가 조금 앞서도
   assert.equal(liveSrcLabel(null, now), null)
   assert.equal(liveSrcLabel('garbage', now), null)
+})
+
+test('oldestAsOf: 가장 오래된 칸의 시각, 빈 칸 · 값 없음은 건너뛴다', () => {
+  assert.equal(oldestAsOf([{ asOf: '2026-12-03T20:30:03+09:00' }, { asOf: '2026-12-02' }, { asOf: null }, {}]), '2026-12-02')
+  assert.equal(oldestAsOf([{ asOf: null }]), undefined)
+  assert.equal(oldestAsOf(undefined), undefined)
 })

@@ -134,6 +134,60 @@ def fetch_ons(path, n=60):
     return sorted(out)
 
 
+# 영국 분기 GDP — ABMI(실질 GDP 수준, 계절조정 £m). FRED·IMF 판은 한 분기 늦다(2026-12-03 실측: FRED 2분기 /
+# ONS pn2 3분기). 같은 계열이 데이터셋마다 따로 있어(pn2 = 2차 추정 · qna · ukea) 마지막 분기가 가장 새로운 것을 쓴다.
+# 화면 잎 gdp_uk 는 수준(전기비는 read_values 가 계산), gdp_yoy_uk 는 같은 수준에서 전년동기비를 계산해 싣는다.
+ONS_GDP_PATH = "economy/grossdomesticproductgdp/timeseries/abmi/{ds}"
+ONS_GDP_DATASETS = ("pn2", "qna", "ukea")
+
+
+def _ons_quarter(label):
+    """'2026 Q3' → '2026-07'(분기 첫 달 — FRED 판 잎의 period 와 같은 규칙). 못 읽으면 None."""
+    parts = str(label).split()
+    if len(parts) != 2 or not parts[0].isdigit() or parts[1][:1] != "Q" or parts[1][1:] not in ("1", "2", "3", "4"):
+        return None
+    return f"{int(parts[0]):04d}-{(int(parts[1][1:]) - 1) * 3 + 1:02d}"
+
+
+def parse_ons_quarters(j, n=60):
+    """ONS timeseries JSON 의 quarters → [(YYYY-MM, 값)] 오름차순."""
+    out = []
+    for q in (j.get("quarters") or [])[-n:]:
+        p = _ons_quarter(q.get("label") or q.get("date"))
+        try:
+            v = float(q.get("value"))
+        except (TypeError, ValueError):
+            continue
+        if p:
+            out.append((p, v))
+    return sorted(out)
+
+
+def fetch_ons_gdp(n=60, get=None):
+    """후보 데이터셋 중 마지막 분기가 가장 새로운 ABMI 계열. 실패한 데이터셋은 건너뛴다."""
+    get = get or _get_json
+    best = []
+    for ds in ONS_GDP_DATASETS:
+        try:
+            obs = parse_ons_quarters(get(f"https://www.ons.gov.uk/{ONS_GDP_PATH.format(ds=ds)}/data"), n)
+        except Exception:
+            continue
+        if obs and (not best or obs[-1][0] > best[-1][0]):
+            best = obs
+    return best
+
+
+def ons_gdp_yoy(obs):
+    """수준 → 전년동기비 % 계열(앞 4분기는 없다)."""
+    lv = dict(obs)
+    out = []
+    for p, v in obs:
+        prev = lv.get(f"{int(p[:4]) - 1:04d}{p[4:]}")
+        if prev:
+            out.append((p, round((v / prev - 1) * 100, 5)))
+    return out
+
+
 # ── 일본은행(BOJ) 시계열 API ──────────────────────────────────────────────
 # https://www.stat-search.boj.or.jp/api/v1/getDataCode — 무인증. 정책금리(무담보 콜 익일물
 # 유도목표)를 따르는 실제 콜금리 일별 평균을 월평균으로 접는다. 종전엔 FRED 의 OECD 판
@@ -264,6 +318,20 @@ def fetch_all(log=print):
                     log(f"[{tag}] {name}: 관측치 없음")
             except Exception as e:
                 log(f"[{tag}] {name} 실패: {e}")
+    # 영국 분기 GDP — ONS 직접(FRED 보다 한 분기 빠름). 실패하면 FRED 판 잎이 그대로 남는다.
+    try:
+        lv = fetch_ons_gdp()
+        if lv:
+            uk = out.setdefault("uk", {})
+            uk["gdp_uk"] = _node(lv, "영국 실질GDP (분기, ONS)", "ONS:ABMI")
+            yy = ons_gdp_yoy(lv)
+            if yy:
+                uk["gdp_yoy_uk"] = _node(yy, "영국 실질GDP 성장률 (YoY %, ONS)", "ONS:ABMI")
+            log(f"[ONS] gdp_uk: {lv[-1][1]} ({lv[-1][0]}) +{len(lv)}점")
+        else:
+            log("[ONS] gdp_uk: 관측치 없음 — FRED 값 유지")
+    except Exception as e:
+        log(f"[ONS] gdp_uk 실패: {e}")
     return out
 
 
@@ -277,6 +345,7 @@ def _demo():
     assert _ons_period("2026 MAY-JUL") == "2026-07"
     assert _ons_period("2025 NOV-JAN") == "2026-01"
     assert _ons_period("2026 JUN") == "2026-06"
+    assert _ons_quarter("2026 Q3") == "2026-07" and _ons_quarter("2026 Q1") == "2026-01" and _ons_quarter("2026 JUN") is None
     print("intl_sources self-check OK")
 
 

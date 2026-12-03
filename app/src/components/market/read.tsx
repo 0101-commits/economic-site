@@ -1,7 +1,8 @@
 // 읽는 값(lib/read.ts) 부품 — 거시 카드 · 큰 차트 머리 · 지표 상세 머리 · 발표값과 컨센서스 차트.
 // 카드 줄 차례(기획서 3qh6Z7rw 5절): 나라 · 이름 · 기준 기간 · 발표일 / 큰 숫자 + 기준 말 / 함께 보는 값 · 지난 값 / 컨센서스 / 작은 막대.
 import type { StripItem } from '../../lib/bundle'
-import { COUNTRY, cellAt, consText, fmtRead, prevWord, refLabel, releasedLabel, type Read, type ReadCell } from '../../lib/read'
+import { COUNTRY, cellAt, consText, fmtRead, pendingRelease, prevWord, refLabel, releasedLabel, type Read, type ReadCell } from '../../lib/read'
+import type { Sched } from '../../lib/bundle'
 import { Pill } from '../ui'
 
 /** 「계산」 꼬리표 — 공식 발표값이 아니라 지수로 계산한 값. */
@@ -75,8 +76,9 @@ export function ReadBars({ values }: { values: (number | null)[] }) {
 }
 
 /** 거시 카드(읽는 값): 나라 꼬리표 · 이름 · 기준 기간 · 발표일 → 큰 숫자 → 함께 보는 값 · 지난 값 → 컨센서스 → 막대. 누르면 큰 차트. */
-export function ReadCard({ it, on, onPick }: { it: StripItem & { read: Read }; on: boolean; onPick: () => void }) {
+export function ReadCard({ it, on, onPick, events }: { it: StripItem & { read: Read }; on: boolean; onPick: () => void; events?: Sched[] }) {
   const r = it.read
+  const pend = events ? pendingRelease(it, events) : null
   const cn = COUNTRY[it.country ?? '']
   return (
     <button type="button" onClick={onPick} aria-pressed={on}
@@ -87,6 +89,7 @@ export function ReadCard({ it, on, onPick }: { it: StripItem & { read: Read }; o
         <span className="num font-bold text-ink-1">{refLabel(r.ref)}</span>
         {r.released && <span className="ml-auto num text-12 text-ink-3">{releasedLabel(r.released)}</span>}
       </span>
+      {pend && <span className="flex"><Pill tone="n">{pend.label}</Pill></span>}
       <ReadBig r={r} />
       <ReadLines r={r} />
       <ReadBars values={(r.series ?? []).slice(-12).map(p => p[1])} />

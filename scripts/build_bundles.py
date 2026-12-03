@@ -1444,7 +1444,8 @@ def build_all(data, mer, now, toss=None, listed=None):
 
     def curve(cc):
         c = yc.get(cc) or {}
-        last = max((s["data"][-1]["date"] for s in (c.get("series") or []) if s.get("data")), default=None)
+        # 곡선의 기준일 = 가장 오래된 만기의 마지막 날짜(한 만기만 새로우면 곡선이 새것처럼 보인다)
+        last = min((s["data"][-1]["date"] for s in (c.get("series") or []) if s.get("data")), default=None)
         return {"label": c.get("label"), "tenors": CURVE_TENORS, "asOf": last, "state": block_state(H, "yieldCurve." + cc, c),
                 **{k: c.get(k) for k in ("current", "prev_month", "prev_3m", "prev_6m", "prev_1y")}}
 
