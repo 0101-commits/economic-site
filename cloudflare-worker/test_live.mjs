@@ -178,6 +178,33 @@ const health = await (await hub.fetch(new Request('https://live/health'))).json(
 check('헬스: 코드 글자 없음', /0059|0006|0357/.test(JSON.stringify(health)), false);
 check('헬스: 셈 · 원천 · 코드 수', [health.codes, health.sources.naverKr.mode, typeof health.counts.subrequests, health.cadenceSec], [3, 'naver', 'number', 15]);
 
+console.log('DO — 사람마다 따로(보안 검토): 남이 묻던 코드라도 내가 물은 뒤 받아 온 값만 · 남의 코드를 밀어내지 않음');
+{
+  const s3 = fakeState(); const h3 = new LiveHub(s3, {}); await s3.ready;
+  const rw = (k, who) => new Request('https://live/live?k=' + k, { headers: { 'X-Live-Who': who } });
+  await h3.fetch(rw('005930', 'A'));
+  clock += 20_000; await h3.alarm();
+  clock += 1_000;
+  const ja = await (await h3.fetch(rw('005930', 'A'))).json();
+  let jb = await (await h3.fetch(rw('005930', 'B'))).json();
+  check('A 는 값 · B 는 처음 물은 응답에 값 없음(남의 관심 종목이 드러나지 않음)', ['005930' in ja.items, '005930' in jb.items], [true, false]);
+  check('B 가 처음 물으면 다음 갱신 15초 안(새 코드와 같은 대우)', s3.alarm - clock <= LIVE_FAST_MS, true);
+  clock += 20_000; await h3.alarm();
+  clock += 1_000;
+  jb = await (await h3.fetch(rw('005930', 'B'))).json();
+  check('갱신 뒤엔 B 도 값', '005930' in jb.items, true);
+  const batch = (start) => Array.from({ length: 60 }, (_, i) => String(start + i)).join(',');
+  await h3.fetch(rw(batch(100000), 'C'));
+  await h3.fetch(rw(batch(200000), 'C'));
+  check('한 사람 상한 60 — 넘는 새 코드는 무시', h3.callers.get([...h3.callers.keys()].find(k => h3.callers.get(k).has('100000'))).size, 60);
+  await h3.fetch(rw(batch(300000), 'D'));
+  await h3.fetch(rw(batch(400000), 'E'));
+  check('전체 상한에서 멈춤 · 남(A)의 코드는 그대로', [h3.codes.size <= 150, h3.codes.has('005930'), h3.codes.has('300000'), h3.codes.has('400059')], [true, true, true, false]);
+  const before = s3.alarm;
+  await h3.fetch(rw(batch(500000), 'F'));
+  check('새 코드로 당겨도 갱신 사이 15초', s3.alarm - h3.lastRun >= LIVE_FAST_MS || s3.alarm === before, true);
+}
+
 console.log('DO — 저장: 1분에 한 번 이하 · 시장 칸만');
 check('alarm 두 번(6초 사이) → 저장 한 번', st.puts, 1);
 const saved = st.data.get('live');
@@ -266,7 +293,7 @@ check('DO 이름 main', seen[0][0], 'id:main');
 check('CORS * · ETag 노출 · no-store · ETag', [wr.status, wr.headers.get('Access-Control-Allow-Origin'), wr.headers.get('Access-Control-Expose-Headers'), wr.headers.get('Cache-Control'), wr.headers.get('ETag'), wr.headers.get('X-Content-Type-Options')],
   [200, '*', 'ETag', 'no-store', '"e1-0"', 'nosniff']);
 wr = await wcall('/live', stubEnv(() => new Response(null, { status: 304, headers: { ETag: '"e1-0"' } })), { 'If-None-Match': '"e1-0"' });
-check('If-None-Match 를 DO 로 넘김', seen[1][2], { 'If-None-Match': '"e1-0"' });
+check('If-None-Match 를 DO 로 넘김 · 접속 주소 지문 재료', seen[1][2], { 'X-Live-Who': '', 'If-None-Match': '"e1-0"' });
 check('304 에도 CORS · ETag', [wr.status, wr.headers.get('Access-Control-Allow-Origin'), wr.headers.get('ETag')], [304, '*', '"e1-0"']);
 wr = await wcall('/live/health?k=005930', stubEnv(() => new Response('{}', { status: 200 })));
 check('헬스는 코드를 넘기지 않는다', seen[2][1], 'https://live/health');

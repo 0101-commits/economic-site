@@ -24,7 +24,9 @@
 // 자가 점검: node cloudflare-worker/test_live.mjs
 
 export const LIVE_CODE = /^[0-9][0-9A-Z]{5}$/;   // 앱 watchKind 국내 꼴과 같다(신형 영숫자 코드 포함)
-export const LIVE_CODES_MAX = 60;
+export const LIVE_CODES_MAX = 60;          // 한 사람(접속 주소 지문)이 묻는 코드 상한
+export const LIVE_CODES_GLOBAL_MAX = 150;  // 모두 합친 코드 상한 — 차면 새 코드를 받지 않는다(남의 코드를 밀어내지 않는다)
+export const LIVE_CALLERS_MAX = 200;
 export const LIVE_CODE_TTL_MS = 10 * 60_000;
 export const LIVE_VIEWER_MS = 2 * 60_000;
 export const LIVE_FAST_MS = 15_000;
@@ -38,7 +40,7 @@ const CLOSED_REFRESH_MS = 5 * 60_000;   // 장 밖 네이버 지수 · 종목은
 const PERSIST_MS = 60_000;
 const FETCH_TIMEOUT_MS = 5_000;
 const SUB_BUDGET = 45;
-const MIN_GAP_MS = 5_000;               // 새 사람 · 새 코드가 당겨도 갱신 사이는 이만큼 둔다
+const MIN_GAP_MS = 15_000;              // 새 사람 · 새 코드가 당겨도 갱신 사이는 이만큼 둔다(빠른 주기와 같게 — 새 코드로 원천을 두드리지 못하게)
 const STALE_MS = 60_000;
 const NAVER_STOCK_BATCH = 30;
 
@@ -200,7 +202,10 @@ export class LiveHub {
     this.state = state;
     this.env = env;
     this.items = {};              // 칸 이름(시장 id · 국내 코드) → {p, c, cp, t, src, delayMin?, closed?}
-    this.codes = new Map();       // 코드 → 만료 ms(메모리만)
+    this.codes = new Map();       // 코드 → 만료 ms(메모리만) — 모든 사람이 묻는 코드의 합
+    this.callers = new Map();     // 접속 주소 지문 → Map(코드 → {added, exp}) — 메모리만, 주소 원문은 두지 않는다
+    this.fetched = new Map();     // 코드 → 그 종목 값을 마지막으로 받아 온 ms
+    this.salt = Math.random().toString(36).slice(2);
     this.exch = new Map();        // 코드 → 'KS' | 'KQ'(네이버가 알려 준 시장, Yahoo 폴백 접미사 — 메모리만)
     this.src = Object.fromEntries(SOURCES.map(k => [k, { fails: 0 }]));
     this.stats = newStats(utcDay(Date.now()));
@@ -243,21 +248,31 @@ export class LiveHub {
     if (url.pathname === '/health') return this._json(this._health(now), 200);
     this.lastSeen = now;
     const codes = liveCodes(url.searchParams.get('k'));
-    let added = false;
-    for (const c of codes) {
-      if (!this.codes.has(c)) {
-        added = true;
-        if (this.codes.size >= LIVE_CODES_MAX) this._dropCode([...this.codes.entries()].sort((a, b) => a[1] - b[1])[0][0]);
-      }
-      this.codes.set(c, now + LIVE_CODE_TTL_MS);
-    }
     this._expire(now);
-    // 오래 비어 있던 뒤 첫 사람 · 처음 보는 코드 → 다음 갱신을 당긴다(마지막 갱신 뒤 5초는 둔다)
-    const soon = added || now - this.lastRun > 2 * liveNextDelay(now, now, this._doReq(), true);
+    // 사람마다 따로 센다: 남이 이미 묻던 코드라도 이 사람이 처음 물었으면 「새 코드」 — 값은 이 사람이 물은 뒤에 받아 온 것만 준다.
+    //   그래야 응답 유무 · 시각 · 걸리는 시간으로 다른 사람의 관심 종목을 알아낼 수 없다(보안 검토 2026-12-03).
+    const who = fnv(this.salt + (request.headers.get('X-Live-Who') || 'anon'));
+    let mine = this.callers.get(who);
+    if (!mine && codes.length && this.callers.size < LIVE_CALLERS_MAX) { mine = new Map(); this.callers.set(who, mine); }
+    let added = false;
+    for (const c of mine ? codes : []) {
+      const e = mine.get(c);
+      if (e) { e.exp = now + LIVE_CODE_TTL_MS; this.codes.set(c, Math.max(this.codes.get(c) || 0, e.exp)); continue; }
+      if (mine.size >= LIVE_CODES_MAX) continue;                                   // 이 사람 상한 — 새 코드는 무시
+      if (!this.codes.has(c) && this.codes.size >= LIVE_CODES_GLOBAL_MAX) continue; // 전체 상한 — 남의 코드를 밀어내지 않는다
+      mine.set(c, { added: now, exp: now + LIVE_CODE_TTL_MS });
+      this.codes.set(c, Math.max(this.codes.get(c) || 0, now + LIVE_CODE_TTL_MS));
+      added = true;
+    }
+    // 오래 비어 있던 뒤 첫 사람 · 이 사람이 처음 묻는 코드 → 다음 갱신을 당긴다(갱신 사이 MIN_GAP_MS, 하루 요청이 많으면 당기지 않음)
+    const soon = (added && this._doReq() < LIVE_DO_REQ_SOFT) || now - this.lastRun > 2 * liveNextDelay(now, now, this._doReq(), true);
     try { await this._arm(now, soon); } catch (_) { this.alarmAt = undefined; }
     const items = {};
     for (const [k, v] of Object.entries(this.items)) if (isMarketKey(k)) items[k] = v;
-    for (const c of codes) if (this.items[c]) items[c] = this.items[c];
+    for (const c of codes) {
+      const e = mine && mine.get(c);
+      if (e && this.items[c] && (this.fetched.get(c) || 0) >= e.added) items[c] = this.items[c];
+    }
     const stale = !this.lastOk || now - this.lastOk > STALE_MS;
     const etag = `"${fnv(JSON.stringify(items))}-${stale ? 1 : 0}"`;
     if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
@@ -269,8 +284,19 @@ export class LiveHub {
     return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...(extra || {}) } });
   }
 
-  _dropCode(c) { this.codes.delete(c); delete this.items[c]; this.exch.delete(c); }
-  _expire(now) { for (const [c, exp] of this.codes) if (exp <= now) this._dropCode(c); }
+  _dropCode(c) { this.codes.delete(c); delete this.items[c]; this.exch.delete(c); this.fetched.delete(c); }
+  _expire(now) {
+    for (const [who, m] of this.callers) {
+      for (const [c, e] of m) if (e.exp <= now) m.delete(c);
+      if (!m.size) this.callers.delete(who);
+    }
+    for (const [c, exp] of this.codes) if (exp <= now) this._dropCode(c);
+  }
+  /** 누군가 물은 뒤로 아직 한 번도 받아 오지 않은 코드가 있나 — 있으면 장 밖이어도 종목을 받는다(기다린 시간으로 남의 관심을 짐작하지 못하게). */
+  _pendingCodes() {
+    for (const m of this.callers.values()) for (const [c, e] of m) if ((this.fetched.get(c) || 0) < e.added) return true;
+    return false;
+  }
 
   /** alarm 을 건다 — 없거나, 원하는 때보다 늦게 걸려 있으면 당긴다. 걸린 때는 메모리에 둬 /live 마다 storage 를 부르지 않는다. */
   async _arm(now, soon) {
@@ -318,7 +344,9 @@ export class LiveHub {
   /** 받은 칸을 얹는다. 원천 시각이 지금 칸보다 앞서는 값(폴백이 더 늦은 값을 줄 때)은 받지 않는다. */
   _merge(got) {
     let n = 0;
+    const at = Date.now();
     for (const [k, it] of Object.entries(got)) {
+      if (!isMarketKey(k)) this.fetched.set(k, at);   // 이번 갱신에서 받아 왔다(값이 더 늦어 안 얹어도)
       const old = this.items[k];
       if (old && Date.parse(old.t) > Date.parse(it.t)) continue;
       this.items[k] = it;
@@ -432,7 +460,7 @@ export class LiveHub {
     const w = this._open(now);
     const codes = [...this.codes.keys()];
     const due = (name, open) => open || !this.src[name].got || now - this.src[name].got >= CLOSED_REFRESH_MS;
-    const stockDue = codes.length > 0 && (due('naverStock', w.kr) || codes.some(c => !this.items[c]));
+    const stockDue = codes.length > 0 && (due('naverStock', w.kr) || codes.some(c => !this.items[c]) || this._pendingCodes());
     const jobs = [
       this._run('upbit', now, async () => parseUpbit(await this._get(UPBIT_URL, budget, { 'Accept': 'application/json' }))),
       this._run('yahoo', now, () => this._yahooMany(YAHOO_MACRO, now, budget)),
@@ -486,12 +514,16 @@ export async function handleLive(request, env, url, baseHeaders) {
   const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { ...h, 'content-type': 'application/json; charset=utf-8' } });
   if (!env || !env.LIVE) return json(503, { error: 'live_unavailable' });
   const target = new URL(url.pathname === '/live/health' ? 'https://live/health' : 'https://live/live');
+  // 사람 가르기용 지문 재료(DO 가 소금을 섞어 메모리에서만 쓴다, 저장 · 기록 안 함)
+  const who = request.headers.get('CF-Connecting-IP') || '';
   const codes = liveCodes(url.searchParams.get('k'));
   if (codes.length && url.pathname === '/live') target.searchParams.set('k', codes.join(','));
   try {
     const stub = env.LIVE.get(env.LIVE.idFromName('main'));
     const inm = request.headers.get('If-None-Match');
-    const r = await stub.fetch(target.toString(), { headers: inm ? { 'If-None-Match': inm } : {} });
+    const fh = { 'X-Live-Who': who };
+    if (inm) fh['If-None-Match'] = inm;
+    const r = await stub.fetch(target.toString(), { headers: fh });
     const etag = r.headers.get('ETag');
     if (r.status === 304) return new Response(null, { status: 304, headers: { ...h, ...(etag ? { ETag: etag } : {}) } });
     const text = await r.text();
