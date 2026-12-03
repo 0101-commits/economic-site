@@ -5,7 +5,7 @@
 //   pfLedgerV1    = [{ id, d, kind:'div'|'dep'|'wd', amt, memo }]         현행과 같음. 서버로 보내지 않는다.
 //   econPrefsV1   = { v:2, alerts, settings, scenarios }                  새 화면 전용. 모양은 Worker /prefs 문서와 같다(올리고 받는 것은 sync.ts).
 //                   열쇠 이름은 v1 그대로 — 읽을 때 v1 문서를 v2 로 바꾼다(prefsV2.ts).
-//   econAlertsHk_v1 = { since, ring, off, demoted }                       알림 자동 정리(housekeeping.ts). 이 기기에만.
+//   econAlertsHk_v1 = { since, ring, off, demoted, last }                 알림 자동 정리(housekeeping.ts). 이 기기에만. last = 이 기기에서 앱을 마지막으로 연 때.
 //   econHoldKey_v1 = 보유 재료 hex(sync.ts — 앱키에서 만든 것, 기억 해시와 같은 수명). 맞춘 기록은 econPrefsSync_v1(sync.ts) · econHoldSync_v1(holdSync.ts),
 //                   둘 다 바뀌어 진 쪽 한 벌은 econPrefsV1:prev · portfolioV1:prev(scoped.ts keepPrev). 옛 범위 기록 econSyncScope_v1 은 읽지 않는다.
 //   econSearchRecentV1 = [{ label, to, kind }]                            「최근 본 것」(검색 · 오른쪽 패널) — 검색에서 고른 것 + 상세를 연 것(recent.ts).
@@ -14,7 +14,7 @@
 // 보유 금액이 든 읽기(readPortfolio·readSnaps·readLedger)는 PinGate 안의 화면과, 잠금이 열린 뒤의 내려받기에서만 부른다.
 import { upsertSnap, type Holding, type Snap, type Unit } from './calc'
 import { upgradePrefs } from './prefsV2'
-import { housekeep, type Hk } from './housekeeping'
+import { autoQuiet, housekeep, lastUseOf, type Hk } from './housekeeping'
 import { addRecent, HIST_MAX, recentList, type Recent } from './recent'
 import { watchKind } from './remote'
 import { unsubscribePush, type GetKeyHash } from '../push'
@@ -77,7 +77,7 @@ export type Settings = {
   families: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H', boolean>; rememberKey: boolean
   kakaoFriends: boolean                                           // 카톡 친구 모드로 받기(운영 변수 KAKAO_FRIENDS 와 짝)
   kakaoRecipients: { uuid: string; name: string; briefOnly: boolean }[]   // ≤5. uuid 는 서버가 친구 목록 이름으로 채운다
-  autoQuiet: boolean                                              // 90일 미열람 자동 강등(housekeeping.ts). 이 기기만 — /prefs 에 싣지 않는다(remote.ts syncedOf)
+  autoQuiet: boolean                                              // 90일 안 씀 자동 강등(housekeeping.ts — 판단은 사람 단위). 스위치는 이 기기만 — /prefs 에 싣지 않는다(remote.ts syncedOf)
   sv: number                                                      // 설정 판(3 = 2026-11-06 받는 곳 나누기). 서버 model.SETTINGS_V 와 짝
 }
 export type Prefs = { v: 2; alerts: AlertCond[]; settings: Settings; scenarios: { name: string; inputs: Record<string, unknown> }[] }
@@ -89,11 +89,44 @@ export const writePrefs = (p: Prefs) => write(storeKey('econPrefsV1'), p)
 export const readHk = (): Hk => { const h = read<unknown>(KEYS.hk, {}); return h && typeof h === 'object' ? (h as Hk) : {} }
 export const writeHk = (h: Hk) => write(KEYS.hk, h)
 
-/** 앱이 뜰 때 한 번(App.tsx): 원장 최신판으로 자동 정리를 돌리고, 바뀌면 저장 + 다른 화면에 알린다. seen = 알림 화면을 마지막으로 연 때(이번 열기 전). */
-export function tidyAlerts(rows: unknown, seen: string | null, now = Date.now()) {
-  const r = housekeep(readPrefs(), readHk(), now, Date.parse(seen ?? '') || 0, Array.isArray(rows) ? rows : [])
+let openedBefore: number | null = null
+/** 이번 열기 전에 이 기기에서 앱을 마지막으로 연 때(ms, 모르면 0). 페이지마다 처음 부를 때 지금을 hk.last 에 적는다. */
+export function priorOpen(now = Date.now()): number {
+  if (openedBefore === null) {
+    const hk = readHk()
+    openedBefore = typeof hk.last === 'number' ? hk.last : 0
+    writeHk({ ...hk, last: now })
+  }
+  return openedBefore
+}
+
+function saveTidy(r: { prefs: Prefs; hk: Hk; changed: boolean }) {
   writeHk(r.hk)
   if (r.changed && writePrefs(r.prefs)) window.dispatchEvent(new StorageEvent('storage', { key: storeKey('econPrefsV1') }))
+}
+
+/**
+ * 앱이 뜰 때 한 번(App.tsx): 원장 최신판으로 자동 정리(180일 조용 「한 번」)를 돌리고, 바뀌면 저장 + 다른 화면에 알린다.
+ * 90일 자동 강등(housekeeping.autoQuiet)은 앱키 없이 쓰는 기기만 여기서 본다 — 꾸러미가 이 기기에만 있으니 근거도 이 기기에서 연 때다.
+ * 앱키로 들어온 기기는 Worker 가 아는 이 사람의 마지막 접속일을 받은 뒤 quietIfAway 가 본다(sync.ts).
+ */
+export function tidyAlerts(rows: unknown, linked: boolean, now = Date.now()) {
+  const before = priorOpen(now)
+  const r = housekeep(readPrefs(), readHk(), now, Array.isArray(rows) ? rows : [])
+  saveTidy(linked ? r : autoQuiet(r.prefs, r.hk, now, before))
+}
+
+/**
+ * 앱키로 들어온 기기의 90일 자동 강등 — lastActiveDay = Worker 가 아는, 이번 요청 전에 이 사람이 어느 기기에서든 앱을 쓴 마지막 한국 날짜.
+ * 그날이 끝난 때와 이 기기에서 이번 전에 연 때 가운데 늦은 것을 마지막 사용으로 본다(하루 단위라 일찍 내리지 않게 날의 끝).
+ * 날짜를 모르면(null — 기록이 없는 새 공간 · 옛 Worker) 내리지 않는다. 내렸으면 true(바뀐 꾸러미는 다음 맞춤에서 다른 기기로 간다).
+ */
+export function quietIfAway(lastActiveDay: string | null, now = Date.now()): boolean {
+  const lastUse = lastUseOf(lastActiveDay, priorOpen(now))
+  if (!lastUse) return false
+  const r = autoQuiet(readPrefs(), readHk(), now, lastUse)
+  if (r.changed) saveTidy(r)
+  return r.changed
 }
 
 /** 등락 색: 'kr' = 상승 빨강(기본, 속성 없음) · 'us' = 상승 초록(updown.css). 앱이 뜰 때 App.tsx 가 한 번 부른다. */

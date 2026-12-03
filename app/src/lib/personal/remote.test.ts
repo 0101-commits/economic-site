@@ -1,7 +1,7 @@
 // 자가검사: npm test --prefix app — 동기화 키 해시 · 관심 종류 · 서버 문서 ↔ 이 기기 변환 왕복 · GET/PUT 왕복(가짜 서버) · 키 바꾸기 요청 모양
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { WORKER, aiAsk, aiErrText, blankLocal, fromServer, keyChangeText, keyHash, portfolioGet, portfolioPost, prefsCall, syncedOf, syncKeyChange, toServer, watchKind, type Local, type PrefsDoc } from './remote.ts'
+import { WORKER, aiAsk, aiErrText, blankLocal, fromServer, ifMatchOf, keyChangeText, keyHash, portfolioGet, portfolioPost, prefsCall, prefsVersion, sameVersion, syncedOf, syncKeyChange, toServer, watchKind, type Local, type PrefsDoc } from './remote.ts'
 import { defaultSettings } from './prefsV2.ts'
 
 const local: Local = {
@@ -212,4 +212,68 @@ test('aiAsk: 키 해시는 본문 keyHash(Worker 가 보는 곳), 질문은 300�
 test('aiErrText: 멤버 하루 상한(429 ai_quota) · 멈춘 키(403 paused)', () => {
   assert.equal(aiErrText({ status: 429, error: 'ai_quota' }), '오늘 AI 질문을 모두 썼습니다(하루 30회).')
   assert.equal(aiErrText({ status: 403, error: 'paused' }), '멈춘 앱키입니다. 모임 운영자에게 문의해 주세요.')
+})
+
+test('ifMatchOf: 판 번호가 있으면 그 숫자, 없으면(옛 길) updatedAt, 본 적 없으면 null', () => {
+  const d = (x: Partial<PrefsDoc>) => ({ ...fromServer({}), v: 1, updatedAt: null, ...x }) as unknown as PrefsDoc
+  assert.equal(ifMatchOf(d({ version: 7, updatedAt: '2026-12-03T00:00:00.000Z' })), '7')
+  assert.equal(ifMatchOf(d({ version: 0 })), '0')
+  assert.equal(ifMatchOf(d({ version: null, updatedAt: '2026-12-03T00:00:00.000Z' })), '2026-12-03T00:00:00.000Z')
+  assert.equal(ifMatchOf(d({ updatedAt: null })), null)
+  assert.equal(ifMatchOf(null), null)
+})
+
+test('prefsCall: 409 는 Worker 가 함께 보낸 지금 문서를 cur 로 · 옛 Worker(문서 없음)는 cur 없음', async () => {
+  const real = globalThis.fetch
+  const reply = (status: number, body: unknown) => (async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
+  try {
+    globalThis.fetch = reply(409, { error: 'conflict', updatedAt: 'u2', version: 3, doc: { v: 1, updatedAt: 'u2', version: 3, watch: [] } })
+    const r = await prefsCall('h', { body: toServer(local, null, 'now'), ifMatch: '2' })
+    assert.equal(r.status, 409)
+    assert.equal(r.cur!.version, 3)
+    assert.equal(r.cur!.updatedAt, 'u2')
+    globalThis.fetch = reply(409, { error: 'conflict', updatedAt: 'u2' })
+    assert.equal('cur' in (await prefsCall('h', { body: toServer(local, null, 'now'), ifMatch: '2' })), false)
+    globalThis.fetch = reply(403, { error: 'paused', doc: { v: 1 } })   // 409 가 아니면 문서를 믿지 않는다
+    assert.equal('cur' in (await prefsCall('h')), false)
+  } finally { globalThis.fetch = real }
+})
+
+test('prefsVersion: 주소 ?v=1 · 키 머리 · 판 번호와 바뀐 시각만 · 옛 Worker 의 문서 전체도 updatedAt 으로 읽는다 · 실패는 상태만', async () => {
+  const real = globalThis.fetch
+  let seen: { url: string; headers: Record<string, string> } | null = null
+  const reply = (status: number, body: unknown) => (async (url: string, init: RequestInit) => {
+    seen = { url, headers: init.headers as Record<string, string> }
+    return new Response(typeof body === 'string' ? body : JSON.stringify(body), { status })
+  }) as unknown as typeof fetch
+  try {
+    globalThis.fetch = reply(200, { version: 4, updatedAt: 'u4', lastActiveDay: '2026-12-02' })
+    assert.deepEqual(await prefsVersion('h'), { status: 200, version: 4, updatedAt: 'u4', lastActiveDay: '2026-12-02' })
+    assert.equal(seen!.url, `${WORKER}/prefs?v=1`)
+    assert.equal(seen!.headers['X-Sync-Key-Hash'], 'h')
+    globalThis.fetch = reply(200, { v: 1, updatedAt: 'u1', watch: [{ id: 'kospi' }] })   // 옛 Worker = 문서 전체
+    assert.deepEqual(await prefsVersion('h'), { status: 200, version: null, updatedAt: 'u1', lastActiveDay: null })
+    globalThis.fetch = reply(200, { version: null, updatedAt: null })                     // 빈 공간(KV 길)
+    assert.deepEqual(await prefsVersion('h'), { status: 200, version: null, updatedAt: null, lastActiveDay: null })
+    for (const s of [401, 403, 429, 503]) {
+      globalThis.fetch = reply(s, { error: 'x' })
+      assert.deepEqual(await prefsVersion('h'), { status: s })
+    }
+    globalThis.fetch = reply(200, 'not json')
+    assert.deepEqual(await prefsVersion('h'), { status: -1 })
+    globalThis.fetch = (async () => { throw new TypeError('Failed to fetch') }) as unknown as typeof fetch
+    assert.deepEqual(await prefsVersion('h'), { status: 0 })
+  } finally { globalThis.fetch = real }
+})
+
+test('sameVersion: 판 번호와 바뀐 시각이 둘 다 같아야 같은 판(하나라도 다르면 받는다)', () => {
+  const d = (x: Partial<PrefsDoc>) => ({ ...fromServer({}), v: 1, updatedAt: null, ...x }) as unknown as PrefsDoc
+  assert.equal(sameVersion(d({ version: 3, updatedAt: 'a' }), { status: 200, version: 3, updatedAt: 'a' }), true)
+  assert.equal(sameVersion(d({ version: 3, updatedAt: 'a' }), { status: 200, version: 4, updatedAt: 'a' }), false)
+  assert.equal(sameVersion(d({ version: 3, updatedAt: 'a' }), { status: 200, version: 3, updatedAt: 'b' }), false)
+  // 옛 길: 문서엔 version 칸이 없고 판 확인도 null — updatedAt 만으로 견준다
+  assert.equal(sameVersion(d({ updatedAt: 'a' }), { status: 200, version: null, updatedAt: 'a' }), true)
+  assert.equal(sameVersion(d({ updatedAt: 'a' }), { status: 200, version: null, updatedAt: 'b' }), false)
+  // 빈 공간 → 다른 기기가 처음 올림
+  assert.equal(sameVersion(d({ version: 0, updatedAt: null }), { status: 200, version: 1, updatedAt: 'a' }), false)
 })

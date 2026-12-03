@@ -155,7 +155,7 @@ export default function Alerts() {
     window.addEventListener('storage', f)
     return () => window.removeEventListener('storage', f)
   }, [])
-  // 90일 미열람으로 꾸러미를 내렸으면 한 번 알리고 기록에서 지운다
+  // 90일 안 씀(어느 기기에서도 앱을 안 엶 — housekeeping.ts)으로 꾸러미를 내렸으면 한 번 알리고 기록에서 지운다
   useEffect(() => {
     if (!hk.demoted) return
     setDemoted(hk.demoted)
@@ -193,7 +193,7 @@ export default function Alerts() {
           {' · '}알림 양 {PKG_OPTS.find(o => o.key === prefs.settings.package)?.label} · {scopeText(sync.on, pushOn)}
         </span>
       </header>
-      {demoted > 0 && <p role="status" className="m-0 text-13 text-ink-1">90일 동안 알림 화면을 열지 않아 알림 양을 「{PKG_OPTS[0].label}」로 내렸습니다({mdHm(new Date(demoted))}). 설정 탭에서 바꿀 수 있고, 저절로 내리지 않게 하려면 설정 › 고급에서 끕니다.</p>}
+      {demoted > 0 && <p role="status" className="m-0 text-13 text-ink-1">90일 동안 어느 기기에서도 앱을 열지 않아 알림 양을 「{PKG_OPTS[0].label}」로 내렸습니다({mdHm(new Date(demoted))}). 설정 탭에서 바꿀 수 있고, 저절로 내리지 않게 하려면 설정 › 고급에서 끕니다.</p>}
 
       <SegBar label="알림 보기" options={TABS} value={tab === 'chan' ? 'cond' : tab} onChange={setTab} />
       {msg && <p role="alert" className="m-0 text-13 text-warn">{msg}</p>}
