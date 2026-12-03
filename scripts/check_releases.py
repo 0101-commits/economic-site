@@ -185,7 +185,7 @@ def release_at(ev):
 
 def wake_times(events, now, names, min_stars=2, back_min=35, ahead_h=36, cap=24):
     """Worker 가 발표 직후 풀 런을 깨울 시각(UTC 「YYYY-MM-DDTHH:MMZ」, 오름차순) — data_meta.json releaseAt.
-    ★ min_stars 이상 · 실제 값을 채울 길이 있는 이름(names)만. 막 지난 발표(back_min 분 안)도 남겨 +9 · +29분 깨움이 산다.
+    ★ min_stars 이상 · 실제 값을 채울 길이 있는 이름(names)만. 막 지난 발표(back_min 분 안)도 남겨 +12 · +29분 깨움이 산다.
     왜: 발표 결과(E2)는 풀 런만 판정하는데 풀 런은 매시 :07 이라 21:30 발표가 37분 뒤에 왔다(알림 개편 P4)."""
     now = now if now.tzinfo else now.replace(tzinfo=KST)
     lo, hi = now - datetime.timedelta(minutes=back_min), now + datetime.timedelta(hours=ahead_h)

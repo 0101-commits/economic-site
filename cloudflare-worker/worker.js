@@ -1889,6 +1889,12 @@ export const preOpenKey = (d) => {
 };
 let _lastPreOpen = '';
 
+// 🌙 장외·주말·KR 휴장일 알림 판정 틱 — 5분마다(:00 · :05 …, 결정적). 종전엔 장외에 alerts-cron 을 아예 깨우지 않아
+//   평일 07~09 · 16~21시 KST 와 주말 내내 알림 판정이 눈을 감았다(2026-12-03 감사 ~8시간/일 · 사용자 결정 D2).
+//   장중(inMarketHours)은 매분 깨우므로 겹치지 않는다. 21:05 KST 「eve」 틱(isEveAlertsTick)이 12:05 에 따로 깨우니 그 분은 뺀다.
+//   자가 점검: node cloudflare-worker/test_offhours_tick.mjs
+export const isOffHoursAlertsTick = (d) => !inMarketHours(d) && d.getUTCMinutes() % 5 === 0 && !(d.getUTCHours() === 12 && d.getUTCMinutes() === 5);
+
 // 🧱 풀 런(뉴스·거시·부동산·곡선 전부) 틱 — 매시 :07~:08(UTC), 일일 창(UTC 0·7·13시 = KST
 //   09·16·22시)에는 'daily'(Alpha Vantage·ENSO·메르 추출·펀더멘털 포함).
 //   왜: 풀 런을 GitHub schedule 에만 맡겼더니 7일 실측 의도 86회/일 중 9~17회만 발화했고
@@ -1946,10 +1952,10 @@ const _v2Done = new Set();
 
 // 🔔 발표 직후 풀 런 깨움(알림 개편 P4, 2026-11-06) — 발표 결과(E2) · 큰 차이(E3)는 풀 런만 판정하는데 풀 런은 매시 :07 이라
 //   21:30 발표가 37분 뒤에 왔다. fetch-data 가 data_meta.json 에 실어 두는 releaseAt(★★ 이상 · 실제 값을 채울 길이 있는 일정의
-//   발표 시각, UTC 「YYYY-MM-DDTHH:MMZ」)을 읽어 발표 +2 · +9 · +29분에 풀 런을 깨운다(+1분은 틱 드롭 보강, 키 = 깨우는 분).
-//   +9 · +29 는 나스닥이 발표값을 늦게 올리는 날 몫이다. 같은 분의 두 발표는 한 번만 깨운다.
+//   발표 시각, UTC 「YYYY-MM-DDTHH:MMZ」)을 읽어 발표 +1 · +3 · +6 · +12 · +29분에 풀 런을 깨운다(+1분은 틱 드롭 보강, 키 = 깨우는 분).
+//   +12 · +29 는 나스닥이 발표값을 늦게 올리는 날 몫이다. 같은 분의 두 발표는 한 번만 깨운다.
 //   자가 점검: node cloudflare-worker/test_offhours_tick.mjs
-export const RELEASE_WAKE_MIN = [2, 9, 29];
+export const RELEASE_WAKE_MIN = [1, 3, 6, 12, 29];   // 2026-12-03 [2,9,29] → 발표 결과가 6~193분 늦던 감사 결과(데이터 신선도 4a). 29 = 나스닥 늦는 날
 // 발표 깨움 런은 방금 발표된 지표의 거시 묶음도 받는다(fetch_data.release_macro_sections) — 차트가 다음 일일 런까지 안 기다린다.
 export const RELEASE_WAKE_PAYLOAD = { mode: 'full', macro: 'release' };
 export const releaseWakeTicks = (d, list) => {
@@ -2084,15 +2090,19 @@ async function triggerMarketAlerts(env, includeFetch, now = new Date()) {
   //   (2026-09-08 진단). Cloudflare cron 은 드롭이 없으므로 그 구멍을 메운다.
   //   repository_dispatch 는 워크플로가 FETCH_LIGHT=1 로 판정하므로 런은 1분 미만이고,
   //   갱신 0건이면 커밋조차 하지 않는다(run_light_build) — 커밋 스팸이 되지 않는다.
-  //   alerts-cron 은 여기서 발화하지 않는다(장이 닫혀 평가할 것이 없다).
+  //   (alerts-cron 은 장외에도 5분마다 — isOffHoursAlertsTick, 아래 분기.)
   if (!inMarketHours(now)) {
-    if (!includeFetch) return true;              // 5분 슬롯 게이트 밖 — 할 일 없음
-    if (!isOffHoursFetchTick(now)) return true;
-    if (await _fetchDataBusy(env)) {
-      console.log('[market-cron] 장외 보강: fetch-data 실행/대기 중 — 이번 시각 dispatch 생략');
-      return true;
+    const offJobs = [];
+    // 5분마다 알림 판정(D2) — 장중과 같은 대기 자리 가드. 24시간 자산(비트코인 · 환율 · 원자재)이 장외에도 판정된다.
+    if (isOffHoursAlertsTick(now)) {
+      if (await _alertsWaiting(env)) console.log('[market-cron] 장외: stock-alerts 대기 런 존재 — alerts-cron dispatch 생략');
+      else offJobs.push(ghDispatch(env, 'alerts-cron', {}, 'ecom-alert-cron'));
     }
-    return await ghDispatch(env, 'fetch-data', {}, 'ecom-fetch-cron');
+    if (includeFetch && isOffHoursFetchTick(now)) {
+      if (await _fetchDataBusy(env)) console.log('[market-cron] 장외 보강: fetch-data 실행/대기 중 — 이번 시각 dispatch 생략');
+      else offJobs.push(ghDispatch(env, 'fetch-data', {}, 'ecom-fetch-cron'));
+    }
+    return (await Promise.all(offJobs)).every((ok) => ok !== false);
   }
   // alerts-cron — '대기 자리가 이미 찬' 분만 건너뛴다(_alertsWaiting 주석 참고).
   // 이 dispatch 는 어차피 대기 런을 교체 취소시킬 뿐이라 평가 횟수는 늘지 않고 cancelled 만 늘었다.

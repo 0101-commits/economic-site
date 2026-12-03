@@ -8754,6 +8754,13 @@ def build_data():
                     data.setdefault("diagnostics", {})["calendarKostat"] = {"filled": _kq}
             except Exception as e:
                 log(f"[KOSTAT] 빠른 채움 오류: {e}")
+            if os.environ.get("BOK_FAST_ACT", "").strip() in ("1", "true", "yes"):
+                try:
+                    _bk = fill_bok_rate_act(cal_data.get("events", []) or [], _prev_ev)
+                    if _bk:
+                        data.setdefault("diagnostics", {})["calendarBok"] = {"filled": _bk}
+                except Exception as e:
+                    log(f"[BOK] 빠른 채움 오류: {e}")
             data["economicCalendar"] = cal_data
             data["sources"]["economicCalendar"] = cal_data.get("source", "FRED")
             log(f"[Calendar] 수집 완료: {len(cal_data.get('events', []))}건 (백필 {cal_data.get('backfilled',0)})")
@@ -10110,8 +10117,8 @@ def fetch_economic_calendar():
 # 값이 실적으로 찍힌다 — 그래서 처음엔 이 이름들을 표 밖에 뒀다. 2026-10-05 부터는 짝이 있는 이름(소비자물가동향·
 # 금통위·ECB·BOJ)을 표에 올리되 backfill_calendar_actuals 가 refPeriod(그 달 관측만)·CAL_DECISION_NAMES(결정 당월
 # 관측 이후만)로 그 문제를 막는다. 산업활동동향·고용동향은 짝이 되는 잎이 없어 계속 표 밖이다.
-# 시각: ECB 결정은 14:15 CET/CEST 고정 공표. 금통위·BOJ 는 고정 공표 시각이 없어 timeApprox=True
-# (금통위 = 회의 시작 09:00, BOJ = 통상 정오 전후).
+# 시각: ECB 결정은 14:15 CET/CEST 고정 공표. BOJ 는 고정 공표 시각이 없어 timeApprox=True
+# (BOJ = 통상 정오 전후). 금통위 = 결정문 10:00 KST 고정(아래 _parse_bok_mpc).
 # 뒤로 62일 = 월말에도 지난달 1일까지(31일 + 30일) — 달력 보기가 지난달을 넘겨 볼 때 초순이 비지 않게(2026-10-09, 종전 14).
 _CAL_BACK, _CAL_AHEAD = 62, 75      # 회의는 6~8주 간격 — FRED(45일)보다 멀리 봐야 다음 회의가 보인다
 _CAL_FILL_BACK = 14                 # 실적 자동 채움은 이 안의 발표만(backfill_calendar_actuals — 종전 창과 같은 14일)
@@ -10145,8 +10152,12 @@ def _parse_bok_mpc(html_text, source=_BOK_MPC_URL):
     y = re.search(r'<option value="(\d{4})"\s*selected', html_text)
     if not y:
         return []
+    # 시각 10:00 — 결정문은 회의 직후 10:00 KST(= 01:00 GMT)에 공표된다. 09:00 은 회의 시작이라 발표 알림 기준(release_due)이 50분 이르고
+    # 「09:30」(approx +30분) 에 실제 값 대신 직전 금리가 찍힐 수 있었다. 근거: FXStreet 「BoK Interest Rate Decision」 기사 타임스탬프 202511270100 ·
+    # 202602260059(UTC ≈ 01:00), InvestingLive 11/26/2026 아시아 일정 「BoK ~0100 GMT」, MetaTrader 경제 캘린더 「01:00 GMT」(한국은행 자체 일정 페이지엔 시각이 없다).
+    # 고정 관행이라 timeApprox 는 끈다(+30분 지연 없이 10:00 부터 판정 · 깨움 +1 · +3 · +6 · +12 · +29분).
     return [_cal_event("KR", "한국은행 금통위 (통화정책방향)", 3, date_cls(int(y.group(1)), int(m), int(dd)),
-                       "09:00", source, timeApprox=True)
+                       "10:00", source)
             for m, dd in re.findall(r'<th scope="row">\s*(\d{1,2})월\s*(\d{1,2})일', html_text)]
 
 
@@ -10285,8 +10296,56 @@ def fill_kostat_cpi_act(events, prev_events=None, now=None, get=None):
     return n
 
 
+BOK_MPC_NAME = "한국은행 금통위 (통화정책방향)"
+BOK_ACT_SRC = "한국은행 ECOS 일별"
+
+
+def fill_bok_rate_act(events, prev_events=None, now=None, rows=None):
+    """오늘 열린 금통위 행의 빈 act 를 ECOS 722Y001(한국은행 기준금리, 일별) 「오늘 날짜 행」으로 채운다. 반환 = 채운 행 수.
+
+    왜(2026-12-03 감사): 11/26 금통위 결과 알림이 12:13 에 울렸다 — 나스닥이 발표값을 늦게 올렸다(발표 10:00 KST). 월간 ECOS 계열은 다음 달에야 새 값이 온다.
+    일별 표는 결정 당일 행이 생기면 그것이 가장 이른 공식 값이다. 오늘 날짜(TIME == 오늘) 행이 없으면 채우지 않는다 — 어제까지의 금리를 결정 값으로 내면
+    인상 · 인하 날 거짓 결과가 나간다. 나스닥 값이 오면 다음 런이 덮는다(consensus 가 act 를 덮는다).
+    ⚠ 켜기 전 확인 필요: 환경변수 BOK_FAST_ACT=1 일 때만 부른다 — ECOS 일별 행이 결정 당일 몇 시에 생기는지 키 없이 확인하지 못했다
+    (확인 방법: 결정일 10:30 KST 에 `…/StatisticSearch/<키>/json/kr/1/5/722Y001/D/<오늘>/<오늘>/0101000` 가 행을 주는지).
+    rows(start, end) → ECOS 행 목록을 주입할 수 있다(시험)."""
+    from check_releases import release_due
+    now = now or datetime.now(KST)
+    today = now.astimezone(KST).date()
+    ymd = today.strftime("%Y%m%d")
+    carry = {(e.get("iso"), e.get("name")): e for e in prev_events or []
+             if e.get("actSrc") == BOK_ACT_SRC and e.get("act")}
+    n = 0
+    for ev in events or []:
+        if ev.get("name") != BOK_MPC_NAME or ev.get("iso") != today.isoformat() or str(ev.get("act") or "").strip():
+            continue
+        if not release_due(ev, now):
+            continue
+        old = carry.get((ev.get("iso"), ev.get("name")))
+        if old:
+            ev["act"], ev["actSrc"] = old["act"], BOK_ACT_SRC
+            n += 1
+            continue
+        try:
+            got = rows(ymd, ymd) if rows else fetch_ecos_series("722Y001", "0101000", "D", start_period=ymd, end_period=ymd, limit=1)
+        except Exception as e:                       # noqa: BLE001 — 빠른 길이 막혀도 나스닥 길은 그대로 돈다
+            log(f"[BOK] 기준금리 일별 조회 실패: {type(e).__name__}")
+            continue
+        val = None
+        for r in got or []:
+            if str(r.get("TIME")) == ymd:
+                val = _parse_num(r.get("DATA_VALUE"))
+        if val is None or not 0 <= val <= 20:
+            log("[BOK] 기준금리 일별 오늘 행 아직 없음")
+            continue
+        ev["act"], ev["actSrc"] = _fmt_indicator(val, "pct2"), BOK_ACT_SRC
+        n += 1
+        log(f"[BOK] 기준금리 일별 {ev['act']}")
+    return n
+
+
 def calendar_wake_times(data, now=None):
-    """data_meta.json releaseAt — Worker 가 발표 +2 · +9 · +29분에 풀 런을 깨운다(check_releases.wake_times)."""
+    """data_meta.json releaseAt — Worker 가 발표 +1 · +3 · +6 · +12 · +29분에 풀 런을 깨운다(check_releases.wake_times)."""
     try:
         from check_releases import wake_times
         from consensus import CONSENSUS_MAP

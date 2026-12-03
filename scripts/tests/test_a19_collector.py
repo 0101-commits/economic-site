@@ -231,7 +231,7 @@ def test_bok_schedule_parser():
     assert [e["iso"] for e in ev] == ["2026-01-15", "2026-02-26", "2026-04-10", "2026-05-28",
                                       "2026-07-16", "2026-08-27", "2026-10-22", "2026-11-26"]
     e = ev[6]
-    assert e["dt"] == "10.22 09:00" and e["cc"] == "KR" and e["stars"] == 3 and e["timeApprox"] is True
+    assert e["dt"] == "10.22 10:00" and e["cc"] == "KR" and e["stars"] == 3 and "timeApprox" not in e   # 결정문 10:00 KST 고정
     assert e["source"].startswith("https://www.bok.or.kr/") and e["name"] in fd.CAL_DECISION_NAMES
     assert fd._parse_bok_mpc("<html>no year</html>") == []
 

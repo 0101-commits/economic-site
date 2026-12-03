@@ -324,9 +324,26 @@ def _kr_guard(ctx: Context, target: str, v: float, day: str, prior, chg):
     return (v / prior[-1][1] - 1) * 100
 
 
+# 소스 시각 가드(2026-12 데이터 신선도 4a) — 값이 소스에서 매겨진 지 평소 지연 + 여유보다 오래면 그 값으로 급변을 말하지 않는다.
+# 2026-11-25 · 11-27 천연가스가 같은 묵은 시세(3.72 · +5.08% / 3.27 · −12.15%)로 하루 걸러 다시 울렸다 — 번들 신선도는 「수집 시각」으로
+# 재서 Yahoo 가 새 시세를 안 준 선물도 live 로 보였고, 원장 키가 수집 날짜라 날이 바뀌면 같은 값이 새 행이 됐다. 분 단위, 모르는 대상은 default.
+SRC_MAX_AGE_MIN = {"default": 45, "btc": 20, "kospi": 20, "kosdaq": 20}
+
+
+def _src_stale(ctx: Context, target: str) -> bool:
+    """소스 시각(srcAt)을 알고 그것이 한도보다 오래됐으면 True. 시각을 모르면 False(종전 판정 그대로)."""
+    at = ctx.src_at(target) if hasattr(ctx, "src_at") else None
+    if at is None:
+        return False
+    lim = SRC_MAX_AGE_MIN.get(ctx.rid(target), SRC_MAX_AGE_MIN["default"])
+    return ctx.now - at > dt.timedelta(minutes=lim)
+
+
 def _swing_state(ctx: Context, target: str, daily: bool):
     t = _today(ctx, target, daily)
     if not t:
+        return None
+    if _src_stale(ctx, target):
         return None
     v, day, prior, chg, fresh = t
     if not daily and target in KR_LIVE:

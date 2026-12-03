@@ -380,6 +380,8 @@ def main(argv=None) -> int:
     ctx = Context.load(now=now)
     if args.now is None:                             # 코스피 · 코스닥 = 네이버 실시간(D8) — 검사용 시각 재생은 묶음 값 그대로
         print(f"[v2] 국내 지수 실시간: {', '.join(ctx.apply_live_kr()) or '못 받음(묶음 값)'}")
+        if args.mode == "light":                     # 비트코인(A4 · B2) = 24시간 자산 — 장외 5분 런에서도 묵지 않게 직접 받는다
+            print(f"[v2] 비트코인 실시간: {', '.join(ctx.apply_live_btc()) or '못 받음(묶음 값)'}")
     ledger = Ledger(day=now.astimezone(KST).date())
     new_rows = extract(ctx, todo, ledger, render=_render(ctx))
     print(f"[v2] {args.mode}: 사전 {len(todo)} 판정, 새 행 {len(new_rows)}")

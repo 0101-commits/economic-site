@@ -43,8 +43,13 @@ class Row:
     line: float | None = None      # 건넌 선 · 마디(렌즈 선 · 마디 돌파) — 카드 차트의 점선. 사전 사건의 공개 선이다
     cd: dict | None = None         # 쿨다운 묶음 키 값(사전 cooldown.per 가운데 행 칸이 아닌 것 — 공시 접수번호 · 단계 · 날짜 · 기간)
 
+    qt: str | None = None          # 값이 소스에서 매겨진 시각(ISO, 시세 srcAt) — 소스 → 알림 지연 감사용. 키 · 쿨다운 · 편성은 안 읽는다
+
     def to_dict(self) -> dict:
-        return asdict(self)
+        d = asdict(self)
+        if d.get("qt") is None:                    # 시세가 아닌 사건(발표 · 공시 · 수급)엔 칸을 싣지 않는다 — 원장 파일을 불리지 않게
+            d.pop("qt")
+        return d
 
 
 def make_key(event: str, target: str, dir_: str, as_of: str) -> str:
@@ -81,10 +86,16 @@ class Ledger:
         self.rows: list[dict] = _read(self.path)
         self._keys = {r["key"] for r in self.rows}
         self._past: set[str] = set()                 # 지난 원장의 key(읽기만)
+        self._qts = {self._qt_id(r) for r in self.rows if isinstance(r, dict) and r.get("qt")}   # 이미 울린 시세 인쇄(같은 소스 시각)
         for i in range(1, lookback_days + 1):
             d = self.day - dt.timedelta(days=i)
-            self._past.update(r.get("key") for r in _read(os.path.join(self.root, f"{d.isoformat()}.json"))
-                              if isinstance(r, dict))
+            past = [r for r in _read(os.path.join(self.root, f"{d.isoformat()}.json")) if isinstance(r, dict)]
+            self._past.update(r.get("key") for r in past)
+            self._qts.update(self._qt_id(r) for r in past if r.get("qt"))
+
+    @staticmethod
+    def _qt_id(r: dict) -> tuple:
+        return (r.get("event"), r.get("target"), r.get("dir"), r.get("qt"))
 
     def has(self, key: str) -> bool:
         return key in self._keys
@@ -97,9 +108,13 @@ class Ledger:
         d = row.to_dict() if isinstance(row, Row) else dict(row)
         if self.seen(d["key"]):
             return False
+        if d.get("qt") and self._qt_id(d) in self._qts:      # 같은 소스 시각의 같은 사건 = 묵은 시세의 되풀이(키의 날짜만 바뀐 행)
+            return False
         d.setdefault("sent", dict(SENT_DEFAULT))
         self.rows.append(d)
         self._keys.add(d["key"])
+        if d.get("qt"):
+            self._qts.add(self._qt_id(d))
         return True
 
     def update_sent(self, key: str, **sent) -> None:
