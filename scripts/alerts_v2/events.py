@@ -84,6 +84,14 @@ def _line_of(fields: dict):
         return None
 
 
+def _qt_of(ctx: Context, ev: dict, h) -> str | None:
+    """값이 소스에서 매겨진 시각(ISO). 시세로 울린 사건(A · B · 사용자 조건)만 — 발표 · 공시 · 수급은 None."""
+    if ev.get("family") not in ("A", "B"):
+        return None
+    at = ctx.src_at(h.target) if hasattr(ctx, "src_at") else None
+    return at.isoformat(timespec="seconds") if at is not None else None
+
+
 def hits_to_rows(ctx: Context, ev: dict, hits: list[Hit], render) -> list[Row]:
     """render(ev, hit) -> {title, why, next, url} — compose.render(물결 B3). 그전엔 사전 title 만."""
     rows = []
@@ -95,7 +103,7 @@ def hits_to_rows(ctx: Context, ev: dict, hits: list[Hit], render) -> list[Row]:
             value=h.value, unit=h.unit, asOf=h.asOf, fresh=h.fresh,
             title=txt["title"], why=txt.get("why", ""), next=txt.get("next", ""), url=txt.get("url") or ev["url"],
             ts=ctx.now.isoformat(timespec="seconds"),
-            chg=h.chg, z=h.fields.get("abs_z"), line=_line_of(h.fields), cd=_cd_of(ev, h),
+            chg=h.chg, z=h.fields.get("abs_z"), line=_line_of(h.fields), cd=_cd_of(ev, h), qt=_qt_of(ctx, ev, h),
         ))
     return rows
 

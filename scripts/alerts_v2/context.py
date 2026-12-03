@@ -98,6 +98,21 @@ def _last_point(rows: list):
     return None
 
 
+def _yahoo_btc(timeout: float = 6.0) -> dict | None:
+    """Yahoo chart 메타 — 비트코인 지금 값 · 소스 시각. 네트워크 실패는 None."""
+    import requests
+    r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=1d&interval=1d",
+                     headers={"User-Agent": "Mozilla/5.0 (economic-site-bot)"}, timeout=timeout)
+    r.raise_for_status()
+    meta = (((r.json().get("chart") or {}).get("result") or [{}])[0]).get("meta") or {}
+    price, t = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
+    if not isinstance(price, (int, float)) or not isinstance(t, (int, float)):
+        return None
+    prev = meta.get("chartPreviousClose") or meta.get("previousClose")
+    return {"price": float(price), "prev": float(prev) if isinstance(prev, (int, float)) else None,
+            "at": dt.datetime.fromtimestamp(t, tz=dt.timezone.utc).isoformat()}
+
+
 @dataclass
 class Context:
     now: dt.datetime
@@ -197,6 +212,53 @@ class Context:
                 node.update(price=q["value"], change=q["changePct"])
             done.append(t)
         return done
+
+    def apply_live_btc(self, quote=None) -> list[str]:
+        """비트코인(24시간) 값을 Yahoo 실시간으로 바꾼다 — A4 가 light 런(장외 5분)에서 돌 때 시세가 수집 런(매시)만큼 묵지 않게.
+
+        일봉 끝 봉(UTC 날짜)의 종가를 지금 값으로 고치거나 새 날짜면 봉을 붙이고, 띠를 live 로 세운다(srcAt = 소스 시각).
+        quote() -> {"price", "prev", "at"(ISO)} 를 주입하면 그것을 쓴다(시험). 못 받으면 번들 값 그대로 — 바꾼 대상 목록을 돌려준다."""
+        try:
+            q = (quote or _yahoo_btc)()
+        except Exception:                                  # noqa: BLE001 — 실패하면 번들 값 그대로
+            q = None
+        if not q or not q.get("price") or not q.get("at"):
+            return []
+        at = dt.datetime.fromisoformat(q["at"])
+        if at > self.now + dt.timedelta(minutes=5) or abs(q["price"] / (q.get("prev") or q["price"]) - 1) > 0.5:
+            return []                                      # 미래 시각 · 터무니없는 값은 버린다
+        row = self.row("btc") or {}
+        bars = _get(self.data, row.get("seriesPath") or row.get("dataPath") or "")
+        if not isinstance(bars, list):
+            return []
+        day = at.astimezone(dt.timezone.utc).date().isoformat()
+        if bars and isinstance(bars[-1], dict) and bars[-1].get("date") == day:
+            bars[-1]["close"] = q["price"]
+        elif not bars or str(bars[-1].get("date")) < day:
+            bars.append({"date": day, "close": q["price"]})
+        prev = bars[-2]["close"] if len(bars) >= 2 else q.get("prev")
+        s = dict(self.strip("btc") or {"id": "btc"})
+        s.update(value=q["price"], changePct=round((q["price"] / prev - 1) * 100, 2) if prev else None, state="live",
+                 asOf=at.astimezone(KST).isoformat(timespec="seconds"), srcAt=at.astimezone(KST).isoformat(timespec="seconds"))
+        s.pop("fresh", None)
+        self._strip["btc"] = s
+        return ["btc"]
+
+    def src_at(self, target: str):
+        """값이 소스에서 매겨진 시각(srcAt, KST aware) — 번들 띠 → data.json 시세 잎 순. 모르면 None(= 가드 없음)."""
+        cands = [(self.strip(target) or {}).get("srcAt")]
+        row = self.row(target)
+        leaf = _get(self.data, row["dataPath"]) if row and row.get("dataPath") else None
+        if isinstance(leaf, dict):
+            cands.append(leaf.get("srcAt"))
+        for c in cands:
+            try:
+                t = dt.datetime.fromisoformat(str(c)) if c else None
+            except ValueError:
+                t = None
+            if t is not None:
+                return t if t.tzinfo else t.replace(tzinfo=KST)
+        return None
 
     def rid(self, target: str) -> str:
         return ALIASES.get(target, target)

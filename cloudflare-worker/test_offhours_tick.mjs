@@ -4,7 +4,7 @@
 // 2026-09-08 진단의 원인(장외 공백 최장 324분)이 그대로 돌아온다.
 //
 // 실행: node cloudflare-worker/test_offhours_tick.mjs
-import worker, { isOffHoursFetchTick, fullFetchMode, inMarketHours, isKrHoliday, v2Ticks, isEveAlertsTick, releaseWakeTicks, RELEASE_WAKE_PAYLOAD, isMarketFetchTick, preOpenKey } from './worker.js';
+import worker, { isOffHoursFetchTick, fullFetchMode, inMarketHours, isKrHoliday, v2Ticks, isEveAlertsTick, releaseWakeTicks, RELEASE_WAKE_PAYLOAD, isMarketFetchTick, preOpenKey, isOffHoursAlertsTick, RELEASE_WAKE_MIN } from './worker.js';
 
 const at = (dowUtcDate, hUtc, mUtc) => new Date(Date.UTC(2026, 8, dowUtcDate, hUtc, mUtc));
 // 2026-09: 07일=월 … 11일=금, 12일=토, 13일=일
@@ -112,16 +112,37 @@ const fireWith = async (ms, env) => { sent.length = 0; const w = []; await worke
 check('카톡 슬롯 · 변수 없음 → kakao-send 안 보냄', (await fireWith(slotAt, { GH_DISPATCH_TOKEN: 't' })).includes('kakao-send'), false);
 check('카톡 슬롯 · KAKAO_DAILY_DISPATCH=1 → kakao-send 보냄', (await fireWith(slotAt + 5 * 60000, { GH_DISPATCH_TOKEN: 't', KAKAO_DAILY_DISPATCH: '1' })).includes('kakao-send'), true);
 
-// 발표 직후 풀 런(P4) — 미국 CPI 11/12 22:30 KST(13:30Z) + 같은 분 다른 발표 · 틀린 꼴은 무시
+// 발표 직후 풀 런(P4 → 4a) — 미국 CPI 11/12 22:30 KST(13:30Z) + 같은 분 다른 발표 · 틀린 꼴은 무시. 간격 +1 · +3 · +6 · +12 · +29분.
+check('발표 깨움 간격', RELEASE_WAKE_MIN.join(','), '1,3,6,12,29');
 const rel = ['2026-11-12T13:30Z', '2026-11-12T13:30Z', 'bad', 42];
 const ru = (h, m) => releaseWakeTicks(new Date(Date.UTC(2026, 10, 12, h, m)), rel).join(',');
-check('발표 13:30Z → 13:31 은 아직', ru(13, 31), '');
-check('발표 +2분 13:32 → 깨움 1번(같은 분 두 발표)', ru(13, 32), '2026-11-12T13:32');
-check('발표 +3분 13:33 → 보강 틱(같은 키)', ru(13, 33), '2026-11-12T13:32');
-check('발표 +9분 13:39 → 깨움', ru(13, 39), '2026-11-12T13:39');
+check('발표 13:30Z → 13:30 은 아직', ru(13, 30), '');
+check('발표 +1분 13:31 → 깨움 1번(같은 분 두 발표)', ru(13, 31), '2026-11-12T13:31');
+check('발표 +2분 13:32 → 보강 틱(같은 키)', ru(13, 32), '2026-11-12T13:31');
+check('발표 +3분 13:33 → 깨움', ru(13, 33), '2026-11-12T13:33');
+check('발표 +6분 13:36 → 깨움', ru(13, 36), '2026-11-12T13:36');
+check('발표 +12분 13:42 → 깨움', ru(13, 42), '2026-11-12T13:42');
 check('발표 +29분 13:59 → 깨움', ru(13, 59), '2026-11-12T13:59');
 check('발표 +31분 14:01 → 없음', ru(14, 1), '');
 check('목록 없음 → 없음', releaseWakeTicks(new Date(), undefined).join(','), '');
+
+// 🌙 장외 알림 판정(D2, 2026-12-03) — 장외 · 주말 · KR 휴장일에 5분마다(:00 · :05 …). 장중은 매분이라 겹치지 않는다.
+check('평일 장외 UTC 09:00 → 틱', isOffHoursAlertsTick(at(MON, 9, 0)), true);
+check('평일 장외 UTC 09:05 → 틱', isOffHoursAlertsTick(at(MON, 9, 5)), true);
+check('평일 장외 UTC 09:03 → 아님', isOffHoursAlertsTick(at(MON, 9, 3)), false);
+check('평일 장외 UTC 09:01 → 아님(보강 틱 없음)', isOffHoursAlertsTick(at(MON, 9, 1)), false);
+check('평일 장중 UTC 02:00 → 아님(장중 매분 경로)', isOffHoursAlertsTick(at(MON, 2, 0)), false);
+check('토 UTC 02:10 → 틱(주말은 하루 종일)', isOffHoursAlertsTick(at(SAT, 2, 10)), true);
+check('일 UTC 15:55 → 틱', isOffHoursAlertsTick(at(SUN, 15, 55)), true);
+check('KR 휴장일(10/5) KST 11:05 → 틱', isOffHoursAlertsTick(new Date(Date.UTC(2026, 9, 5, 2, 5))), true);
+check('휴장일에도 US 창(UTC 15시)은 장중 → 아님', isOffHoursAlertsTick(new Date(Date.UTC(2026, 9, 5, 15, 0))), false);
+check('UTC 12:05 는 eve 틱이 맡는다 → 겹치지 않음', isOffHoursAlertsTick(at(MON, 12, 5)), false);
+{
+  let n = 0; for (let h = 0; h < 24; h++) for (let m = 0; m < 60; m++) if (isOffHoursAlertsTick(at(MON, h, m))) n++;
+  check('평일 하루 장외 틱 수(장외 8시각 × 12 − eve 1)', n, 8 * 12 - 1);
+  let w = 0; for (let h = 0; h < 24; h++) for (let m = 0; m < 60; m++) if (isOffHoursAlertsTick(at(SAT, h, m))) w++;
+  check('주말 하루 장외 틱 수(24 × 12 − eve 1)', w, 24 * 12 - 1);
+}
 
 // 장중 경량 fetch-data — :0 · :3 분 결정적 2회(이전: :0 · :1 이중 발화), 공유 상태 없음
 check('장중 :00 → 틱', isMarketFetchTick(at(MON, 2, 0)), true);
@@ -164,6 +185,13 @@ check('08:55 KST(UTC 전날 23:55) → fetch-data 1번', await fireAt(Date.UTC(2
 check('08:56 KST 보강 → 이미 보냈으니 0번', await fireAt(Date.UTC(2026, 8, 7, 23, 56)), 0);
 check('21:55 KST(UTC 12:55) → fetch-data 1번', await fireAt(Date.UTC(2026, 8, 8, 12, 55)), 1);
 check('토 08:55 KST(금 UTC 23:55) → 0번', await fireAt(Date.UTC(2026, 8, 11, 23, 55)), 0);
+
+const alertsAt = async (ms) => { posts.length = 0; const w = []; await worker.scheduled({ cron: '* * * * *', scheduledTime: ms }, { GH_DISPATCH_TOKEN: 't' }, { waitUntil: (p) => w.push(p) }); await Promise.all(w); return posts.filter((e) => e === 'alerts-cron').length; };
+check('평일 장외 KST 17:00(UTC 08:00) → alerts-cron 1번', await alertsAt(Date.UTC(2026, 8, 8, 8, 0)), 1);
+check('평일 장외 KST 17:03 → alerts-cron 0번', await alertsAt(Date.UTC(2026, 8, 8, 8, 3)), 0);
+check('토 KST 11:10 → alerts-cron 1번', await alertsAt(Date.UTC(2026, 8, 12, 2, 10)), 1);
+check('KR 휴장일 10/5 KST 11:05 → alerts-cron 1번', await alertsAt(Date.UTC(2026, 9, 5, 2, 5)), 1);
+check('장중 KST 11:03 → alerts-cron 1번(매분 그대로)', await alertsAt(Date.UTC(2026, 8, 8, 2, 3)), 1);
 
 check('발표 깨움 payload = 풀 런 + macro release', JSON.stringify(RELEASE_WAKE_PAYLOAD), '{"mode":"full","macro":"release"}');
 

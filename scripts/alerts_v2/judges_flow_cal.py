@@ -484,9 +484,13 @@ def surprise(ctx: Context, ev: dict) -> list[Hit]:
 
 @judge("policy_rate_change")
 def policy_rate_change(ctx: Context, ev: dict) -> list[Hit]:
-    """E4 — 정책금리 history 의 마지막 변경점이 오늘 · 어제(일간) 또는 이번 달 · 지난달(월간 계열)."""
+    """E4 — 정책금리 history 의 마지막 변경점이 오늘 · 어제(일간) 또는 이번 달 · 지난달(월간 계열).
+
+    params.record_targets(한국 기준금리) = 등급을 기록(record)으로 내린다 — 한국은 ECOS 월간 계열이라 변경 알림이 결정일보다 ~6일 늦다
+    (2026-12-03 감사). 결정 당일 알림은 E2(금통위 결과)가 한 번만 낸다. 원장 행은 그대로 남는다(화면 기록용)."""
     today = _today(ctx)
     max_age = int((ev.get("params") or {}).get("max_age_days", 1))
+    record_only = set((ev.get("params") or {}).get("record_targets") or [])
     hits = []
     for t in ev.get("targets") or []:
         row = ctx.registry.get(t) or ctx.registry.get(ctx.rid(t)) or {}
@@ -517,7 +521,8 @@ def policy_rate_change(ctx: Context, ev: dict) -> list[Hit]:
                             "name": row.get("label") or t, "prev": old, "chg_bp": round((new - old) * 100),
                             "verb_ko": "인상" if up else "인하", "prev_n": prev_n,
                             "prev_dir_ko": ("인상" if prev_up[-1] else "인하") if prev_up else "",
-                            "next_meeting": _md(meet[0]) if meet else ""}))
+                            "next_meeting": _md(meet[0]) if meet else "",
+                            **({"level": "record"} if t in record_only else {})}))
     return _unseen(ctx, ev, hits)
 
 

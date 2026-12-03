@@ -59,7 +59,7 @@
   default_on: []
   judge: swing_sigma
   params: {sigma: 2.0, clamp_pct: [0.5, 8.0], daily: true}
-  run: full
+  run: light                      # 24시간 자산 — 장외 · 주말에도 5분마다 도는 light 런이 맡는다(2026-12-03 데이터 신선도 4a, 종전 매시 풀 런). 값은 런이 Yahoo 로 직접 받는다(Context.apply_live_btc)
   cooldown: {per: [target], days: 1}
   title: "비트코인 {chg:+.1f}% · {value}"
   why: ["{news}"]
@@ -346,7 +346,7 @@
   targets: [ff_target, base_rate_kr]
   default_on: [ff_target, base_rate_kr]
   judge: policy_rate_change
-  params: {}
+  params: {record_targets: [base_rate_kr]}   # 한국 = 월간 ECOS 라 ~6일 늦다 → 기록만(결정 당일 알림은 E2 금통위 결과). 미국 ff_target 은 그대로
   run: full
   cooldown: {per: [target, asof], days: 1}
   title: "{name} {value} · {chg_bp:+d}bp {verb_ko}"
