@@ -1,14 +1,16 @@
 // 홈에서 나눈 조각(판 2 과제 2 — 홈 줄이기). 홈 · 관심 · 발견 · 시장이 같은 것을 쓴다.
 // 값 줄(ValueRows) · 분위기 5칸(MoodGrid) · 렌즈 오늘(LensToday) · 오늘 바뀐 것(ChangedList) · 다가오는 일정(SchedList).
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Info } from 'lucide-react'
 import type { HomeLens, MoodItem, Sched, StripItem, Trigger } from '../../lib/bundle'
 import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, shortDate } from '../../lib/format'
 import { hhmm, type FeedRow } from '../../lib/alerts/v2'
 import { AsOfBadge, Pill } from '../ui'
 import { More, WatchStar } from '../panels'
 import { LevelPill } from '../personal/bits'
+import { GlossSheet } from '../detail/Gloss'
+import { glossOf } from '../../lib/glossary'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 
@@ -71,23 +73,36 @@ export function ValueRows({ ids, items, watched, onWatch, note }: {
   )
 }
 
-/** 분위기 5칸(공포·탐욕 · VIX · V-KOSPI · MOVE · HY) — 등락은 1주 전 대비. 폰 3열 두 줄 · PC 5열. */
+/** 분위기 5칸(공포·탐욕 · VIX · V-KOSPI · MOVE · HY) — 등락은 1주 전 대비. 폰 3열 두 줄 · PC 5열.
+ *  칸 오른쪽 위 (i) 단추 = 용어 설명 시트(판 2 과제 9 — 뜻 · 쉬운 풀이 · 지금 값 · 함께 볼 지표). 칸을 누르면 지표 상세. */
 export function MoodGrid({ mood }: { mood: MoodItem[] }) {
+  const [info, setInfo] = useState<string | null>(null)
+  const now = Object.fromEntries(mood.map(m => [m.id, m.value != null ? `${fmtNumber(m.value, m.decimals)}${m.unit?.startsWith('%') ? m.unit.split(' ')[0] : ''}` : undefined]))
   return (
-    <ul className="m-0 p-0 list-none grid grid-cols-3 pc:grid-cols-5 gap-2">
-      {mood.map(m => <MoodCell key={m.id} m={m} />)}
-    </ul>
+    <>
+      <ul className="m-0 p-0 list-none grid grid-cols-3 pc:grid-cols-5 gap-2">
+        {mood.map(m => <MoodCell key={m.id} m={m} onInfo={glossOf(m.id) ? () => setInfo(m.id) : undefined} />)}
+      </ul>
+      <GlossSheet id={info} onClose={() => setInfo(null)} now={now} />
+    </>
   )
 }
 
 /** 분위기 한 칸: 이름 + 기준 꼬리표 / 값 · 단위 · 1주 전 대비. 누르면 지표 상세. 단위는 %·%p 만 적는다(「지수 (S&P500 …)」 같은 설명은 title 로). */
-function MoodCell({ m }: { m: MoodItem }) {
+function MoodCell({ m, onInfo }: { m: MoodItem; onInfo?: () => void }) {
   const u = m.unit?.startsWith('%') ? m.unit.split(' ')[0] : ''
   const d = Math.max(m.decimals, 2)   // 1주 변화는 값보다 작아 값 자릿수로는 0 이 되기 쉽다(묶음도 둘째 자리까지 준다)
   return (
-    <li className="min-w-0">
+    <li className="min-w-0 relative">
+      {/* 설명 단추는 링크 밖(링크 안 단추는 HTML 이 막는다) — 칸 오른쪽 위에 겹쳐 놓고, 이름 줄은 그만큼 비운다 */}
+      {onInfo && (
+        <button type="button" onClick={onInfo} aria-label={`${m.short || m.label} 뜻 보기`}
+          className="absolute top-1.5 right-1.5 z-10 size-7 inline-flex items-center justify-center rounded-full border-0 bg-transparent text-ink-3 hover:text-ink-1 cursor-pointer">
+          <Info size={15} aria-hidden />
+        </button>
+      )}
       <Link to={`/i/${m.id}`} title={m.unit ? `${m.label} · ${m.unit}` : m.label} className="fill-box block h-full p-3 no-underline">
-        <span className="flex flex-wrap items-baseline gap-x-1.5 text-13 text-ink-2 [overflow-wrap:anywhere]">
+        <span className={`flex flex-wrap items-baseline gap-x-1.5 text-13 text-ink-2 [overflow-wrap:anywhere] ${onInfo ? 'pr-6' : ''}`}>
           <span className="hidden pc:inline">{m.short || m.label}</span>
           <span className="pc:hidden">{m.shortM || m.short || m.label}</span>
           <AsOfBadge asOf={m.asOf} state={m.state} />

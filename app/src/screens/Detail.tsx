@@ -21,6 +21,7 @@ import StockDetail from '../components/detail/Stock'
 import { ReadBig, ReadLines, ReleasesChart } from '../components/market/read'
 import { readName, readPts, refLabel, releasedLabel } from '../lib/read'
 import { noteRecent } from '../lib/personal/store'
+import { glossOf, INDEX_GUIDE } from '../lib/glossary'
 
 // 사전 자산군 → 시장 화면 자산군 탭(Market.tsx ASSETS 키)
 const MARKET_TAB: Record<string, string> = { index: 'global', sentiment: 'global', fx: 'fxrate', rate: 'fxrate', commodity: 'commod', macro: 'macro', realestate: 'realestate' }
@@ -160,6 +161,17 @@ function IndicatorDetail({ id }: { id: string }) {
           )}
 
           <NewsPanel topic={reg?.news} n={3} title="관련 뉴스" />
+
+          {/* 판 2 과제 9 — 지수는 「코스피는 언제 보나요?」 한 단락, 사전에 있는 지표(분위기 지표)는 뜻 · 읽는 법 */}
+          {INDEX_GUIDE[id] ? (
+            <Panel title={INDEX_GUIDE[id].q}><p className="m-0 text-15 text-ink-2">{INDEX_GUIDE[id].body}</p></Panel>
+          ) : glossOf(id) && (
+            <Panel title={`${glossOf(id)!.name}란?`}>
+              <p className="m-0 text-15 font-bold text-ink-1">{glossOf(id)!.short}</p>
+              <p className="m-0 mt-1 text-15 text-ink-2">{glossOf(id)!.easy}</p>
+              <p className="m-0 mt-2 text-13 text-ink-3">{glossOf(id)!.read}</p>
+            </Panel>
+          )}
         </div>
 
         <Related items={got.related} cmp={cmp} onCmp={setCmp} canOverlay={!!pts?.length && pts.every(q => q[1] > 0)} />

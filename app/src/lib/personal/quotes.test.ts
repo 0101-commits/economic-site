@@ -2,7 +2,7 @@
 // · /quotes 묶음 응답(C5) 처리 · 30개씩 · 실패 · 404 면 하나씩 받는 길로
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { batchQuotes, chartBasis, chartUrl, holdingQuotes, parseBatch, parseChart, parseSeries, quoteItem, rowItem, yahooSymbols } from './quotes.ts'
+import { batchQuotes, chartBasis, chartUrl, holdingQuotes, indexSymbol, parseBatch, parseChart, parseSeries, quoteItem, rowItem, yahooSymbols } from './quotes.ts'
 import type { Holding, Quote } from './calc.ts'
 
 const H = (symbol: string, market: 'KR' | 'US', extra: Partial<Holding> = {}): Holding => ({ id: symbol, symbol, market, qty: 1, avg: 1, ...extra })
@@ -263,4 +263,29 @@ test('holdingQuotes: 묶음 우선 · .KQ 로 넘어가기 · 실패는 비워 �
     await holdingQuotes(items, have, t0 + 11 * 60_000)                               // 10분 뒤: 다시 받는다
     assert.ok(s.calls.slice(before + 1).includes('MSFT'))
   } finally { s.restore() }
+})
+
+test('parseSeries: 캔들 = 시가 · 고가 · 저가 · 종가가 모두 있는 봉만, 같은 날이면 뒤 것 · 고가 · 저가는 시가 · 종가를 감싼다', () => {
+  const t = (d: string, hm = '09:00') => Date.parse(`${d}T${hm}:00+09:00`) / 1000
+  const j = { chart: { result: [{ meta: { regularMarketPrice: 105, gmtoffset: 32400 },
+    timestamp: [t('2026-10-07'), t('2026-10-08'), t('2026-10-09'), t('2026-10-12'), t('2026-10-12', '11:20')],
+    indicators: { quote: [{ open: [100, null, 101, 103, 103], high: [102, 104, 103, 104, 106], low: [99, 100, 100, 102, 102],
+      close: [101, 103, 104, 103, 105], volume: [10, 20, null, 30, 40] }] } }] } }
+  const s = parseSeries(j)!
+  assert.equal(s.pts.length, 4)                                                       // 종가 선은 시가가 빈 날(10/8)도 그대로
+  assert.deepEqual(s.ohlc, [
+    { d: '2026-10-07', o: 100, h: 102, l: 99, c: 101, v: 10 },
+    { d: '2026-10-09', o: 101, h: 104, l: 100, c: 104, v: null },                    // 고가 103 < 종가 104 → 104(봉이 몸통을 감싼다)
+    { d: '2026-10-12', o: 103, h: 106, l: 102, c: 105, v: 40 },                     // 같은 날 두 봉 = 뒤 것
+  ])
+  const noOhlc = parseSeries({ chart: { result: [{ meta: { regularMarketPrice: 2 }, timestamp: [t('2026-10-07'), t('2026-10-08')], indicators: { quote: [{ close: [1, 2] }] } }] } })!
+  assert.equal(noOhlc.ohlc, undefined)                                                // 시가 칸이 없으면 캔들도 없다(선으로만)
+  assert.equal(new URL(chartUrl('005930.KS', '5y')).searchParams.get('url'), 'https://query1.finance.yahoo.com/v8/finance/chart/005930.KS?range=5y&interval=1d')
+})
+
+test('indexSymbol: 코스닥 종목 = 코스닥, 그 밖 국내 = 코스피, 미국 = S&P 500', () => {
+  assert.equal(indexSymbol(true, '247540.KQ'), '^KQ11')
+  assert.equal(indexSymbol(true, '005930.KS'), '^KS11')
+  assert.equal(indexSymbol(true), '^KS11')
+  assert.equal(indexSymbol(false, 'AAPL'), '^GSPC')
 })
