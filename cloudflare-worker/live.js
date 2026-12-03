@@ -1,0 +1,534 @@
+// 📡 근실시간 값 층(기획 단계 3) — Durable Object 「LiveHub」 하나(idFromName('main'))가 원천 시각이 붙은 마지막 값을
+//   메모리에 들고 있고, Worker 는 GET /live · /live/health 를 그 DO 로 넘긴다(handleLive).
+//
+// 원천(무키, Cloudflare 가장자리에서 2026-12-03 실측 200):
+//   • 네이버 증권 폴링 — 국내 지수(KOSPI · KOSDAQ · FUT 한 번에) · 미국 지수(.INX · .IXIC · .DJI · .SOX 한 번에) ·
+//     국내 종목(쉼표 목록, 30개씩). 지연 0초(stockExchangeType.delayTime 0). scripts/naver_realtime.py 와 같은 칸을 읽는다.
+//   • 업비트 KRW-BTC — 서버에서만(브라우저 Origin 이 붙으면 10초에 1번으로 묶인다).
+//   • Yahoo v8 chart(range=1d) — 달러원(실시간) · WTI · 금 · 달러 인덱스(약 10분 늦음) · VIX(약 15분) · 미 10년 · BTC(달러).
+// 칸 이름은 앱 묶음(bundles/*.json) id 를 그대로 쓴다 — 앱 BTC 칸은 달러라 업비트 원화 값은 따로 btc_krw 다.
+//
+// 규칙:
+//   • 값 시각 t 는 원천이 준 시각이다. 받은 시각을 값 시각으로 찍지 않는다. 시각이 없는 값은 버린다.
+//     장이 닫힌 뒤 네이버 localTradedAt(20:15 등) · Yahoo regularMarketTime(^KS11 20:05)은 체결 시각이 아니라서
+//     정규장 끝(endTime · currentTradingPeriod.regular.end)으로 내리고 closed 를 단다.
+//   • 갱신 간격(liveNextDelay): 2분 안에 본 사람이 있으면 15초(그날 DO 요청이 5만을 넘으면 30초) · 아니면 국내 · 미국 정규장
+//     창이면 60초 · 그 밖 5분. 장 창은 worker.js 하위 클래스가 inMarketHours(KR_HOLIDAYS 반영)로 정한다(이 파일은 worker.js 를
+//     가져오지 않는다 — 가져오면 고리가 생긴다).
+//   • 원천마다 따로 try/catch · 연속 실패 수. 네이버가 3번 내리 실패하면 그 칸들은 Yahoo(^KS11 · ^KQ11 · ^GSPC · ^IXIC ·
+//     ^DJI · ^SOX · 코드.KS/.KQ)로 받고, 5분마다 네이버를 다시 시도해 되면 돌아간다.
+//   • 한 번 갱신의 하위 요청은 45개 상한(무료 요금제 50). 보통 12개 안쪽.
+//   • 저장(DO storage)은 1분에 한 번 이하 · 키 하나(행 하나). 시장 칸 · 원천 상태 · 그날 셈만 — 종목 코드와 종목 값은
+//     저장하지 않는다(누군가의 관심 · 보유 목록이 드러난다). 코드는 메모리에만 10분, 60개까지.
+//   • /live 응답에는 시장 칸 + 그 요청이 물은 코드만 싣는다(다른 사람이 물은 코드는 안 보인다). /live/health 는 셈 · 원천 상태만.
+// 자가 점검: node cloudflare-worker/test_live.mjs
+
+export const LIVE_CODE = /^[0-9][0-9A-Z]{5}$/;   // 앱 watchKind 국내 꼴과 같다(신형 영숫자 코드 포함)
+export const LIVE_CODES_MAX = 60;          // 한 사람(접속 주소 지문)이 묻는 코드 상한
+export const LIVE_CODES_GLOBAL_MAX = 150;  // 모두 합친 코드 상한 — 차면 새 코드를 받지 않는다(남의 코드를 밀어내지 않는다)
+export const LIVE_CALLERS_MAX = 200;
+export const LIVE_CODE_TTL_MS = 10 * 60_000;
+export const LIVE_VIEWER_MS = 2 * 60_000;
+export const LIVE_FAST_MS = 15_000;
+export const LIVE_FAST_SLOW_MS = 30_000;
+export const LIVE_OPEN_MS = 60_000;
+export const LIVE_IDLE_MS = 5 * 60_000;
+export const LIVE_DO_REQ_SOFT = 50_000;
+const NAVER_FAIL_MAX = 3;
+const NAVER_RETRY_MS = 5 * 60_000;
+const CLOSED_REFRESH_MS = 5 * 60_000;   // 장 밖 네이버 지수 · 종목은 5분에 한 번이면 된다
+const PERSIST_MS = 60_000;
+const FETCH_TIMEOUT_MS = 5_000;
+const SUB_BUDGET = 45;
+const MIN_GAP_MS = 15_000;              // 새 사람 · 새 코드가 당겨도 갱신 사이는 이만큼 둔다(빠른 주기와 같게 — 새 코드로 원천을 두드리지 못하게)
+const STALE_MS = 60_000;
+const NAVER_STOCK_BATCH = 30;
+
+const NAVER_HEAD = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
+  'Accept': 'application/json',
+  'Referer': 'https://finance.naver.com/',
+};
+const YAHOO_HEAD = { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' };
+const NAVER_KR_URL = 'https://polling.finance.naver.com/api/realtime/domestic/index/KOSPI,KOSDAQ,FUT';
+const NAVER_US_URL = 'https://polling.finance.naver.com/api/realtime/worldstock/index/.INX,.IXIC,.DJI,.SOX';
+const NAVER_STOCK_URL = 'https://polling.finance.naver.com/api/realtime/domestic/stock/';
+const UPBIT_URL = 'https://api.upbit.com/v1/ticker?markets=KRW-BTC';
+const yahooUrl = sym => 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?range=1d&interval=1d';
+
+export const NAVER_KR = { KOSPI: 'kospi', KOSDAQ: 'kosdaq', FUT: 'kospi200f' };
+export const NAVER_US = { '.INX': 'sp500', '.IXIC': 'nasdaq', '.DJI': 'dji', '.SOX': 'sox' };
+const YAHOO_KR_IDX = [{ key: 'kospi', sym: '^KS11' }, { key: 'kosdaq', sym: '^KQ11' }];
+const YAHOO_US_IDX = [{ key: 'sp500', sym: '^GSPC' }, { key: 'nasdaq', sym: '^IXIC' }, { key: 'dji', sym: '^DJI' }, { key: 'sox', sym: '^SOX' }];
+// delayMin = 거래소가 밝힌 지연(정보용) — 배지 글은 앱이 원천 시각과 지금의 차이로 만든다.
+export const YAHOO_MACRO = [
+  { key: 'usdkrw', sym: 'KRW=X' },
+  { key: 'wti', sym: 'CL=F', delayMin: 10 },
+  { key: 'gold', sym: 'GC=F', delayMin: 10 },
+  { key: 'vix', sym: '^VIX', delayMin: 15 },
+  { key: 'dxy_idx', sym: 'DX-Y.NYB', delayMin: 10 },
+  { key: 'us10y', sym: '^TNX', rate: true },   // 금리 — 등락률 없이 변화(%p)만(묶음 us10y 와 같다)
+  { key: 'btc', sym: 'BTC-USD' },              // 앱 BTC 칸은 달러
+];
+
+const num = v => {
+  if (v == null || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(String(v).replace(/,/g, ''));
+  return Number.isFinite(n) ? n : null;
+};
+const r6 = v => (v == null ? null : Math.round(v * 1e6) / 1e6);
+const iso = ms => new Date(ms).toISOString();
+const utcDay = ms => iso(ms).slice(0, 10);   // 무료 요금제 한도는 UTC 0시에 다시 센다
+
+/**
+ * 네이버 값 시각. 장이 닫혔으면(marketStatus ≠ OPEN) localTradedAt 이 정규장 끝(stockExchangeType.endTime)보다 늦어도
+ * 값은 그 끝의 종가라서 끝 시각으로 내린다(2026-12-03 실측: 코스피 CLOSE · 20:15, 종목 20:00:00, 나스닥 17:15:59-05:00).
+ * 반환 {ms, open} — 시각을 못 읽으면 null.
+ */
+export function naverTime(r) {
+  const s = String((r && r.localTradedAt) || '');
+  const ms = Date.parse(s);
+  if (!Number.isFinite(ms)) return null;
+  const open = r.marketStatus === 'OPEN';
+  const end = String((r.stockExchangeType && r.stockExchangeType.endTime) || '');
+  if (!open && /^\d{4}$/.test(end)) {
+    const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::[\d.]+)?(Z|[+-]\d{2}:?\d{2})$/.exec(s);
+    if (m && m[2] + m[3] > end) {
+      const t = Date.parse(`${m[1]}T${end.slice(0, 2)}:${end.slice(2)}:00${m[4]}`);
+      if (Number.isFinite(t)) return { ms: t, open };
+    }
+  }
+  return { ms, open };
+}
+
+/** 네이버 한 줄 → 칸 {p, c, cp, t, src, closed?}. 값 · 등락률 · 시각 중 하나라도 없으면 null. */
+export function parseNaverRow(r) {
+  if (!r || typeof r !== 'object') return null;
+  const p = num(r.closePriceRaw ?? r.closePrice);
+  const cp = num(r.fluctuationsRatioRaw ?? r.fluctuationsRatio);
+  let c = num(r.compareToPreviousClosePriceRaw ?? r.compareToPreviousClosePrice);
+  const t = naverTime(r);
+  if (p == null || p <= 0 || cp == null || !t) return null;
+  if (c != null && cp !== 0 && Math.sign(c) !== Math.sign(cp)) c = -c;   // 부호 없는 글 칸으로 왔을 때 등락률 쪽에 맞춘다
+  return { p, c, cp, t: iso(t.ms), src: 'naver', ...(t.open ? {} : { closed: true }) };
+}
+
+/** 네이버 응답 {datas:[…]} → {칸 이름: 칸}. keyOf(줄) 가 칸 이름(없으면 건너뜀). */
+export function parseNaver(j, keyOf) {
+  const out = {};
+  for (const r of (j && Array.isArray(j.datas) ? j.datas : [])) {
+    const k = r && keyOf(r);
+    if (!k) continue;
+    const it = parseNaverRow(r);
+    if (it) out[k] = it;
+  }
+  return out;
+}
+
+/** 업비트 ticker 응답 → {btc_krw}. 값 시각 = trade_timestamp(체결, ms). */
+export function parseUpbit(j) {
+  const out = {};
+  for (const r of (Array.isArray(j) ? j : [])) {
+    if (!r || r.market !== 'KRW-BTC') continue;
+    const p = num(r.trade_price), rate = num(r.signed_change_rate), ts = num(r.trade_timestamp);
+    if (p == null || p <= 0 || rate == null || ts == null) continue;
+    out.btc_krw = { p, c: num(r.signed_change_price), cp: r6(rate * 100), t: iso(ts), src: 'upbit' };
+  }
+  return out;
+}
+
+/**
+ * Yahoo v8 chart(range=1d) → 칸. 전일 = chartPreviousClose. 체결 시각이 정규장 끝(currentTradingPeriod.regular.end)을
+ * 넘으면 끝으로 내린다. 지금이 정규장 밖이면 closed. opt.exchange(국내 종목) = 거래소 표식 검사(worker.js _quotesParse 와 같다).
+ */
+export function parseYahoo(j, now, opt = {}) {
+  const res = j && j.chart && j.chart.result && j.chart.result[0];
+  const m = res && res.meta;
+  if (!m) return null;
+  if (opt.exchange && (m.exchangeName !== opt.exchange || m.instrumentType === 'MUTUALFUND')) return null;
+  const p = num(m.regularMarketPrice), prev = num(m.chartPreviousClose) ?? num(m.previousClose), rt = num(m.regularMarketTime);
+  if (p == null || p <= 0 || rt == null) return null;
+  const reg = m.currentTradingPeriod && m.currentTradingPeriod.regular;
+  const start = num(reg && reg.start), end = num(reg && reg.end);
+  let ts = rt * 1000;
+  if (end != null && ts > end * 1000) ts = end * 1000;
+  const closed = start != null && end != null && (now < start * 1000 || now >= end * 1000);
+  return {
+    p, c: prev ? r6(p - prev) : null, cp: opt.rate || !prev ? null : r6((p / prev - 1) * 100), t: iso(ts), src: 'yahoo',
+    ...(opt.delayMin ? { delayMin: opt.delayMin } : {}), ...(closed ? { closed: true } : {}),
+  };
+}
+
+/**
+ * 다음 갱신까지(ms). lastSeen = 마지막으로 /live 를 부른 때, doReq = 오늘(UTC) DO 요청 수(fetch + alarm),
+ * open = 국내 또는 미국 정규장 창. 24시간 자산(BTC · 환율)은 간격을 정하지 않는다 — 넣으면 5분 칸이 없어지고 DO 가 하루 종일 깨어 있다.
+ */
+export function liveNextDelay(now, lastSeen, doReq, open) {
+  if (lastSeen && now - lastSeen < LIVE_VIEWER_MS) return doReq > LIVE_DO_REQ_SOFT ? LIVE_FAST_SLOW_MS : LIVE_FAST_MS;
+  return open ? LIVE_OPEN_MS : LIVE_IDLE_MS;
+}
+
+/** 장 창 기본값(휴장일 모름) — worker.js 의 LiveHub 하위 클래스가 inMarketHours 로 덮는다. 국내 KST 평일 09~16시 · 미국 UTC 평일 13~22시. */
+export function liveWindowsPlain(d) {
+  const day = d.getUTCDay(), h = d.getUTCHours();
+  const wk = day >= 1 && day <= 5;
+  return { kr: wk && h <= 6, us: wk && h >= 13 && h <= 21 };
+}
+
+/** ?k= → 국내 코드 목록(대문자 · 중복 없음 · 정렬 · 60개까지). 꼴이 틀린 코드는 조용히 뺀다 — 이상한 코드 하나로 전체 응답을 막지 않는다. */
+export function liveCodes(raw) {
+  const set = new Set(String(raw || '').split(',').map(s => s.trim().toUpperCase()).filter(c => LIVE_CODE.test(c)));
+  return [...set].sort().slice(0, LIVE_CODES_MAX);
+}
+
+/** 짧은 지문(FNV-1a 32비트) — ETag 용. */
+function fnv(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return (h >>> 0).toString(36);
+}
+/** 오류 → 짧은 말(주소 · 코드를 싣지 않는다). */
+const errWord = e => (e && e.name === 'TimeoutError' ? 'timeout' : e && /^(http \d+|empty|budget)$/.test(e.message) ? e.message : 'error');
+const isMarketKey = k => !LIVE_CODE.test(k);
+const newStats = day => ({ day, req: 0, alarms: 0, sub: 0, err: 0 });
+const SOURCES = ['naverKr', 'naverUs', 'naverStock', 'upbit', 'yahoo'];
+
+/**
+ * Durable Object — 메모리에 마지막 값. 저장(storage 키 'live')은 시장 칸 · 원천 상태 · 그날 셈만, 1분에 한 번 이하.
+ * state = DurableObjectState(storage · blockConcurrencyWhile). cloudflare:workers 를 가져오지 않는 평범한 클래스(노드 시험이 그대로 부른다).
+ */
+export class LiveHub {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+    this.items = {};              // 칸 이름(시장 id · 국내 코드) → {p, c, cp, t, src, delayMin?, closed?}
+    this.codes = new Map();       // 코드 → 만료 ms(메모리만) — 모든 사람이 묻는 코드의 합
+    this.callers = new Map();     // 접속 주소 지문 → Map(코드 → {added, exp}) — 메모리만, 주소 원문은 두지 않는다
+    this.fetched = new Map();     // 코드 → 그 종목 값을 마지막으로 받아 온 ms
+    this.salt = Math.random().toString(36).slice(2);
+    this.exch = new Map();        // 코드 → 'KS' | 'KQ'(네이버가 알려 준 시장, Yahoo 폴백 접미사 — 메모리만)
+    this.src = Object.fromEntries(SOURCES.map(k => [k, { fails: 0 }]));
+    this.stats = newStats(utcDay(Date.now()));
+    this.lastSeen = 0;            // 마지막 /live(시청자)
+    this.lastRun = 0;             // 마지막 갱신 시작
+    this.lastOk = 0;              // 마지막으로 원천 하나라도 받은 갱신
+    this.persistedAt = 0;
+    this.alarmAt = undefined;     // 걸어 둔 alarm(ms) · null = 없음 · undefined = 아직 모름(storage 에 물어본다)
+    if (state && typeof state.blockConcurrencyWhile === 'function') state.blockConcurrencyWhile(() => this._load());
+  }
+
+  /** 장 창 { kr, us } — worker.js 하위 클래스가 덮는다. */
+  windows(d) { return liveWindowsPlain(d); }
+
+  async _load() {
+    try {
+      const s = await this.state.storage.get('live');
+      if (!s || s.v !== 1) return;
+      if (s.items && typeof s.items === 'object') for (const [k, v] of Object.entries(s.items)) if (isMarketKey(k)) this.items[k] = v;
+      if (s.src && typeof s.src === 'object') for (const k of SOURCES) if (s.src[k]) this.src[k] = { fails: 0, ...s.src[k] };
+      this.lastOk = s.lastOk || 0;
+      this.lastRun = s.lastRun || 0;
+      if (s.stats && s.stats.day === this.stats.day) this.stats = { ...this.stats, ...s.stats };
+    } catch (_) { /* 못 읽으면 빈 채로 — 다음 갱신이 채운다 */ }
+  }
+
+  _count(k, n = 1) {
+    const d = utcDay(Date.now());
+    if (this.stats.day !== d) this.stats = newStats(d);
+    this.stats[k] += n;
+  }
+  _doReq() { return this.stats.req + this.stats.alarms; }
+  _open(now) { const w = this.windows(new Date(now)); return { ...w, any: !!(w.kr || w.us) }; }
+  _delay(now) { return liveNextDelay(now, this.lastSeen, this._doReq(), this._open(now).any); }
+
+  async fetch(request) {
+    const now = Date.now();
+    this._count('req');
+    const url = new URL(request.url);
+    if (url.pathname === '/health') return this._json(this._health(now), 200);
+    this.lastSeen = now;
+    const codes = liveCodes(url.searchParams.get('k'));
+    this._expire(now);
+    // 사람마다 따로 센다: 남이 이미 묻던 코드라도 이 사람이 처음 물었으면 「새 코드」 — 값은 이 사람이 물은 뒤에 받아 온 것만 준다.
+    //   그래야 응답 유무 · 시각 · 걸리는 시간으로 다른 사람의 관심 종목을 알아낼 수 없다(보안 검토 2026-12-03).
+    const who = fnv(this.salt + (request.headers.get('X-Live-Who') || 'anon'));
+    let mine = this.callers.get(who);
+    if (!mine && codes.length && this.callers.size < LIVE_CALLERS_MAX) { mine = new Map(); this.callers.set(who, mine); }
+    let added = false;
+    for (const c of mine ? codes : []) {
+      const e = mine.get(c);
+      if (e) { e.exp = now + LIVE_CODE_TTL_MS; this.codes.set(c, Math.max(this.codes.get(c) || 0, e.exp)); continue; }
+      if (mine.size >= LIVE_CODES_MAX) continue;                                   // 이 사람 상한 — 새 코드는 무시
+      if (!this.codes.has(c) && this.codes.size >= LIVE_CODES_GLOBAL_MAX) continue; // 전체 상한 — 남의 코드를 밀어내지 않는다
+      mine.set(c, { added: now, exp: now + LIVE_CODE_TTL_MS });
+      this.codes.set(c, Math.max(this.codes.get(c) || 0, now + LIVE_CODE_TTL_MS));
+      added = true;
+    }
+    // 오래 비어 있던 뒤 첫 사람 · 이 사람이 처음 묻는 코드 → 다음 갱신을 당긴다(갱신 사이 MIN_GAP_MS, 하루 요청이 많으면 당기지 않음)
+    const soon = (added && this._doReq() < LIVE_DO_REQ_SOFT) || now - this.lastRun > 2 * liveNextDelay(now, now, this._doReq(), true);
+    try { await this._arm(now, soon); } catch (_) { this.alarmAt = undefined; }
+    const items = {};
+    for (const [k, v] of Object.entries(this.items)) if (isMarketKey(k)) items[k] = v;
+    for (const c of codes) {
+      const e = mine && mine.get(c);
+      if (e && this.items[c] && (this.fetched.get(c) || 0) >= e.added) items[c] = this.items[c];
+    }
+    const stale = !this.lastOk || now - this.lastOk > STALE_MS;
+    const etag = `"${fnv(JSON.stringify(items))}-${stale ? 1 : 0}"`;
+    if (request.headers.get('If-None-Match') === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
+    const body = { at: this.lastOk ? iso(this.lastOk) : null, items, stale };
+    return this._json(body, 200, { ETag: etag });
+  }
+
+  _json(obj, status, extra) {
+    return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...(extra || {}) } });
+  }
+
+  _dropCode(c) { this.codes.delete(c); delete this.items[c]; this.exch.delete(c); this.fetched.delete(c); }
+  _expire(now) {
+    for (const [who, m] of this.callers) {
+      for (const [c, e] of m) if (e.exp <= now) m.delete(c);
+      if (!m.size) this.callers.delete(who);
+    }
+    for (const [c, exp] of this.codes) if (exp <= now) this._dropCode(c);
+  }
+  /** 누군가 물은 뒤로 아직 한 번도 받아 오지 않은 코드가 있나 — 있으면 장 밖이어도 종목을 받는다(기다린 시간으로 남의 관심을 짐작하지 못하게). */
+  _pendingCodes() {
+    for (const m of this.callers.values()) for (const [c, e] of m) if ((this.fetched.get(c) || 0) < e.added) return true;
+    return false;
+  }
+
+  /** alarm 을 건다 — 없거나, 원하는 때보다 늦게 걸려 있으면 당긴다. 걸린 때는 메모리에 둬 /live 마다 storage 를 부르지 않는다. */
+  async _arm(now, soon) {
+    if (this.alarmAt === undefined) this.alarmAt = (await this.state.storage.getAlarm()) ?? null;
+    const want = soon ? Math.max(now + 200, this.lastRun + MIN_GAP_MS) : now + this._delay(now);
+    if (this.alarmAt == null || this.alarmAt > want) {
+      await this.state.storage.setAlarm(want);
+      this.alarmAt = want;
+    }
+  }
+
+  async alarm() {
+    const now = Date.now();
+    this.alarmAt = null;            // 지금 도는 alarm 은 런타임이 지웠다
+    this._count('alarms');
+    try {
+      this._expire(now);
+      await this._refresh(now);
+    } catch (_) {
+      this._count('err');
+    } finally {
+      try { await this._persist(Date.now()); } catch (_) { /* 다음 분에 다시 */ }
+      // 고리가 끊기지 않게 — 여기서 못 걸면 다음 /live 가 _arm 으로 다시 건다
+      try { const at = Date.now() + this._delay(Date.now()); await this.state.storage.setAlarm(at); this.alarmAt = at; } catch (_) { this.alarmAt = undefined; }
+    }
+  }
+
+  async _persist(now) {
+    if (now - this.persistedAt < PERSIST_MS) return;
+    this.persistedAt = now;
+    const items = {};
+    for (const [k, v] of Object.entries(this.items)) if (isMarketKey(k)) items[k] = v;
+    await this.state.storage.put('live', { v: 1, items, src: this.src, lastOk: this.lastOk, lastRun: this.lastRun, stats: this.stats });
+  }
+
+  async _get(url, budget, headers) {
+    if (budget.left <= 0) throw new Error('budget');
+    budget.left--;
+    this._count('sub');
+    const r = await fetch(url, { headers, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    if (!r.ok) throw new Error('http ' + r.status);
+    return r.json();
+  }
+
+  /** 받은 칸을 얹는다. 원천 시각이 지금 칸보다 앞서는 값(폴백이 더 늦은 값을 줄 때)은 받지 않는다. */
+  _merge(got) {
+    let n = 0;
+    const at = Date.now();
+    for (const [k, it] of Object.entries(got)) {
+      if (!isMarketKey(k)) this.fetched.set(k, at);   // 이번 갱신에서 받아 왔다(값이 더 늦어 안 얹어도)
+      const old = this.items[k];
+      if (old && Date.parse(old.t) > Date.parse(it.t)) continue;
+      this.items[k] = it;
+      n++;
+    }
+    return n;
+  }
+
+  /**
+   * 원천 하나: 받으면 ok · 실패 수 0, 못 받으면 실패 수 +1. allowEmpty = 응답은 왔는데 칸이 0개여도 실패로 세지 않는다
+   * (종목 — 없는 코드만 물었을 때 네이버가 빈 목록을 준다. 그걸로 네이버를 폴백으로 넘기지 않게).
+   */
+  async _run(name, now, fn, allowEmpty) {
+    const st = this.src[name];
+    try {
+      const got = await fn();
+      if (!got || (!allowEmpty && !Object.keys(got).length)) throw new Error('empty');
+      this._merge(got);
+      st.ok = now; st.got = now; st.fails = 0; st.err = null;
+      return true;
+    } catch (e) {
+      st.fails = (st.fails || 0) + 1; st.err = errWord(e);
+      this._count('err');
+      return false;
+    }
+  }
+
+  /**
+   * 네이버 쪽 시도. 네이버가 3번 내리 실패하면 mode = yahoo 로 두고 5분마다(retryAt) 네이버를 다시 본다.
+   * 돌려주는 값 = 이번에 Yahoo 폴백을 돌려야 하는가.
+   */
+  async _naverTry(name, now, viaNaver, allowEmpty) {
+    const st = this.src[name];
+    if (st.mode === 'yahoo' && now < (st.retryAt || 0)) return true;
+    if (await this._run(name, now, viaNaver, allowEmpty)) { st.mode = 'naver'; st.retryAt = 0; return false; }
+    if (st.fails < NAVER_FAIL_MAX) return false;
+    st.mode = 'yahoo'; st.retryAt = now + NAVER_RETRY_MS;
+    return true;
+  }
+
+  /** Yahoo 폴백 결과를 얹는다. 폴백도 이 원천의 칸을 채운 것으로 본다(got) — 장 밖 5분 규칙이 폴백 값으로도 돈다. */
+  async _fallback(name, now, viaYahoo) {
+    const st = this.src[name];
+    try {
+      const got = await viaYahoo();
+      if (!got || !Object.keys(got).length) throw new Error('empty');
+      this._merge(got);
+      st.got = now; st.fbOk = now; st.fbErr = null;
+    } catch (e) {
+      st.fbErr = errWord(e);
+      this._count('err');
+    }
+  }
+
+  /** 네이버 원천 하나 + 필요하면 곧바로 Yahoo 폴백(지수). */
+  async _naver(name, now, viaNaver, viaYahoo) {
+    if (await this._naverTry(name, now, viaNaver)) await this._fallback(name, now, viaYahoo);
+  }
+
+  /** Yahoo 기호 여럿(따로따로 — 하나가 실패해도 나머지는 받는다). 하나도 못 받으면 빈 칸. */
+  async _yahooMany(list, now, budget) {
+    const out = {};
+    await Promise.all(list.map(async x => {
+      try {
+        const it = parseYahoo(await this._get(yahooUrl(x.sym), budget, YAHOO_HEAD), now, x);
+        if (it) out[x.key] = it;
+      } catch (_) { /* 이 기호만 빠진다 */ }
+    }));
+    return out;
+  }
+
+  async _naverStocks(codes, budget) {
+    const out = {};
+    for (let i = 0; i < codes.length; i += NAVER_STOCK_BATCH) {
+      const j = await this._get(NAVER_STOCK_URL + codes.slice(i, i + NAVER_STOCK_BATCH).join(','), budget, NAVER_HEAD);
+      for (const r of (j && Array.isArray(j.datas) ? j.datas : [])) {
+        const code = r && String(r.itemCode || '');
+        if (!this.codes.has(code)) continue;
+        const ex = r.stockExchangeType && r.stockExchangeType.code;
+        if (ex === 'KS' || ex === 'KQ') this.exch.set(code, ex);
+        const it = parseNaverRow(r);
+        if (it) out[code] = it;
+      }
+    }
+    return out;
+  }
+
+  /** 종목 Yahoo 폴백 — 남은 하위 요청 안에서, 오래된 값부터. 시장을 모르면 .KS 다음 .KQ(거래소 표식 검사). */
+  async _yahooStocks(codes, now, budget) {
+    const out = {};
+    const age = c => (this.items[c] ? Date.parse(this.items[c].t) : 0);
+    for (const c of [...codes].sort((a, b) => age(a) - age(b))) {
+      if (budget.left <= 0) break;
+      const ex = this.exch.get(c);
+      const tries = ex === 'KQ' ? [['.KQ', 'KOE']] : ex === 'KS' ? [['.KS', 'KSC']] : [['.KS', 'KSC'], ['.KQ', 'KOE']];
+      for (const [suf, exchange] of tries) {
+        if (budget.left <= 0) break;
+        try {
+          const it = parseYahoo(await this._get(yahooUrl(c + suf), budget, YAHOO_HEAD), now, { exchange });
+          if (it) { out[c] = it; this.exch.set(c, suf === '.KQ' ? 'KQ' : 'KS'); break; }
+        } catch (_) { /* 다음 접미사 */ }
+      }
+    }
+    return out;
+  }
+
+  /** 한 번 갱신 — 원천마다 따로. 장 밖 네이버 지수 · 종목은 5분에 한 번(새 코드가 있으면 바로). */
+  async _refresh(now) {
+    this.lastRun = now;
+    const budget = { left: SUB_BUDGET };
+    const w = this._open(now);
+    const codes = [...this.codes.keys()];
+    const due = (name, open) => open || !this.src[name].got || now - this.src[name].got >= CLOSED_REFRESH_MS;
+    const stockDue = codes.length > 0 && (due('naverStock', w.kr) || codes.some(c => !this.items[c]) || this._pendingCodes());
+    const jobs = [
+      this._run('upbit', now, async () => parseUpbit(await this._get(UPBIT_URL, budget, { 'Accept': 'application/json' }))),
+      this._run('yahoo', now, () => this._yahooMany(YAHOO_MACRO, now, budget)),
+    ];
+    if (due('naverKr', w.kr)) jobs.push(this._naver('naverKr', now,
+      async () => parseNaver(await this._get(NAVER_KR_URL, budget, NAVER_HEAD), r => NAVER_KR[r.itemCode]),
+      () => this._yahooMany(YAHOO_KR_IDX, now, budget)));
+    if (due('naverUs', w.us)) jobs.push(this._naver('naverUs', now,
+      async () => parseNaver(await this._get(NAVER_US_URL, budget, NAVER_HEAD), r => NAVER_US[r.reutersCode]),
+      () => this._yahooMany(YAHOO_US_IDX, now, budget)));
+    // 종목: 네이버는 다른 원천과 함께, Yahoo 폴백은 남은 예산을 쓰므로 맨 뒤에
+    let stockFallback = false;
+    if (stockDue) jobs.push(this._naverTry('naverStock', now, () => this._naverStocks(codes, budget), true).then(fb => { stockFallback = fb; }));
+    await Promise.all(jobs);
+    if (stockFallback) await this._fallback('naverStock', now, () => this._yahooStocks(codes, now, budget));
+    if (SOURCES.some(k => this.src[k].got === now)) this.lastOk = now;
+  }
+
+  /** /live/health — 셈 · 원천 상태만(코드 · 비밀 없음). */
+  _health(now) {
+    const ageSec = ms => (ms ? Math.round((now - ms) / 1000) : null);
+    const w = this._open(now);
+    return {
+      at: iso(now),
+      day: this.stats.day,
+      counts: { doRequests: this._doReq(), fetches: this.stats.req, alarms: this.stats.alarms, subrequests: this.stats.sub, errors: this.stats.err },
+      doRequestSoftLimit: LIVE_DO_REQ_SOFT,
+      cadenceSec: Math.round(this._delay(now) / 1000),
+      nextAlarmInSec: this.alarmAt ? Math.round((this.alarmAt - now) / 1000) : null,
+      lastRefreshAgeSec: ageSec(this.lastRun),
+      lastOkAgeSec: ageSec(this.lastOk),
+      viewerAgeSec: ageSec(this.lastSeen),
+      marketOpen: { kr: !!w.kr, us: !!w.us },
+      codes: this.codes.size,
+      marketItems: Object.keys(this.items).filter(isMarketKey).length,
+      sources: Object.fromEntries(SOURCES.map(k => {
+        const s = this.src[k];
+        return [k, { mode: s.mode || 'direct', okAgeSec: ageSec(s.ok), gotAgeSec: ageSec(s.got), fails: s.fails || 0, err: s.err || null, fallbackErr: s.fbErr || null }];
+      })),
+    };
+  }
+}
+
+/**
+ * Worker 쪽 GET /live · /live/health — DO 로 넘긴다. baseHeaders = worker.js 의 GET_CORS + 보안 헤더.
+ * 늘 Cache-Control: no-store · ETag 를 화면 JS 가 읽게 Access-Control-Expose-Headers. 304 에도 CORS 를 붙인다.
+ * 코드는 여기서 걸러(liveCodes) 깨끗한 주소로만 넘긴다. DO 바인딩이 없거나 DO 가 실패하면 503(앱은 묶음 값으로 계속).
+ */
+export async function handleLive(request, env, url, baseHeaders) {
+  const h = { ...(baseHeaders || {}), 'Cache-Control': 'no-store', 'Access-Control-Expose-Headers': 'ETag' };
+  const json = (status, obj) => new Response(JSON.stringify(obj), { status, headers: { ...h, 'content-type': 'application/json; charset=utf-8' } });
+  if (!env || !env.LIVE) return json(503, { error: 'live_unavailable' });
+  const target = new URL(url.pathname === '/live/health' ? 'https://live/health' : 'https://live/live');
+  // 사람 가르기용 지문 재료(DO 가 소금을 섞어 메모리에서만 쓴다, 저장 · 기록 안 함)
+  const who = request.headers.get('CF-Connecting-IP') || '';
+  const codes = liveCodes(url.searchParams.get('k'));
+  if (codes.length && url.pathname === '/live') target.searchParams.set('k', codes.join(','));
+  try {
+    const stub = env.LIVE.get(env.LIVE.idFromName('main'));
+    const inm = request.headers.get('If-None-Match');
+    const fh = { 'X-Live-Who': who };
+    if (inm) fh['If-None-Match'] = inm;
+    const r = await stub.fetch(target.toString(), { headers: fh });
+    const etag = r.headers.get('ETag');
+    if (r.status === 304) return new Response(null, { status: 304, headers: { ...h, ...(etag ? { ETag: etag } : {}) } });
+    const text = await r.text();
+    return new Response(text, { status: r.status, headers: { ...h, 'content-type': 'application/json; charset=utf-8', ...(etag ? { ETag: etag } : {}) } });
+  } catch (_) {
+    return json(503, { error: 'live_unavailable' });
+  }
+}

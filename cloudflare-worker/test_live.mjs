@@ -1,0 +1,310 @@
+// GET /live · LiveHub(DO) 자가 점검 — 원천 파서(네이버 · 업비트 · Yahoo, 2026-12-03 실측 응답을 줄인 견본) · 장 닫힌 뒤 시각 내리기 ·
+// 갱신 간격 · 코드 거르기 · 304 · 요청한 코드만 싣기 · 네이버 3번 실패 → Yahoo · 5분 뒤 다시 네이버 · 저장 1분 상한 · 다시 깨어날 때 복원 ·
+// Worker 경로(CORS · ETag 노출 · no-store · 503).
+// 가짜 fetch · 가짜 storage 만 쓴다(바깥을 부르지 않는다).
+//
+// 실행: node cloudflare-worker/test_live.mjs
+import worker, { LiveHub } from './worker.js';
+import {
+  naverTime, parseNaver, parseNaverRow, parseUpbit, parseYahoo, liveNextDelay, liveCodes, NAVER_KR, NAVER_US,
+  LIVE_FAST_MS, LIVE_FAST_SLOW_MS, LIVE_OPEN_MS, LIVE_IDLE_MS,
+} from './live.js';
+
+let fails = 0;
+const check = (label, got, want) => {
+  const ok = JSON.stringify(got) === JSON.stringify(want);
+  if (ok) { console.log(`  OK   ${label}`); return; }
+  fails++;
+  console.log(`  FAIL ${label}: ${JSON.stringify(got)} (기대 ${JSON.stringify(want)})`);
+};
+
+// ── 견본(실측 응답 줄임) ─────────────────────────────
+const KS = { code: 'KS', zoneId: 'Asia/Seoul', delayTime: 0, startTime: '0900', endTime: '1530' };
+const NAVER_KR_CLOSED = { pollingInterval: 70000, datas: [
+  { itemCode: 'KOSPI', stockExchangeType: KS, closePriceRaw: '5518.27', compareToPreviousClosePriceRaw: '169.41', fluctuationsRatioRaw: '3.17', marketStatus: 'CLOSE', localTradedAt: '2026-12-03T20:15:00+09:00' },
+  { itemCode: 'KOSDAQ', stockExchangeType: { ...KS, code: 'KQ' }, closePriceRaw: '756.13', compareToPreviousClosePriceRaw: '23.93', fluctuationsRatioRaw: '3.27', marketStatus: 'CLOSE', localTradedAt: '2026-12-03T20:15:00+09:00' },
+  { itemCode: 'FUT', stockExchangeType: { ...KS, endTime: '1545' }, closePriceRaw: '859.00', compareToPreviousClosePriceRaw: '28.20', fluctuationsRatioRaw: '3.39', marketStatus: 'CLOSE', localTradedAt: '2026-12-03T15:34:59+09:00' },
+] };
+const NAVER_KR_OPEN = { datas: [
+  { itemCode: 'KOSPI', stockExchangeType: KS, closePriceRaw: '5501.10', compareToPreviousClosePriceRaw: '-17.17', fluctuationsRatioRaw: '-0.31', marketStatus: 'OPEN', localTradedAt: '2026-12-04T11:00:07+09:00' },
+  { itemCode: 'KOSDAQ', stockExchangeType: KS, closePriceRaw: '760.00', compareToPreviousClosePriceRaw: '3.87', fluctuationsRatioRaw: '0.51', marketStatus: 'OPEN', localTradedAt: '2026-12-04T11:00:07+09:00' },
+] };
+const NYS = { code: 'NYS', zoneId: 'EST5EDT', delayTime: 0, startTime: '0930', endTime: '1600' };
+const NAVER_US_CLOSED = { datas: [
+  { reutersCode: '.INX', stockExchangeType: NYS, closePriceRaw: '7401.26', compareToPreviousClosePriceRaw: '-2.94', fluctuationsRatioRaw: '-0.04', marketStatus: 'CLOSE', localTradedAt: '2026-12-02T16:29:45-05:00' },
+  { reutersCode: '.IXIC', stockExchangeType: NYS, closePriceRaw: '24689.01', compareToPreviousClosePriceRaw: '-111.03', fluctuationsRatioRaw: '-0.45', marketStatus: 'CLOSE', localTradedAt: '2026-12-02T17:15:59-05:00' },
+  { reutersCode: '.DJI', stockExchangeType: NYS, closePriceRaw: '51257.32', compareToPreviousClosePriceRaw: '321.99', fluctuationsRatioRaw: '0.63', marketStatus: 'CLOSE', localTradedAt: '2026-12-02T16:30:11-05:00' },
+  { reutersCode: '.SOX', stockExchangeType: NYS, closePriceRaw: '9626.80', compareToPreviousClosePriceRaw: '-256.39', fluctuationsRatioRaw: '-2.59', marketStatus: 'CLOSE', localTradedAt: '2026-12-02T17:15:59-05:00' },
+] };
+const stockRow = (code, price, pct, at, status = 'OPEN', ex = 'KS') => ({
+  itemCode: code, stockExchangeType: { ...KS, code: ex }, closePriceRaw: String(price), compareToPreviousClosePriceRaw: String(Math.round(price * pct / 100)),
+  fluctuationsRatioRaw: String(pct), marketStatus: status, localTradedAt: at,
+});
+const UPBIT = [{ market: 'KRW-BTC', trade_price: 72330000, signed_change_price: -7235000, signed_change_rate: -0.0909319424, trade_timestamp: 1796298110609, timestamp: 1796298110661 }];
+const yahoo = (meta) => ({ chart: { result: [{ meta }] } });
+const DAY = 1796256000;   // 2026-12-03 00:00Z
+const Y_CL = yahoo({ regularMarketPrice: 85.31, chartPreviousClose: 86.99, regularMarketTime: 1796297553, exchangeName: 'NYM', instrumentType: 'FUTURE', currentTradingPeriod: { regular: { start: 1796274000, end: 1796360340 } } });
+const Y_KS11 = yahoo({ regularMarketPrice: 5518.27, chartPreviousClose: 5348.86, regularMarketTime: 1796295940, exchangeName: 'KSC', instrumentType: 'INDEX', currentTradingPeriod: { regular: { start: DAY, end: DAY + 6.5 * 3600 } } });
+const Y_TNX = yahoo({ regularMarketPrice: 5.076, chartPreviousClose: 5.054, regularMarketTime: 1796241594, exchangeName: 'CGI', instrumentType: 'INDEX', currentTradingPeriod: { regular: { start: 1796304000, end: 1796328000 } } });
+
+console.log('네이버 시각 — 장이 닫히면 정규장 끝으로 내린다');
+check('코스피 CLOSE 20:15 → 15:30 KST', new Date(naverTime(NAVER_KR_CLOSED.datas[0]).ms).toISOString(), '2026-12-03T06:30:00.000Z');
+check('선물 CLOSE 15:34:59 (끝 15:45 전) → 그대로', new Date(naverTime(NAVER_KR_CLOSED.datas[2]).ms).toISOString(), '2026-12-03T06:34:59.000Z');
+check('나스닥 CLOSE 17:15:59-05:00 → 16:00-05:00', new Date(naverTime(NAVER_US_CLOSED.datas[1]).ms).toISOString(), '2026-12-02T21:00:00.000Z');
+check('OPEN 은 그대로 + open', naverTime(NAVER_KR_OPEN.datas[0]), { ms: Date.parse('2026-12-04T11:00:07+09:00'), open: true });
+check('시각 못 읽음 → null', naverTime({ localTradedAt: 'x' }), null);
+
+console.log('네이버 파서');
+const kr = parseNaver(NAVER_KR_CLOSED, r => NAVER_KR[r.itemCode]);
+check('국내 지수 칸 이름', Object.keys(kr), ['kospi', 'kosdaq', 'kospi200f']);
+check('코스피 칸', kr.kospi, { p: 5518.27, c: 169.41, cp: 3.17, t: '2026-12-03T06:30:00.000Z', src: 'naver', closed: true });
+const us = parseNaver(NAVER_US_CLOSED, r => NAVER_US[r.reutersCode]);
+check('미국 지수 칸 이름', Object.keys(us), ['sp500', 'nasdaq', 'dji', 'sox']);
+check('S&P 500 = 7401.26 · −0.04% · 16:00 ET', [us.sp500.p, us.sp500.cp, us.sp500.t, us.sp500.closed], [7401.26, -0.04, '2026-12-02T21:00:00.000Z', true]);
+check('부호 없는 변화량은 등락률 쪽으로', parseNaverRow({ closePrice: '1,000', compareToPreviousClosePrice: '50', fluctuationsRatio: '-4.76', marketStatus: 'OPEN', localTradedAt: '2026-12-04T10:00:00+09:00' }).c, -50);
+check('값 없음 → null', parseNaverRow({ fluctuationsRatioRaw: '1', localTradedAt: '2026-12-04T10:00:00+09:00' }), null);
+check('모르는 줄은 건너뜀', Object.keys(parseNaver({ datas: [{ itemCode: 'XXX' }, null] }, r => NAVER_KR[r.itemCode])), []);
+
+console.log('업비트 · Yahoo 파서');
+check('업비트 KRW-BTC', parseUpbit(UPBIT), { btc_krw: { p: 72330000, c: -7235000, cp: -9.093194, t: new Date(1796298110609).toISOString(), src: 'upbit' } });
+check('업비트 빈 응답', parseUpbit({ error: 1 }), {});
+const now1 = Date.parse('2026-12-03T11:42:36Z');
+const cl = parseYahoo(Y_CL, now1, { delayMin: 10 });
+check('WTI: 원천 시각 = regularMarketTime · 등락률 계산 · delayMin', [cl.p, cl.c, cl.cp, cl.t, cl.delayMin, cl.closed], [85.31, -1.68, -1.931256, '2026-12-03T11:32:33.000Z', 10, undefined]);
+const ks = parseYahoo(Y_KS11, now1);
+check('^KS11 20:05 체결 → 정규장 끝 06:30Z + closed', [ks.t, ks.closed], ['2026-12-03T06:30:00.000Z', true]);
+const tnx = parseYahoo(Y_TNX, now1, { rate: true });
+check('미 10년: 등락률 없음 · 변화 %p', [tnx.cp, tnx.c, tnx.closed], [null, 0.022, true]);
+check('거래소 표식 틀림 → null', parseYahoo(Y_CL, now1, { exchange: 'KSC' }), null);
+check('meta 없음 → null', parseYahoo({ chart: { result: null } }, now1), null);
+check('체결 시각 없음 → null(받은 시각으로 찍지 않는다)', parseYahoo(yahoo({ regularMarketPrice: 1 }), now1), null);
+
+console.log('갱신 간격');
+const T = Date.parse('2026-12-04T02:00:00Z');
+check('2분 안 시청자 → 15초', liveNextDelay(T, T - 60_000, 1000, false), LIVE_FAST_MS);
+check('시청자 + 오늘 DO 요청 5만 넘음 → 30초', liveNextDelay(T, T - 1000, 50_001, true), LIVE_FAST_SLOW_MS);
+check('시청자 없음 + 장 창 → 60초', liveNextDelay(T, T - 3 * 60_000, 0, true), LIVE_OPEN_MS);
+check('시청자 없음 + 장 밖 → 5분', liveNextDelay(T, 0, 0, false), LIVE_IDLE_MS);
+const hub0 = new LiveHub({ storage: {} }, {});
+check('장 창(worker.js): 목 11:00 KST = 국내', hub0.windows(new Date('2026-12-03T02:00:00Z')), { kr: true, us: false });
+check('장 창: 목 23:40 KST = 미국', hub0.windows(new Date('2026-12-03T14:40:00Z')), { kr: false, us: true });
+check('장 창: 12/25 휴장 국내 창 닫힘', hub0.windows(new Date('2026-12-25T02:00:00Z')), { kr: false, us: false });
+check('장 창: 토요일 닫힘', hub0.windows(new Date('2026-12-05T02:00:00Z')), { kr: false, us: false });
+
+console.log('코드 거르기');
+check('중복 · 틀린 꼴 빼고 정렬 · 대문자', liveCodes('005930, 000660,005930,abc,12345,0001a0,AAPL'), ['0001A0', '000660', '005930']);
+check('61개 → 60개', liveCodes(Array.from({ length: 61 }, (_, i) => String(100000 + i)).join(',')).length, 60);
+check('없음 → []', liveCodes(null), []);
+
+// ── DO: 가짜 storage · 가짜 fetch · 가짜 시계 ─────────────
+let clock = Date.parse('2026-12-04T02:00:07Z');   // 금 11:00:07 KST — 국내 장중
+Date.now = () => clock;
+function fakeState(data = new Map()) {
+  const st = { data, puts: 0, gets: 0, alarm: null, setAlarms: [], ready: null };
+  st.storage = {
+    get: async k => { st.gets++; return data.has(k) ? structuredClone(data.get(k)) : undefined; },
+    put: async (k, v) => { st.puts++; data.set(k, structuredClone(v)); },
+    getAlarm: async () => st.alarm,
+    setAlarm: async t => { st.alarm = t; st.setAlarms.push(t); },
+  };
+  st.blockConcurrencyWhile = fn => { st.ready = fn(); return st.ready; };
+  return st;
+}
+const calls = [];
+let route = {};   // 주소 앞부분 → 응답 본문 | 숫자(상태) | 함수
+globalThis.fetch = async (u) => {
+  const url = String(u);
+  calls.push(url);
+  const key = Object.keys(route).find(k => url.startsWith(k));
+  let v = key ? route[key] : 404;
+  if (typeof v === 'function') v = v(url);
+  if (typeof v === 'number') return new Response('{}', { status: v });
+  return new Response(JSON.stringify(v), { status: 200 });
+};
+const Y = 'https://query1.finance.yahoo.com/v8/finance/chart/';
+const yq = (sym, price, prev, t, extra = {}) => yahoo({ regularMarketPrice: price, chartPreviousClose: prev, regularMarketTime: t, exchangeName: 'X', currentTradingPeriod: { regular: { start: DAY, end: DAY + 3 * 86400 } }, ...extra });
+const tsec = Math.floor(clock / 1000) - 5;
+const baseRoute = () => ({
+  'https://polling.finance.naver.com/api/realtime/domestic/index/': NAVER_KR_OPEN,
+  'https://polling.finance.naver.com/api/realtime/worldstock/index/': NAVER_US_CLOSED,
+  'https://polling.finance.naver.com/api/realtime/domestic/stock/': url => ({ datas: url.split('/stock/')[1].split(',').filter(c => c !== '999990')
+    .map(c => stockRow(c, 70000, 1.2, '2026-12-04T11:00:05+09:00', 'OPEN', c === '247540' ? 'KQ' : 'KS')) }),
+  'https://api.upbit.com/': UPBIT,
+  [Y + encodeURIComponent('KRW=X')]: yq('KRW=X', 1322.48, 1326.3, tsec),
+  [Y + encodeURIComponent('CL=F')]: yq('CL=F', 85.31, 86.99, tsec - 600),
+  [Y + encodeURIComponent('GC=F')]: yq('GC=F', 3760.8, 3679.5, tsec - 600),
+  [Y + encodeURIComponent('^VIX')]: yq('^VIX', 20.3, 18.38, tsec - 900),
+  [Y + encodeURIComponent('DX-Y.NYB')]: yq('DX', 104.842, 104.836, tsec - 600),
+  [Y + encodeURIComponent('^TNX')]: yq('TNX', 5.076, 5.054, tsec - 3600),
+  [Y + encodeURIComponent('BTC-USD')]: yq('BTC', 52798.01, 58868.29, tsec),
+});
+route = baseRoute();
+const req = (k, inm) => new Request('https://live/live' + (k ? '?k=' + k : ''), { headers: inm ? { 'If-None-Match': inm } : {} });
+
+console.log('DO — 첫 요청 · alarm · 304');
+let st = fakeState();
+let hub = new LiveHub(st, {});
+await st.ready;
+let r = await hub.fetch(req('005930,000660'));
+let j = await r.json();
+check('첫 응답 200 · 값 없음 · stale', [r.status, Object.keys(j.items).length, j.stale, j.at], [200, 0, true, null]);
+check('처음이라 곧바로 갱신(alarm ≈ 지금 + 0.2초)', st.alarm - clock, 200);
+check('storage 를 매 요청 부르지 않는다(getAlarm 은 메모리)', (await hub.fetch(req('005930,000660')), st.setAlarms.length), 1);
+calls.length = 0;
+await hub.alarm();
+check('한 번 갱신 하위 요청 ≤ 12(국내 · 미국 지수 2 + 종목 1 + 업비트 1 + Yahoo 7)', calls.length, 11);
+check('다음 alarm = 15초(시청자 있음)', st.alarm - clock, LIVE_FAST_MS);
+r = await hub.fetch(req('005930,000660'));
+j = await r.json();
+const etag = r.headers.get('ETag');
+check('갱신 뒤 stale 아님 · at = 갱신 시각', [j.stale, j.at], [false, new Date(clock).toISOString()]);
+check('시장 칸 + 물은 코드', Object.keys(j.items).sort(), ['000660', '005930', 'btc', 'btc_krw', 'dji', 'dxy_idx', 'gold', 'kosdaq', 'kospi', 'nasdaq', 'sox', 'sp500', 'us10y', 'usdkrw', 'vix', 'wti']);
+check('코스피 = 네이버 장중 값 · 원천 시각', [j.items.kospi.p, j.items.kospi.t, j.items.kospi.src, j.items.kospi.closed], [5501.1, '2026-12-04T02:00:07.000Z', 'naver', undefined]);
+check('WTI = Yahoo · 원천 시각(10분 전) · delayMin', [j.items.wti.t, j.items.wti.delayMin], [new Date((tsec - 600) * 1000).toISOString(), 10]);
+check('BTC 는 달러(앱 칸과 같은 단위) · 원화는 btc_krw', [j.items.btc.p, j.items.btc_krw.p], [52798.01, 72330000]);
+check('ETag 있음', typeof etag === 'string' && etag.length > 2, true);
+r = await hub.fetch(req('005930,000660', etag));
+check('같은 ETag → 304 · 본문 없음', [r.status, await r.text()], [304, '']);
+r = await hub.fetch(req('005930', etag));
+check('코드 묶음이 다르면 ETag 도 다르다 → 200', r.status, 200);
+
+console.log('DO — 다른 사람이 물은 코드는 안 싣는다 · 헬스에 코드 없음');
+r = await hub.fetch(req('035720'));
+clock += 6_000;
+await hub.alarm();
+j = await (await hub.fetch(req('035720'))).json();
+check('035720 만 · 005930 은 없음', ['035720', '005930', '000660'].map(c => c in j.items), [true, false, false]);
+const health = await (await hub.fetch(new Request('https://live/health'))).json();
+check('헬스: 코드 글자 없음', /0059|0006|0357/.test(JSON.stringify(health)), false);
+check('헬스: 셈 · 원천 · 코드 수', [health.codes, health.sources.naverKr.mode, typeof health.counts.subrequests, health.cadenceSec], [3, 'naver', 'number', 15]);
+
+console.log('DO — 사람마다 따로(보안 검토): 남이 묻던 코드라도 내가 물은 뒤 받아 온 값만 · 남의 코드를 밀어내지 않음');
+{
+  const s3 = fakeState(); const h3 = new LiveHub(s3, {}); await s3.ready;
+  const rw = (k, who) => new Request('https://live/live?k=' + k, { headers: { 'X-Live-Who': who } });
+  await h3.fetch(rw('005930', 'A'));
+  clock += 20_000; await h3.alarm();
+  clock += 1_000;
+  const ja = await (await h3.fetch(rw('005930', 'A'))).json();
+  let jb = await (await h3.fetch(rw('005930', 'B'))).json();
+  check('A 는 값 · B 는 처음 물은 응답에 값 없음(남의 관심 종목이 드러나지 않음)', ['005930' in ja.items, '005930' in jb.items], [true, false]);
+  check('B 가 처음 물으면 다음 갱신 15초 안(새 코드와 같은 대우)', s3.alarm - clock <= LIVE_FAST_MS, true);
+  clock += 20_000; await h3.alarm();
+  clock += 1_000;
+  jb = await (await h3.fetch(rw('005930', 'B'))).json();
+  check('갱신 뒤엔 B 도 값', '005930' in jb.items, true);
+  const batch = (start) => Array.from({ length: 60 }, (_, i) => String(start + i)).join(',');
+  await h3.fetch(rw(batch(100000), 'C'));
+  await h3.fetch(rw(batch(200000), 'C'));
+  check('한 사람 상한 60 — 넘는 새 코드는 무시', h3.callers.get([...h3.callers.keys()].find(k => h3.callers.get(k).has('100000'))).size, 60);
+  await h3.fetch(rw(batch(300000), 'D'));
+  await h3.fetch(rw(batch(400000), 'E'));
+  check('전체 상한에서 멈춤 · 남(A)의 코드는 그대로', [h3.codes.size <= 150, h3.codes.has('005930'), h3.codes.has('300000'), h3.codes.has('400059')], [true, true, true, false]);
+  const before = s3.alarm;
+  await h3.fetch(rw(batch(500000), 'F'));
+  check('새 코드로 당겨도 갱신 사이 15초', s3.alarm - h3.lastRun >= LIVE_FAST_MS || s3.alarm === before, true);
+}
+
+console.log('DO — 저장: 1분에 한 번 이하 · 시장 칸만');
+check('alarm 두 번(6초 사이) → 저장 한 번', st.puts, 1);
+const saved = st.data.get('live');
+check('저장본에 종목 코드 없음', Object.keys(saved.items).some(k => /^\d/.test(k)), false);
+clock += 61_000;
+await hub.alarm();
+check('1분 지나면 다시 저장', st.puts, 2);
+
+console.log('DO — 다시 깨어날 때 복원');
+const st2 = fakeState(st.data);
+const hub2 = new LiveHub(st2, {});
+await st2.ready;
+check('시장 칸 복원 · 코드 없음', [hub2.items.kospi && hub2.items.kospi.p, Object.keys(hub2.items).some(k => /^\d/.test(k)), hub2.codes.size], [5501.1, false, 0]);
+check('그날 셈 복원', hub2.stats.alarms >= 2, true);
+
+console.log('DO — 네이버 3번 실패 → Yahoo, 5분 뒤 다시 네이버');
+st = fakeState();
+hub = new LiveHub(st, {});
+await st.ready;
+route = { ...baseRoute(), 'https://polling.finance.naver.com/api/realtime/domestic/index/': 500,
+  [Y + encodeURIComponent('^KS11')]: yq('KS11', 5490, 5518.27, tsec), [Y + encodeURIComponent('^KQ11')]: yq('KQ11', 758, 756.13, tsec) };
+await hub.fetch(req(''));
+for (let i = 0; i < 2; i++) { clock += 15_000; await hub.alarm(); }
+check('두 번 실패: 아직 네이버 · 폴백 안 함', [hub.src.naverKr.fails, hub.src.naverKr.mode, hub.items.kospi], [2, undefined, undefined]);
+clock += 15_000; calls.length = 0;
+await hub.alarm();
+check('세 번째 실패 → yahoo · 코스피 = ^KS11', [hub.src.naverKr.mode, hub.items.kospi && hub.items.kospi.src, calls.some(u => u.includes(encodeURIComponent('^KS11')))], ['yahoo', 'yahoo', true]);
+clock += 15_000; calls.length = 0;
+await hub.alarm();
+check('5분 안: 네이버 국내 지수를 다시 부르지 않는다', calls.some(u => u.includes('/domestic/index/')), false);
+route['https://polling.finance.naver.com/api/realtime/domestic/index/'] = NAVER_KR_OPEN;
+clock += 5 * 60_000; calls.length = 0;
+await hub.alarm();
+check('5분 뒤 네이버 다시 → 되면 naver 로', [calls.some(u => u.includes('/domestic/index/')), hub.src.naverKr.mode, hub.src.naverKr.fails], [true, 'naver', 0]);
+check('폴백 값보다 앞선 원천 시각은 덮지 않는다(네이버 11:00:07 < Yahoo 값 시각이면 Yahoo 그대로)',
+  hub.items.kospi.src, Date.parse(NAVER_KR_OPEN.datas[0].localTradedAt) >= Date.parse(new Date(tsec * 1000).toISOString()) ? 'naver' : 'yahoo');
+
+console.log('DO — 종목 폴백 · 하위 요청 상한');
+st = fakeState();
+hub = new LiveHub(st, {});
+await st.ready;
+route = { ...baseRoute(), 'https://polling.finance.naver.com/api/realtime/domestic/stock/': 503 };
+const many = Array.from({ length: 60 }, (_, i) => String(100000 + i));
+await hub.fetch(req(many.join(',')));
+hub.src.naverStock = { fails: 2 };
+calls.length = 0;
+await hub.alarm();
+check('종목 네이버 3번째 실패 → Yahoo 폴백, 한 번 갱신 하위 요청 ≤ 45', [hub.src.naverStock.mode, calls.length <= 45], ['yahoo', true]);
+check('없는 코드만 물어도(빈 목록) 네이버 실패로 세지 않는다', await (async () => {
+  const s = fakeState(); const h = new LiveHub(s, {}); await s.ready;
+  route = baseRoute();
+  await h.fetch(req('999990')); await h.alarm();
+  return [h.src.naverStock.fails, h.src.naverStock.mode];
+})(), [0, 'naver']);
+
+console.log('DO — 고리가 끊기지 않는다 · 장 밖 간격');
+st = fakeState();
+hub = new LiveHub(st, {});
+await st.ready;
+route = {};   // 전부 404
+await hub.fetch(req(''));
+await hub.alarm();
+check('원천 전부 실패해도 다음 alarm 이 걸린다', st.alarm > clock, true);
+check('원천 전부 실패 → 오류 셈', hub.stats.err >= 4, true);
+clock += 3 * 60_000;   // 시청자 2분 넘음, 금 11:04 KST = 국내 장 창
+await hub.alarm();
+check('시청자 없음 + 장 창 → 60초', st.alarm - clock, LIVE_OPEN_MS);
+clock = Date.parse('2026-12-05T03:00:00Z');   // 토요일
+await hub.alarm();
+check('시청자 없음 + 장 밖 → 5분', st.alarm - clock, LIVE_IDLE_MS);
+hub.lastSeen = clock; hub.stats.req = 50_001;
+await hub.alarm();
+check('오늘 DO 요청 5만 넘음 → 15초 대신 30초', st.alarm - clock, LIVE_FAST_SLOW_MS);
+clock = Date.parse('2026-12-04T02:00:07Z');
+
+console.log('Worker 경로');
+const seen = [];
+const stubEnv = (resp) => ({
+  PROXY_LIMITER: { limit: async () => ({ success: true }) },
+  LIVE: { idFromName: n => 'id:' + n, get: id => ({ fetch: async (u, init) => { seen.push([id, String(u), init && init.headers]); return resp(); } }) },
+});
+const wcall = (path, env, headers = {}) => worker.fetch(new Request('https://w.test' + path, { headers: { Origin: 'https://ecom-terminal.pages.dev', ...headers } }), env, { waitUntil() {} });
+let wr = await wcall('/live?k=005930,bad,005930', stubEnv(() => new Response('{"items":{}}', { status: 200, headers: { ETag: '"e1-0"' } })));
+check('DO 로 넘긴 주소: 깨끗한 코드만', seen[0][1], 'https://live/live?k=005930');
+check('DO 이름 main', seen[0][0], 'id:main');
+check('CORS * · ETag 노출 · no-store · ETag', [wr.status, wr.headers.get('Access-Control-Allow-Origin'), wr.headers.get('Access-Control-Expose-Headers'), wr.headers.get('Cache-Control'), wr.headers.get('ETag'), wr.headers.get('X-Content-Type-Options')],
+  [200, '*', 'ETag', 'no-store', '"e1-0"', 'nosniff']);
+wr = await wcall('/live', stubEnv(() => new Response(null, { status: 304, headers: { ETag: '"e1-0"' } })), { 'If-None-Match': '"e1-0"' });
+check('If-None-Match 를 DO 로 넘김 · 접속 주소 지문 재료', seen[1][2], { 'X-Live-Who': '', 'If-None-Match': '"e1-0"' });
+check('304 에도 CORS · ETag', [wr.status, wr.headers.get('Access-Control-Allow-Origin'), wr.headers.get('ETag')], [304, '*', '"e1-0"']);
+wr = await wcall('/live/health?k=005930', stubEnv(() => new Response('{}', { status: 200 })));
+check('헬스는 코드를 넘기지 않는다', seen[2][1], 'https://live/health');
+wr = await wcall('/live', { PROXY_LIMITER: { limit: async () => ({ success: true }) } });
+check('바인딩 없음 → 503 + CORS', [wr.status, wr.headers.get('Access-Control-Allow-Origin'), (await wr.json()).error], [503, '*', 'live_unavailable']);
+wr = await wcall('/live', stubEnv(() => { throw new Error('boom'); }));
+check('DO 실패 → 503', wr.status, 503);
+wr = await wcall('/live', { ...stubEnv(() => new Response('{}')), PROXY_LIMITER: { limit: async () => ({ success: false }) } });
+check('PROXY_LIMITER 초과 → 429', wr.status, 429);
+wr = await worker.fetch(new Request('https://w.test/live', { method: 'OPTIONS', headers: { Origin: 'https://ecom-terminal.pages.dev', 'Access-Control-Request-Headers': 'if-none-match' } }), {}, { waitUntil() {} });
+check('미리 묻기(OPTIONS) → 204 · 머리 * 허용(If-None-Match)', [wr.status, wr.headers.get('Access-Control-Allow-Headers'), wr.headers.get('Access-Control-Allow-Origin')], [204, '*', '*']);
+
+console.log(fails ? `\n실패 ${fails}건` : '\n모두 통과');
+process.exit(fails ? 1 : 0);

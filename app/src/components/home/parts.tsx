@@ -56,7 +56,7 @@ export function ValueRows({ ids, items, watched, onWatch, note }: {
             <Link to={`/i/${encodeURIComponent(id)}`} className="min-w-0 flex-1 flex items-center gap-3 py-3 no-underline">
               <span className="min-w-0 flex-1">
                 <span className="block text-15 font-bold text-ink-1 truncate">{name}</span>
-                {it?.asOf && <span className="block leading-tight"><AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} srcAt={it.srcAt} /></span>}
+                {it?.asOf && <span className="block leading-tight"><AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} srcAt={it.srcAt} live={it.liveBadge} /></span>}
                 {nt && <span className="block mt-0.5 text-13 text-ink-3 line-clamp-1">{nt}</span>}
               </span>
               {v != null && (

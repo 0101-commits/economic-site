@@ -31,6 +31,7 @@
  */
 import { resolveUser, touchSeen, normalizeEntryKey, getOwner, setUserKeyHash, hexEq, _clearUserCache,
   createUser, listUsers, patchUser, rekeyUser, deleteUser, issueBackupKey, migrateOwner, readSeen } from './users.js';
+import { LiveHub as LiveHubBase, handleLive } from './live.js';
 
 // 허용 호스트 — 대시보드가 실제로 호출하는 금융 데이터 출처만.
 const ALLOWED_HOSTS = [
@@ -2497,6 +2498,13 @@ export default {
       if (rl) return rl;
       return handleQuotes(request);
     }
+    // 📡 근실시간 값(GET /live?k= · /live/health) — LiveHub DO 가 원천 시각이 붙은 마지막 값을 든다(cloudflare-worker/live.js).
+    //   공개 시세라 GET_CORS(*), /quotes 와 같은 PROXY_LIMITER(fail-open), Cache-Control: no-store.
+    if (reqUrl.pathname === '/live' || reqUrl.pathname === '/live/health') {
+      const rl = await _rateLimited(env, 'PROXY_LIMITER', request, false);
+      if (rl) return rl;
+      return handleLive(request, env, reqUrl, { ...GET_CORS, ...SECURITY_HEADERS });
+    }
     const target = reqUrl.searchParams.get('url');
 
     // 헬스체크 — 파라미터 없이 호출 시 (프론트 설정 확인용)
@@ -2623,3 +2631,9 @@ export default {
     return resp;
   },
 };
+
+// 📡 LiveHub(Durable Object, wrangler.jsonc durable_objects LIVE) — 본체는 live.js. 장 창만 여기서 정한다:
+//   inMarketHours(KR_HOLIDAYS 반영)의 국내 창(UTC 0~6시) · 미국 창(UTC 13~21시)을 그대로 쓴다(서머타임 양쪽을 덮는 넓은 창).
+export class LiveHub extends LiveHubBase {
+  windows(d) { const on = inMarketHours(d), h = d.getUTCHours(); return { kr: on && h <= 6, us: on && h >= 13 }; }
+}

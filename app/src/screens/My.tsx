@@ -20,6 +20,8 @@ import { benchmark, evaluate, fmtMoney, fmtMoneyChange, fxWhatIf, kstDay, moneyD
 import { useBundleRev, type Sched } from '../lib/bundle'
 import { loadBench, loadMarketData, type MarketData } from '../lib/personal/data'
 import { holdingQuotes } from '../lib/personal/quotes'
+import { liveBadge, overlayQuotes } from '../lib/live'
+import { useLive } from '../lib/liveStore'
 import { newId, storeKey, readLedger, readPortfolio, readPrefs, readSnaps, saveTodaySnap, writeLedger, writePortfolio, type Ledger } from '../lib/personal/store'
 import { holdEdited, holdNamesFixed, syncHoldings, syncSnaps, useSyncStatus } from '../lib/personal/sync'
 import { fixHoldingNames } from '../lib/personal/nameLookup'
@@ -79,8 +81,13 @@ function Holdings() {
   const divs = ledger.filter(l => l.kind === 'div')
   const divToday = divs.filter(l => l.d === today).reduce((a, l) => a + l.amt, 0)
   const divMonth = divs.filter(l => l.d.startsWith(month)).reduce((a, l) => a + l.amt, 0)
-  const { rows, totals } = useMemo(() => evaluate(pf.items, qs ?? md?.quotes ?? new Map(), md?.fx ?? null, divToday), [pf.items, qs, md, divToday])
-  const yahooN = qs && md ? pf.items.filter(it => !md.quotes.has(it.symbol) && qs.has(it.symbol)).length : 0
+  // 국내 보유 종목은 근실시간 값(lib/live.ts)을 얹는다 — 원천 시각이 묶음 시세보다 새로울 때만. 코드만 묻고 수량 · 금액은 싣지 않는다.
+  const krCodes = useMemo(() => pf.items.filter(it => it.market === 'KR').map(it => it.symbol), [pf.items])
+  const lv = useLive(krCodes, krCodes.length > 0)
+  const lq = useMemo(() => overlayQuotes(qs ?? md?.quotes ?? new Map(), pf.items, lv.items, md?.quotes ?? new Map(), md?.quotesAsOf), [qs, md, pf.items, lv])
+  const lvBadge = lq.newest ? liveBadge(lq.newest, lv.at) : null
+  const { rows, totals } = useMemo(() => evaluate(pf.items, lq.quotes, md?.fx ?? null, divToday), [pf.items, lq, md, divToday])
+  const yahooN = qs && md ? pf.items.filter(it => !md.quotes.has(it.symbol) && qs.has(it.symbol) && !lq.live.has(it.symbol)).length : 0
   const rk = useMemo(() => risk(snaps, totals.value), [snaps, totals.value])
 
   // 스냅샷: 시세(묶음 + Yahoo)가 다 들어온 뒤. 시세 없는 종목이 하나라도 있으면 건너뛴다 — 일부 종목만 담긴 날이 끼면
@@ -146,6 +153,7 @@ function Holdings() {
         <h1 className="m-0 text-22 font-bold text-ink-1">내 자산</h1>
         {md?.quotesAsOf && <span className="inline-flex items-center gap-1 text-13 text-ink-3">시세 <AsOfBadge asOf={md.quotesAsOf} state={md.home?.topAmount?.state} liveUntil={md.home?.topAmount?.liveUntil} /></span>}
         {!qs && <span className="text-13 text-ink-3">시세 불러오는 중</span>}
+        {lvBadge && <span className="inline-flex items-center gap-1 text-13 text-ink-3">{`${lq.n}종목`} <AsOfBadge asOf={null} live={lvBadge} /></span>}
         {yahooN > 0 && <span className="text-13 text-ink-3">{`${yahooN}종목은 지연 시세`}</span>}
       </header>
       <HoldNotice onPulled={() => setPf(readPortfolio())} />

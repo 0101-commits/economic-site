@@ -60,9 +60,16 @@ export function asOfText({ asOf, state, liveUntil, srcAt, filled, now = new Date
   return asOfLabel(kind, asOf || '', now, krOpenDay(), marketNow())
 }
 
-export function AsOfBadge({ asOf, state, liveUntil, srcAt, filled, now = new Date(), cell }: {
+export function AsOfBadge({ asOf, state, liveUntil, srcAt, filled, now = new Date(), cell, live }: {
   asOf: string | null | undefined; state?: string; liveUntil?: string | null; srcAt?: string | null; filled?: boolean; now?: Date; cell?: boolean
+  /** 근실시간 값을 얹은 칸(lib/live.ts liveBadge): 「실시간 14:03:21」 · 「3분 지연」 — 있으면 그 글이 배지다.
+   *  칸 시각(cell, 띠 카드 — 작은 차트와 한 줄을 나눠 쓴다)에선 「실시간」 말을 빼고 시각만(장 상태 줄이 이미 말한다, 온 글은 title). */
+  live?: string
 }) {
+  if (live) {
+    const shown = cell && live.startsWith('실시간 ') ? live.slice(4) : live
+    return <span className={`num text-12 ${live.endsWith('지연') ? 'text-warn' : 'text-ink-3'}`} title={shown !== live ? live : undefined}>{shown}</span>
+  }
   const fromState = kindFromState(state, liveUntil, now)
   if (fromState === null) return null
   const kind = fromState ?? (asOf ? asOfKind(asOf, now, { filled }) : filled ? 'filled' : null)

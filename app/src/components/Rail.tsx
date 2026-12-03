@@ -19,6 +19,8 @@ import { loadRootJson } from '../lib/personal/data'
 import { batchQuotes, quoteItem, rowItem } from '../lib/personal/quotes'
 import { KEYS, readRecent, type Recent } from '../lib/personal/store'
 import { useWatch } from '../lib/watch'
+import { isLiveKey, overlayMap } from '../lib/live'
+import { useLive } from '../lib/liveStore'
 import { AsOfBadge, Pill } from './ui'
 import { LevelPill } from './personal/bits'
 
@@ -29,8 +31,9 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
  * 종목 = 묶음 행(홈 거래대금과 같은 날 값만 — 지난 상승 · 하락 목록 값을 오늘 값처럼 두지 않는다) → 없으면 /quotes(batchQuotes), 이름은 묶음 행 → 상장 목록.
  * names = 부르는 쪽이 이미 아는 종목 이름(뉴스 묶음 names) — 그 종목엔 상장 목록(92KB)을 받지 않는다.
  * 묶음을 다시 읽으면(rev) 다시 찾는다. 검색은 글자마다 목록이 바뀌므로 250ms 모아서 한 번. 못 찾은 id 는 결과에 없다.
+ * withLive = 근실시간 값(lib/live.ts)을 얹는다 — 관심 · 최근 본 칸만 켠다(그 국내 종목 코드를 /live 로 묻는다). 검색 · 뉴스 칩은 끈다.
  */
-export function useItems(ids: string[], names?: Record<string, string>): Map<string, StripItem> {
+export function useItems(ids: string[], names?: Record<string, string>, withLive = false): Map<string, StripItem> {
   const rev = useBundleRev()
   const key = [...new Set(ids)].join(',')
   const [got, setGot] = useState(() => new Map<string, StripItem>())
@@ -65,7 +68,8 @@ export function useItems(ids: string[], names?: Record<string, string>): Map<str
     }, 250)
     return () => { live = false; clearTimeout(t) }
   }, [key, rev])
-  return got
+  const lv = useLive(key.split(','), withLive && key.split(',').some(isLiveKey))
+  return useMemo(() => (withLive ? overlayMap(got, lv.items, lv.at) : got), [got, lv, withLive])
 }
 
 /** 값 · 등락 두 줄(오른쪽 정렬) — 관심 · 최근 본 · 검색 행. 값이 없으면 그리지 않는다. 등락률이 없는 칸(금리)은 변화량. */
@@ -186,7 +190,7 @@ function ItemList({ rows }: { rows: { key: string; label: string; to?: string; h
           <>
             <span className="min-w-0 flex-1">
               <span className="block text-13 text-ink-1 [overflow-wrap:anywhere]">{r.label}</span>
-              {r.item?.asOf && <span className="block leading-tight"><AsOfBadge asOf={r.item.asOf} state={r.item.state} liveUntil={r.item.liveUntil} srcAt={r.item.srcAt} /></span>}
+              {r.item?.asOf && <span className="block leading-tight"><AsOfBadge asOf={r.item.asOf} state={r.item.state} liveUntil={r.item.liveUntil} srcAt={r.item.srcAt} live={r.item.liveBadge} /></span>}
             </span>
             <ValueCell item={r.item} />
           </>
@@ -205,7 +209,7 @@ function ItemList({ rows }: { rows: { key: string; label: string; to?: string; h
 
 function WatchTab() {
   const watch = useWatch()
-  const items = useItems(watch.ids)
+  const items = useItems(watch.ids, undefined, true)
   if (!watch.ids.length) return <Empty>별을 누른 지표 · 종목이 여기에 모입니다.</Empty>
   return <ItemList rows={watch.ids.map(id => ({ key: id, to: `/i/${id}`, label: items.get(id)?.short || items.get(id)?.label || id, item: items.get(id) }))} />
 }
@@ -216,7 +220,7 @@ function RecentTab() {
   const [list, setList] = useState<Recent[]>(readRecent)
   useEffect(() => { setList(readRecent()) }, [pathname])
   const idOf = (r: Recent) => (r.to.startsWith('/i/') ? decodeURIComponent(r.to.slice(3)) : '')
-  const items = useItems(list.map(idOf).filter(Boolean))
+  const items = useItems(list.map(idOf).filter(Boolean), undefined, true)
   if (!list.length) return <Empty>상세를 연 지표 · 종목이 여기에 남습니다(이 기기에만).</Empty>
   return (
     <ItemList rows={list.map(r => {

@@ -57,7 +57,7 @@ export default function Home() {
   const { linked } = useSyncStatus()
   // 관심 줄 값: 지표 = 지표 사전 · 묶음, 종목 = 묶음 행 → /quotes(오른쪽 패널 · 검색 · 관심 탭과 같은 길)
   const watchIds = watch.ids.slice(0, HOME_WATCH)
-  const items = useItems(watchIds)
+  const items = useItems(watchIds, undefined, true)
 
   if (err) return <p className="m-0 text-15 text-ink-2">자료를 불러오지 못했습니다.</p>
   if (!home) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>

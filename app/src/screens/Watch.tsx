@@ -94,7 +94,7 @@ export default function Watch() {
 
   const baseIds = g === 'recent' ? recentIds : g === 'all' ? seen : group ? group.ids : g.startsWith('sys:') ? sysIds[g.slice(4) as Sys] : []
   const sugg = (home?.topAmount?.items ?? []).filter(x => !watch.has(x.code)).slice(0, 3).map(x => x.code)
-  const items = useItems([...seen, ...recentIds, ...baseIds, ...sugg])
+  const items = useItems([...seen, ...recentIds, ...baseIds, ...sugg], undefined, true)
 
   const today = kstDay()
   const reasons = (home as (HomeBundle & { reasons?: unknown }) | null)?.reasons
