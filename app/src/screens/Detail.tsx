@@ -17,6 +17,7 @@ import { TrigPill, asOfText, btn, trigValue } from '../components/lens/parts'
 import type { LensBundle, LensChain } from '../components/lens/model'
 import { NewsPanel } from '../components/market/parts'
 import { BellPanel, FlowPanel, Related, useCmp } from '../components/detail/parts'
+import { FlowsHeader, FlowsPanels, useFlowsView } from '../components/detail/InvestorFlows'
 import StockDetail from '../components/detail/Stock'
 import { ReadBig, ReadLines, ReleasesChart } from '../components/market/read'
 import { readName, readPts, refLabel, releasedLabel } from '../lib/read'
@@ -52,6 +53,7 @@ function IndicatorDetail({ id }: { id: string }) {
   const [got, setGot] = useState<Got | null>(null)
   const [cmp, setCmp, cmpGot] = useCmp(id)
   const rev = useBundleRev()
+  const fv = useFlowsView(id)   // 투자자별 순매수(flow_*)만 값 — 전용 머리 · 막대 차트 · 날짜별 표
   useEffect(() => setGot(null), [id])   // 다른 지표로 가면 「불러오는 중」부터, 다시 읽기(rev)는 보던 화면 위에 바꿔 낀다
   useEffect(() => {
     let live = true
@@ -90,7 +92,9 @@ function IndicatorDetail({ id }: { id: string }) {
   const name = rd ? readName({ label: reg?.label ?? item!.label, short: reg?.short, country: item?.country, read: rd }) : reg?.label ?? item!.label
   const decimals = reg?.decimals ?? item?.decimals ?? 2
   const scale = item?.scale ?? reg?.scale
-  const unitShown = shownUnit({ id, scale, unit: item?.unit ?? reg?.unit })
+  const unitRaw = item?.unit ?? reg?.unit
+  // 값 옆 단위: scale · % 지표는 종전대로(shownUnit), 나머지는 묶음 · 사전 단위를 붙인다. $ · 원 · 엔 같은 통화 기호와 긴 설명(「지수 (2020=100)」)은 이름 · 아래 「단위」 줄이 말한다.
+  const unitShown = shownUnit({ id, scale, unit: unitRaw }) ?? (unitRaw && unitRaw.length <= 4 && !['$', '원', '엔', '€', '위안'].includes(unitRaw) ? unitRaw : undefined)
   const v = scaled(item?.value, scale), c = scaled(item?.change, scale)
   const pts = series ? scaledPts(series, scale) : undefined
   const lens = got.lens, t = lens?.t
@@ -110,7 +114,7 @@ function IndicatorDetail({ id }: { id: string }) {
           <h1 className="m-0 text-22 font-bold text-ink-1">{name}</h1>
           <WatchStar on={watch.has(id)} onToggle={() => watch.toggle(id)} label={name} />
         </div>
-        {rd ? (
+        {fv ? <FlowsHeader fv={fv} /> : rd ? (
           <div className="flex flex-col gap-1">
             <span className="text-13 text-ink-2"><b className="num text-ink-1">{refLabel(rd.ref)}</b>{rd.released && <span className="ml-2 num text-ink-3">{releasedLabel(rd.released)}</span>}</span>
             <ReadBig r={rd} size="L" />
@@ -128,7 +132,7 @@ function IndicatorDetail({ id }: { id: string }) {
       </header>
 
       <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
-        {rd ? (
+        {fv ? <FlowsPanels fv={fv} className="pc:col-span-8" /> : rd ? (
           <div className="pc:col-span-8 flex flex-col gap-4">
             <FlowPanel name={name} short={name} pts={readPts(rd)} decimals={rd.main.dec} value={rd.main.value}
               title={`흐름 · ${rd.main.short || name}`} noRange limit={limit} cmp={null} onCmpOff={() => setCmp('')} />
@@ -137,7 +141,7 @@ function IndicatorDetail({ id }: { id: string }) {
               title={`원자료${reg?.unit ? ` · ${reg.unit}` : ''}`} cmp={cmpGot} onCmpOff={() => setCmp('')} />
           </div>
         ) : (
-          <FlowPanel className="pc:col-span-8" name={name} short={reg?.short} pts={pts ?? []} decimals={decimals} value={v}
+          <FlowPanel className="pc:col-span-8" name={name} short={reg?.short} pts={pts ?? []} decimals={decimals} value={v} unit={unitShown}
             base={v != null && c != null ? { value: v - c, label: '전일' } : null} limit={limit} cmp={cmpGot} onCmpOff={() => setCmp('')} />
         )}
 

@@ -349,3 +349,39 @@ def test_cross_check_prefers_krx_over_toss(monkeypatch):
     assert cc["2026-10-29"]["ref"] == "krx" and cc["2026-10-29"]["gross"]              # 진짜 어긋난 날만 잡힌다
     out2 = _align(monkeypatch, toss, None, recent, {}, krx=[], days=2, backfill=0)
     assert all(c.get("ref") == "toss" for c in out2["crossCheck"] if "ref" in c)      # KRX 가 없을 때만 토스
+
+
+def _kq_patch(monkeypatch, recent, day_table):
+    import fetch_data as fd
+    calls = []
+
+    def daily(market, **k):
+        calls.append(("daily", market))
+        if recent is None:
+            raise OSError("HTTP Error 410")
+        return [dict(r) for r in recent]
+
+    def day(market, bd, timeout=10):
+        calls.append(("day", market, bd))
+        return day_table.get(bd) and dict(day_table[bd])
+    monkeypatch.setattr(inf, "naver_daily", daily)
+    monkeypatch.setattr(inf, "naver_day", day)
+    return fd, calls
+
+
+def test_kosdaq_refreshes_recent_and_backfills_newest_first_capped(monkeypatch):
+    table = {f"2026-09-{d:02d}".replace("-", ""): _r(f"2026-09-{d:02d}", d, d, -d) for d in (14, 15, 16)}
+    fd, calls = _kq_patch(monkeypatch, [_r("2026-09-17", 1, 2, 3)], table)
+    out = fd._investor_kosdaq(None, ["2026-09-14", "2026-09-15", "2026-09-16", "2026-09-17"], backfill=2)
+    assert [r["date"] for r in out["daily"]] == ["2026-09-15", "2026-09-16", "2026-09-17"]   # 최신부터 2개만
+    assert all(r["src"] == "naver" for r in out["daily"])
+    assert out["unit"] == "억원" and out["market"] == "KOSDAQ"
+    assert all(c[1] == "KOSDAQ" for c in calls)
+
+
+def test_kosdaq_keeps_previous_rows_when_naver_fails(monkeypatch):
+    prev = {"daily": [_r("2026-09-16", 5, 6, 7, src="naver")], "lastFetched": "old"}
+    fd, _ = _kq_patch(monkeypatch, None, {})
+    out = fd._investor_kosdaq(prev, ["2026-09-16", "2026-09-17"])
+    assert out["daily"] == prev["daily"] and out["lastFetched"] == "old"
+    assert fd._investor_kosdaq(None, ["2026-09-17"]) is None
