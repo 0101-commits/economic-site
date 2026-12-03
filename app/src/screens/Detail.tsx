@@ -116,7 +116,7 @@ function IndicatorDetail({ id }: { id: string }) {
           <>
             <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
               <NumBlock value={v} decimals={decimals} chg={item?.change !== undefined ? c : undefined} pct={item?.changePct} size="L" unit={unitShown} />
-              <AsOfBadge asOf={item?.asOf} state={item?.state} liveUntil={item?.liveUntil} />
+              <AsOfBadge asOf={item?.asOf} state={item?.state} liveUntil={item?.liveUntil} srcAt={item?.srcAt} />
             </div>
             {reg?.unit && !unitShown && <p className="m-0 text-13 text-ink-3">단위 {reg.unit}</p>}
           </>

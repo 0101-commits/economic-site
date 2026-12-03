@@ -1,7 +1,7 @@
 // 자가검사: npm test --prefix app — 묶음 다시 읽기 판정(nextAt 일정 · 장중 5분 · 탭 복귀) · 바뀐 묶음 고르기 · 첫 화면 보관 만료 · 판 이름 · 매매중단 배너 한 줄
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { AWAY_MS, buildOf, changedBundles, haltLine, homeCacheFrom, inSession, HOME_CACHE_MS, POLL_MS, reloadDue, TICK_MS, waitMs, type Halt } from './refresh.ts'
+import { AWAY_MS, buildOf, changedBundles, haltLine, homeCacheFrom, inKrSession, inSession, HOME_CACHE_MS, pollEvery, POLL_KR_MS, POLL_MS, reloadDue, TICK_MS, waitMs, type Halt } from './refresh.ts'
 import type { Market } from './format.ts'
 
 const at = (s: string) => Date.parse(s)
@@ -30,24 +30,40 @@ test('inSession: 묶음 market 이 있으면 그 개장 · 마감 칸으로, 마
   assert.equal(on('2026-10-09T20:00:00+09:00', { state: 'closed', label: '장마감', us: { state: 'open' } }), true)
 })
 
-test('reloadDue: nextAt + 30초에 읽고, 그 뒤에도 새 묶음이 없으면 5분마다', () => {
+test('reloadDue: nextAt(칸 + 90초)에 곧바로 읽고, 보이는 동안 국내 장중 1분 · 그 밖 5분마다', () => {
   const last = at('2026-10-14T14:36:00+09:00'), nextAt = '2026-10-14T14:41:30+09:00'
-  assert.equal(reloadDue(at('2026-10-14T14:41:59+09:00'), last, { nextAt, market: MK }), false)
-  assert.equal(reloadDue(at('2026-10-14T14:42:00+09:00'), last, { nextAt, market: MK }), true)
-  // 14:42 에 읽었는데 meta 가 그대로(nextAt 이 지남) — 5분 규칙. 나올 묶음이 늦을 뿐이라 장 밖에서도 센다
-  const read = at('2026-10-14T14:42:00+09:00')
-  assert.equal(reloadDue(read + POLL_MS - 1000, read, { nextAt, market: MK }), false)
-  assert.equal(reloadDue(read + POLL_MS, read, { nextAt, market: MK }), true)
-  // 장 밖: 다음 크론 런(:07 + 2분)을 nextAt 이 알려 준다 — 장중 판정과 상관없이 그때 읽는다
-  const night = at('2026-10-14T20:10:00+09:00')
-  assert.equal(reloadDue(at('2026-10-14T21:09:29+09:00'), night, { nextAt: '2026-10-14T21:09:00+09:00', market: MK }), false)
-  assert.equal(reloadDue(at('2026-10-14T21:09:30+09:00'), night, { nextAt: '2026-10-14T21:09:00+09:00', market: MK }), true)
+  // 마지막으로 읽은 직후 — 1분이 안 지났고 nextAt 도 아직: 안 읽는다
+  assert.equal(reloadDue(last + POLL_KR_MS - 1000, last, { nextAt, market: MK }), false)
+  // 국내 장중은 nextAt 을 기다리지 않고 1분마다 meta 를 본다(일찍 끝난 런을 늦게 보지 않게)
+  assert.equal(reloadDue(last + POLL_KR_MS, last, { nextAt, market: MK }), true)
+  // 방금 읽었고 nextAt 이 곧: nextAt 에 딱 읽는다(30초 덧붙이지 않는다)
+  const r2 = at('2026-10-14T14:41:00+09:00')
+  assert.equal(reloadDue(at('2026-10-14T14:41:29+09:00'), r2, { nextAt, market: MK }), false)
+  assert.equal(reloadDue(at('2026-10-14T14:41:30+09:00'), r2, { nextAt, market: MK }), true)
+  // nextAt 이 지났는데 meta 가 그대로 — 계속 1분마다(국내 장중)
+  const read = at('2026-10-14T14:41:30+09:00')
+  assert.equal(reloadDue(read + POLL_KR_MS - 1000, read, { nextAt, market: MK }), false)
+  assert.equal(reloadDue(read + POLL_KR_MS, read, { nextAt, market: MK }), true)
+  // 국내 장 밖(미국장 · 밤)은 5분 — nextAt 이 멀면 그때까지 5분마다만 본다
+  const night = at('2026-10-14T20:10:00+09:00'), farAt = '2026-10-14T21:09:00+09:00'
+  assert.equal(reloadDue(night + POLL_MS - 1000, night, { nextAt: farAt, market: MK }), false)
+  assert.equal(reloadDue(night + POLL_MS, night, { nextAt: farAt, market: MK }), true)
+  assert.equal(reloadDue(at('2026-10-14T21:09:00+09:00'), at('2026-10-14T21:07:00+09:00'), { nextAt: farAt, market: MK }), true)   // nextAt 에는 곧바로
+  assert.equal(reloadDue(at('2026-10-14T21:08:59+09:00'), at('2026-10-14T21:07:00+09:00'), { nextAt: farAt, market: MK }), false)
+})
+
+test('pollEvery · inKrSession: 국내 장중만 1분, 미국장 · 휴장 · 밤은 5분', () => {
+  assert.equal(pollEvery(at('2026-10-14T10:00:00+09:00'), MK), POLL_KR_MS)
+  assert.equal(pollEvery(at('2026-10-14T15:35:00+09:00'), MK), POLL_KR_MS)   // 마감 뒤 10분(종가 묶음)
+  assert.equal(pollEvery(at('2026-10-14T23:00:00+09:00'), MK), POLL_MS)      // 미국장은 국내 장중이 아니다
+  assert.equal(pollEvery(at('2026-10-09T10:00:00+09:00'), HOLIDAY), POLL_MS)
+  assert.equal(inKrSession(new Date('2026-10-10T10:00:00+09:00')), false)    // 토
 })
 
 test('reloadDue: 숨었다 돌아오면 읽을 때가 지났을 때 곧바로(nextAt 이 있으면 30분 규칙 대신)', () => {
   const last = at('2026-10-14T14:36:00+09:00'), nextAt = '2026-10-14T14:41:30+09:00'
   assert.equal(reloadDue(at('2026-10-14T14:45:00+09:00'), last, { nextAt, hiddenFor: 8 * 60_000 }), true)
-  assert.equal(reloadDue(at('2026-10-14T14:40:00+09:00'), last, { nextAt, hiddenFor: 3 * 60_000 }), false)   // 아직 그때가 아니다
+  assert.equal(reloadDue(at('2026-10-14T14:36:30+09:00'), last, { nextAt, hiddenFor: 30_000 }), false)   // 읽은 지 1분 안 · nextAt 도 아직
 })
 
 test('inSession: 한국 정규장 09:00~15:30 KST 평일', () => {
@@ -68,20 +84,20 @@ test('inSession: 미국 정규장 09:30~16:00 뉴욕 — 서머타임은 시간�
   assert.equal(inSession(new Date('2026-10-10T23:30:00+09:00')), false)   // 토 10:30 EDT
 })
 
-test('reloadDue: nextAt 이 없는 옛 meta 는 종전대로 — 장중 5분, 탭 복귀는 30분 넘게 숨었을 때 장과 상관없이', () => {
+test('reloadDue: nextAt 이 없는 옛 meta 는 종전대로 — 국내 장중 1분, 탭 복귀는 30분 넘게 숨었을 때 장과 상관없이', () => {
   const open = at('2026-10-09T10:00:00+09:00'), night = at('2026-10-09T20:00:00+09:00'), sat = at('2026-10-10T20:00:00+09:00')
   assert.equal(reloadDue(open, open - POLL_MS), true)
-  assert.equal(reloadDue(open, open - POLL_MS + 1000), false)
+  assert.equal(reloadDue(open, open - POLL_KR_MS + 1000), false)   // 국내 장중은 1분
   assert.equal(reloadDue(night, night - 3 * 3600_000), false)
   assert.equal(reloadDue(sat, sat - 3 * 3600_000, { hiddenFor: AWAY_MS + 1 }), true)
   assert.equal(reloadDue(sat, sat - 3 * 3600_000, { hiddenFor: AWAY_MS }), false)
-  assert.equal(reloadDue(open, open - POLL_MS * 3, { hiddenFor: 60_000 }), true)   // 장중이면 돌아온 순간 5분 규칙으로 곧바로
+  assert.equal(reloadDue(open, open - POLL_MS * 3, { hiddenFor: 60_000 }), true)   // 장중이면 돌아온 순간 곧바로
   assert.equal(reloadDue(open, open - POLL_MS, { market: HOLIDAY }), false)        // 묶음이 휴장이라 하면 평일 낮이어도 읽지 않는다
 })
 
-test('waitMs: nextAt + 30초가 1분 안이면 딱 그때, 아니면 1분 뒤 다시 본다', () => {
+test('waitMs: nextAt 이 1분 안이면 딱 그때, 아니면 1분 뒤 다시 본다', () => {
   const nextAt = '2026-10-14T14:41:30+09:00'
-  assert.equal(waitMs(at('2026-10-14T14:41:45+09:00'), nextAt), 15_000)
+  assert.equal(waitMs(at('2026-10-14T14:41:15+09:00'), nextAt), 15_000)
   assert.equal(waitMs(at('2026-10-14T14:38:00+09:00'), nextAt), TICK_MS)
   assert.equal(waitMs(at('2026-10-14T14:43:00+09:00'), nextAt), TICK_MS)   // 지났다
   assert.equal(waitMs(at('2026-10-14T14:43:00+09:00'), undefined), TICK_MS)

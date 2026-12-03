@@ -6558,6 +6558,24 @@ def fetch_kis_stock_movers(top_n=10):
     return [], []
 
 
+def _yf_src_at(ticker, now=None):
+    """Yahoo 가 값을 매긴 시각(chart meta regularMarketTime) → KST ISO. 모르거나 미래(시계 어긋남 5분 초과)면 None.
+    fast_info 가 이미 받아 둔 메타라 추가 호출이 없다(실패해도 값 수집은 그대로)."""
+    try:
+        t = ticker.history_metadata.get("regularMarketTime")
+        if isinstance(t, (int, float)):
+            t = datetime.fromtimestamp(t, tz=timezone.utc)
+        if not isinstance(t, datetime):
+            return None
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=KST)
+        if t > (now or datetime.now(KST)) + timedelta(minutes=5):
+            return None
+        return t.astimezone(KST).isoformat(timespec="seconds")
+    except Exception:                                      # noqa: BLE001 — 시각을 몰라도 값은 쓴다
+        return None
+
+
 def fetch_yf(symbol):
     try:
         ticker = yf.Ticker(symbol)
@@ -6574,7 +6592,11 @@ def fetch_yf(symbol):
             change_pct = round((price - prev) / prev * 100, 2)
         else:
             change_pct = 0.0
-        return {"price": round(float(price), 2), "change": change_pct}
+        out = {"price": round(float(price), 2), "change": change_pct}
+        src_at = _yf_src_at(ticker)                    # 소스 시각(srcAt) — 번들이 「실시간」 판정에 쓴다. 모르면 칸을 싣지 않는다
+        if src_at:
+            out["srcAt"] = src_at
+        return out
     except Exception as e:
         log(f"[yfinance] {symbol} 오류: {e}")
         return None
@@ -7381,6 +7403,10 @@ def build_data():
                 if old and abs(q["price"] / old - 1) < 0.05:
                     data["fx"][pair]["rate"] = round(float(q["price"]), 2)
             data["fx"][pair]["change"] = chg
+            if q and q.get("srcAt") and q.get("price") and pair != "EURUSD" and data["fx"][pair].get("rate") == round(float(q["price"]), 2):
+                data["fx"][pair]["srcAt"] = q["srcAt"]   # 값을 Yahoo 로 바꾼 칸만 — er-api 값(EURUSD 는 change 만 갱신)이 남았으면 Yahoo 시각을 붙이지 않는다
+            else:
+                data["fx"][pair].pop("srcAt", None)
             log(f"[FX] {pair}: {data['fx'][pair]['rate']} ({chg:+.2f}%)")
         # 교차 환율(EURKRW/JPYKRW)도 라이브 USDKRW 기준으로 재계산해 일관성 유지
         usdkrw = data["fx"].get("USDKRW", {}).get("rate")
@@ -7465,6 +7491,9 @@ def build_data():
             if _name not in data["indices"] and _e and _e.get("asOf") == _today \
                     and _e.get("price"):
                 data["indices"][_name] = {"price": _e["price"], "change": _e.get("change", 0.0)}
+                _snap_at = (_toss_snapshot(max_age_hours=12) or {}).get("generatedAt")
+                if _snap_at:
+                    data["indices"][_name]["srcAt"] = _snap_at     # 스냅샷을 만든 시각 = 토스 값의 시각
                 data["sources"].setdefault("indices_kr", "토스증권 Open API (PC 스냅샷)")
                 log(f"[TOSS] {_name} — PC 스냅샷 사용({_e['price']}, {_e.get('change', 0):+.2f}%)")
 
@@ -10399,6 +10428,10 @@ def build_light_data():
         if price_too:
             node[field] = q["price"]
         node["change"] = q["change"]
+        if q.get("srcAt") and price_too:
+            node["srcAt"] = q["srcAt"]
+        elif price_too:
+            node.pop("srcAt", None)      # 새 값인데 시각을 모르면 옛 시각을 남기지 않는다
         node.pop("stale", None)          # 새 시세가 들어왔다 — 풀 런이 남긴 '직전 값 보존' 표식 해제
         node.pop("staleSince", None)
         updated[0] += 1
@@ -10453,6 +10486,10 @@ def _apply_naver_kr_indices(d):
         node = ind.get(name) if isinstance(ind.get(name), dict) else {}
         old = node.get("change")
         node.update({"price": round(q["value"], 2), "change": round(q["changePct"], 2)})
+        if q.get("asOf"):
+            node["srcAt"] = q["asOf"]                          # 네이버 localTradedAt(KST) — 번들 live asOf 가 수집 시각 대신 쓴다
+        else:
+            node.pop("srcAt", None)
         ind[name] = node
         d.setdefault("sources", {})["indices_kr_live"] = "네이버 증권 실시간(공식 전날 종가 대비)"
         if old is not None and abs(float(old) - q["changePct"]) > 0.3:

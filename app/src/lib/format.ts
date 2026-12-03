@@ -88,6 +88,23 @@ export function asOfKind(asOf: string | number | Date, now: Date = new Date(), o
 }
 
 /**
+ * 소스 시각(srcAt — 수집기가 네이버 · Yahoo · 토스에서 받은 값의 시각)이 있는 live 칸: 90초 안이면 「실시간」, 아니면 「N분 지연」.
+ * 묶음은 2~3분마다 새로 나오므로 값을 받은 직후에도 소스 시각은 이미 1분쯤 지났다 — 90초를 넘기면 지연이라 부른다(1분 미만은 1분).
+ */
+export const LIVE_SRC_MS = 90_000
+// 5분 안은 묶음 길(수집 2분 30초 간격 + 전달)의 나이라 원천 지연이 아니다 — 「HH:MM 값」으로 시각만 보인다.
+// 5분을 넘으면 원천 자체가 늦은 값(선물 10분, VIX 15분 등)이라 「N분 지연」.
+export const SRC_DELAY_MS = 5 * 60_000
+export function liveSrcLabel(srcAt: string | null | undefined, now: Date = new Date()): { text: string; late: boolean } | null {
+  const t = srcAt ? parseAsOf(srcAt).getTime() : NaN
+  if (Number.isNaN(t)) return null
+  const age = now.getTime() - t
+  if (age < LIVE_SRC_MS) return { text: '실시간', late: false }
+  if (age < SRC_DELAY_MS) return { text: `${KST_HM.format(new Date(t))} 값`, late: false }
+  return { text: `${Math.max(1, Math.round(age / 60_000))}분 지연`, late: true }
+}
+
+/**
  * 묶음(scripts/build_bundles.py)이 이미 판정한 상태 → 배지 갈래. 묶음에 state 가 있으면 그것이 단일 원천이고
  * asOfKind 는 data.json 폴백에서만 쓴다. missing(자료 없음)은 배지 대신 값 자리의 '—' 가 말한다.
  */

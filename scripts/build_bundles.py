@@ -476,8 +476,18 @@ class Quotes:
         self.toss = toss or {}
         self._cache = {}
 
-    def _spot_time(self, ind_id, value):
-        """시세 값의 시각 — KR 지수가 토스 PC 스냅샷 값이면 그 스냅샷 시각, 아니면 data.json 수집 시각."""
+    def _src_at(self, leaf):
+        """수집기가 칸에 적어 둔 소스 시각(srcAt — 네이버 localTradedAt · Yahoo regularMarketTime · 토스 스냅샷). 없거나 미래(5분 초과)면 None."""
+        t = _iso_dt((leaf or {}).get("srcAt"))
+        if t is None or t > self.clock.now + dt.timedelta(minutes=5):
+            return None
+        return min(t, self.clock.now)
+
+    def _spot_time(self, ind_id, value, leaf=None):
+        """시세 값의 시각 — 소스 시각(srcAt)이 있으면 그것, 아니면 KR 지수가 토스 PC 스냅샷 값일 때 그 스냅샷 시각, 아니면 data.json 수집 시각."""
+        src = self._src_at(leaf)
+        if src:
+            return src
         if ind_id in ("kospi", "kosdaq"):
             snap = (self.toss.get("indices") or {}).get(ind_id.upper()) or {}
             if snap.get("price") == value and _iso_dt(self.toss.get("generatedAt")):
@@ -543,7 +553,7 @@ class Quotes:
                     age = (self.clock.now - self.updated).total_seconds() / 60 if self.updated else None
                     state = freshness(age, False, off_day)
             else:
-                t = self._spot_time(ind_id, value)
+                t = self._spot_time(ind_id, value, leaf)
                 basis = t
                 # 장이 닫혔고 값이 그 세션 마감 뒤에 확인된 것이면 나이는 수집 시각으로 잰다 — 토스 스냅샷은
                 # 값이 그대로면 시각을 올리지 않아 저녁·주말 내내 '지연'으로 오판했다(검토 2026-10-01).
@@ -556,6 +566,8 @@ class Quotes:
                     as_of = t.isoformat(timespec="seconds")
                     # 묶음은 만든 순간의 판정이다 — 화면은 이 시각이 지나면 '실시간'을 내려야 한다
                     out["liveUntil"] = (t + dt.timedelta(minutes=LIVE_MIN)).isoformat(timespec="seconds")
+                    if self._src_at(leaf):
+                        out["srcAt"] = as_of           # 소스가 값을 매긴 시각 — 화면이 「실시간」(90초 안) · 「N분 지연」을 가른다
                 elif kept:
                     as_of = None                               # 되살린 값의 원래 시각은 모른다(keptSince 만 안다)
                 elif kind == "kr" and t is not self.updated:
@@ -1635,20 +1647,27 @@ def worker_window(t, kr_holidays):
     return 13 <= u.hour <= 21
 
 
-# 크론 칸 → 사이트에 올라오기까지(수집 · 커밋 · Pages 배포). 2026-10-14 실측 경량 수집 중앙값 38초 + 배포 37초 + 깨움 · 대기 → 약 3분
-NEXT_ARRIVE_S = 180
+# 크론 칸 → 사이트에 올라오기까지(수집 · 커밋 · 저장소 직송). 경량 런 끝 중앙값 65초 · p90 118초(2026-12 실측) → 칸 + 90초.
+# 화면은 이 시각에 meta.json 을 읽고(LAG 없음), 그 뒤에도 국내 장중 1분 · 그 밖 5분마다 본다(app/src/lib/refresh.ts).
+NEXT_ARRIVE_S = 90
+
+
+def pre_open_slot(t, kr_holidays):
+    """Worker preOpenKey 와 같은 칸 — 한국 영업일 08:55 · 21:55 KST 경량 런(개장 직전). :56 은 드롭 보강이라 칸으로 세지 않는다."""
+    k = t.astimezone(KST)
+    return (k.hour, k.minute) in ((8, 55), (21, 55)) and k.weekday() < 5 and k.date().isoformat() not in kr_holidays
 
 
 def next_at(now, kr_holidays=frozenset()):
-    """다음 묶음이 사이트에 올라올 것으로 보는 시각(meta.nextAt). Worker 크론을 따른다 — 창 안은 다음 5분 칸(경량 런),
-    창 밖은 매시 :07 풀 · :35 경량 중 먼저, 둘 다 + NEXT_ARRIVE_S. 국내 창이 15:59 까지라 장 마감 뒤 15:35 칸이 들어간다."""
+    """다음 묶음이 사이트에 올라올 것으로 보는 시각(meta.nextAt). Worker 크론을 따른다 — 장중 창은 5분 칸 안 :0 · :3 분(경량 런 2회),
+    창 밖은 매시 :07 풀 · :35 경량 · 개장 직전 08:55 · 21:55 KST 중 먼저, 각각 + NEXT_ARRIVE_S. 국내 창이 15:59 까지라 장 마감 뒤 15:35 칸이 들어간다."""
     t = now.replace(second=0, microsecond=0)
     for _ in range(61):                                   # 창 밖에서도 :07 · :35 가 한 시간에 두 번 — 61분 안에 반드시 걸린다
         t += dt.timedelta(minutes=1)
         if worker_window(t, kr_holidays):
-            if t.minute % 5 == 0:
+            if t.minute % 5 in (0, 3):
                 return (t + dt.timedelta(seconds=NEXT_ARRIVE_S)).astimezone(KST).isoformat(timespec="seconds")
-        elif t.minute in (7, 35):
+        elif t.minute in (7, 35) or pre_open_slot(t, kr_holidays):
             return (t + dt.timedelta(seconds=NEXT_ARRIVE_S)).astimezone(KST).isoformat(timespec="seconds")
     return None
 

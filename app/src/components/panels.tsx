@@ -20,7 +20,7 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
  * 접기는 브라우저 기본 details 다(data-panel-fold = 첫 그림 접힘 0 게이트 tests/ui/foldzero.mjs 의 표식).
  * 본문은 칸막이(ui.tsx Boundary) 안에 있다 — 본문이 그리다 오류를 내도 머리와 다른 패널은 남는다(과제 10).
  */
-export function Panel({ title, icon: Icon, unit, source, asOf, state, liveUntil, tools, fold, className = '', children }: {
+export function Panel({ title, icon: Icon, unit, source, asOf, state, liveUntil, srcAt, tools, fold, className = '', children }: {
   title: ReactNode
   icon?: LucideIcon
   unit?: string
@@ -28,6 +28,7 @@ export function Panel({ title, icon: Icon, unit, source, asOf, state, liveUntil,
   asOf?: string | null
   state?: string
   liveUntil?: string | null
+  srcAt?: string | null
   tools?: ReactNode
   fold?: boolean
   className?: string
@@ -44,7 +45,7 @@ export function Panel({ title, icon: Icon, unit, source, asOf, state, liveUntil,
         <span className="flex flex-wrap items-center gap-x-2 text-12 text-ink-3">
           {unit && <span>{unit}</span>}
           {source && <span>{source}</span>}
-          <AsOfBadge asOf={asOf} state={state} liveUntil={liveUntil} />
+          <AsOfBadge asOf={asOf} state={state} liveUntil={liveUntil} srcAt={srcAt} />
         </span>
       )}
       {tools && <div className="ml-auto flex items-center gap-1">{tools}</div>}
@@ -128,7 +129,7 @@ export function StripCard({ item: raw, selected, onSelect, to, watched, onWatch,
       </span>
       {/* 시각이 숨으면(칸 시각) 작은 차트는 오른쪽 자리에 그대로 */}
       <span className="flex items-center justify-between gap-2 h-4 mt-0.5 mb-1 [&>svg]:ml-auto">
-        <AsOfBadge asOf={item.asOf} state={item.state} liveUntil={item.liveUntil} cell />
+        <AsOfBadge asOf={item.asOf} state={item.state} liveUntil={item.liveUntil} srcAt={item.srcAt} cell />
         <Sparkline values={item.spark} dir={dir} />
       </span>
       <span key={flash?.n ?? 0} className={`block num text-17 font-bold leading-tight text-ink-1 rounded-inner ${flash ? `flash-${flash.dir}` : ''}`}>

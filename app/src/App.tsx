@@ -126,7 +126,7 @@ function Shell() {
   const me = useMe()
   // 멤버의 안 읽음 점은 시장 사건만으로(공개 원장의 사용자 조건 · 묶음 행은 마스터 것 — lib/alerts/v2.ts publicLedger)
   const unseen = hasUnseen(me?.role === 'member' ? publicLedger(rows) : rows, seen)
-  // 묶음 다시 읽기(lib/bundle.ts — meta nextAt + 30초, 없으면 장중 5분). 새 묶음이 오면 rev 가 오르고, 홈 · 시장 · 지표 상세 · 내 자산은
+  // 묶음 다시 읽기(lib/bundle.ts — meta nextAt = 칸 + 90초, 보이는 동안 국내 장중 1분 · 그 밖 5분). 새 묶음이 오면 rev 가 오르고, 홈 · 시장 · 지표 상세 · 내 자산은
   // 묶음을 읽는 곳이 rev 를 보고 그 자리에서 다시 읽는다(화면을 다시 만들지 않아 입력 · 열린 시트가 남는다). 렌즈 · 알림 · 설정은 그대로다.
   useEffect(() => watchBundles(), [])
   const rev = useBundleRev()

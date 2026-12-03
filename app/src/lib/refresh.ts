@@ -3,9 +3,10 @@
 // 자가검사: npm test --prefix app (refresh.test.ts)
 import type { Market, Session } from './format'
 
-export const POLL_MS = 5 * 60_000    // 장중 다시 읽기 간격(meta 에 nextAt 이 없거나 이미 지났을 때)
+export const POLL_MS = 5 * 60_000    // 국내 장중 밖의 다시 읽기 간격(meta.json 1KB 만 받는다 — 바뀐 묶음만 더 받는다)
+export const POLL_KR_MS = 60_000     // 국내 장중에 탭이 보이는 동안의 다시 읽기 간격
 export const AWAY_MS = 30 * 60_000   // nextAt 이 없는 옛 meta: 탭을 이보다 오래 숨겼다 돌아오면 장과 상관없이 다시 읽는다
-export const LAG_MS = 30_000         // nextAt(다음 묶음이 사이트에 올라올 때) 뒤 이만큼 있다가 읽는다
+export const LAG_MS = 0              // nextAt(다음 묶음이 사이트에 올라올 때 — 수집기가 이미 칸 시각 + 90초로 적는다)에 곧바로 읽는다
 export const GRACE_MS = 10 * 60_000  // 마감 뒤 이만큼은 장중으로 본다 — 국내 15:30 마감 직후 15:35 종가 묶음까지 받게
 export const TICK_MS = 60_000        // 다시 볼 때까지 가장 오래 기다리는 길이(장 시작 · 5분 규칙을 놓치지 않게)
 
@@ -23,6 +24,12 @@ function within(s: Session, t: number): boolean {
   return o <= t && t < c + GRACE_MS
 }
 
+/** 한국 정규장만(마감 뒤 GRACE_MS 까지) — 묶음 칸이 있으면 그 칸(null 이면 휴장일), 없으면 평일 09:00~15:30 KST 시계. */
+export function inKrSession(t: Date, m?: Market | null): boolean {
+  const [krDay, kr] = local(SEOUL, t)
+  return m && 'closeAt' in m ? within(m, t.getTime()) : krDay && kr >= 9 * 60 && kr < 15 * 60 + 30
+}
+
 /**
  * 장중인가: 한국 정규장 또는 미국 정규장.
  * 묶음 market 이 있으면 그 칸으로 판정한다 — 국내 openAt · closeAt(칸이 있고 null 이면 휴장일), 미국 market.us 의 openAt · closeAt
@@ -31,8 +38,8 @@ function within(s: Session, t: number): boolean {
  */
 export function inSession(t: Date, m?: Market | null): boolean {
   const ms = t.getTime()
-  const [krDay, kr] = local(SEOUL, t), [usDay, us] = local(NEW_YORK, t)
-  const krOn = m && 'closeAt' in m ? within(m, ms) : krDay && kr >= 9 * 60 && kr < 15 * 60 + 30
+  const [usDay, us] = local(NEW_YORK, t)
+  const krOn = inKrSession(t, m)
   const u = m?.us
   const usOn = u ? ('closeAt' in u ? within(u, ms) : u.state === 'open') : usDay && us >= 9 * 60 + 30 && us < 16 * 60
   return krOn || usOn
@@ -42,20 +49,27 @@ export function inSession(t: Date, m?: Market | null): boolean {
 export type Due = { nextAt?: string | null; market?: Market | null; hiddenFor?: number }
 const readAt = (nextAt: string | null | undefined) => (nextAt ? Date.parse(nextAt) + LAG_MS : NaN)
 
+/** 탭이 보이는 동안 meta 를 다시 보는 간격: 국내 장중 1분, 그 밖 5분. */
+export const pollEvery = (now: number, m?: Market | null) => (inKrSession(new Date(now), m) ? POLL_KR_MS : POLL_MS)
+
 /**
  * 지금 meta 를 다시 읽을지. now · last(마지막으로 읽은 때) = ms.
- * - nextAt + 30초가 마지막으로 읽은 뒤면 → 그 시각이 되면 읽는다(숨었다 돌아왔을 때도 지났으면 곧바로).
- * - 그 시각에 읽었는데 새 묶음이 안 왔으면(nextAt 이 그대로 지남) → 5분마다(장과 상관없이 — 나올 묶음이 늦을 뿐이다).
- * - nextAt 이 없는 옛 meta → 종전대로: 장중 5분, 탭 복귀는 30분 넘게 숨었을 때 장과 상관없이.
+ * - nextAt 이 마지막으로 읽은 뒤면 → 그 시각이 되면 읽는다(수집기가 칸 시각 + 90초로 적는다. 숨었다 돌아왔을 때도 지났으면 곧바로).
+ * - 그 밖에는 마지막으로 읽은 뒤 pollEvery(국내 장중 1분 · 그 밖 5분)가 지나면 읽는다 — 일찍 끝난 런을 늦게 보지 않게, 읽었는데
+ *   새 묶음이 안 왔을 때(nextAt 이 지남)도 같다.
+ * - nextAt 이 없는 옛 meta → 장중(국내 · 미국)에만 pollEvery, 탭 복귀는 30분 넘게 숨었을 때 장과 상관없이.
  */
 export function reloadDue(now: number, last: number, o: Due = {}): boolean {
   const at = readAt(o.nextAt)
-  if (Number.isFinite(at)) return at > last ? now >= at : now - last >= POLL_MS
-  if (o.hiddenFor != null && o.hiddenFor > AWAY_MS) return true
-  return now - last >= POLL_MS && inSession(new Date(now), o.market)
+  if (Number.isFinite(at) && at > last && now >= at) return true
+  if (!Number.isFinite(at)) {
+    if (o.hiddenFor != null && o.hiddenFor > AWAY_MS) return true
+    return now - last >= pollEvery(now, o.market) && inSession(new Date(now), o.market)
+  }
+  return now - last >= pollEvery(now, o.market)
 }
 
-/** 다음 판정까지 기다릴 길이(ms): nextAt + 30초가 1분 안이면 딱 그때, 아니면 1분 뒤 다시 본다. */
+/** 다음 판정까지 기다릴 길이(ms): nextAt 이 1분 안이면 딱 그때, 아니면 1분 뒤 다시 본다. */
 export function waitMs(now: number, nextAt: string | null | undefined): number {
   const at = readAt(nextAt)
   return at > now ? Math.min(at - now, TICK_MS) : TICK_MS

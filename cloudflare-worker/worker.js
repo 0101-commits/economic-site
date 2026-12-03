@@ -1873,6 +1873,21 @@ export function inMarketHours(d) {
 export const isOffHoursFetchTick = (d) =>
   !inMarketHours(d) && d.getUTCMinutes() >= 35 && d.getUTCMinutes() <= 36;
 
+// ⏱ 장중 경량 fetch-data 틱 — 5분 주기 안 :0 · :3 분(결정적, 공유 상태 없음). 평균 간격 2.5분, 하루 런 수는 종전과 같다.
+//   자가 점검: node cloudflare-worker/test_offhours_tick.mjs
+export const isMarketFetchTick = (d) => { const r = d.getUTCMinutes() % 5; return r === 0 || r === 3; };
+
+// 🕗 개장 직전 런 — 08:55 · 21:55 KST(UTC 23:55 · 12:55), 한국 영업일(평일 · KR_HOLIDAYS 아님)만. :56 은 :55 드롭 보강(키로 1회).
+//   종전엔 08:36→09:00 · 21:36→22:00 사이가 비어 개장 직후 값이 24~25분 묵었다. 반환: 날짜·시 키 또는 null.
+export const preOpenKey = (d) => {
+  const kst = new Date(d.getTime() + 9 * 3600e3);
+  const h = kst.getUTCHours(), m = kst.getUTCMinutes(), dow = kst.getUTCDay();
+  if ((h !== 8 && h !== 21) || (m !== 55 && m !== 56)) return null;
+  if (dow < 1 || dow > 5 || isKrHoliday(d)) return null;
+  return `${kst.toISOString().slice(0, 10)}-${h}`;
+};
+let _lastPreOpen = '';
+
 // 🧱 풀 런(뉴스·거시·부동산·곡선 전부) 틱 — 매시 :07~:08(UTC), 일일 창(UTC 0·7·13시 = KST
 //   09·16·22시)에는 'daily'(Alpha Vantage·ENSO·메르 추출·펀더멘털 포함).
 //   왜: 풀 런을 GitHub schedule 에만 맡겼더니 7일 실측 의도 86회/일 중 9~17회만 발화했고
@@ -2054,7 +2069,7 @@ const _alertsWaiting = (env) => _wfBusy(env, 'stock-alerts.yml', ['queued', 'pen
 // fetch-data 는 무거워서(런 수분·data.json 커밋) 기존 5분 주기 유지 — includeFetch 로 게이트.
 // 반환: 발화한 dispatch 가 모두 성공하면 true, 하나라도 실패하면 false.
 //   (scheduled 가 false 를 받으면 _lastHeavySlot 마커를 롤백해 :1분 백업 재시도가 살아난다.)
-async function triggerMarketAlerts(env, includeFetch) {
+async function triggerMarketAlerts(env, includeFetch, now = new Date()) {
   if (!(env && env.GH_DISPATCH_TOKEN)) {
     console.log('[market-cron] GH_DISPATCH_TOKEN 미설정 — dispatch 생략. (README 참고)');
     return false;
@@ -2067,9 +2082,9 @@ async function triggerMarketAlerts(env, includeFetch) {
   //   repository_dispatch 는 워크플로가 FETCH_LIGHT=1 로 판정하므로 런은 1분 미만이고,
   //   갱신 0건이면 커밋조차 하지 않는다(run_light_build) — 커밋 스팸이 되지 않는다.
   //   alerts-cron 은 여기서 발화하지 않는다(장이 닫혀 평가할 것이 없다).
-  if (!inMarketHours(new Date())) {
+  if (!inMarketHours(now)) {
     if (!includeFetch) return true;              // 5분 슬롯 게이트 밖 — 할 일 없음
-    if (!isOffHoursFetchTick(new Date())) return true;
+    if (!isOffHoursFetchTick(now)) return true;
     if (await _fetchDataBusy(env)) {
       console.log('[market-cron] 장외 보강: fetch-data 실행/대기 중 — 이번 시각 dispatch 생략');
       return true;
@@ -2267,22 +2282,36 @@ export default {
       //   드롭하면 그 슬롯을 통째로 놓쳤다. → 슬롯의 첫 2분(min%5<2) 안에서 '아직 안 한 슬롯'이면
       //   실행해 누락된 :0 틱을 :1 이 보강한다(slotKey dedup + 멱등 워크플로로 중복은 무해).
       const slotKey = `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}-${now.getUTCHours()}-${Math.floor(min / 5)}`;
-      const doHeavy = (min % 5 < 2) && _lastHeavySlot !== slotKey;
+      //   장중(inMarketHours)의 경량 fetch-data 는 슬롯 dedup 없이 결정적으로 :0 · :3 분(5분 주기 안 2회, 평균 간격 2.5분)에
+      //   깨운다(isMarketFetchTick) — 예전 min%5<2 + isolate 메모리 dedup 은 isolate 가 갈려 843/944 슬롯이 :0 · :1 에 두 번 돌았다.
+      //   장외 :35 보강 · 카톡 슬롯 재시도는 종전 규칙(doSlot) 그대로.
+      const doSlot = (min % 5 < 2) && _lastHeavySlot !== slotKey;
+      const doHeavy = inMarketHours(now) ? isMarketFetchTick(now) : doSlot;
       // [마커 선점 버그 수정] 예전엔 dispatch 성공 '전'에 마커를 세팅해, 실패한 슬롯이 '완료'로
       //   남아 :1분 백업 재시도가 무력화됐다. 선점(같은 isolate 의 연속 틱 중복 방지)은 유지하되,
       //   dispatch 가 실패로 끝나면 이전 값으로 롤백해 같은 슬롯의 다음 분(min%5<2 창)이
       //   재시도할 수 있게 한다. 롤백으로 생길 수 있는 중복 발화는 워크플로 concurrency +
       //   슬롯 dedup 마커(GHA 캐시)가 흡수하므로 안전하다.
       const prevHeavySlot = _lastHeavySlot;
-      if (doHeavy) _lastHeavySlot = slotKey;
+      if (doSlot) _lastHeavySlot = slotKey;
       ctx.waitUntil((async () => {
-        const ok = await triggerMarketAlerts(env, doHeavy);
-        if (doHeavy && ok === false) _lastHeavySlot = prevHeavySlot;
+        const ok = await triggerMarketAlerts(env, doHeavy, now);
+        if (doSlot && ok === false) _lastHeavySlot = prevHeavySlot;
       })());
       // 🔁 카카오 슬롯 재시도 — hourly cron(:02) 1회가 드롭되거나 GitHub 백업 스케줄까지 한 시(時)를
       //   통째로 누락해도(실측 2026-06-26 KST 18시 사례) 슬롯을 놓치지 않도록, 슬롯 시각이면 dispatch.
       //   워크플로 발송 창 게이트 + 슬롯 dedup 마커 + concurrency 직렬화가 멱등성을 보장한다.
-      if (doHeavy && inKakaoSlot(now)) ctx.waitUntil(triggerKakaoDispatch(env, cron));
+      if (doSlot && inKakaoSlot(now)) ctx.waitUntil(triggerKakaoDispatch(env, cron));
+      // 🕗 개장 직전 경량 런(08:55 · 21:55 KST, 영업일) — 09:00 · 미국 22:00/23:30 개장 때 값이 이미 있도록. 실패하면 마커를 되돌려 :56 이 재시도한다.
+      const preKey = preOpenKey(now);
+      if (preKey && _lastPreOpen !== preKey && env && env.GH_DISPATCH_TOKEN) {
+        const prevPre = _lastPreOpen;
+        _lastPreOpen = preKey;
+        ctx.waitUntil((async () => {
+          if (await _fetchDataBusy(env)) { console.log(`[pre-open] ${preKey} fetch-data 실행/대기 중 — 생략`); return; }
+          if (await ghDispatch(env, 'fetch-data', {}, 'ecom-fetch-cron') === false) _lastPreOpen = prevPre;
+        })());
+      }
       // 🧱 풀/일일 런 — 경량 런과 concurrency 그룹이 달라 실행 중 판정(_fetchDataBusy)을 쓰지
       //   않는다(경량 1분 런에 막혀 시간 슬롯을 통째로 놓치지 않게). 풀 그룹은 대기 1개로 직렬화.
       const fullMode = fullFetchMode(now);
