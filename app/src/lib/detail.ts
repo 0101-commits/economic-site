@@ -144,14 +144,52 @@ export const US_KO: Record<string, string> = {
   NVDA: '엔비디아', AAPL: '애플', MSFT: '마이크로소프트', AMZN: '아마존', GOOGL: '알파벳(구글)', META: '메타', TSLA: '테슬라',
   AVGO: '브로드컴', 'BRK.B': '버크셔 해서웨이', TSM: 'TSMC', PLTR: '팔란티어', NFLX: '넷플릭스', AMD: 'AMD', MU: '마이크론', INTC: '인텔',
 }
-/** 검색용 종목 행: 묶음 행 + 미국 종목 한글 이름 짝(값 없음 · market 'US'). 같은 코드가 묶음에 있으면 묶음 행만 — 그 행에 줄임말이 없으면 한글 이름을 채워 한글로도 찾게. */
-export const searchRows = (bundle: Map<string, StockRow>): StockRow[] => [
-  ...[...bundle.values()].map(r => (!r.short && US_KO[r.code] ? { ...r, short: US_KO[r.code] } : r)),
-  ...Object.entries(US_KO).filter(([code]) => !bundle.has(code)).map(([code, name]): StockRow => ({ code, name, market: 'US', price: null, chgPct: null })),
-]
-/** 검색: 이름 · 줄임말 · 코드에 s(소문자)가 든 종목 n 개. */
-export const stockHits = (rows: StockRow[], s: string, n = 8): StockRow[] =>
-  rows.filter(x => [x.name, x.short, x.code].some(v => v?.toLowerCase().includes(s))).slice(0, n)
+/** 상장 종목 목록 묶음(bundles/stocks-kr.json — scripts/fetch_stock_list.py, 일일 런). rows = [코드, 이름, 시장 번호, 업종 번호]. ETF · ETN 은 없다. */
+export type ListedBundle = { asOf?: string; markets?: string[]; sectors?: string[]; rows?: unknown[] }
+const LISTED_MKT: Record<string, string> = { 코스피: 'KOSPI', 코스닥: 'KOSDAQ' }   // 묶음 종목 행과 같은 시장 이름으로
+/** 목록 → 검색용 종목 행(값 없음). 깨진 행은 뺀다. */
+export function listedRows(b: ListedBundle | null | undefined): StockRow[] {
+  const mk = b?.markets ?? [], out: StockRow[] = []
+  for (const r of b?.rows ?? []) {
+    if (!Array.isArray(r) || typeof r[0] !== 'string' || typeof r[1] !== 'string' || !r[1]) continue
+    const m = typeof r[2] === 'number' ? mk[r[2]] : undefined
+    out.push({ code: r[0], name: r[1], market: m ? LISTED_MKT[m] ?? m : null, price: null, chgPct: null })
+  }
+  return out
+}
+/**
+ * 검색용 종목 행: 묶음 행 → 미국 종목 한글 이름 짝(값 없음 · market 'US') → 상장 종목 목록(값 없음). 같은 코드는 앞의 것만 —
+ * 묶음 행에 줄임말이 없으면 한글 이름을 채워 한글로도 찾게.
+ */
+export function searchRows(bundle: Map<string, StockRow>, listed: StockRow[] = []): StockRow[] {
+  const base = [
+    ...[...bundle.values()].map(r => (!r.short && US_KO[r.code] ? { ...r, short: US_KO[r.code] } : r)),
+    ...Object.entries(US_KO).filter(([code]) => !bundle.has(code)).map(([code, name]): StockRow => ({ code, name, market: 'US', price: null, chgPct: null })),
+  ]
+  const seen = new Set(base.map(r => r.code))
+  return [...base, ...listed.filter(r => !seen.has(r.code))]
+}
+const norm = (v: string | null | undefined) => (v ?? '').toLowerCase().replace(/\s+/g, '')
+/**
+ * 검색: 이름 · 줄임말 · 코드에 s 가 든 종목 n 개(대소문자 · 띄어쓰기 무시 — 「sk 하이닉스」도 찾는다).
+ * 차례 = 똑같음 → 앞부분 일치 → 가운데 일치, 같은 단계에선 묶음에 값이 있는 종목 먼저, 그다음 rows 차례.
+ * 상장 종목 전체(2,600여)에서 「삼성」이 코드 순으로 아무 종목이나 먼저 나오지 않게 한다.
+ */
+export function stockHits(rows: StockRow[], s: string, n = 8): StockRow[] {
+  const q = norm(s)
+  if (!q) return []
+  const got: [number, number, StockRow][] = []
+  rows.forEach((x, i) => {
+    let best = 9
+    for (const v of [x.name, x.short, x.code]) {
+      const t = norm(v)
+      const k = !t ? 9 : t === q ? 0 : t.startsWith(q) ? 1 : t.includes(q) ? 2 : 9
+      if (k < best) best = k
+    }
+    if (best < 9) got.push([best * 2 + (x.price == null ? 1 : 0), i, x])
+  })
+  return got.sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map(g => g[2])
+}
 
 export type Post = { title: string; url: string; date?: string; fullText?: string }
 export type Mention = { title: string; href: string | null; date?: string; snip?: [string, string, string] }

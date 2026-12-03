@@ -269,5 +269,25 @@ check('v2 settings', { package: v2.settings.package, ringChannel: v2.settings.ri
     n: 3, r0: { uuid: 'abc', name: '가족 한 명', briefOnly: true }, r1name: 20, r2uuid: '' });
 check('v2 문서 v', v2.v, 2);
 
+console.log('관심 그룹(판 2 과제 3) — 칸이 없으면 저장본을 잇는다');
+const W = ids => ids.map(id => ({ id, kind: /^\d/.test(id) ? 'stock' : 'indicator', addedAt: null }));
+kv.clear();
+r = await call('PUT', '/prefs', { body: { watch: W(['005930', '000660', 'kospi']), watchGroups: [
+  { name: ' 반도체 ', ids: ['000660', '005930', '000660', 'GONE', 'bad id!'] }, { name: '반도체', ids: [] }, { name: ' ' }, 'x',
+  { name: '가'.repeat(30), ids: 'no' }, ...Array.from({ length: 12 }, (_, i) => ({ name: `g${i}`, ids: [] })) ] } });
+check('그룹 정리: 이름 다듬기 · 겹친 이름 · 관심 밖 id 버림 · 10개', [r.status, r.j.watchGroups.length, r.j.watchGroups[0], r.j.watchGroups[1].name.length],
+  [200, 10, { name: '반도체', ids: ['000660', '005930'] }, 20]);
+r = await call('PUT', '/prefs', { body: { watch: W(['005930', 'kospi']) } });   // 그룹을 모르는 옛 화면 — 칸 없음, 000660 을 관심에서 뺐다
+check('칸 없는 본문 → 저장본 그룹을 잇되 관심 안의 id 만', r.j.watchGroups[0], { name: '반도체', ids: ['005930'] });
+check('이은 그룹 수', r.j.watchGroups.length, 10);
+r = await call('PUT', '/prefs', { body: { watch: W(['005930']), watchGroups: [] } });
+check('빈 목록 = 다 지움', r.j.watchGroups, []);
+r = await call('PUT', '/prefs', { body: { watch: W(['005930']) } });
+check('다 지운 뒤 칸 없는 본문 → 빈 목록 그대로', r.j.watchGroups, []);
+kv.clear();
+r = await call('PUT', '/prefs', { body: { watch: W(['005930']) } });
+check('그룹을 만든 적 없으면 칸이 없다(옛 문서 모양)', 'watchGroups' in r.j, false);
+check('GET 빈값에도 칸 없음', 'watchGroups' in (await call('GET', '/prefs')).j, false);
+
 if (fails) { console.log(`\n${fails}건 실패`); process.exit(1); }
 console.log('\n전부 통과');

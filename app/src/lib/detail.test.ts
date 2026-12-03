@@ -2,7 +2,7 @@
 // · 머리 전일 종가 · 원 단위 등락 · 거래대금 이웃 · 「왜 움직였나」
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { changeLine, headChange, headPrev, headVolume, isStockId, merMentions, merNames, overlay, rankNeighbors, reasonOf, searchRows, stockHits, stockRows, US_KO } from './detail.ts'
+import { changeLine, headChange, headPrev, headVolume, isStockId, listedRows, merMentions, merNames, overlay, rankNeighbors, reasonOf, searchRows, stockHits, stockRows, US_KO } from './detail.ts'
 import type { Pt } from './format.ts'
 
 test('isStockId: 국내 6자리 · 미국 티커만 종목, 지표 id 는 아님', () => {
@@ -75,6 +75,23 @@ test('검색: 미국 종목을 한글 이름으로 찾는다 · 묶음 행이 �
   assert.equal(rows.find(x => x.code === 'AAPL')!.price, 2)
   assert.deepEqual(stockHits(rows, '애플').map(x => [x.code, x.price]), [['AAPL', 2]])            // 묶음 행이 이겨도 한글로 찾힌다(줄임말을 채운다)
   assert.ok(Object.keys(US_KO).every(isStockId))                                                 // 표의 열쇠는 전부 종목 id(상세로 간다)
+})
+
+test('검색: 상장 종목 목록까지 찾고 똑같음 → 앞부분 → 가운데, 같은 단계는 값 있는 묶음 행 먼저', () => {
+  const listed = listedRows({ markets: ['코스피', '코스닥'], sectors: ['a'], rows: [
+    ['000810', '삼성화재', 0, 0], ['005930', '삼성전자(목록)', 0, 0], ['009150', '삼성전기', 0, 0], ['028050', '삼성E&A', 0, 0],
+    ['0001A0', '덕양에너젠', 1, 0], ['000660', 'SK하이닉스', 0, 0], ['123456', '한국삼성', 1, 0], ['bad'], null] })
+  assert.equal(listed.length, 7)                                                                 // 깨진 행은 뺀다
+  assert.deepEqual(listed.find(x => x.code === '0001A0')!.market, 'KOSDAQ')                      // 묶음 행과 같은 시장 이름
+  const bundle = stockRows([{ items: [{ code: '005930', name: '삼성전자', price: 1, chgPct: 0 }, { code: '009150', name: '삼성전기', price: 2, chgPct: 0 }] }])
+  const rows = searchRows(bundle, listed)
+  assert.equal(rows.filter(x => x.code === '005930').length, 1)                                  // 같은 코드는 묶음 행만
+  // 앞부분 일치 중 값 있는 둘(코드 순) → 값 없는 목록 행(목록 차례) → 가운데 일치(한국삼성)
+  assert.deepEqual(stockHits(rows, '삼성').map(x => x.code), ['005930', '009150', '000810', '028050', '123456'])
+  assert.deepEqual(stockHits(rows, '삼성전기').map(x => x.code), ['009150'])
+  assert.deepEqual(stockHits(rows, 'sk 하이닉스').map(x => x.code), ['000660'])                 // 띄어쓰기 · 대소문자 무시
+  assert.deepEqual(stockHits(rows, '0001a0').map(x => x.code), ['0001A0'])
+  assert.deepEqual(stockHits(rows, '  '), [])
 })
 
 test('merMentions: 최신순 n 편 · 전문 일치 앞뒤 40자 · 제목만 일치 · 바깥 링크 검사', () => {

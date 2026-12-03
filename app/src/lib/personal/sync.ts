@@ -27,6 +27,7 @@ import { dropLocalPush, pushSubscribed, pushSupported, subscribePush, unsubscrib
 import { clearMe, markPaused } from './account'
 import { applyUpdown, KEYS, readPrefs, storeKey, writePrefs } from './store'
 import { fromServer, keyChangeText, keyHash, portfolioGet, portfolioPost, prefsCall, snapsGet, snapsPut, syncedOf, syncKeyChange, toServer, type Local, type PrefsDoc, type Reply } from './remote'
+import { normGroups } from '../watchGroups'
 import { holdKeyOf, relockBlob } from './e2e'
 import { prefsStep, type PrefsRec } from './syncRules'
 import { makeHoldSync, noteHoldEdit, noteHoldNames, resetHoldRec, type HoldResult, type HoldState } from './holdSync'
@@ -76,9 +77,11 @@ export const scopeText = (on: boolean, push: boolean) => (on ? (push ? '폰 알�
 function readJson(k: string): unknown { try { return JSON.parse(localStorage.getItem(k) || 'null') } catch { return null } }
 
 function readLocal(): Local {
-  const w = readJson(storeKey('econ_watch_v1')), sc = readJson(storeKey('econ_scenarios_v1')), p = readPrefs()
+  const w = readJson(storeKey('econ_watch_v1')), sc = readJson(storeKey('econ_scenarios_v1')), p = readPrefs(), g = readJson(storeKey('econWatchGroups_v1'))
+  const watch = Array.isArray(w) ? w.filter((x): x is string => typeof x === 'string') : []
   return {
-    watch: Array.isArray(w) ? w.filter((x): x is string => typeof x === 'string') : [],
+    watch,
+    ...(Array.isArray(g) ? { watchGroups: normGroups(g, watch) } : {}),   // 그룹을 만든 적 없으면 칸 없이(옛 지문과 같게)
     alerts: p.alerts, settings: syncedOf(p.settings),
     scenarios: Array.isArray(sc) ? sc.filter(x => x && typeof x.name === 'string') : [],
   }
@@ -87,11 +90,12 @@ function readLocal(): Local {
 function writeLocal(l: Local) {
   const put = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch { /* 저장 못 하면 이번 화면만 그대로 */ } }
   put(storeKey('econ_watch_v1'), l.watch)
+  if (l.watchGroups) put(storeKey('econWatchGroups_v1'), l.watchGroups)   // 칸 없는 문서는 이 기기 그룹을 건드리지 않는다
   put(storeKey('econ_scenarios_v1'), l.scenarios)
   const cur = readPrefs()
   writePrefs({ ...cur, alerts: l.alerts, settings: { ...cur.settings, ...l.settings } })   // 금액 단위 · 자동 강등은 이 기기 값 그대로
   applyUpdown(l.settings.updown)
-  for (const key of [storeKey('econ_watch_v1'), storeKey('econPrefsV1'), storeKey('econ_scenarios_v1')]) window.dispatchEvent(new StorageEvent('storage', { key }))
+  for (const key of [storeKey('econ_watch_v1'), storeKey('econWatchGroups_v1'), storeKey('econPrefsV1'), storeKey('econ_scenarios_v1')]) window.dispatchEvent(new StorageEvent('storage', { key }))
 }
 
 const fp = () => JSON.stringify(readLocal())

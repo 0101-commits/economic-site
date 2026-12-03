@@ -1,25 +1,28 @@
-// 검색 오버레이 — 기획안 v4 7장. 머리 돋보기(PC 검색창 · `/` 단축키 · 모바일 아이콘)가 연다.
-// 결과: 지표(지표 사전 label·short·id 부분 일치) · 종목(묶음 종목 행 이름 · 코드 — lib/bundle.ts loadStocks, 미국 대형주 한글 이름 — lib/detail.ts US_KO) · 화면·보기(고정 목록) · 도구 + 따로 묶은 「메르 글」
-// 6자리 코드나 영문 티커를 그대로 넣으면 「종목 <코드> 열기」 한 줄(묶음에 없는 종목도 상세로 간다).
+// 검색 오버레이 — 기획안 v4 7장 · 판 2 과제 4(XX2jjMrMJLggiJ9zgGUGCn). 머리 돋보기(PC 검색창 · `/` 단축키 · 모바일 아이콘)가 연다.
+// 결과: 지표(지표 사전 label·short·id 부분 일치) · 종목(묶음 종목 행 → 미국 대형주 한글 이름 lib/detail.ts US_KO → 상장 종목 전체
+// bundles/stocks-kr.json, 차례는 lib/detail.ts stockHits) · 화면·보기(고정 목록) · 도구 + 따로 묶은 「메르 글」
+// 6자리 코드나 영문 티커를 그대로 넣으면 「종목 <코드> 열기」 한 줄(목록에 없는 종목도 상세로 간다).
 // (merblog.json 제목 전체 · 최신 20편 전문 — 전문에서 찾으면 일치한 곳 앞뒤 40자를 보인다).
-// 입력이 비었으면 「목적으로 고르기」(묶음에 자료가 있는 것만)와 「최근 본 것」(상세를 연 것 전부 + 검색에서 고른 것, 8개). 금액은 싣지 않는다(내 자산 자료를 읽지 않는다).
-// 지표 · 종목 행마다 값 · 등락(components/Rail.tsx useItems — 묶음 값, 없으면 /quotes). ↑↓ 로 행을 옮기고 Enter 로 연다.
-// 메르 글(merblog.json, 1MB 넘음)은 두 글자 이상 칠 때 처음 받는다.
+// 입력이 비었으면(과제 4 첫 화면) 「최근 검색」 칩(검색에서 고른 것 10개, ✕ 로 지움) → 「지금 이슈」 3줄(lib/search.ts nowIssues) →
+// 「거래대금 많은 종목」 3줄 → 찾는 범위 한 줄. 줄마다 묶음의 기준 시각을 붙인다. 금액은 싣지 않는다(내 자산 자료를 읽지 않는다).
+// 값 · 등락은 묶음에 값이 있는 지표 · 종목만(components/Rail.tsx useItems) — 목록에서만 찾은 종목은 시장 이름만 적는다(치는 글자마다 /quotes 를 부르지 않게).
+// ↑↓ 로 행을 옮기고 Enter 로 연다. 메르 글(merblog.json, 1MB 넘음)은 두 글자 이상 칠 때 처음 받는다.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ChevronRight, Search, X } from 'lucide-react'
-import { Pill } from '../ui'
-import { loadRegistry, loadStocks, type RegRow } from '../../lib/bundle'
-import { isStockId, searchRows, stockHits, type StockRow } from '../../lib/detail'
-import { safeHref, shortDate } from '../../lib/format'
-import { loadMarketData, loadRootJson } from '../../lib/personal/data'
-import { pushRecent, readRecent, type Recent } from '../../lib/personal/store'
+import { AsOfBadge, Pill } from '../ui'
+import { loadBundle, loadHome, loadNews, loadRegistry, loadStocks, type HomeBundle, type NewsBundle, type RegRow, type StripItem } from '../../lib/bundle'
+import { isStockId, listedRows, searchRows, stockHits, type ListedBundle, type StockRow } from '../../lib/detail'
+import { changeDir, fmtNumber, fmtPct, safeHref, shortDate } from '../../lib/format'
+import { loadRootJson } from '../../lib/personal/data'
+import { kstDay } from '../../lib/personal/calc'
+import { dropSearchHist, pushRecent, pushSearchHist, readSearchHist, type Recent } from '../../lib/personal/store'
+import { nowIssues } from '../../lib/search'
 import { useItems, ValueCell } from '../Rail'
-import type { StripItem } from '../../lib/bundle'
 
 type Kind = '지표' | '종목' | '화면' | '글' | '도구'
-/** snip = 전문에서 찾은 곳 [앞 40자, 일치, 뒤 40자] */
-type Hit = { kind: Kind; label: string; sub?: string; to?: string; href?: string; snip?: [string, string, string] }
+/** snip = 전문에서 찾은 곳 [앞 40자, 일치, 뒤 40자] · n = 첫 화면 순위 번호(갈래 꼬리표 자리) · aside = 오른쪽 글(값 칸 자리, tone = 등락 색) */
+type Hit = { kind: Kind; label: string; sub?: string; to?: string; href?: string; snip?: [string, string, string]; n?: number; aside?: string; tone?: 'up' | 'down' | 'flat' }
 type Fixed = Hit & { keys: string }
 
 // 화면·보기 고정 목록 — 시장 자산군 7(screens/Market.tsx ASSETS) · 렌즈 모드 3(screens/Lens.tsx MODES) · 내 자산 · 알림
@@ -39,6 +42,7 @@ const TOOLS: Fixed[] = [
 type Post = { title: string; url: string; date?: string; fullText?: string }
 const SNIP = 40
 const MARKET_KO: Record<string, string> = { KOSPI: '코스피', KOSDAQ: '코스닥', US: '미국' }
+const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 
 export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -46,34 +50,31 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
   const [q, setQ] = useState('')
   const [reg, setReg] = useState<RegRow[]>([])
   const [stocks, setStocks] = useState<StockRow[]>([])
+  const [stockMap, setStockMap] = useState<Map<string, StockRow>>(() => new Map())
+  const [home, setHome] = useState<HomeBundle | null>(null)
+  const [news, setNews] = useState<NewsBundle | null>(null)
   const [posts, setPosts] = useState<Post[] | null>(null)
-  const [purpose, setPurpose] = useState<Hit[]>([])
-  const [recent, setRecent] = useState<Recent[]>([])
+  const [hist, setHist] = useState<Recent[]>([])
 
   useEffect(() => {
     const d = ref.current
     if (!d) return
-    if (open && !d.open) { d.showModal(); setQ(''); setRecent(readRecent()) }
+    if (open && !d.open) { d.showModal(); setQ(''); setHist(readSearchHist()) }
     if (!open && d.open) d.close()
   }, [open])
 
-  // 처음 열 때 한 번: 지표 사전 + 목적 칩(묶음에 자료가 있는 것만)
+  // 열 때마다: 지표 사전 · 종목(묶음 행 + 상장 종목 목록) · 첫 화면 자료(홈 묶음 · 뉴스). 묶음은 lib/bundle.ts 가 기억해 다시 받지 않는다(장중 갱신 땐 새로).
   useEffect(() => {
-    if (!open || reg.length) return
-    loadRegistry().then(setReg, () => {})
-    loadStocks().then(m => setStocks(searchRows(m)), () => setStocks(searchRows(new Map())))
-    loadMarketData().then(md => {
-      const p: Hit[] = []
-      // 시장 주소는 market-screen 이 정한 보기(v)·범위(m) — m=all 이 없으면 코스피만이라 상승·하락이 1~2행으로 줄어든다
-      if (md.home?.topAmount?.items.length) p.push({ kind: '화면', label: '거래대금 상위', to: '/market?a=kr&v=amount&m=all' })
-      if (md.gainers) p.push({ kind: '화면', label: '오른 종목', to: '/market?a=kr&v=gainers&m=all' })
-      if (md.losers) p.push({ kind: '화면', label: '내린 종목', to: '/market?a=kr&v=losers&m=all' })
-      const breach = md.home?.lens?.breach[0]
-      if (breach) p.push({ kind: '화면', label: '렌즈 돌파', to: `/lens?s=${encodeURIComponent(breach.id)}` })
-      if (md.home?.investors?.today) p.push({ kind: '화면', label: '외국인 수급', to: '/market?a=flow' })
-      setPurpose(p)
-    }, () => {})
-  }, [open, reg.length])
+    if (!open) return
+    let live = true
+    loadRegistry().then(r => { if (live) setReg(r) }, () => {})
+    Promise.all([loadStocks().catch(() => new Map<string, StockRow>()), loadBundle<ListedBundle>('stocks-kr').catch(() => null)]).then(([m, l]) => {
+      if (live) { setStockMap(m); setStocks(searchRows(m, listedRows(l))) }
+    })
+    loadHome(false).then(h => { if (live) setHome(h) }, () => {})
+    loadNews().then(n => { if (live) setNews(n) }, () => {})
+    return () => { live = false }
+  }, [open])
 
   // 메르 글(1MB 넘는 파일)은 두 글자 이상 칠 때 한 번 받는다 — 검색을 열기만 하고 닫는 일이 많다
   const s = q.trim().toLowerCase()
@@ -87,7 +88,7 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
     if (!s) return []
     const has = (...xs: (string | undefined)[]) => xs.some(x => x?.toLowerCase().includes(s))
     const st = stockHits(stocks, s)
-    // 코드 · 티커를 그대로 넣었으면 묶음에 없어도 상세로 — 영문은 같은 이름의 지표(kospi · gold)가 있으면 내지 않는다
+    // 코드 · 티커를 그대로 넣었으면 목록에 없어도 상세로 — 영문은 같은 이름의 지표(kospi · gold)가 있으면 내지 않는다
     const code = s.toUpperCase()
     const direct = isStockId(code) && !st.some(x => x.code === code) && (/^\d/.test(code) || !reg.some(r => r.id === s || r.short?.toLowerCase() === s))
     return [
@@ -120,36 +121,40 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
     return out
   }, [s, q, posts])
 
+  // 고른 것은 「최근 본 것」(관심 탭 · 오른쪽 패널)과 「최근 검색」 칩 둘 다에 남는다
   const pick = (h: Hit) => {
-    pushRecent({ label: h.label, to: h.to ?? h.href ?? '', kind: h.kind })
+    const r = { label: h.label, to: h.to ?? h.href ?? '', kind: h.kind }
+    pushRecent(r); pushSearchHist(r)
     onClose()
     if (h.to) nav(h.to)
   }
 
-  // 최근 본 것: 상세가 id 만 적은 줄은 지표 사전 · 묶음 종목 이름으로 보인다
-  const nameOf = (id: string) => { const r = reg.find(x => x.id === id), st = stocks.find(x => x.code === id); return r ? r.short || r.label : st ? st.short || st.name : null }
-  const recentHits = recent.map((r): Hit => {
-    const id = idOf(r.to)
-    return { kind: (r.kind as Kind) || '화면', label: (id && r.label === id && nameOf(id)) || r.label, ...(r.to.startsWith('/') ? { to: r.to } : { href: safeHref(r.to) ?? undefined }) }
-  })
-  // 방향키로 옮기는 행 = 보이는 목록 차례(검색 결과 → 메르 글, 입력이 비었으면 최근 본 것). 결과가 바뀌면 첫 행(빈 입력은 고른 행 없음)
-  const rows = s ? [...hits, ...postHits] : recentHits
+  // 첫 화면(입력 전): 지금 이슈 3줄 · 거래대금 많은 종목 3줄
+  const issues = useMemo(() => (!home ? [] : nowIssues({ reasons: (home as HomeBundle & { reasons?: unknown }).reasons, stocks: stockMap, strip: home.strip ?? [], reg, news, today: kstDay() })), [home, stockMap, reg, news])
+  const issueHits = issues.map((x, i): Hit => ({ kind: isStockId(x.id) ? '종목' : '지표', label: x.label, sub: x.line, to: `/i/${x.id}`, n: i + 1, aside: fmtPct(x.chgPct), tone: changeDir(x.chgPct, 2) }))
+  const top = home?.topAmount
+  const topHits = (top?.items ?? []).filter(x => x.amount != null).slice(0, 3)
+    .map((x, i): Hit => ({ kind: '종목', label: x.short || x.name, to: `/i/${x.code}`, n: i + 1, aside: `${fmtNumber(x.amount! / 1e12, 2)}조` }))
+  // 방향키로 옮기는 행 = 보이는 목록 차례(검색 결과 → 메르 글, 입력이 비었으면 지금 이슈 → 거래대금). 결과가 바뀌면 첫 행(빈 입력은 고른 행 없음)
+  const rows = s ? [...hits, ...postHits] : [...issueHits, ...topHits]
   const [act, setAct] = useState(-1)
   useEffect(() => { setAct(s ? 0 : -1) }, [s])
   useEffect(() => { if (act >= 0) document.getElementById(`search-row-${act}`)?.scrollIntoView({ block: 'nearest' }) }, [act])
-  const vals = useItems(open ? rows.map(h => idOf(h.to)).filter(Boolean) : [])
+  // 값은 묶음에 값이 있는 지표 · 종목만 — 목록에서만 찾은 종목까지 넘기면 치는 글자마다 /quotes 를 부른다
+  const priced = (id: string) => !isStockId(id) || stockMap.get(id)?.price != null
+  const vals = useItems(open && s ? hits.map(h => idOf(h.to)).filter(id => id && priced(id)) : [])
   const go = (h: Hit | undefined) => { if (!h) return; if (h.href) window.open(h.href, '_blank', 'noopener'); pick(h) }
 
   return (
     <dialog ref={ref} onClose={onClose} aria-label="검색"
       className="m-0 p-0 border-0 w-full h-full max-w-none max-h-none bg-bg text-ink-1 backdrop:bg-ink-1/40">
-      <div className="mx-auto max-w-[720px] px-4 py-3 flex flex-col gap-4">
+      <div className="mx-auto max-w-[720px] px-4 py-3 flex flex-col gap-5">
         <form role="search" onSubmit={e => { e.preventDefault(); go(rows[act]) }}
           className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
             <Search size={16} aria-hidden className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-3" />
             {/* 글자가 든 search 칸의 Esc 는 브라우저가 칸 비우기에 써서 창이 안 닫힌다 — 여기서 바로 닫는다 */}
-            <input type="search" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="지표 · 종목 · 화면 · 글 검색" aria-label="검색어"
+            <input type="search" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="종목, 지표 이름으로 찾기" aria-label="검색어"
               aria-activedescendant={rows[act] ? `search-row-${act}` : undefined}
               onKeyDown={e => {
                 if (e.key === 'Escape') { e.preventDefault(); onClose() }
@@ -170,35 +175,44 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
               {hits.length > 0 && <HitList hits={hits} onPick={pick} label="검색 결과" vals={vals} act={act} />}
               {postHits.length > 0 && (
                 <section>
-                  <h2 className="m-0 mb-2 text-13 font-bold text-ink-1">메르 글 <span className="num text-ink-3">{postHits.length}</span></h2>
+                  <h2 className="m-0 mb-1 text-15 font-bold text-ink-1">메르 글 <span className="num text-ink-3">{postHits.length}</span></h2>
                   <HitList hits={postHits} onPick={pick} label="메르 글" vals={vals} act={act} start={hits.length} />
                 </section>
               )}
             </>
           ) : (
-            <p className="m-0 text-13 text-ink-3">{posts || !wantPosts ? '찾은 것이 없습니다. 지표 · 종목 이름이나 코드(예: kospi, 달러, 삼성전자, 005930)로 찾아보세요.' : '찾는 중'}</p>
+            <p className="m-0 text-13 text-ink-3">{posts || !wantPosts ? '찾은 것이 없어요. 종목 · 지표 이름이나 코드(예: 삼성전자, 005930, 금, 달러)로 찾아보세요.' : '찾는 중'}</p>
           )
         ) : (
           <>
-            {purpose.length > 0 && (
+            {hist.length > 0 && (
               <section>
-                <h2 className="m-0 mb-2 text-13 font-bold text-ink-1">목적으로 고르기</h2>
+                <h2 className="m-0 mb-2 text-15 font-bold text-ink-1">최근 검색</h2>
                 <ul className="m-0 p-0 list-none flex flex-wrap gap-2">
-                  {purpose.map(h => (
-                    <li key={h.label}>
-                      <button type="button" onClick={() => pick(h)}
-                        className="h-8 px-3 rounded-chip border-0 bg-ink-1/6 text-13 text-ink-1 cursor-pointer hover:bg-ink-1/10 whitespace-nowrap">{h.label}</button>
+                  {hist.map(r => (
+                    <li key={r.to} className="inline-flex items-center h-8 rounded-chip bg-ink-1/6">
+                      <button type="button" onClick={() => go({ kind: (r.kind as Kind) || '화면', label: r.label, ...(r.to.startsWith('/') ? { to: r.to } : { href: safeHref(r.to) ?? undefined }) })}
+                        className="h-8 pl-3 pr-1 border-0 bg-transparent text-13 text-ink-1 cursor-pointer whitespace-nowrap">{r.label}</button>
+                      <button type="button" aria-label={`최근 검색에서 ${r.label} 지우기`} onClick={() => { dropSearchHist(r.to); setHist(readSearchHist()) }}
+                        className="size-8 inline-flex items-center justify-center border-0 bg-transparent text-ink-3 hover:text-ink-1 cursor-pointer"><X size={14} aria-hidden /></button>
                     </li>
                   ))}
                 </ul>
               </section>
             )}
-            <section>
-              <h2 className="m-0 mb-2 text-13 font-bold text-ink-1">최근 본 것</h2>
-              {recent.length
-                ? <HitList label="최근 본 것" onPick={pick} hits={recentHits} vals={vals} act={act} />
-                : <p className="m-0 text-13 text-ink-3">상세를 연 지표 · 종목과 검색에서 고른 것이 여기에 남습니다(이 기기에만).</p>}
-            </section>
+            {issueHits.length > 0 && (
+              <section>
+                <h2 className="m-0 mb-1 flex items-baseline gap-2 text-15 font-bold text-ink-1">지금 이슈 <AsOfBadge asOf={home?.asOf} /></h2>
+                <HitList hits={issueHits} onPick={pick} label="지금 이슈" vals={vals} act={act} />
+              </section>
+            )}
+            {topHits.length > 0 && (
+              <section>
+                <h2 className="m-0 mb-1 flex items-baseline gap-2 text-15 font-bold text-ink-1">거래대금 많은 종목 <AsOfBadge asOf={top?.asOf} state={top?.state} liveUntil={top?.liveUntil} /></h2>
+                <HitList hits={topHits} onPick={pick} label="거래대금 많은 종목" vals={vals} act={act} start={issueHits.length} />
+              </section>
+            )}
+            <p className="m-0 text-13 text-ink-3">입력하면 상장 종목 전체와 지표에서 찾아요</p>
           </>
         )}
       </div>
@@ -212,27 +226,27 @@ const idOf = (to?: string) => (to?.startsWith('/i/') ? decodeURIComponent(to.sli
 /** 결과 한 묶음. start = 이 묶음 첫 행의 전체 차례(방향키 · aria-activedescendant 의 search-row-N), act = 지금 고른 행. */
 function HitList({ hits, onPick, label, vals, act, start = 0 }: { hits: Hit[]; onPick: (h: Hit) => void; label: string; vals: Map<string, StripItem>; act: number; start?: number }) {
   return (
-    <ul aria-label={label} className="m-0 p-0 list-none bg-card border border-line rounded-card">
+    <ul aria-label={label} className="m-0 p-0 list-none">
       {hits.map((h, i) => {
         const body = (
           <>
-            <Pill tone="o">{h.kind}</Pill>
+            {h.n != null ? <span className="shrink-0 w-4 num text-15 font-bold text-ink-1">{h.n}</span> : <Pill tone="o">{h.kind}</Pill>}
             <span className="flex-1 min-w-0">
               <span className="block text-15 text-ink-1">{h.label}</span>
-              {h.sub && <span className="block text-13 text-ink-3">{h.sub}</span>}
+              {h.sub && <span className={`block text-13 text-ink-3 ${h.n != null ? 'truncate' : ''}`}>{h.sub}</span>}
               {h.snip && <span className="block mt-0.5 text-13 text-ink-2 [overflow-wrap:anywhere]">{h.snip[0]}<b className="text-ink-1">{h.snip[1]}</b>{h.snip[2]}</span>}
             </span>
-            <ValueCell item={vals.get(idOf(h.to))} />
+            {h.aside ? <span className={`shrink-0 num text-15 ${h.tone ? DIR_TEXT[h.tone] : 'text-ink-1'}`}>{h.aside}</span> : <ValueCell item={vals.get(idOf(h.to))} />}
             <ChevronRight size={14} aria-hidden className="shrink-0 text-ink-3" />
           </>
         )
-        const cls = 'w-full flex items-center gap-3 px-3 py-2.5 text-left no-underline bg-transparent border-0 cursor-pointer'
+        const cls = 'w-full flex items-center gap-3 px-2 py-2.5 text-left no-underline bg-transparent border-0 cursor-pointer'
         return (
-          <li key={`${h.kind}-${h.to ?? h.href}-${i}`} id={`search-row-${start + i}`} className={`border-b border-line last:border-b-0 ${start + i === act ? 'bg-ink-3/10' : ''}`}>
+          <li key={`${h.kind}-${h.to ?? h.href}-${i}`} id={`search-row-${start + i}`} className={`rounded-btn hover:bg-ink-1/4 ${start + i === act ? 'bg-ink-1/6' : ''}`}>
             {h.href
               ? <a href={h.href} target="_blank" rel="noopener noreferrer" className={cls} onClick={() => onPick(h)}>{body}</a>
               : h.to ? <button type="button" className={cls} onClick={() => onPick(h)}>{body}</button>
-                : <div className="w-full flex items-center gap-3 px-3 py-2.5">{body}</div>}
+                : <div className="w-full flex items-center gap-3 px-2 py-2.5">{body}</div>}
           </li>
         )
       })}

@@ -1242,7 +1242,27 @@ function _sanitizePrefs(raw) {
     if (!_isObj(sc) || typeof sc.name !== 'string' || !sc.name.trim()) continue;
     scenarios.push({ name: sc.name.trim().slice(0, 60), inputs: _isObj(sc.inputs) ? sc.inputs : {} });
   }
-  return { watch, alerts, settings, scenarios };
+  const out = { watch, alerts, settings, scenarios };
+  // 관심 그룹(판 2 과제 3) — 이름(20자) + 관심(watch) 안의 id, 10개. 칸이 없으면 싣지 않는다 — PUT 이 저장본 그룹을 잇는다
+  //   (그룹을 모르는 옛 화면 · 캐시된 빌드가 전체 교체로 그룹을 지우지 않게). 빈 목록 [] 은 「다 지움」이다.
+  if (Array.isArray(r.watchGroups)) out.watchGroups = _sanitizeGroups(r.watchGroups, watch);
+  return out;
+}
+
+function _sanitizeGroups(raw, watch) {
+  const ids = new Set(watch.map(w => w.id));
+  const out = [];
+  const names = new Set();
+  for (const g of (Array.isArray(raw) ? raw : []).slice(0, 40)) {
+    if (out.length >= 10) break;
+    if (!_isObj(g) || typeof g.name !== 'string') continue;
+    const name = g.name.trim().slice(0, 20);
+    if (!name || names.has(name)) continue;
+    names.add(name);
+    const gi = [...new Set((Array.isArray(g.ids) ? g.ids : []).filter(x => typeof x === 'string' && PREFS_ID.test(x) && ids.has(x)))].slice(0, 100);
+    out.push({ name, ids: gi });
+  }
+  return out;
 }
 
 function _sanitizePushSub(raw) {
@@ -1318,6 +1338,8 @@ async function handlePrefs(request, env, ctx) {
   let clean;
   try { clean = _sanitizePrefs(b.body); }
   catch (e) { if (typeof e === 'string') return jsonResponse({ error: e }, 400); throw e; }
+  // 그룹 칸이 없는 본문 = 그룹을 모르는 화면 → 저장본 그룹을 잇는다(이번 관심 안의 id 만)
+  if (!('watchGroups' in clean) && cur && Array.isArray(cur.watchGroups)) clean.watchGroups = _sanitizeGroups(cur.watchGroups, clean.watch);
   // updatedAt 은 저장본보다 반드시 커야 If-Match 가 구분된다(같은 밀리초 두 번 저장 대비).
   const t = Math.max(Date.now(), (Date.parse(have) || 0) + 1);
   const doc = { v: 2, updatedAt: new Date(t).toISOString(), ...clean };

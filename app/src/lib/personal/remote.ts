@@ -5,6 +5,7 @@ import type { AlertCond, Settings } from './store'
 import { defaultSettings, normSettings, upgradePrefs } from './prefsV2.ts'
 import type { EncBlob } from './e2e'
 import { normalizeEntryKey } from './entryKey.ts'
+import { normGroups, type WatchGroup } from '../watchGroups.ts'
 
 /** Worker 주소. 배포 화면의 보안 정책(vite.config.ts connect-src)이 이 주소 하나만 열어 두므로 바꿔 끼우는 설정은 두지 않는다. */
 export const WORKER = 'https://ecom-dashboard-proxy.e-hcg.workers.dev'
@@ -22,6 +23,8 @@ export type WatchItem = { id: string; kind: 'indicator' | 'stock'; addedAt: stri
 export type SyncedSettings = Omit<Settings, 'unit' | 'autoQuiet'>
 export type PrefsBody = {
   watch: WatchItem[]
+  /** 관심 그룹(판 2 과제 3) — 이름 + watch 의 부분집합. 칸이 없으면 Worker 가 저장본의 그룹을 잇는다(그룹을 모르는 옛 화면이 지우지 않게). */
+  watchGroups?: WatchGroup[]
   alerts: AlertCond[]
   settings: SyncedSettings
   scenarios: { name: string; inputs: Record<string, unknown> }[]
@@ -37,6 +40,7 @@ export function syncedOf(s: Settings): SyncedSettings {
 /** 이 기기 쪽 모양 — 저장소 세 곳을 모은 것. 보유(portfolioV1)·스냅샷·원장은 여기 없으므로 서버로 갈 길이 없다. */
 export type Local = {
   watch: string[]                                            // econ_watch_v1 (lib/watch.ts)
+  watchGroups?: WatchGroup[]                                 // econWatchGroups_v1 (lib/watch.ts) — 만든 적 없으면 칸이 없다(지문 · 문서 모양이 옛것과 같게)
   alerts: AlertCond[]                                        // econPrefsV1.alerts
   settings: SyncedSettings                                   // econPrefsV1.settings 가운데 기기마다 따로인 칸을 뺀 것(등락 색 · 조용한 시간 · 꾸러미 · 채널 · 브리핑 …)
   scenarios: ({ name: string } & Record<string, unknown>)[]  // econ_scenarios_v1 (렌즈 「만약에」 저장)
@@ -45,7 +49,7 @@ export type Local = {
 /** 설정이 기본값 그대로인가(칸 순서와 무관). */
 export const defaultSet = (s: SyncedSettings) => JSON.stringify(syncedOf(normSettings(s))) === JSON.stringify(syncedOf(defaultSettings()))
 /** 이 기기가 비었나 — 관심 · 조건 · 시나리오가 없고 설정도 기본값. 설정만 바꾼 기기도 연결 때 「서버 것 / 이 기기 것」을 묻게 한다. */
-export const blankLocal = (l: Local) => !l.watch.length && !l.alerts.length && !l.scenarios.length && defaultSet(l.settings)
+export const blankLocal = (l: Local) => !l.watch.length && !l.watchGroups?.length && !l.alerts.length && !l.scenarios.length && defaultSet(l.settings)
 
 /** 관심 id 의 종류: 종목 = 국내 코드(숫자로 시작하는 6자리 — 005930·0035S0) 또는 미국 티커(대문자로 시작 — AAPL·BRK-B·BRK.B).
  *  지표 id 는 모두 소문자로 시작한다(kospi·usdkrw·cpi_kr). 종목 상세(lib/detail.ts isStockId)도 이 판정을 쓴다. */
@@ -59,6 +63,7 @@ export function toServer(l: Local, prev: PrefsDoc | null, now: string): PrefsBod
   const added = new Map((prev?.watch ?? []).map(w => [w.id, w.addedAt]))
   return {
     watch: l.watch.map(id => ({ id, kind: watchKind(id), addedAt: added.get(id) ?? now })),
+    ...(l.watchGroups ? { watchGroups: normGroups(l.watchGroups, l.watch) } : {}),
     alerts: l.alerts,
     settings: l.settings,
     scenarios: l.scenarios.map(({ name, ...inputs }) => ({ name, inputs })),
@@ -69,8 +74,11 @@ export function toServer(l: Local, prev: PrefsDoc | null, now: string): PrefsBod
 export function fromServer(d: Partial<PrefsDoc>): Local {
   const arr = <T,>(v: T[] | undefined) => (Array.isArray(v) ? v : [])
   const p = upgradePrefs(d)
+  const watch = arr(d.watch).map(w => w.id)
   return {
-    watch: arr(d.watch).map(w => w.id),
+    watch,
+    // 칸이 없는 문서(그룹을 만든 적 없음)는 칸 없이 — 이 기기 그룹을 지우지 않는다(sync.ts writeLocal 이 칸이 있을 때만 쓴다)
+    ...(Array.isArray(d.watchGroups) ? { watchGroups: normGroups(d.watchGroups, watch) } : {}),
     alerts: p.alerts,
     settings: syncedOf(p.settings),
     scenarios: arr(d.scenarios).map(x => ({ ...x.inputs, name: x.name })),
