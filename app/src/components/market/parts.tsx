@@ -102,6 +102,17 @@ export function BigChart({ item: raw, className = '' }: { item?: StripItem; clas
   )
 }
 
+/** 칸 키 → 자연 높이(px, PC 폭 348 기준 2026-12-03 실측). 줄 짝짓기용 어림값이라 틀려도 칸이 깨지지 않고 줄 높이만 덜 맞는다. */
+const NAT_H: Record<string, number> = {
+  toss: 582, marketCap: 526, volume: 511, gainers: 526, losers: 431, high52: 191, low52: 526, sectors: 294, flows: 278, breadth: 113, halts: 572, corp: 648,
+  fear: 387, curve: 566, calendar: 442, rates: 351, curves: 610, banks: 382, freight: 510, premium: 235, enso: 97, stocks: 671, nps: 207, fx: 521,
+}
+function sortByHeight(bl: [string, Block][], per: number): [string, Block][] {
+  const rest = bl.slice(2), full = Math.floor(rest.length / per) * per
+  if (!rest.slice(0, full).every(([k]) => k in NAT_H)) return bl
+  return [...bl.slice(0, 2), ...[...rest.slice(0, full)].sort((a, b) => NAT_H[b[0]] - NAT_H[a[0]]), ...rest.slice(full)]
+}
+
 /** 격자 칸 클래스(Tailwind 가 찾을 수 있게 통째로 적는다). */
 const SPAN: Record<number, string> = { 4: 'pc:col-span-4', 6: 'pc:col-span-6', 12: 'pc:col-span-12' }
 
@@ -173,12 +184,15 @@ const NEWS_NAME: Record<string, string> = {
  * blocks 는 [패널 고유 키, 칸 → 패널]. 키는 목차가 찾는 표식(data-toc)이다. PC 12열, 모바일 1열 같은 순서.
  * 맨 끝은 그 자산군의 뉴스 5건(묶음 newsTopic, 없으면 칸 없음).
  */
-export function MarketGrid({ blocks, per = 3 }: { blocks: [string, Block][]; per?: 2 | 3 }) {
+export function MarketGrid({ blocks: given, per = 3 }: { blocks: [string, Block][]; per?: 2 | 3 }) {
+  // PC: 한 줄에 높이가 비슷한 칸끼리 오도록 꽉 찬 줄(큰 차트 · 보기 둘 뒤)만 높은 칸부터 늘어놓는다. 칸 키가 NAT_H 에 없으면 순서를 그대로 둔다. 폰은 한 칸씩이라 순서가 같다(목차가 키로 찾아간다).
+  const blocks = sortByHeight(given, per)
   const sp = spans(blocks.length, per)
   const topic = useNewsTopic()
   return (
-    <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
-      {blocks.map(([k, f], i) => <div key={k} data-toc={k} className={`${SPAN[sp[i]]} scroll-mt-14`}>{f('', i === 1)}</div>)}
+    <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
+      {/* PC: 옆 칸과 같은 높이로 채우고(h-full), 긴 패널은 28rem 에서 멈춰 안에서 내려간다 — 한 칸이 길어도 옆 칸 아래가 휑하지 않게 */}
+      {blocks.map(([k, f], i) => <div key={k} data-toc={k} className={`${SPAN[sp[i]]} scroll-mt-14 pc:[&>section]:h-full pc:[&>section]:max-h-[28rem] pc:[&>section]:overflow-y-auto`}>{f('', i === 1)}</div>)}
       <NewsPanel key={topic} className="pc:col-span-12" topic={topic} n={5} more title={`뉴스 · ${(topic && NEWS_NAME[topic]) ?? topic}`} />
     </div>
   )

@@ -203,8 +203,8 @@ function Holdings() {
       {v === 'ledger' && <LedgerPanel ledger={ledger} today={today} unit={unit} onSave={saveLedger} />}
       {v === 'sched' && <SchedulePanel items={schedule} today={md?.home?.market?.today} all className="" />}
 
-      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
-        <Panel className="pc:col-span-6" title="보유 지도" source="넓이 = 비중 · 색 = 오늘 등락">
+      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
+        <Panel className="pc:col-span-6 pc:h-full" title="보유 지도" source="넓이 = 비중 · 색 = 오늘 등락">
           {rows.some(r => r.value) ? (
             <WeightMap label="보유 종목 비중과 오늘 등락률"
               cells={rows.filter(r => r.value).sort((a, b) => b.value! - a.value!).map(r => ({ key: r.h.id, name: r.h.name || r.h.symbol, value: r.q?.pct ?? null, weight: r.value! }))} />
@@ -212,12 +212,12 @@ function Holdings() {
           {t.missing > 0 && <p className="mt-2 mb-0 text-13 text-ink-3">시세 없는 {t.missing}종목은 지도에 없습니다.</p>}
         </Panel>
 
-        <Panel className="pc:col-span-6" title="평가액 추이" unit={unitLabel} source={`하루 평가 기록 ${snaps.length}건`}>
+        <Panel className="pc:col-span-6 pc:h-full" title="평가액 추이" unit={unitLabel} source={`하루 평가 기록 ${snaps.length}건`}>
           <LineChart label="평가액" periods={trend} decimals={0} empty="하루 평가 기록이 2건 이상 쌓이면 그립니다(하루 1건)" />
           {snapNote && <p className="mt-2 mb-0 text-13 text-ink-3">{snapNote}</p>}
         </Panel>
 
-        <Panel className="pc:col-span-4" title="오늘 손익 분해" unit={unitLabel}>
+        <Panel className="pc:col-span-4 pc:h-full" title="오늘 손익 분해" unit={unitLabel}>
           {t.value > 0 || t.today.div ? (
             <DivergingBars label={`오늘 손익 분해(${unitLabel})`} decimals={unit === 'man' ? 1 : 0} bars={[
               { key: 'price', label: '주가', value: t.today.price / div },
@@ -227,7 +227,7 @@ function Holdings() {
           ) : <p className="m-0 text-13 text-ink-3">시세 있는 보유 종목이 없습니다.</p>}
         </Panel>
 
-        <Panel className="pc:col-span-4" title="국내 편중" source={md?.nps?.asOf ? `국민연금 ${shortDate(md.nps.asOf)}` : undefined}>
+        <Panel className="pc:col-span-4 pc:h-full" title="국내 편중" source={md?.nps?.asOf ? `국민연금 ${shortDate(md.nps.asOf)}` : undefined}>
           <ul className="m-0 p-0 list-none flex flex-col gap-2">
             <ShareBar label="나" pct={has && t.value > 0 ? share(t.domestic, t.value) : null} />
             <ShareBar label="국민연금" pct={npsShare} tone="ink-3" />
@@ -237,7 +237,7 @@ function Holdings() {
           </p>
         </Panel>
 
-        <Panel className="pc:col-span-4" title="환율 만약에" source="추정">
+        <Panel className="pc:col-span-4 pc:h-full" title="환율 만약에" source="추정">
           <FxWhatIf value={t.value} usdValue={t.usdValue} usdMissing={rows.filter(r => r.usd && r.value == null && r.h.qty).length} fxNow={md?.fx?.now ?? null} unit={unit} />
         </Panel>
 

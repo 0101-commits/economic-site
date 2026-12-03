@@ -8,6 +8,7 @@ import { ChevronRight, Wallet } from 'lucide-react'
 import { loadHome, readHomeCache, useBundleRev, type HomeBundle } from '../lib/bundle'
 import { dayLabel } from '../lib/format'
 import { useWatch } from '../lib/watch'
+import { useIsPc } from '../lib/useIsPc'
 import { AsOfBadge, Card, DataTime, MarketLine } from '../components/ui'
 import { StripCard } from '../components/panels'
 import { BTN, INPUT } from '../components/personal/bits'
@@ -21,7 +22,8 @@ import { loadRootJson } from '../lib/personal/data'
 import { aiAsk, aiErrText } from '../lib/personal/remote'
 import { getKeyHash, lastReqAt, noteReq, useSyncStatus } from '../lib/personal/sync'
 
-const HOME_WATCH = 5   // 홈 관심 줄 상한 — 나머지는 관심 탭(/watch)
+const HOME_WATCH = 5   // 폰 홈 관심 줄 상한 — 나머지는 관심 탭(/watch)
+const HOME_WATCH_PC = 30   // PC 는 오른쪽 칸이 왼쪽 두 구역 높이를 채우도록 더 보인다
 
 /** 구역 제목 줄: 이름(+ 셈) · 오른쪽 「더 보기」 링크. */
 function Head({ title, count, to, more, asOf }: { title: string; count?: number; to: string; more: string; asOf?: string }) {
@@ -56,7 +58,7 @@ export default function Home() {
   const watch = useWatch()
   const { linked } = useSyncStatus()
   // 관심 줄 값: 지표 = 지표 사전 · 묶음, 종목 = 묶음 행 → /quotes(오른쪽 패널 · 검색 · 관심 탭과 같은 길)
-  const watchIds = watch.ids.slice(0, HOME_WATCH)
+  const watchIds = watch.ids.slice(0, useIsPc() ? HOME_WATCH_PC : HOME_WATCH)
   const items = useItems(watchIds, undefined, true)
 
   if (err) return <p className="m-0 text-15 text-ink-2">자료를 불러오지 못했습니다.</p>
@@ -86,17 +88,18 @@ export default function Home() {
         </Link>
       </Card>
 
-      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
-        {/* 관심 — 담은 순서대로 5줄, 나머지는 관심 탭 */}
-        <Card className="pc:col-span-5" title={<Head title="관심" count={watch.ids.length} to="/watch" more="전체 보기" />}>
+      {/* PC: 왼쪽 8칸(오늘 시장 · 일정) + 오른쪽 4칸 관심(두 줄 걸침, 같은 높이로 채우고 길면 안에서 내려감). 폰은 쓴 차례대로 한 줄 */}
+      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
+        {/* 관심 — 담은 순서대로 폰 5줄 · PC 12줄, 나머지는 관심 탭 */}
+        <Card fill scroll className="pc:col-span-4 pc:col-start-9 pc:row-start-1 pc:row-span-2 pc:min-h-0" title={<Head title="관심" count={watch.ids.length} to="/watch" more="전체 보기" />}>
           {watchIds.length ? <ValueRows ids={watchIds} items={items} watched={watch.has} onWatch={watch.toggle} />
             : <EmptyNote title="아직 담은 종목이 없어요" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표 · 종목의 별을 누르면 여기에 모여요</EmptyNote>}
         </Card>
 
         {/* 오늘 시장 — 한 줄 · AI 요약(+질문칸) · 지표 띠 8 */}
-        <Card className="pc:col-span-7" title={<Head title="오늘 시장" to="/market" more="시장 보기" />}>
+        <Card className="pc:col-span-8 pc:col-start-1" title={<Head title="오늘 시장" to="/market" more="시장 보기" />}>
           <div className="flex flex-col gap-4">
-            <p className="m-0 text-15 text-ink-1 max-w-[44em]">
+            <p className="m-0 text-15 text-ink-1">
               {!home.todayLine ? '오늘 한 줄이 아직 없습니다.' : (
                 <>
                   <span className="hidden pc:inline">{emphasize(home.todayLine.pc)}</span>
@@ -115,7 +118,7 @@ export default function Home() {
         </Card>
 
         {/* 일정 — 오늘 바뀐 것(알림 원장) · 다가오는 일정 */}
-        <Card className="pc:col-span-12" title={<Head title="일정" to="/alerts" more="알림 기록" asOf={home.asOf} />}>
+        <Card className="pc:col-span-8 pc:col-start-1" title={<Head title="일정" to="/alerts" more="알림 기록" asOf={home.asOf} />}>
           {changed.rows.length > 0 && (
             <section aria-label="오늘 바뀐 것" className="mb-4">
               <h3 className="m-0 mb-1 text-13 font-bold text-ink-2">오늘 바뀐 것 <span className="num font-normal text-ink-3">{changed.total}</span></h3>

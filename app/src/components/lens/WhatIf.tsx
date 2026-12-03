@@ -100,8 +100,10 @@ export default function WhatIf({ b }: { b: LensBundle }) {
         점을 누르고 ▲▼ 를 밀면 선을 따라 방향이 퍼집니다. 방향과 세기만, 금액은 계산하지 않습니다.
       </p>
 
-      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
-        <Card className="pc:col-span-8">
+      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
+        <Card fill className={node ? 'pc:col-span-8' : 'pc:col-span-12'}>
+          {/* PC 는 점을 고르기 전엔 오른쪽 칸 없이 안내를 한 줄로(빈 상자를 두지 않는다) — 폰은 아래 「점을 고르세요」 카드가 말한다 */}
+          {!node && <p className="m-0 mb-2 text-13 text-ink-3 max-pc:hidden">지도에서 점을 누르면 근거와 연결이 나오고, 그다음 ▲ 또는 ▼ 를 누르면 선을 따라 방향이 퍼집니다.</p>}
           {/* 지도는 캔버스라 키보드·읽기 도구가 점을 못 고른다 — 같은 고르기를 이 목록이 맡는다(좁은 화면에서 점 찾기에도 쓴다) */}
           <label className="mb-2 flex items-center gap-2 text-13 text-ink-3">
             <span className="shrink-0">출발점</span>
@@ -124,7 +126,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
           </p>
         </Card>
 
-        <div ref={panel} className="pc:col-span-4 flex flex-col gap-3 scroll-mt-4">
+        <div ref={panel} className={`pc:col-span-4 flex flex-col gap-3 scroll-mt-4${node ? '' : ' pc:hidden'}`}>
           <Card title={node ? node.label : '점을 고르세요'}>
             {!node ? (
               <p className="m-0 text-13 text-ink-3">지도에서 점을 누르면 근거와 연결이 나옵니다. 그다음 ▲ 또는 ▼ 를 누르면 선을 따라 방향이 퍼집니다.</p>

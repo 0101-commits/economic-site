@@ -95,10 +95,10 @@ export default function Market() {
       {b === 'err' ? <p className="m-0 text-15 text-ink-2">자료를 불러오지 못했습니다.</p>
         : !ok ? <p className="m-0 text-15 text-ink-3">불러오는 중</p> : (
           <>
-            {/* 국내 두 단: 폰 = 띠 · 한 줄 → 시황 한 장 → 순위, PC = 왼쪽(띠 · 한 줄 / 순위) · 오른쪽(시황 한 장, 두 줄 걸침) */}
-            <div className={two ? 'grid grid-cols-1 pc:grid-cols-12 gap-4 items-start' : 'contents'}>
-              <div className={two ? 'pc:col-span-8 flex flex-col gap-3' : 'flex flex-col gap-3'}>
-                <div className={`grid grid-cols-2 sm:grid-cols-3 ${two ? 'pc:grid-cols-3' : STRIP_COLS[ok.strip.length] ?? 'pc:grid-cols-6'} gap-2`}>
+            {/* 국내: 폰 = 띠 · 한 줄 → 시황 한 장 → 순위, PC = 전체 폭 띠 · 한 줄 → 순위(8) + 시황 한 장(4) 같은 높이 */}
+            <div className={two ? 'grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch' : 'contents'}>
+              <div className={two ? 'pc:col-span-12 flex flex-col gap-3' : 'flex flex-col gap-3'}>
+                <div className={`grid grid-cols-2 sm:grid-cols-3 ${STRIP_COLS[ok.strip.length] ?? 'pc:grid-cols-6'} gap-2`}>
                   {ok.strip.map(it => (
                     <StripCard key={it.id} item={it} selected={it.id === selId} onSelect={() => setS(it.id)}
                       watched={watch.has(it.id)} onWatch={() => watch.toggle(it.id)} />
@@ -107,8 +107,8 @@ export default function Market() {
                 {/* 자산군 한 줄(수집기 규칙 문장 — 값 · 방향 · 수급만, 새 숫자 없음) */}
                 {line && <p className="m-0 text-15 font-bold text-ink-1">{line}</p>}
               </div>
-              {two && home && <TodayCard home={home} className="pc:col-span-4 pc:row-span-2" />}
-              {two && <RankMini b={ok as DomesticBundle} className="pc:col-span-8" />}
+              {two && home && <TodayCard home={home} className="pc:col-span-4 pc:col-start-9 pc:row-start-2" />}
+              {two && <RankMini b={ok as DomesticBundle} className="pc:col-span-8 pc:col-start-1 pc:row-start-2" />}
             </div>
             <Body key={a} b={ok as never} selId={selId} setS={setS} />
           </>

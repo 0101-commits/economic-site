@@ -14,6 +14,7 @@ import { kstDay } from '../lib/personal/calc'
 import { openSearch } from '../lib/search'
 import { BottomSheet, Card, CHIP_OFF, CHIP_ON, SegBar } from '../components/ui'
 import { useItems } from '../components/Rail'
+import { useIsPc } from '../lib/useIsPc'
 import { EmptyNote, ValueRows } from '../components/home/parts'
 import { WatchTable, type Extra } from '../components/watch/WatchTable'
 import { WatchNews } from '../components/watch/WatchNews'
@@ -126,6 +127,7 @@ export default function Watch() {
     return m
   }, [rows, dom])
 
+  const pc = useIsPc()
   const [sheet, setSheet] = useState<'' | 'sort' | 'edit' | 'new' | 'pick'>('')
   const close = () => setSheet('')
 
@@ -137,7 +139,7 @@ export default function Watch() {
         <button type="button" onClick={() => setSheet('edit')} className="ml-auto h-8 px-3 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-2 hover:text-ink-1 cursor-pointer">편집</button>
       </header>
 
-      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
         <Card className="pc:col-span-8">
           {ticks.length > 0 && <WhyTicker rows={ticks} />}
 
@@ -193,8 +195,8 @@ export default function Watch() {
           )}
         </Card>
 
-        <Card className="pc:col-span-4" title="관심 종목 뉴스">
-          <WatchNews news={news} ids={watch.ids} rows={rows} n={3} />
+        <Card fill scroll className="pc:col-span-4" title="관심 종목 뉴스">
+          <WatchNews news={news} ids={watch.ids} rows={rows} n={pc ? 12 : 3} />
         </Card>
       </div>
 
