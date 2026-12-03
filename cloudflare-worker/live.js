@@ -25,8 +25,10 @@
 
 export const LIVE_CODE = /^[0-9][0-9A-Z]{5}$/;   // 앱 watchKind 국내 꼴과 같다(신형 영숫자 코드 포함)
 export const LIVE_CODES_MAX = 60;          // 한 사람(접속 주소 지문)이 묻는 코드 상한
-export const LIVE_CODES_GLOBAL_MAX = 150;  // 모두 합친 코드 상한 — 차면 새 코드를 받지 않는다(남의 코드를 밀어내지 않는다)
-export const LIVE_CALLERS_MAX = 200;
+export const LIVE_CALLERS_MAX = 1000;
+export const LIVE_CALLERS_PER_NET = 4;     // 한 망(IPv4 /24 · IPv6 /48)이 차지할 수 있는 사람 자리
+export const LIVE_STOCK_BATCHES = 4;       // 한 번 갱신에 종목 네이버 요청 상한(30개씩) — 오래 못 받은 코드부터 돌아가며
+export const LIVE_STOCK_YAHOO_MAX = 20;    // 네이버가 막혔을 때 종목 Yahoo 요청 상한
 export const LIVE_CALLER_IDLE_MS = 2 * 60_000;   // 이만큼 안 온 사람만 비울 수 있다(보고 있는 사람은 밀려나지 않는다)
 export const LIVE_CODE_TTL_MS = 10 * 60_000;
 export const LIVE_VIEWER_MS = 2 * 60_000;
@@ -182,15 +184,23 @@ export function liveCodes(raw) {
   return [...set].sort().slice(0, LIVE_CODES_MAX);
 }
 
-/** 사람 가르기 재료: IPv4 는 주소 그대로, IPv6 는 앞 56비트(한 집이 받는 흔한 묶음 — 주소를 바꿔 가며 몫을 늘리지 못하게). */
-export function liveWho(ip) {
-  const s = String(ip || '').trim().toLowerCase();
-  if (!s.includes(':')) return s;
+function v6Groups(s) {
   const [head, tail = ''] = s.split('::');
   const h = head ? head.split(':') : [], t = tail ? tail.split(':') : [];
   const full = s.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
-  const g = full.slice(0, 4).map(x => (x || '0').padStart(4, '0'));
-  return `${g[0]}:${g[1]}:${g[2]}:${g[3].slice(0, 2)}00::/56`;
+  return full.map(x => (x || '0').padStart(4, '0'));
+}
+/** 사람 가르기 지문(값을 누구에게 줄지): IPv4 는 주소 그대로, IPv6 는 앞 64비트(기기 하나의 흔한 단위). */
+export function liveWho(ip) {
+  const s = String(ip || '').trim().toLowerCase();
+  return s.includes(':') ? v6Groups(s).slice(0, 4).join(':') + '::/64' : s;
+}
+/** 망 지문(자리 상한만): IPv4 /24, IPv6 /48 — 주소를 바꿔 가며 자리를 채우지 못하게. */
+export function liveNet(ip) {
+  const s = String(ip || '').trim().toLowerCase();
+  if (s.includes(':')) return v6Groups(s).slice(0, 3).join(':') + '::/48';
+  const p = s.split('.');
+  return p.length === 4 ? p.slice(0, 3).join('.') + '.0/24' : s;
 }
 
 /** 짧은 지문(FNV-1a 32비트) — ETag 용. */
@@ -217,6 +227,7 @@ export class LiveHub {
     this.codes = new Map();       // 코드 → 만료 ms(메모리만) — 모든 사람이 묻는 코드의 합
     this.callers = new Map();     // 접속 주소 지문 → Map(코드 → {added, exp}) — 메모리만, 주소 원문은 두지 않는다
     this.callerSeen = new Map();  // 지문 → 마지막 요청 ms
+    this.callerNet = new Map();   // 지문 → 망 지문(자리 상한용)
     this.fetched = new Map();     // 코드 → 그 종목 값을 마지막으로 받아 온 ms
     this.salt = Math.random().toString(36).slice(2);
     this.exch = new Map();        // 코드 → 'KS' | 'KQ'(네이버가 알려 준 시장, Yahoo 폴백 접미사 — 메모리만)
@@ -265,23 +276,21 @@ export class LiveHub {
     // 사람마다 따로 센다: 남이 이미 묻던 코드라도 이 사람이 처음 물었으면 「새 코드」 — 값은 이 사람이 물은 뒤에 받아 온 것만 준다.
     //   그래야 응답 유무 · 시각 · 걸리는 시간으로 다른 사람의 관심 종목을 알아낼 수 없다(보안 검토 2026-12-03).
     const who = fnv(this.salt + (request.headers.get('X-Live-Who') || 'anon'));
+    const net = fnv(this.salt + (request.headers.get('X-Live-Net') || 'anon'));
     let mine = this.callers.get(who);
-    if (!mine && codes.length) {
-      // 표가 차면 2분 넘게 안 온 사람 중 가장 오래된 사람만 비운다 — 지금 보고 있는 사람은 밀려나지 않고, 비울 사람이 없으면 새 사람은 시장 칸만 받는다
+    if (!mine && codes.length && this._netCount(net) < LIVE_CALLERS_PER_NET) {
+      // 자리가 다 차면 2분 넘게 안 온 사람만 비운다 — 보고 있는 사람은 밀려나지 않는다. 비울 사람이 없으면 새 사람은 시장 칸만.
+      //   한 망이 차지하는 자리는 4개까지라 주소를 바꿔 가며 자리를 채우려면 수백 개의 망이 필요하다.
       if (this.callers.size >= LIVE_CALLERS_MAX) this._dropCaller(this._stalestCaller(now));
-      if (this.callers.size < LIVE_CALLERS_MAX) { mine = new Map(); this.callers.set(who, mine); }
+      if (this.callers.size < LIVE_CALLERS_MAX) { mine = new Map(); this.callers.set(who, mine); this.callerNet.set(who, net); }
     }
     if (mine) this.callerSeen.set(who, now);
+    // 받을지는 이 사람 자신의 코드 수(60)만 보고 정한다 — 모두가 나누는 표가 없으니 남을 밀어낼 일도, 남의 관심을 알아낼 길도 없다.
     let added = false;
     for (const c of mine ? codes : []) {
       const e = mine.get(c);
       if (e) { e.exp = now + LIVE_CODE_TTL_MS; this.codes.set(c, Math.max(this.codes.get(c) || 0, e.exp)); continue; }
-      if (mine.size >= LIVE_CODES_MAX) continue;                                   // 이 사람 상한 — 새 코드는 무시
-      // 전체가 차면 남이 이미 묻는 코드든 아니든 똑같이 다룬다(받느냐로 남의 관심을 알아내지 못하게): 코드가 가장 많은 사람이
-      //   나보다 많으면 그 사람의 가장 오래된 코드 하나를 비우고 받는다(공평 나눔 — 한 사람이 표를 채워 남을 막지 못한다).
-      // 비워도 남이 같이 묻던 코드면 자리가 안 생긴다 → 자리가 날 때까지 몇 번 더, 그래도 차 있으면 거절(크기만 보고 정한다)
-      for (let i = 0; i < 4 && this.codes.size >= LIVE_CODES_GLOBAL_MAX && this._fairEvict(mine); i++);
-      if (this.codes.size >= LIVE_CODES_GLOBAL_MAX) continue;
+      if (mine.size >= LIVE_CODES_MAX) continue;
       mine.set(c, { added: now, exp: now + LIVE_CODE_TTL_MS });
       this.codes.set(c, Math.max(this.codes.get(c) || 0, now + LIVE_CODE_TTL_MS));
       added = true;
@@ -310,7 +319,7 @@ export class LiveHub {
   _expire(now) {
     for (const [who, m] of this.callers) {
       for (const [c, e] of m) if (e.exp <= now) m.delete(c);
-      if (!m.size) { this.callers.delete(who); this.callerSeen.delete(who); }
+      if (!m.size) { this.callers.delete(who); this.callerSeen.delete(who); this.callerNet.delete(who); }
     }
     for (const [c, exp] of this.codes) if (exp <= now) this._dropCode(c);
   }
@@ -318,7 +327,7 @@ export class LiveHub {
   _dropCaller(who) {
     const m = who != null && this.callers.get(who);
     if (!m) return;
-    this.callers.delete(who); this.callerSeen.delete(who);
+    this.callers.delete(who); this.callerSeen.delete(who); this.callerNet.delete(who);
     for (const c of m.keys()) if (!this._codeHeld(c)) this._dropCode(c);
   }
   _stalestCaller(now) {
@@ -326,17 +335,7 @@ export class LiveHub {
     for (const who of this.callers.keys()) { const t = this.callerSeen.get(who) || 0; if (t <= bt) { bt = t; best = who; } }
     return best;
   }
-  /** 코드가 가장 많은 다른 사람이 나보다 많으면 그 사람의 가장 오래된 코드 하나를 비운다. 비웠으면 true. */
-  _fairEvict(mine) {
-    let big = null;
-    for (const m of this.callers.values()) if (m !== mine && (!big || m.size > big.size)) big = m;
-    if (!big || big.size <= mine.size) return false;
-    let old = null, ot = Infinity;
-    for (const [c, e] of big) if (e.added < ot) { ot = e.added; old = c; }
-    big.delete(old);
-    if (!this._codeHeld(old)) this._dropCode(old);
-    return true;
-  }
+  _netCount(net) { let n = 0; for (const v of this.callerNet.values()) if (v === net) n++; return n; }
   /** 누군가 물은 뒤로 아직 한 번도 받아 오지 않은 코드가 있나 — 있으면 장 밖이어도 종목을 받는다(기다린 시간으로 남의 관심을 짐작하지 못하게). */
   _pendingCodes() {
     for (const m of this.callers.values()) for (const [c, e] of m) if ((this.fetched.get(c) || 0) < e.added) return true;
@@ -462,8 +461,10 @@ export class LiveHub {
     return out;
   }
 
-  async _naverStocks(codes, budget) {
+  async _naverStocks(all, budget) {
     const out = {};
+    // 오래 못 받은 코드부터, 한 번에 LIVE_STOCK_BATCHES 묶음까지 — 코드가 아무리 많아도 원천을 두드리는 양은 같다
+    const codes = [...all].sort((a, b) => (this.fetched.get(a) || 0) - (this.fetched.get(b) || 0)).slice(0, LIVE_STOCK_BATCHES * NAVER_STOCK_BATCH);
     for (let i = 0; i < codes.length; i += NAVER_STOCK_BATCH) {
       const j = await this._get(NAVER_STOCK_URL + codes.slice(i, i + NAVER_STOCK_BATCH).join(','), budget, NAVER_HEAD);
       for (const r of (j && Array.isArray(j.datas) ? j.datas : [])) {
@@ -482,8 +483,9 @@ export class LiveHub {
   async _yahooStocks(codes, now, budget) {
     const out = {};
     const age = c => (this.items[c] ? Date.parse(this.items[c].t) : 0);
+    let n = 0;
     for (const c of [...codes].sort((a, b) => age(a) - age(b))) {
-      if (budget.left <= 0) break;
+      if (budget.left <= 0 || n++ >= LIVE_STOCK_YAHOO_MAX) break;
       const ex = this.exch.get(c);
       const tries = ex === 'KQ' ? [['.KQ', 'KOE']] : ex === 'KS' ? [['.KS', 'KSC']] : [['.KS', 'KSC'], ['.KQ', 'KOE']];
       for (const [suf, exchange] of tries) {
@@ -559,13 +561,14 @@ export async function handleLive(request, env, url, baseHeaders) {
   if (!env || !env.LIVE) return json(503, { error: 'live_unavailable' });
   const target = new URL(url.pathname === '/live/health' ? 'https://live/health' : 'https://live/live');
   // 사람 가르기용 지문 재료(DO 가 소금을 섞어 메모리에서만 쓴다, 저장 · 기록 안 함)
-  const who = liveWho(request.headers.get('CF-Connecting-IP') || '');
+  const ip = request.headers.get('CF-Connecting-IP') || '';
+  const who = liveWho(ip), net = liveNet(ip);
   const codes = liveCodes(url.searchParams.get('k'));
   if (codes.length && url.pathname === '/live') target.searchParams.set('k', codes.join(','));
   try {
     const stub = env.LIVE.get(env.LIVE.idFromName('main'));
     const inm = request.headers.get('If-None-Match');
-    const fh = { 'X-Live-Who': who };
+    const fh = { 'X-Live-Who': who, 'X-Live-Net': net };
     if (inm) fh['If-None-Match'] = inm;
     const r = await stub.fetch(target.toString(), { headers: fh });
     const etag = r.headers.get('ETag');
