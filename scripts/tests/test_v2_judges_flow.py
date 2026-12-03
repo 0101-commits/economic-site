@@ -50,7 +50,7 @@ def _add_flow(date, foreign, inst=0, retail=0):
 
 def test_every_a7_judge_is_registered():
     mine = [ev for ev in EV.values() if ev["family"] in "DEFG" or ev["id"] in ("H2", "H3", "H4")]
-    assert len(mine) == 21
+    assert len(mine) == 22
     assert all(ev["judge"] in JUDGES for ev in mine)
 
 
@@ -219,6 +219,24 @@ def test_f2_warning_change(tmp_path):
     _ledger(tmp_path, "2026-09-30", {"key": "F2:005930:enter:2026-09-30:투자주의", "event": "F2",
                                      "target": "005930", "dir": "enter", "value": "투자주의"})
     assert _run("F2", _ctx(tmp_path)) == []                         # 어제 원장에 이미 지정
+
+
+def test_f4_stock_news_first_of_day(tmp_path):
+    def news(d, m):
+        d["stockNews"] = {"asOf": "2026-10-01T18:00:00+09:00", "items": {
+            "005930": [{"title": "삼성전자 주가 오후 반등", "url": "https://a.example/2", "src": "a.example", "at": "2026-10-01T15:10:00+09:00"},
+                       {"title": "삼성전자 아침 약세", "url": "https://a.example/1", "src": "a.example", "at": "2026-10-01T09:05:00+09:00"}],
+            "000660": [{"title": "SK하이닉스 어제 기사", "url": "https://b.example/1", "src": "b.example", "at": "2026-09-30T20:00:00+09:00"}],
+            "035720": [{"title": "", "url": "https://c.example/1", "at": "2026-10-01T10:00:00+09:00"}]}}
+    os.makedirs(tmp_path / "bundles", exist_ok=True)
+    with open(tmp_path / "bundles" / "stocks-kr.json", "w", encoding="utf-8") as f:
+        json.dump({"rows": [["005930", "삼성전자", 0, 1]]}, f, ensure_ascii=False)
+    hits = _run("F4", _ctx(tmp_path, edit=news))
+    assert [(h.target, h.asOf, h.value) for h in hits] == [("005930", "2026-10-01", "삼성전자 주가 오후 반등")]   # 그날 가장 새 것 · 어제 기사 · 빈 제목 빠짐
+    assert hits[0].fields["name"] == "삼성전자" and hits[0].fields["news_url"] == "https://a.example/2"
+    assert EV["F4"]["level"] == "record"                             # 시트에서 켠 사람만 울린다
+    _ledger(tmp_path, "2026-10-01", {"key": "F4:005930:new:2026-10-01", "event": "F4", "target": "005930", "asOf": "2026-10-01"})
+    assert _run("F4", _ctx(tmp_path, edit=news)) == []               # 하루 한 번
 
 
 def test_f3_movers_record(tmp_path):

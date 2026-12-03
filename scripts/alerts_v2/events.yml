@@ -396,6 +396,18 @@
   why: ["{prev_labels}"]
   next: ["{next_event}"]
   url: "#/i/{target}"
+- id: F4
+  name: 관심 종목 뉴스
+  family: F
+  level: record
+  targets: [watch_stocks]
+  default_on: []
+  judge: stock_news_new
+  params: {}
+  run: full
+  title: "{name} 뉴스"
+  why: ["{headline}"]
+  url: "#/i/{target}"
 - id: F3
   name: 특징주
   family: F

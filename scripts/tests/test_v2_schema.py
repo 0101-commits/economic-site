@@ -24,7 +24,7 @@ def test_events_yml_loads_and_validates():
     events = schema.load_events()
     ids = [e["id"] for e in events]
     assert len(ids) == len(set(ids))
-    assert len([e for e in events if not e["id"].startswith("U")]) == 37
+    assert len([e for e in events if not e["id"].startswith("U")]) == 38
     assert {e["id"] for e in events} >= {"A1", "A5", "B1", "C1", "D1", "E2", "F1", "G1", "H1", "U1", "U2"}
     for e in events:
         assert e["level"] in LEVELS and e["run"] in RUNS

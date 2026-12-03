@@ -159,10 +159,10 @@ export function levelChoices(base: Level): Level[] {
   return ORDER.slice(Math.max(0, i - 1), i + 2)
 }
 
-/** 새 조건 폼의 사건: 지표 = 갈래 A·B·C 중 그 대상을 가진 것 + U1 · U2, 국내 종목 = D5 · F1 · F2 + U1 · U2, 미국 종목 = U1 · U2(수급 · 공시 · 거래소 경보는 국내 자료뿐). */
+/** 새 조건 폼의 사건: 지표 = 갈래 A·B·C 중 그 대상을 가진 것 + U1 · U2, 국내 종목 = D5 · F1 · F2 · F4 + U1 · U2, 미국 종목 = U1 · U2(수급 · 공시 · 거래소 경보는 국내 자료뿐). */
 export function eventsFor(d: Dict, target: string, stock: boolean): DictEvent[] {
   const user = d.events.filter(e => e.userValue)
-  if (stock) return [...(/^\d[0-9A-Z]{5}$/.test(target) ? d.events.filter(e => e.enabled && ['D5', 'F1', 'F2'].includes(e.id)) : []), ...user]
+  if (stock) return [...(/^\d[0-9A-Z]{5}$/.test(target) ? d.events.filter(e => e.enabled && ['D5', 'F1', 'F2', 'F4'].includes(e.id)) : []), ...user]
   const own = d.events.filter(e => e.enabled && 'ABC'.includes(e.family) && !e.userValue &&
     (e.targets.includes(target) || (e.targets.includes('lens') && e.defaultOn.includes(target))))
   return [...own, ...user]
@@ -171,10 +171,10 @@ export function eventsFor(d: Dict, target: string, stock: boolean): DictEvent[] 
 /** Worker _sanitizePrefs 가 한 문서에 받는 조건 수. 넘치면 서버가 뒤를 버린다. */
 export const ALERT_CAP = 100
 
-const SHEET = ['A1', 'A2', 'A3', 'B1', 'B2', 'C1', 'C2', 'C7', 'D5', 'F1', 'F2', 'U1', 'U2']
+const SHEET = ['A1', 'A2', 'A3', 'B1', 'B2', 'C1', 'C2', 'C7', 'D5', 'F1', 'F2', 'F4', 'U1', 'U2']
 /**
  * 상세 벨 시트의 사건 — eventsFor 에서 시트가 다루는 것만(지표 = A1~A3 · B1 · B2 · C1 · C2 · C7 · U1 · U2 중 그 대상이 가진 것,
- * 종목 = D5 · F1 · F2 · U1 · U2). 렌즈 사건 C1 · C2 는 그 지표가 렌즈 묶음에 들었을 때만(lens = 렌즈 지표 id 모음 — 모르면 빈 모음).
+ * 종목 = D5 · F1 · F2 · F4 · U1 · U2). 렌즈 사건 C1 · C2 는 그 지표가 렌즈 묶음에 들었을 때만(lens = 렌즈 지표 id 모음 — 모르면 빈 모음).
  */
 export function sheetEvents(d: Dict, target: string, stock: boolean, lens: ReadonlySet<string>): DictEvent[] {
   const lensIds = ['C1', 'C2']
