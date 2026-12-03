@@ -27,6 +27,7 @@ export const LIVE_CODE = /^[0-9][0-9A-Z]{5}$/;   // 앱 watchKind 국내 꼴과 
 export const LIVE_CODES_MAX = 60;          // 한 사람(접속 주소 지문)이 묻는 코드 상한
 export const LIVE_CODES_GLOBAL_MAX = 150;  // 모두 합친 코드 상한 — 차면 새 코드를 받지 않는다(남의 코드를 밀어내지 않는다)
 export const LIVE_CALLERS_MAX = 200;
+export const LIVE_CALLER_IDLE_MS = 2 * 60_000;   // 이만큼 안 온 사람만 비울 수 있다(보고 있는 사람은 밀려나지 않는다)
 export const LIVE_CODE_TTL_MS = 10 * 60_000;
 export const LIVE_VIEWER_MS = 2 * 60_000;
 export const LIVE_FAST_MS = 15_000;
@@ -181,14 +182,15 @@ export function liveCodes(raw) {
   return [...set].sort().slice(0, LIVE_CODES_MAX);
 }
 
-/** 사람 가르기 재료: IPv4 는 주소 그대로, IPv6 는 앞 64비트(한 집 · 한 기기가 주소를 바꿔 가며 몫을 늘리지 못하게). */
+/** 사람 가르기 재료: IPv4 는 주소 그대로, IPv6 는 앞 56비트(한 집이 받는 흔한 묶음 — 주소를 바꿔 가며 몫을 늘리지 못하게). */
 export function liveWho(ip) {
   const s = String(ip || '').trim().toLowerCase();
   if (!s.includes(':')) return s;
   const [head, tail = ''] = s.split('::');
   const h = head ? head.split(':') : [], t = tail ? tail.split(':') : [];
   const full = s.includes('::') ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t] : h;
-  return full.slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+  const g = full.slice(0, 4).map(x => (x || '0').padStart(4, '0'));
+  return `${g[0]}:${g[1]}:${g[2]}:${g[3].slice(0, 2)}00::/56`;
 }
 
 /** 짧은 지문(FNV-1a 32비트) — ETag 용. */
@@ -214,6 +216,7 @@ export class LiveHub {
     this.items = {};              // 칸 이름(시장 id · 국내 코드) → {p, c, cp, t, src, delayMin?, closed?}
     this.codes = new Map();       // 코드 → 만료 ms(메모리만) — 모든 사람이 묻는 코드의 합
     this.callers = new Map();     // 접속 주소 지문 → Map(코드 → {added, exp}) — 메모리만, 주소 원문은 두지 않는다
+    this.callerSeen = new Map();  // 지문 → 마지막 요청 ms
     this.fetched = new Map();     // 코드 → 그 종목 값을 마지막으로 받아 온 ms
     this.salt = Math.random().toString(36).slice(2);
     this.exch = new Map();        // 코드 → 'KS' | 'KQ'(네이버가 알려 준 시장, Yahoo 폴백 접미사 — 메모리만)
@@ -264,9 +267,11 @@ export class LiveHub {
     const who = fnv(this.salt + (request.headers.get('X-Live-Who') || 'anon'));
     let mine = this.callers.get(who);
     if (!mine && codes.length) {
-      if (this.callers.size >= LIVE_CALLERS_MAX) this._dropCaller(this._stalestCaller());   // 가장 오래 안 온 사람을 비운다(새 사람을 막지 않는다)
-      mine = new Map(); this.callers.set(who, mine);
+      // 표가 차면 2분 넘게 안 온 사람 중 가장 오래된 사람만 비운다 — 지금 보고 있는 사람은 밀려나지 않고, 비울 사람이 없으면 새 사람은 시장 칸만 받는다
+      if (this.callers.size >= LIVE_CALLERS_MAX) this._dropCaller(this._stalestCaller(now));
+      if (this.callers.size < LIVE_CALLERS_MAX) { mine = new Map(); this.callers.set(who, mine); }
     }
+    if (mine) this.callerSeen.set(who, now);
     let added = false;
     for (const c of mine ? codes : []) {
       const e = mine.get(c);
@@ -274,7 +279,9 @@ export class LiveHub {
       if (mine.size >= LIVE_CODES_MAX) continue;                                   // 이 사람 상한 — 새 코드는 무시
       // 전체가 차면 남이 이미 묻는 코드든 아니든 똑같이 다룬다(받느냐로 남의 관심을 알아내지 못하게): 코드가 가장 많은 사람이
       //   나보다 많으면 그 사람의 가장 오래된 코드 하나를 비우고 받는다(공평 나눔 — 한 사람이 표를 채워 남을 막지 못한다).
-      if (this.codes.size >= LIVE_CODES_GLOBAL_MAX && !this._fairEvict(mine)) continue;
+      // 비워도 남이 같이 묻던 코드면 자리가 안 생긴다 → 자리가 날 때까지 몇 번 더, 그래도 차 있으면 거절(크기만 보고 정한다)
+      for (let i = 0; i < 4 && this.codes.size >= LIVE_CODES_GLOBAL_MAX && this._fairEvict(mine); i++);
+      if (this.codes.size >= LIVE_CODES_GLOBAL_MAX) continue;
       mine.set(c, { added: now, exp: now + LIVE_CODE_TTL_MS });
       this.codes.set(c, Math.max(this.codes.get(c) || 0, now + LIVE_CODE_TTL_MS));
       added = true;
@@ -303,7 +310,7 @@ export class LiveHub {
   _expire(now) {
     for (const [who, m] of this.callers) {
       for (const [c, e] of m) if (e.exp <= now) m.delete(c);
-      if (!m.size) this.callers.delete(who);
+      if (!m.size) { this.callers.delete(who); this.callerSeen.delete(who); }
     }
     for (const [c, exp] of this.codes) if (exp <= now) this._dropCode(c);
   }
@@ -311,12 +318,12 @@ export class LiveHub {
   _dropCaller(who) {
     const m = who != null && this.callers.get(who);
     if (!m) return;
-    this.callers.delete(who);
+    this.callers.delete(who); this.callerSeen.delete(who);
     for (const c of m.keys()) if (!this._codeHeld(c)) this._dropCode(c);
   }
-  _stalestCaller() {
-    let best = null, bt = Infinity;
-    for (const [who, m] of this.callers) { let t = 0; for (const e of m.values()) t = Math.max(t, e.exp); if (t < bt) { bt = t; best = who; } }
+  _stalestCaller(now) {
+    let best = null, bt = now - LIVE_CALLER_IDLE_MS;
+    for (const who of this.callers.keys()) { const t = this.callerSeen.get(who) || 0; if (t <= bt) { bt = t; best = who; } }
     return best;
   }
   /** 코드가 가장 많은 다른 사람이 나보다 많으면 그 사람의 가장 오래된 코드 하나를 비운다. 비웠으면 true. */

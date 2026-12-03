@@ -217,7 +217,19 @@ console.log('DO — 사람마다 따로(보안 검토): 남이 묻던 코드라�
   check('새 코드로 당겨도 갱신 사이 15초', s3.alarm - h3.lastRun >= LIVE_FAST_MS || s3.alarm === before, true);
 }
 
-check('IPv6 는 앞 64비트로 묶는다 · IPv4 그대로', [liveWho('2001:db8:aa:bb:1:2:3:4'), liveWho('2001:db8:aa:bb::9'), liveWho('2001:db8::1'), liveWho('1.2.3.4')], ['2001:db8:aa:bb::/64', '2001:db8:aa:bb::/64', '2001:db8:0:0::/64', '1.2.3.4']);
+check('IPv6 는 앞 56비트로 묶는다 · IPv4 그대로', [liveWho('2001:db8:aa:bb:1:2:3:4'), liveWho('2001:db8:aa:b7::9'), liveWho('2001:db8::1'), liveWho('1.2.3.4')], ['2001:0db8:00aa:0000::/56', '2001:0db8:00aa:0000::/56', '2001:0db8:0000:0000::/56', '1.2.3.4']);
+{
+  // 사람 표가 차도 보고 있는(2분 안에 온) 사람은 밀려나지 않는다 · 비울 사람이 없으면 새 사람은 코드 없이 시장 칸만
+  const h5 = new LiveHub(fakeState(), {});
+  const rw5 = (k, who) => new Request('https://live/live?k=' + k, { headers: { 'X-Live-Who': who } });
+  for (let i = 0; i < 200; i++) await h5.fetch(rw5('005930', 'w' + i));
+  await h5.fetch(rw5('000660', 'new1'));
+  check('표가 차고 모두 방금 옴 → 새 사람 거절, 기존 200 그대로', [h5.callers.size, h5.codes.has('000660')], [200, false]);
+  clock += 3 * 60_000;
+  for (let i = 1; i < 200; i++) await h5.fetch(rw5('005930', 'w' + i));   // w0 만 3분 안 옴
+  await h5.fetch(rw5('000660', 'new2'));
+  check('2분 넘게 안 온 사람(w0)만 비우고 새 사람을 받음', [h5.callers.size, h5.codes.has('000660')], [200, true]);
+}
 
 console.log('DO — 저장: 1분에 한 번 이하 · 시장 칸만');
 check('alarm 두 번(6초 사이) → 저장 한 번', st.puts, 1);
