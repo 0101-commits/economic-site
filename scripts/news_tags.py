@@ -17,7 +17,9 @@ TAG_MAX = 3
 # 흔한 낱말과 같은 두 글자 종목 이름 — 제목에서 종목으로 읽지 않는다(2026-12-03 제목 80건 대조로 정함)
 STOP_NAMES = {"대상", "국보", "동양", "미래", "백광", "한국", "전방", "보라", "선진", "유성", "신성", "삼일", "대원", "세방", "우진",
               "경방", "태양", "동방", "조선", "일신", "서원", "제일", "남선", "대한", "신원", "정상", "상신", "성문", "진도", "한일",
-              "상보"}   # 「(상보)」 = 기사 꼬리표
+              "상보",   # 「(상보)」 = 기사 꼬리표
+              # 그룹 이름과 같은 지주사 — 제목의 「삼성·LG」 「SK 그룹」은 대개 그룹을 말한다(틀린 칩보다 없는 칩이 낫다)
+              "SK", "LG", "GS", "CJ", "LS", "한화", "두산", "효성"}
 # 지표 별칭(사전 이름 말고 제목에 흔히 쓰는 말)
 ALIASES = {
     "gold": ["금값", "금 시세", "금시세", "국제 금", "금 가격", "금가격"],
@@ -31,7 +33,7 @@ ALIASES = {
 }
 _ALIAS_NAMES = {a for v in ALIASES.values() for a in v}
 # 종목 별칭(제목에 흔히 줄여 쓰는 이름) — 그 코드가 상장 목록에 있을 때만 쓴다
-STOCK_ALIASES = {"하이닉스": "000660", "삼전": "005930"}
+STOCK_ALIASES = {"하이닉스": "000660", "삼전": "005930", "KT&G": "033780", "KT": "030200"}   # KIND 이름은 「케이티앤지」 「케이티」
 STOP_WORDS = {"특징주", "오늘의", "오늘", "속보", "종합", "단독", "포토", "영상", "시황", "개장시황", "마감시황", "장중시황", "증시", "뉴스",
               "브리핑", "이슈", "현장", "르포", "인터뷰", "분석", "전망", "마감", "개장", "장중", "출발", "기자", "칼럼", "사설", "그래픽",
               "주요", "관련", "이번", "하루", "올해", "지난해", "최근", "이후", "가운데", "속", "만에", "확대", "강세", "약세", "상승", "하락",
@@ -94,9 +96,11 @@ class Matcher:
             while start >= 0:
                 end = start + len(name)
                 ok = not _word_char(t[start - 1] if start else "")
+                nxt = t[end] if end < len(t) else ""
                 if ok and len(name) == 2:   # 두 글자 이름은 뒤도 경계(조사 한 글자는 된다) — 「구리시」 · 「대상으로」
-                    nxt = t[end] if end < len(t) else ""
                     ok = not _word_char(nxt) or (nxt in _PARTICLE1 and not _word_char(t[end + 1] if end + 1 < len(t) else ""))
+                elif ok and name[-1].isascii() and name[-1].isalnum():   # 영문 · 숫자로 끝나면 뒤에 영문 · 숫자가 오면 안 된다 — 「NEWS」 안의 NEW
+                    ok = not (nxt.isascii() and nxt.isalnum())
                 if ok and not any(s < end and start < e for s, e in taken):
                     taken.append((start, end))
                     if iid not in [h[1] for h in hits]:

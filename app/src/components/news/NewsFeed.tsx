@@ -12,7 +12,7 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
 export function NewsFeed({ items, names, name, more = true }: {
   items: NewsItem[]; names?: Record<string, string>; name: string; more?: boolean
 }) {
-  const vals = useItems([...new Set(items.flatMap(x => x.tags ?? []))])
+  const vals = useItems([...new Set(items.flatMap(x => x.tags ?? []))], names)
   const nameOf = (id: string) => names?.[id] ?? vals.get(id)?.short ?? vals.get(id)?.label ?? null
   const list = (shown: NewsItem[]) => (
     <ul className="m-0 p-0 list-none">
