@@ -206,6 +206,8 @@ export type StripItem = {
   /** 거시 · 부동산 칸: 읽는 값(lib/read.ts — 전년비 · 전월비 · 증감, 공식 발표값 우선) · 나라 열쇠(kr · us …) */
   read?: Read
   country?: string
+  /** 근실시간 값을 얹은 칸에만(lib/live.ts): 「실시간 HH:MM:SS」 · 「N분 지연」 — AsOfBadge live 로 넘긴다 */
+  liveBadge?: string
 }
 
 /**

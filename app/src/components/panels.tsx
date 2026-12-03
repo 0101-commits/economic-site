@@ -9,6 +9,8 @@ import { Sparkline } from './charts'
 import { changeDir, fmtChange, fmtNumber, fmtPct, scaled } from '../lib/format'
 import { shownUnit, useBundleRev, type StripItem } from '../lib/bundle'
 import { foldId, hiddenRows, isFolded, setFolded } from '../lib/fold'
+import { isLiveKey, overlayItem } from '../lib/live'
+import { useLive } from '../lib/liveStore'
 import { countFold, countUse } from '../lib/usage'
 
 const PC_MQ = '(min-width: 61.25rem)'   // app.css --breakpoint-pc 와 같은 값
@@ -95,9 +97,12 @@ export function More<R>({ rows, children, name = '목록', unit = '행' }: { row
  * 파생 칸: up·down 이 있으면 값 자리에 「상승/하락」 종목 수를 적는다.
  * 기준 시각은 칸 시각(AsOfBadge cell) — 장 상태 줄과 같은 말을 하는 값은 숨긴다(과제 4).
  */
-export function StripCard({ item: raw, selected, onSelect, to, watched, onWatch, tag }: {
+export function StripCard({ item: given, selected, onSelect, to, watched, onWatch, tag }: {
   item: StripItem; selected?: boolean; onSelect?: () => void; to?: string; watched?: boolean; onWatch?: () => void; tag?: ReactNode
 }) {
+  // 근실시간 값(lib/live.ts): 지수 · 환율 · 원자재 · 비트코인 · 국내 종목 칸만, 원천 시각이 묶음보다 새로울 때만 얹는다
+  const lv = useLive([given.id], !given.read && isLiveKey(given.id))
+  const raw = overlayItem(given, lv.items.get(given.id), lv.at)
   // 읽는 값(거시 · 부동산): 지수 대신 전년비 · 전월비 · 증감을 큰 숫자로(lib/read.ts). 공식 발표값이 아니면 「계산」.
   const rd = raw.read && raw.read.main.value != null ? raw.read : undefined
   const item = rd ? asRead(raw) : raw
@@ -129,7 +134,7 @@ export function StripCard({ item: raw, selected, onSelect, to, watched, onWatch,
       </span>
       {/* 시각이 숨으면(칸 시각) 작은 차트는 오른쪽 자리에 그대로 */}
       <span className="flex items-center justify-between gap-2 h-4 mt-0.5 mb-1 [&>svg]:ml-auto">
-        <AsOfBadge asOf={item.asOf} state={item.state} liveUntil={item.liveUntil} srcAt={item.srcAt} cell />
+        <AsOfBadge asOf={item.asOf} state={item.state} liveUntil={item.liveUntil} srcAt={item.srcAt} live={item.liveBadge} cell />
         <Sparkline values={item.spark} dir={dir} />
       </span>
       <span key={flash?.n ?? 0} className={`block num text-17 font-bold leading-tight text-ink-1 rounded-inner ${flash ? `flash-${flash.dir}` : ''}`}>

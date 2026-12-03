@@ -22,6 +22,8 @@ import { ReadBig, ReadLines, ReleasesChart } from '../components/market/read'
 import { readName, readPts, refLabel, releasedLabel } from '../lib/read'
 import { noteRecent } from '../lib/personal/store'
 import { glossOf, INDEX_GUIDE } from '../lib/glossary'
+import { isLiveKey, overlayItem } from '../lib/live'
+import { useLive } from '../lib/liveStore'
 
 // 사전 자산군 → 시장 화면 자산군 탭(Market.tsx ASSETS 키)
 const MARKET_TAB: Record<string, string> = { index: 'global', sentiment: 'global', fx: 'fxrate', rate: 'fxrate', commodity: 'commod', macro: 'macro', realestate: 'realestate' }
@@ -65,9 +67,11 @@ function IndicatorDetail({ id }: { id: string }) {
     })().catch(() => { if (live) setGot(g => g ?? { related: [], matches: [] }) })   // 다시 읽기에서 못 받으면 보던 값을 둔다
     return () => { live = false }
   }, [id, rev])
+  const lv = useLive([], isLiveKey(id))   // 지수 · 환율 · 원자재 · 비트코인 머리 값에 근실시간 값(lib/live.ts)
 
   if (!got) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
-  const { reg, item, series } = got
+  const { reg, series } = got
+  const item = got.item && overlayItem(got.item, lv.items.get(id), lv.at)
   if (!reg && !item) {
     return (
       <div className="flex flex-col gap-3">
@@ -116,7 +120,7 @@ function IndicatorDetail({ id }: { id: string }) {
           <>
             <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
               <NumBlock value={v} decimals={decimals} chg={item?.change !== undefined ? c : undefined} pct={item?.changePct} size="L" unit={unitShown} />
-              <AsOfBadge asOf={item?.asOf} state={item?.state} liveUntil={item?.liveUntil} srcAt={item?.srcAt} />
+              <AsOfBadge asOf={item?.asOf} state={item?.state} liveUntil={item?.liveUntil} srcAt={item?.srcAt} live={item?.liveBadge} />
             </div>
             {reg?.unit && !unitShown && <p className="m-0 text-13 text-ink-3">단위 {reg.unit}</p>}
           </>
