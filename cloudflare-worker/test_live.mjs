@@ -210,6 +210,15 @@ console.log('DO — 사람마다 따로(보안 검토): 남이 묻던 코드라�
   clock += 20_000; await h3.alarm();
   const got = [...h3.codes.keys()].filter(c => (h3.fetched.get(c) || 0) > 0).length;
   check('오래 못 받은 코드부터 돌아가며 받는다(두 번째 갱신 뒤 181개 모두 한 번 이상)', got, h3.codes.size);
+  // 차례: 아직 안 물어본 코드는 「물은 시각」 순 — 남이 먼저 묻던 코드(005930)도 처음 보는 코드(999990)도 같은 줄에 선다
+  clock += 1_000;
+  await h3.fetch(rw('999990', 'G'));          // 원천이 답하지 않는 코드(경로가 999990 을 빼고 답함)
+  clock += 1_000;
+  await h3.fetch(rw('005930', 'H'));          // A · B 가 이미 묻던 코드
+  const order = h3._stockOrder([...h3.codes.keys()]);
+  check('안 물어본 코드는 물은 시각 순으로 맨 앞(남이 묻던 코드라고 뒤로 밀리지 않음)', order.slice(0, 2), ['999990', '005930']);
+  clock += 20_000; await h3.alarm();
+  check('답 안 하는 코드도 물어본 때가 찍혀 맨 앞을 비킨다', h3._stockOrder([...h3.codes.keys()])[0] !== '999990', true);
 }
 
 check('지문: IPv6 /64 · IPv4 그대로 / 망: IPv6 /48 · IPv4 /24', [liveWho('2001:db8:aa:bb:1:2:3:4'), liveWho('2001:db8::1'), liveWho('1.2.3.4'), liveNet('2001:db8:aa:bb::9'), liveNet('1.2.3.4')],

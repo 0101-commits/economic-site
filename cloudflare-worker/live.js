@@ -228,7 +228,8 @@ export class LiveHub {
     this.callers = new Map();     // 접속 주소 지문 → Map(코드 → {added, exp}) — 메모리만, 주소 원문은 두지 않는다
     this.callerSeen = new Map();  // 지문 → 마지막 요청 ms
     this.callerNet = new Map();   // 지문 → 망 지문(자리 상한용)
-    this.fetched = new Map();     // 코드 → 그 종목 값을 마지막으로 받아 온 ms
+    this.fetched = new Map();     // 코드 → 그 종목 값을 마지막으로 받아 온 ms(값을 줄지 가르는 데만)
+    this.tried = new Map();       // 코드 → 마지막으로 원천에 물어본 갱신 시작 ms(차례 정하기 — 원천이 답 안 하는 코드도 차례가 넘어간다)
     this.salt = Math.random().toString(36).slice(2);
     this.exch = new Map();        // 코드 → 'KS' | 'KQ'(네이버가 알려 준 시장, Yahoo 폴백 접미사 — 메모리만)
     this.src = Object.fromEntries(SOURCES.map(k => [k, { fails: 0 }]));
@@ -315,7 +316,7 @@ export class LiveHub {
     return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', ...(extra || {}) } });
   }
 
-  _dropCode(c) { this.codes.delete(c); delete this.items[c]; this.exch.delete(c); this.fetched.delete(c); }
+  _dropCode(c) { this.codes.delete(c); delete this.items[c]; this.exch.delete(c); this.fetched.delete(c); this.tried.delete(c); }
   _expire(now) {
     for (const [who, m] of this.callers) {
       for (const [c, e] of m) if (e.exp <= now) m.delete(c);
@@ -335,10 +336,23 @@ export class LiveHub {
     for (const who of this.callers.keys()) { const t = this.callerSeen.get(who) || 0; if (t <= bt) { bt = t; best = who; } }
     return best;
   }
+  /**
+   * 종목을 물을 차례. ① 누군가 물은 뒤 아직 한 번도 원천에 묻지 않은 코드 — 그 사람이 물은 시각 순(남이 먼저 묻던 코드든
+   * 처음 보는 코드든 똑같이 「물은 시각」만 본다 → 기다리는 시간으로 남의 관심을 알 수 없다). ② 나머지는 마지막으로 물어본 때가
+   * 오래된 순(원천이 답하지 않는 코드도 물어본 때가 찍혀 뒤로 간다 → 죽은 코드가 앞자리를 차지하지 못한다).
+   */
+  _stockOrder(codes) {
+    const pend = new Map();
+    for (const m of this.callers.values()) for (const [c, e] of m) {
+      if (e.added > (this.tried.get(c) || 0) && !(pend.get(c) <= e.added)) pend.set(c, e.added);
+    }
+    const key = c => (pend.has(c) ? [0, pend.get(c)] : [1, this.tried.get(c) || 0]);
+    return [...codes].sort((a, b) => { const x = key(a), y = key(b); return x[0] - y[0] || x[1] - y[1] || (a < b ? -1 : 1); });
+  }
   _netCount(net) { let n = 0; for (const v of this.callerNet.values()) if (v === net) n++; return n; }
   /** 누군가 물은 뒤로 아직 한 번도 받아 오지 않은 코드가 있나 — 있으면 장 밖이어도 종목을 받는다(기다린 시간으로 남의 관심을 짐작하지 못하게). */
   _pendingCodes() {
-    for (const m of this.callers.values()) for (const [c, e] of m) if ((this.fetched.get(c) || 0) < e.added) return true;
+    for (const m of this.callers.values()) for (const [c, e] of m) if ((this.tried.get(c) || 0) < e.added) return true;
     return false;
   }
 
@@ -463,8 +477,9 @@ export class LiveHub {
 
   async _naverStocks(all, budget) {
     const out = {};
-    // 오래 못 받은 코드부터, 한 번에 LIVE_STOCK_BATCHES 묶음까지 — 코드가 아무리 많아도 원천을 두드리는 양은 같다
-    const codes = [...all].sort((a, b) => (this.fetched.get(a) || 0) - (this.fetched.get(b) || 0)).slice(0, LIVE_STOCK_BATCHES * NAVER_STOCK_BATCH);
+    // 한 번에 LIVE_STOCK_BATCHES 묶음까지 — 코드가 아무리 많아도 원천을 두드리는 양은 같다
+    const codes = this._stockOrder(all).slice(0, LIVE_STOCK_BATCHES * NAVER_STOCK_BATCH);
+    for (const c of codes) this.tried.set(c, this.lastRun);
     for (let i = 0; i < codes.length; i += NAVER_STOCK_BATCH) {
       const j = await this._get(NAVER_STOCK_URL + codes.slice(i, i + NAVER_STOCK_BATCH).join(','), budget, NAVER_HEAD);
       for (const r of (j && Array.isArray(j.datas) ? j.datas : [])) {
@@ -482,10 +497,10 @@ export class LiveHub {
   /** 종목 Yahoo 폴백 — 남은 하위 요청 안에서, 오래된 값부터. 시장을 모르면 .KS 다음 .KQ(거래소 표식 검사). */
   async _yahooStocks(codes, now, budget) {
     const out = {};
-    const age = c => (this.items[c] ? Date.parse(this.items[c].t) : 0);
     let n = 0;
-    for (const c of [...codes].sort((a, b) => age(a) - age(b))) {
+    for (const c of this._stockOrder(codes)) {
       if (budget.left <= 0 || n++ >= LIVE_STOCK_YAHOO_MAX) break;
+      this.tried.set(c, this.lastRun);
       const ex = this.exch.get(c);
       const tries = ex === 'KQ' ? [['.KQ', 'KOE']] : ex === 'KS' ? [['.KS', 'KSC']] : [['.KS', 'KSC'], ['.KQ', 'KOE']];
       for (const [suf, exchange] of tries) {
