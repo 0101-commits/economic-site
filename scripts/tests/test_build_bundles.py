@@ -680,3 +680,22 @@ def test_meta_health_summary_counts_bundle_suspects():
     m = bb.meta(data, MER, {}, NOW, b)
     n_issue = sum(1 for i in m["health"]["issues"] if i["state"] == "suspect")
     assert n_issue >= 1 and m["health"]["summary"]["suspect"] == n_issue
+
+
+def test_market_flows_investor_daily_view():
+    """상세 「수급」 화면용 일별 행 — 코스피 최근 260일 + (있을 때만) 코스닥, 단위 · 기준 시각 동반."""
+    v = bundles()["market-flows"]["views"]["investorDaily"]
+    kp = v["markets"]["KOSPI"]
+    assert v["unit"] == "억원" and 0 < len(kp) <= 260
+    assert set(kp[-1]) == {"d", "retail", "foreign", "inst"}
+    inv = bb.investor_rows(DATA)[-1]
+    assert (kp[-1]["d"], kp[-1]["foreign"]) == (inv["date"], inv["foreign"])
+    assert v["state"] and v["asOf"]
+    assert "KOSDAQ" not in v["markets"]                       # 코스닥 행이 없으면 키를 만들지 않는다
+
+
+def test_investor_daily_includes_kosdaq_when_collected():
+    d = dict(DATA, investorTrading=dict(DATA["investorTrading"], kosdaq={"daily": [
+        {"date": "2026-12-02", "foreign": 1.0, "inst": -2.0, "retail": 3.0, "src": "naver"}]}))
+    v = bb.build_all(d, MER, NOW, bb.load("toss_snapshot.json", {}))["market-flows"]["views"]["investorDaily"]
+    assert v["markets"]["KOSDAQ"] == [{"d": "2026-12-02", "retail": 3.0, "foreign": 1.0, "inst": -2.0}]

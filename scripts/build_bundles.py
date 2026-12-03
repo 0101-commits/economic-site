@@ -905,6 +905,24 @@ def investors_block(data, health, n, clock):
             "columns": ["date", "foreign", "inst", "retail"]}
 
 
+def investor_daily_block(data, health, clock, n=260):
+    """투자자별 일별 순매수 — 상세 「수급」 화면용. 시장별 최근 n 영업일 [{d, retail, foreign, inst}] 오름차순(억원).
+    코스닥은 investorTrading.kosdaq 가 있을 때만 싣는다. asOf · state 는 코스피 기준(investors 와 같은 규칙)."""
+    it = data.get("investorTrading") or {}
+    rows = investor_rows(data)
+
+    def pack(rs):
+        return [{"d": r["date"], "retail": _num(r.get("retail")), "foreign": _num(r.get("foreign")),
+                 "inst": _num(r.get("inst"))} for r in rs[-n:]]
+    markets = {"KOSPI": pack(rows)}
+    kq = [r for r in ((it.get("kosdaq") or {}).get("daily") or []) if isinstance(r, dict) and r.get("date")]
+    if kq:
+        markets["KOSDAQ"] = pack(kq)
+    last = rows[-1] if rows else None
+    return {"unit": it.get("unit"), "markets": markets,
+            **list_when(clock, last["date"] if last else None, block_state(health, "investorTrading", it), flows_time(data))}
+
+
 def clean_title(s):
     """뉴스 제목 — HTML 엔터티(&quot; 등)를 풀고 공백을 한 칸으로."""
     return re.sub(r"\s+", " ", html.unescape(str(s or ""))).strip()
@@ -1535,6 +1553,7 @@ def build_all(data, mer, now, toss=None, listed=None):
     b["market-flows"] = {"market": kr, "newsTopic": MARKET_NEWS["flows"],
                          "strip": [pick(i) for i in STRIPS["flows"]],
                          "views": {"investors": investors_block(data, H, 400, clock),
+                                   "investorDaily": investor_daily_block(data, H, clock),
                                    "stocks": {"asOf": (data.get("stockFlows") or {}).get("generatedAt"),
                                               "state": block_state(H, "stockFlows.items", (data.get("stockFlows") or {}).get("items")),
                                               "columns": ["date", "foreign", "inst", "retail", "fholdRate"], "items": stocks},

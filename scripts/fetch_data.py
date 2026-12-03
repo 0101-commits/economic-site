@@ -2918,6 +2918,46 @@ def _investor_align_portal(inv, prev_daily=None, days=10, backfill=40):
     return inv
 
 
+def _investor_kosdaq(prev=None, dates=None, days=10, backfill=40, keep=400):
+    """코스닥 투자자별 순매수(억원) — 코스피와 같은 네이버 추세 창구(`naver_daily`/`naver_day`).
+
+    최근 `days` 영업일은 매 런 다시 받고(장중 잠정치·사후 정정), 코스피 거래일(`dates`) 중 아직 없는 날은
+    런마다 `backfill` 개씩 최신부터 채운다. 실패하면 직전 빌드 행을 그대로 둔다(값을 지우거나 추정하지 않는다).
+    받은 행이 하나도 없으면 None — 호출측이 investorTrading.kosdaq 를 건드리지 않는다.
+    """
+    import investor_flows
+    keys = ("foreign", "inst", "retail")
+    rows = {r["date"]: dict(r) for r in ((prev or {}).get("daily") or []) if isinstance(r, dict) and r.get("date")}
+    try:
+        nav = investor_flows.naver_daily("KOSDAQ", days=days)
+    except Exception as e:                                   # noqa: BLE001
+        log(f"[투자자] 코스닥 네이버 조회 실패: {e} — 직전 행 유지")
+        nav = []
+    for n in nav:
+        rows[n["date"]] = {"date": n["date"], **{k: n[k] for k in keys}, "src": "naver"}
+    filled = 0
+    if nav:
+        todo = sorted((d for d in (dates or []) if d not in rows), reverse=True)
+        for d in todo[:backfill]:
+            try:
+                n = investor_flows.naver_day("KOSDAQ", d.replace("-", ""))
+            except Exception as e:                           # noqa: BLE001
+                log(f"[투자자] 코스닥 백필 중단({d}): {e}")
+                break
+            if n:
+                rows[d] = {"date": d, **{k: n[k] for k in keys}, "src": "naver"}
+                filled += 1
+    if not rows:
+        return None
+    out = dict(prev or {})
+    out.update({"daily": [rows[d] for d in sorted(rows)][-keep:], "market": "KOSDAQ", "unit": "억원",
+                "src": "네이버 증권 KOSDAQ 투자자별 매매동향(KRX 기준)"})
+    if nav:
+        out["lastFetched"] = datetime.now(KST).isoformat(timespec="seconds")
+    log(f"[투자자] 코스닥 {len(out['daily'])}일 (최근 {len(nav)} · 백필 {filled})")
+    return out
+
+
 def fetch_toss_investor_trading(lookback_days=400, prev_daily=None):
     """코스피 투자자별 순매수(억원) — 토스 공식. 직전 빌드 시계열과 병합해 길이를 유지한다.
 
@@ -7760,6 +7800,14 @@ def build_data():
             inv = fetch_investor_trading()
         if inv and inv.get("daily"):
             inv = _investor_align_portal(inv, _prev_daily)
+            try:                                             # 코스닥 — 실패해도 코스피 수집은 그대로
+                _kq = _investor_kosdaq(((prev.get("investorTrading") or {}).get("kosdaq")
+                                        if isinstance(prev, dict) else None),
+                                       [r["date"] for r in inv["daily"]])
+                if _kq:
+                    inv["kosdaq"] = _kq
+            except Exception as e:                           # noqa: BLE001
+                log(f"[투자자] 코스닥 수집 오류: {e}")
             data["investorTrading"] = inv
             data["sources"]["investorTrading"] = inv.get("source", "pykrx")
         else:
