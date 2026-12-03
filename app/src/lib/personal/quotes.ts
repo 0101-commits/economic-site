@@ -315,7 +315,10 @@ export async function stockSeries(code: string, kr: boolean, now = Date.now(), r
       if (!s) continue
       const got = { ...s, sym }
       // 지난 저장본은 버리고 이번 것만 더한다(탭 안에서 본 종목 수만큼만 남는다) — 5년은 지수(^ — 셋뿐) 말고는 이번 것 하나만
-      const keep = Object.fromEntries(Object.entries(cache).filter(([k, v]) => now - v.t < TTL_MS && (range !== '5y' || k.startsWith('^'))))
+      // 쓰기 직전에 다시 읽는다 — 여러 종목을 동시에 받으면(seriesMany 3개씩) 앞서 쓴 종목을 옛 사본으로 덮어 지웠다
+      let cur: Record<string, StockChart & { t: number }> = {}
+      try { cur = JSON.parse(sessionStorage.getItem(key) || '{}') || {} } catch { /* 없는 것으로 */ }
+      const keep = Object.fromEntries(Object.entries(cur).filter(([k, v]) => now - v.t < TTL_MS && (range !== '5y' || k.startsWith('^'))))
       try { sessionStorage.setItem(key, JSON.stringify({ ...keep, [code]: { t: now, ...got } })) } catch { /* 못 두면 다음에 다시 받는다 */ }
       return got
     } catch { /* 다음 후보 */ }

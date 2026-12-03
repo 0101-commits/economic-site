@@ -9,7 +9,7 @@ import { changeDir, fmtNumber, fmtPct } from '../../lib/format'
 import { isKrStock, isStockId, reasonOf } from '../../lib/detail'
 import { kstDay } from '../../lib/personal/calc'
 import { useSeriesMany } from '../../lib/personal/seriesMany'
-import { briefFacts, isLevInv, rsiLast, rsiSide, RSI_HI, RSI_LO } from '../../lib/signals'
+import { briefFacts, isLevInv, keepRank, rsiLast, rsiSide, RSI_HI, RSI_LO } from '../../lib/signals'
 import { useHideLev } from '../../lib/hideLev'
 import { useWatch } from '../../lib/watch'
 import { Panel } from '../panels'
@@ -26,17 +26,19 @@ export function TodayCard({ home, className = '' }: { home: HomeBundle; classNam
   const [gloss, setGloss] = useState<string | null>(null)
   const reasons = (home as HomeBundle & { reasons?: unknown }).reasons
   const today = kstDay()
-  const top: Stock[] = (home.topAmount?.items ?? []).filter(s => !hideLev || !isLevInv(s.name))
-  const facts = briefFacts(home.investors?.today, top[0], home.mood?.find(m => m.id === 'fear_greed'))
+  const all: Stock[] = home.topAmount?.items ?? []
+  // 레버리지 · 인버스를 숨겨도 「N위」 · 「거래대금 1위」는 원래 순위(거르기 전 자리)로 말한다
+  const top = keepRank(all, s => !hideLev || !isLevInv(s.name))
+  const facts = briefFacts(home.investors?.today, all[0], home.mood?.find(m => m.id === 'fear_greed'))
 
   // RSI 대상: 거래대금 상위 10 + 관심 종목(앞 10) — 종목 화면 · 다른 칸과 같은 1년 일봉 저장본을 쓴다
   const pick = useMemo(() => {
     const seen = new Set<string>()
     const out: { code: string; kr: boolean; name?: string }[] = []
-    for (const s of top.slice(0, 10)) if (!seen.has(s.code)) { seen.add(s.code); out.push({ code: s.code, kr: true, name: s.short || s.name }) }
+    for (const { r: s } of top.slice(0, 10)) if (!seen.has(s.code)) { seen.add(s.code); out.push({ code: s.code, kr: true, name: s.short || s.name }) }
     for (const id of watch.ids.filter(isStockId).slice(0, 10)) if (!seen.has(id)) { seen.add(id); out.push({ code: id, kr: isKrStock(id) }) }
     return out
-  }, [top.map(s => s.code).join(), watch.ids.join()])   // 목록 글자로 비교(같은 종목이면 다시 받지 않는다)
+  }, [top.map(x => x.r.code).join(), watch.ids.join()])   // 목록 글자로 비교(같은 종목이면 다시 받지 않는다)
   const many = useSeriesMany(pick)
   const hits = pick.flatMap(p => {
     const s = many.got.get(p.code)
@@ -62,7 +64,7 @@ export function TodayCard({ home, className = '' }: { home: HomeBundle; classNam
           <section className="flex flex-col gap-2" aria-label="주목 종목">
             <h3 className={H3}>주목 종목 <span className="font-normal text-ink-3">거래대금 상위</span></h3>
             <ul className="m-0 p-0 list-none flex flex-col gap-2">
-              {top.slice(0, 3).map((s, i) => {
+              {top.slice(0, 3).map(({ r: s, rank }) => {
                 const why = reasonOf(reasons, s.code, today)?.line
                 return (
                   <li key={s.code} className="min-w-0">
@@ -70,7 +72,7 @@ export function TodayCard({ home, className = '' }: { home: HomeBundle; classNam
                       <span className="text-15 font-bold text-ink-1 truncate">{s.short || s.name}</span>
                       <span className={`num text-13 ${DIR_TEXT[changeDir(s.chgPct, 2)]}`}>{fmtPct(s.chgPct)}</span>
                     </Link>
-                    <p className="m-0 text-13 text-ink-3">{why || `거래대금 ${i + 1}위${s.amount != null ? ` ${fmtNumber(s.amount / 1e12, 2)}조` : ''}`}</p>
+                    <p className="m-0 text-13 text-ink-3">{why || `거래대금 ${rank}위${s.amount != null ? ` ${fmtNumber(s.amount / 1e12, 2)}조` : ''}`}</p>
                   </li>
                 )
               })}
@@ -122,7 +124,7 @@ export function RankMini({ b, className = '' }: { b: DomesticBundle; className?:
   const [hideLev] = useHideLev()
   const vw = b.views
   const all: Mover[] = k === 'amount' ? vw?.amount?.items ?? [] : movers(vw, k === 'up' ? 'gainers' : 'losers', 'all')
-  const rows = (hideLev ? all.filter(x => !isLevInv(x.name)) : all).slice(0, 5)
+  const rows = keepRank(all, x => !hideLev || !isLevInv(x.name)).slice(0, 5)   // 번호 = 원래 순위
   const at = k === 'amount' ? vw?.amount : vw?.[k === 'up' ? 'gainers' : 'losers']
   return (
     <Panel className={className} title="순위" asOf={at?.asOf} state={at?.state}>
@@ -130,10 +132,10 @@ export function RankMini({ b, className = '' }: { b: DomesticBundle; className?:
         <SegBar label="순위" options={MINI} value={k} onChange={setK} />
         {rows.length ? (
           <ol className="m-0 p-0 list-none divide-y divide-line">
-            {rows.map((r, i) => (
+            {rows.map(({ r, rank }) => (
               <li key={r.code}>
                 <Link to={`/i/${r.code}`} className="flex items-center gap-3 py-2 no-underline">
-                  <span className="num w-4 shrink-0 text-13 text-ink-3">{i + 1}</span>
+                  <span className="num w-5 shrink-0 text-13 text-ink-3">{rank}</span>
                   <span className="min-w-0 flex-1 text-15 font-bold text-ink-1 truncate">{r.short || r.name}</span>
                   <span className="num shrink-0 text-15 text-ink-1">{fmtNumber(r.price)}</span>
                   <span className={`num shrink-0 w-16 text-right text-13 ${DIR_TEXT[changeDir(r.chgPct, 2)]}`}>{fmtPct(r.chgPct)}</span>
