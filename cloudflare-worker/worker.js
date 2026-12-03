@@ -2644,6 +2644,11 @@ export default {
 
 // 📡 LiveHub(Durable Object, wrangler.jsonc durable_objects LIVE) — 본체는 live.js. 장 창만 여기서 정한다:
 //   inMarketHours(KR_HOLIDAYS 반영)의 국내 창(UTC 0~6시) · 미국 창(UTC 13~21시)을 그대로 쓴다(서머타임 양쪽을 덮는 넓은 창).
+//   즉시 깨움(데이터 신선도 4b)은 매분 cron 과 같은 길 — 대기 런이 이미 있으면 그 런이 새 값을 읽으니 dispatch 하지 않는다(취소 런 방지).
 export class LiveHub extends LiveHubBase {
   windows(d) { const on = inMarketHours(d), h = d.getUTCHours(); return { kr: on && h <= 6, us: on && h >= 13 }; }
+  async wakeAlerts() {
+    if (await _alertsWaiting(this.env)) return 'queued';
+    return ghDispatch(this.env, 'alerts-cron', {}, 'ecom-alert-cron');
+  }
 }

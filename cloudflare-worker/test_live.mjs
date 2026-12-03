@@ -1,6 +1,7 @@
 // GET /live · LiveHub(DO) 자가 점검 — 원천 파서(네이버 · 업비트 · Yahoo, 2026-12-03 실측 응답을 줄인 견본) · 장 닫힌 뒤 시각 내리기 ·
 // 갱신 간격 · 코드 거르기 · 304 · 요청한 코드만 싣기 · 네이버 3번 실패 → Yahoo · 5분 뒤 다시 네이버 · 저장 1분 상한 · 다시 깨어날 때 복원 ·
-// Worker 경로(CORS · ETag 노출 · no-store · 503).
+// Worker 경로(CORS · ETag 노출 · no-store · 503) · 즉시 깨움(넘은 단계 · 비트코인 단계 · 다시 깨어나도 한 번 · 하루 상한 · 사이 ·
+// 토큰 없으면 안 부름 · 실패 → 헬스 + 한 번만 다시 · 대기 런 · 예산) · peek(사람 아닌 읽기).
 // 가짜 fetch · 가짜 storage 만 쓴다(바깥을 부르지 않는다).
 //
 // 실행: node cloudflare-worker/test_live.mjs
@@ -8,6 +9,7 @@ import worker, { LiveHub } from './worker.js';
 import { liveWho, liveNet,
   naverTime, parseNaver, parseNaverRow, parseUpbit, parseYahoo, liveNextDelay, liveCodes, NAVER_KR, NAVER_US,
   LIVE_FAST_MS, LIVE_FAST_SLOW_MS, LIVE_OPEN_MS, LIVE_IDLE_MS,
+  liveCrossings, btcWakeLevel, LIVE_WAKE_TIERS, LIVE_WAKE_DAY_MAX, LIVE_WAKE_GAP_MS,
 } from './live.js';
 
 let fails = 0;
@@ -111,14 +113,16 @@ function fakeState(data = new Map()) {
   return st;
 }
 const calls = [];
+const posted = [];   // [주소, 본문] — dispatch 확인용
 let route = {};   // 주소 앞부분 → 응답 본문 | 숫자(상태) | 함수
-globalThis.fetch = async (u) => {
+globalThis.fetch = async (u, init) => {
   const url = String(u);
   calls.push(url);
+  if (init && init.body) posted.push([url, String(init.body)]);
   const key = Object.keys(route).find(k => url.startsWith(k));
   let v = key ? route[key] : 404;
   if (typeof v === 'function') v = v(url);
-  if (typeof v === 'number') return new Response('{}', { status: v });
+  if (typeof v === 'number') return new Response(v === 204 ? null : '{}', { status: v });
   return new Response(JSON.stringify(v), { status: 200 });
 };
 const Y = 'https://query1.finance.yahoo.com/v8/finance/chart/';
@@ -339,6 +343,158 @@ wr = await wcall('/live', { ...stubEnv(() => new Response('{}')), PROXY_LIMITER:
 check('PROXY_LIMITER 초과 → 429', wr.status, 429);
 wr = await worker.fetch(new Request('https://w.test/live', { method: 'OPTIONS', headers: { Origin: 'https://ecom-terminal.pages.dev', 'Access-Control-Request-Headers': 'if-none-match' } }), {}, { waitUntil() {} });
 check('미리 묻기(OPTIONS) → 204 · 머리 * 허용(If-None-Match)', [wr.status, wr.headers.get('Access-Control-Allow-Headers'), wr.headers.get('Access-Control-Allow-Origin')], [204, '*', '*']);
+seen.length = 0;
+await wcall('/live?peek=1&k=005930', stubEnv(() => new Response('{}', { status: 200 })));
+check('peek 은 코드 없이 peek 만 넘김', seen[0][1], 'https://live/live?peek=1');
+
+console.log('즉시 깨움 — 넘은 단계 · 비트코인 단계(순수 함수)');
+const AT = Date.parse('2026-12-04T02:00:00Z');
+const itm = (cp, t = AT, extra = {}) => ({ p: 1, c: 0, cp, t: new Date(t).toISOString(), src: 'naver', ...extra });
+check('코스피 −3.4% → 3% 하락 · 거래일 KST', liveCrossings({ kospi: itm(-3.4) }, LIVE_WAKE_TIERS, AT + 5000), ['kospi:3:down:2026-12-04']);
+check('S&P 500 +3.1% → 2 · 3% 상승 · 거래일 UTC', liveCrossings({ sp500: itm(3.1, Date.parse('2026-12-04T15:00:00Z')) }, LIVE_WAKE_TIERS, Date.parse('2026-12-04T15:00:30Z')),
+  ['sp500:2:up:2026-12-04', 'sp500:3:up:2026-12-04']);
+check('미국 장중 KST 자정을 넘어도 거래일은 그대로(UTC)', liveCrossings({ nasdaq: itm(-2.2, Date.parse('2026-12-04T15:30:00Z')) }, LIVE_WAKE_TIERS, Date.parse('2026-12-04T15:30:00Z')),
+  ['nasdaq:2:down:2026-12-04']);
+check('국내는 KST 날짜(UTC 15:10 = 다음 날 00:10 KST)', liveCrossings({ kospi: itm(3, Date.parse('2026-12-03T15:10:00Z')) }, LIVE_WAKE_TIERS, Date.parse('2026-12-03T15:10:00Z')),
+  ['kospi:3:up:2026-12-04']);
+check('닫힌 칸 · 15분 넘은 칸 · 등락률 없음 · 단계 아래 · 표 밖(다우) → 없음',
+  liveCrossings({ kospi: itm(-3.4, AT, { closed: true }), kosdaq: itm(-6, AT - 16 * 60_000), sp500: itm(null), nasdaq: itm(1.9), dji: itm(-9) }, LIVE_WAKE_TIERS, AT), []);
+check('비트코인은 넘겨 준 그날 단계로', liveCrossings({ btc: itm(-10.3) }, { btc: [4.08] }, AT), ['btc:4.08:down:2026-12-04']);
+const BTC_N = 300, BTC_DAY0 = Date.parse('2026-12-04T00:00:00Z') / 1000;
+const btcY = { chart: { result: [{
+  timestamp: Array.from({ length: BTC_N + 1 }, (_, i) => BTC_DAY0 - (BTC_N - i) * 86400),        // 끝 = 오늘 봉
+  indicators: { quote: [{ close: Array.from({ length: BTC_N + 1 }, (_, i) => (i < BTC_N ? Math.round(100 * (1 + 0.03 * Math.sin(i)) * 1e4) / 1e4 : 1e9)) }] },
+}] } };
+// 기대값 4.08 = python: vol.clamp_threshold(vol.sigma([round(100*(1+0.03*sin(i)),4) for i in range(300)], exclude_last=False), 2.0, 0.5, 8.0)
+check('비트코인 단계 = 파이썬 volatility.sigma 와 같은 식(2σ → 4.08) · 오늘 봉(1e9)은 뺌', btcWakeLevel(btcY, AT), 4.08);
+const btcShort = { chart: { result: [{ timestamp: btcY.chart.result[0].timestamp.slice(-50), indicators: { quote: [{ close: btcY.chart.result[0].indicators.quote[0].close.slice(-50) }] } }] } };
+check('표본 60 미만 · 빈 응답 → null', [btcWakeLevel(btcShort, AT), btcWakeLevel({}, AT)], [null, null]);
+
+console.log('즉시 깨움 — DO(worker.js 하위 클래스 = 매분 cron 과 같은 dispatch 길)');
+{
+  const GH = 'https://api.github.com/repos/0101-commits/economic-site/';
+  const KRX = 'https://polling.finance.naver.com/api/realtime/domestic/index/';
+  const krRows = (kospi, kosdaq = 0.51) => ({ datas: [
+    { ...NAVER_KR_OPEN.datas[0], fluctuationsRatioRaw: String(kospi), compareToPreviousClosePriceRaw: String(kospi * 50), localTradedAt: new Date(clock - 3000).toISOString() },
+    { ...NAVER_KR_OPEN.datas[1], fluctuationsRatioRaw: String(kosdaq), compareToPreviousClosePriceRaw: String(kosdaq * 7), localTradedAt: new Date(clock - 3000).toISOString() },
+  ] });
+  const wakeRoute = (extra = {}) => ({ [Y + 'BTC-USD?range=1y']: btcY, ...baseRoute(), [KRX]: () => krRows(-3.4),
+    [GH + 'actions/']: { total_count: 0, workflow_runs: [] }, [GH + 'dispatches']: 204, ...extra });
+  const disp = () => posted.filter(([u]) => u === GH + 'dispatches');
+  const health = async h => (await (await h.fetch(new Request('https://live/health'))).json());
+  const ENV = { GH_DISPATCH_TOKEN: 'tok-SECRET-123' };
+  clock = Date.parse('2026-12-04T02:00:10Z');
+  route = wakeRoute();
+
+  const s0 = fakeState(); const h0 = new LiveHub(s0, {}); await s0.ready;
+  calls.length = 0; posted.length = 0;
+  await h0.alarm();
+  check('토큰 없음 → GitHub · 1년 일봉 안 부름 · wake 저장 없음(코스피 −3.4% · 비트코인 −10% 인데도)',
+    [calls.some(u => u.startsWith(GH) || u.includes('range=1y')), s0.data.has('wake'), (await health(h0)).wake.enabled], [false, false, false]);
+
+  const sw = fakeState(); let hw = new LiveHub(sw, ENV); await sw.ready;
+  calls.length = 0; posted.length = 0;
+  await hw.alarm();
+  check('첫 갱신: dispatch 1건 = 매분 cron 과 같은 event_type · payload', disp().map(([, b]) => JSON.parse(b)), [{ event_type: 'alerts-cron', client_payload: {} }]);
+  check('대기 런 조회 2(queued · pending) · 1년 일봉 1', [calls.filter(u => u.startsWith(GH + 'actions/')).length, calls.filter(u => u.includes('range=1y')).length], [2, 1]);
+  check('한 dispatch 가 새로 넘은 열쇠 전부를 덮는다(코스피 3% · 비트코인 4.08%) · storage 에 남김',
+    Object.keys(sw.data.get('wake').seen).sort(), ['btc:4.08:down:2026-12-04', 'kospi:3:down:2026-12-04']);
+  let hh = (await health(hw)).wake;
+  check('헬스: 켜짐 · 시도 1 · 결과 sent · 비트코인 단계 · 토큰 글자 없음',
+    [hh.enabled, hh.tries, hh.last.res, hh.btcLevelPct, JSON.stringify(hh).includes('SECRET')], [true, 1, 'sent', 4.08, false]);
+
+  clock += 15_000; posted.length = 0; calls.length = 0;
+  await hw.alarm();
+  check('같은 단계 다시 → dispatch 없음 · 1년 일봉 다시 안 부름', [disp().length, calls.some(u => u.includes('range=1y'))], [0, false]);
+  route[KRX] = () => krRows(-5.2);
+  clock += 5_000; posted.length = 0;
+  await hw.alarm();
+  check('새 단계(5%)라도 사이 60초 안 → 미룸(기록 안 함)', [disp().length, (await health(hw)).wake.skipped, 'kospi:5:down:2026-12-04' in hw.wake.seen], [0, 'gap', false]);
+  clock += LIVE_WAKE_GAP_MS; posted.length = 0;
+  await hw.alarm();
+  check('사이가 지나면 그 단계로 깨움', [disp().length, 'kospi:5:down:2026-12-04' in sw.data.get('wake').seen, sw.data.get('wake').n], [1, true, 2]);
+
+  const s2 = fakeState(sw.data); hw = new LiveHub(s2, ENV); await s2.ready;
+  clock += LIVE_WAKE_GAP_MS; posted.length = 0; calls.length = 0;
+  await hw.alarm();
+  check('다시 깨어난 DO(기록 복원) → 같은 단계로 다시 안 깨움 · 그날 단계도 복원', [disp().length, hw.wake.n, calls.some(u => u.includes('range=1y'))], [0, 2, false]);
+  route[KRX] = () => krRows(-2.9);
+  clock += LIVE_WAKE_GAP_MS; await hw.alarm();
+  route[KRX] = () => krRows(-3.1);
+  clock += LIVE_WAKE_GAP_MS; posted.length = 0;
+  await hw.alarm();
+  check('값이 오르내려도(−2.9 → −3.1) 이미 넘은 단계라 조용', disp().length, 0);
+
+  hw.wake.n = LIVE_WAKE_DAY_MAX;
+  route[KRX] = () => krRows(-3.1, -3.5);
+  clock += LIVE_WAKE_GAP_MS; posted.length = 0;
+  await hw.alarm();
+  hh = (await health(hw)).wake;
+  check('하루 상한(12) → 새 단계(코스닥 3%)라도 미룸', [disp().length, hh.skipped, hh.tries], [0, 'cap', LIVE_WAKE_DAY_MAX]);
+  clock = Date.parse('2026-12-04T15:05:00Z');   // 00:05 KST — 셈은 KST 날짜로 다시
+  posted.length = 0;
+  await hw.alarm();
+  check('다음 KST 날 → 셈 0 부터 · 코스닥 새 거래일 열쇠로 깨움', [disp().length, hw.wake.n, 'kosdaq:3:down:2026-12-05' in hw.wake.seen], [1, 1, true]);
+
+  clock = Date.parse('2026-12-04T02:00:10Z');
+  route = wakeRoute({ [GH + 'dispatches']: 401 });
+  const sf = fakeState(); const hf = new LiveHub(sf, ENV); await sf.ready;
+  posted.length = 0;
+  await hf.alarm();
+  let hf1 = await health(hf);
+  check('실패 → 헬스 last.res failed · 다시 시도 대기 2(코스피 · 비트코인)', [disp().length, hf1.wake.last.res, hf1.wake.retrying], [1, 'failed', 2]);
+  check('헬스에 토큰 글자 없음', JSON.stringify(hf1).includes('SECRET'), false);
+  check('실패 기록도 storage 에(다시 깨어나도 이어 셈)', Object.values(sf.data.get('wake').fails), [1, 1]);
+  clock += 15_000; posted.length = 0;
+  await hf.alarm();
+  check('다음 갱신이 사이 60초 안 → 기다림', disp().length, 0);
+  clock += LIVE_WAKE_GAP_MS; posted.length = 0;
+  await hf.alarm();
+  hf1 = (await health(hf)).wake;
+  check('한 번만 다시 → 또 실패 → 포기(대기 0 · 시도 2)', [disp().length, hf1.retrying, hf1.tries, hf1.last.res], [1, 0, 2, 'failed']);
+  clock += LIVE_WAKE_GAP_MS; posted.length = 0;
+  await hf.alarm();
+  check('포기한 단계로는 더 깨우지 않음', disp().length, 0);
+
+  const sg = fakeState(); const hg = new LiveHub(sg, ENV); await sg.ready;
+  posted.length = 0;
+  await hg.alarm();
+  route[GH + 'dispatches'] = 204;
+  clock += LIVE_WAKE_GAP_MS; posted.length = 0;
+  await hg.alarm();
+  check('실패 뒤 다시 시도가 되면 sent · 대기 0', [disp().length, hg.wake.last.res, Object.keys(hg.wake.fails).length], [1, 'sent', 0]);
+
+  route = wakeRoute({ [GH + 'actions/']: () => ({ total_count: 1, workflow_runs: [{ created_at: new Date(clock - 60_000).toISOString() }] }) });
+  const sq = fakeState(); const hq = new LiveHub(sq, ENV); await sq.ready;
+  posted.length = 0;
+  await hq.alarm();
+  check('stock-alerts 대기 런 있음 → dispatch 안 함(그 런이 새 값을 읽는다) · 열쇠 끝남',
+    [disp().length, hq.wake.last.res, 'kospi:3:down:2026-12-04' in hq.wake.seen], [0, 'queued', true]);
+
+  route = wakeRoute({ [Y + 'BTC-USD?range=1y']: 500 });
+  const sy = fakeState(); let hy = new LiveHub(sy, ENV); await sy.ready;
+  await hy.alarm();
+  const sy2 = fakeState(sy.data); hy = new LiveHub(sy2, ENV); await sy2.ready;
+  clock += 5 * 60_000; calls.length = 0;
+  await hy.alarm();
+  const yTry1 = calls.filter(u => u.includes('range=1y')).length;
+  clock += 26 * 60_000; calls.length = 0;
+  await hy.alarm();
+  check('비트코인 단계 받기 실패 → 다시 깨어나도 30분 안엔 안 부르고(시도 시각 storage), 30분 뒤 한 번',
+    [yTry1, calls.filter(u => u.includes('range=1y')).length, hy.wake.btc], [0, 1, null]);
+
+  const sb = fakeState(); const hb = new LiveHub(sb, ENV); await sb.ready;
+  hb.items.kospi = { p: 1, c: -1, cp: -3.4, t: new Date(clock).toISOString(), src: 'naver' };
+  hb.wake.btc = { day: '2026-12-04', thr: 4.08 };
+  posted.length = 0;
+  await hb._wake(clock, { left: 4 });
+  check('갱신이 하위 요청을 다 써 5개 미만 남음 → 미룸(무료 50 상한)', [disp().length, hb.wakeSkip], [0, 'budget']);
+
+  const sp = fakeState(); const hp = new LiveHub(sp, {}); await sp.ready;
+  const rp = await hp.fetch(new Request('https://live/live?peek=1&k=005930'));
+  check('peek: 시청자로 안 셈 · 코드 안 받음 · 갱신 안 당김(평소 간격) · 시장 칸 응답',
+    [rp.status, hp.lastSeen, hp.codes.size, sp.alarm - clock >= LIVE_OPEN_MS], [200, 0, 0, true]);
+}
 
 console.log(fails ? `\n실패 ${fails}건` : '\n모두 통과');
 process.exit(fails ? 1 : 0);

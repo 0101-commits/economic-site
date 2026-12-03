@@ -21,6 +21,11 @@
 //   • 저장(DO storage)은 1분에 한 번 이하 · 키 하나(행 하나). 시장 칸 · 원천 상태 · 그날 셈만 — 종목 코드와 종목 값은
 //     저장하지 않는다(누군가의 관심 · 보유 목록이 드러난다). 코드는 메모리에만 10분, 60개까지.
 //   • /live 응답에는 시장 칸 + 그 요청이 물은 코드만 싣는다(다른 사람이 물은 코드는 안 보인다). /live/health 는 셈 · 원천 상태만.
+//   • ?peek=1 = 사람 아닌 읽기(알림 light 런) — 시청자로 세지 않고(15초 간격으로 안 바꿈) 코드도 받지 않는다. 시장 칸만.
+//   • 즉시 깨움(데이터 신선도 4b, 사용자 결정 D2): 갱신마다 시장 칸을 알림 급변 단계(A1 지수 · A4 비트코인)에 대 보고, 그날 처음
+//     넘은 단계가 있으면 alerts-cron 을 한 번 깨운다(dispatch 는 worker.js 하위 클래스의 wakeAlerts — 매분 cron 과 같은 길).
+//     [대상:단계:방향:거래일]마다 한 번 · 하루 LIVE_WAKE_DAY_MAX 번 · 사이 LIVE_WAKE_GAP_MS · 실패는 한 번만 다시. 기록은 storage 'wake'.
+//     GH_DISPATCH_TOKEN 이 없으면(시험 · 로컬) 아무것도 하지 않는다. 울릴지는 여전히 알림 런(원장 키)이 정한다.
 // 자가 점검: node cloudflare-worker/test_live.mjs
 
 export const LIVE_CODE = /^[0-9][0-9A-Z]{5}$/;   // 앱 watchKind 국내 꼴과 같다(신형 영숫자 코드 포함)
@@ -46,6 +51,19 @@ const SUB_BUDGET = 45;
 const MIN_GAP_MS = 15_000;              // 새 사람 · 새 코드가 당겨도 갱신 사이는 이만큼 둔다(빠른 주기와 같게 — 새 코드로 원천을 두드리지 못하게)
 const STALE_MS = 60_000;
 const NAVER_STOCK_BATCH = 30;
+
+// 즉시 깨움 — 단계는 scripts/alerts_v2/events.yml 과 같아야 한다(scripts/tests/test_live_wake.py 가 대조).
+//   A1 지수 급변 params.tiers 중 허브가 드는 대상만(닛케이 · 항셍 · 상하이는 허브에 없다, 필라 반도체 = default).
+export const LIVE_WAKE_TIERS = { kospi: [3, 5], kosdaq: [3, 5], sp500: [2, 3, 5], nasdaq: [2, 3, 5], sox: [3, 5] };
+//   A4 비트코인 급변 = min(max(sigma × σ, clamp[0]), clamp[1]) — σ = 오늘 전 250개 일간 수익률의 표준편차(volatility.sigma, 표본 60 미만이면 없음).
+export const LIVE_WAKE_BTC = { sigma: 2.0, clamp: [0.5, 8.0], window: 250, min: 60 };
+export const LIVE_WAKE_DAY_MAX = 12;           // 하루(KST) 깨움 시도 상한 — 다시 시도도 센다
+export const LIVE_WAKE_GAP_MS = 60_000;        // 깨움 사이 — 값이 오르내려도 dispatch 를 쏟아내지 못하게
+export const LIVE_WAKE_FRESH_MS = 15 * 60_000; // 원천 시각이 이보다 오래된 칸으로는 깨우지 않는다
+const WAKE_SUB = 5;                            // 깨움 한 번의 하위 요청 상한(대기 런 조회 2 + dispatch 최대 3) — 갱신 예산 45 안에서 센다
+const WAKE_KST = new Set(['kospi', 'kosdaq']); // 거래일 = KST 날짜. 그 밖은 UTC 날짜(원장 키 날짜와 같은 규칙 — judges_market._day_of)
+const BTC_LEVEL_RETRY_MS = 30 * 60_000;
+const BTC_DAILY_URL = 'https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=1y&interval=1d';
 
 const NAVER_HEAD = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36',
@@ -203,6 +221,43 @@ export function liveNet(ip) {
   return p.length === 4 ? p.slice(0, 3).join('.') + '.0/24' : s;
 }
 
+/**
+ * 넘은 단계 → 깨움 열쇠 목록 「대상:단계:방향:거래일」. 장이 닫힌 칸 · 등락률 없는 칸 · 원천 시각이 15분보다 오래됐거나
+ * 5분 넘게 앞선 칸은 보지 않는다(닫힌 종가가 날이 바뀐 뒤 다시 「넘음」이 되지 않게). levels = {대상: [단계 %]}.
+ */
+export function liveCrossings(items, levels, now) {
+  const out = [];
+  for (const [key, lv] of Object.entries(levels || {})) {
+    const it = items && items[key];
+    if (!it || it.closed || typeof it.cp !== 'number' || !it.cp) continue;
+    const t = Date.parse(it.t);
+    if (!Number.isFinite(t) || now - t > LIVE_WAKE_FRESH_MS || t - now > 5 * 60_000) continue;
+    const day = iso(t + (WAKE_KST.has(key) ? 9 * 3600_000 : 0)).slice(0, 10);
+    for (const x of lv) if (Math.abs(it.cp) >= x) out.push(`${key}:${x}:${it.cp > 0 ? 'up' : 'down'}:${day}`);
+  }
+  return out;
+}
+
+/** Yahoo BTC-USD 1년 일봉 → 오늘(UTC) 비트코인 급변 단계(%, 소수 2자리) — A4 와 같은 식. 표본이 모자라면 null. */
+export function btcWakeLevel(j, now) {
+  const res = j && j.chart && j.chart.result && j.chart.result[0];
+  const ts = res && res.timestamp;
+  const q = res && res.indicators && res.indicators.quote && res.indicators.quote[0];
+  if (!Array.isArray(ts) || !q || !Array.isArray(q.close)) return null;
+  const today = utcDay(now), xs = [];
+  for (let i = 0; i < ts.length; i++) {
+    const c = num(q.close[i]);
+    if (c != null && c > 0 && utcDay(ts[i] * 1000) < today) xs.push(c);   // 오늘 봉(지금 값)은 기준에서 뺀다
+  }
+  const w = xs.slice(-(LIVE_WAKE_BTC.window + 1)), r = [];
+  for (let i = 0; i + 1 < w.length; i++) r.push((w[i + 1] / w[i] - 1) * 100);
+  if (r.length < LIVE_WAKE_BTC.min) return null;
+  const m = r.reduce((a, b) => a + b, 0) / r.length;
+  const sd = Math.sqrt(r.reduce((a, b) => a + (b - m) ** 2, 0) / r.length);   // 모표준편차(statistics.pstdev)
+  const [lo, hi] = LIVE_WAKE_BTC.clamp;
+  return Math.round(Math.min(Math.max(LIVE_WAKE_BTC.sigma * sd, lo), hi) * 100) / 100;
+}
+
 /** 짧은 지문(FNV-1a 32비트) — ETag 용. */
 function fnv(s) {
   let h = 0x811c9dc5;
@@ -213,6 +268,9 @@ function fnv(s) {
 const errWord = e => (e && e.name === 'TimeoutError' ? 'timeout' : e && /^(http \d+|empty|budget)$/.test(e.message) ? e.message : 'error');
 const isMarketKey = k => !LIVE_CODE.test(k);
 const newStats = day => ({ day, req: 0, alarms: 0, sub: 0, err: 0 });
+// 깨움 기록(storage 'wake') — day/n = KST 날짜 · 그날 시도 수, at = 마지막 시도, seen = 끝난 열쇠(깨움 · 대기 런 · 포기),
+//   fails = 실패한 열쇠의 시도 수, btc = {day(UTC), thr} 그날 비트코인 단계, last = 마지막 결과(헬스용)
+const newWake = () => ({ v: 1, day: '', n: 0, at: 0, seen: {}, fails: {}, btc: null, btcTry: 0, last: null });
 const SOURCES = ['naverKr', 'naverUs', 'naverStock', 'upbit', 'yahoo'];
 
 /**
@@ -239,13 +297,22 @@ export class LiveHub {
     this.lastOk = 0;              // 마지막으로 원천 하나라도 받은 갱신
     this.persistedAt = 0;
     this.alarmAt = undefined;     // 걸어 둔 alarm(ms) · null = 없음 · undefined = 아직 모름(storage 에 물어본다)
+    this.wake = newWake();
+    this.wakeSkip = null;         // 마지막으로 깨움을 미룬 까닭(cap · gap · budget, 메모리만 — 헬스용)
     if (state && typeof state.blockConcurrencyWhile === 'function') state.blockConcurrencyWhile(() => this._load());
   }
 
   /** 장 창 { kr, us } — worker.js 하위 클래스가 덮는다. */
   windows(d) { return liveWindowsPlain(d); }
 
+  /** 알림 런 깨우기 — worker.js 하위 클래스가 덮는다(alerts-cron dispatch). true = 깨움 · 'queued' = 이미 대기 런 · false = 실패. */
+  async wakeAlerts() { return false; }
+
   async _load() {
+    try {
+      const w = await this.state.storage.get('wake');
+      if (w && w.v === 1) this.wake = { ...newWake(), ...w };
+    } catch (_) { /* 못 읽으면 빈 기록 — 원장이 겹침을 막는다 */ }
     try {
       const s = await this.state.storage.get('live');
       if (!s || s.v !== 1) return;
@@ -271,8 +338,9 @@ export class LiveHub {
     this._count('req');
     const url = new URL(request.url);
     if (url.pathname === '/health') return this._json(this._health(now), 200);
-    this.lastSeen = now;
-    const codes = liveCodes(url.searchParams.get('k'));
+    const peek = url.searchParams.get('peek') === '1';   // 사람 아닌 읽기 — 시청자 아님 · 코드 없음 · 갱신을 당기지 않음
+    if (!peek) this.lastSeen = now;
+    const codes = peek ? [] : liveCodes(url.searchParams.get('k'));
     this._expire(now);
     // 사람마다 따로 센다: 남이 이미 묻던 코드라도 이 사람이 처음 물었으면 「새 코드」 — 값은 이 사람이 물은 뒤에 받아 온 것만 준다.
     //   그래야 응답 유무 · 시각 · 걸리는 시간으로 다른 사람의 관심 종목을 알아낼 수 없다(보안 검토 2026-12-03).
@@ -297,7 +365,7 @@ export class LiveHub {
       added = true;
     }
     // 오래 비어 있던 뒤 첫 사람 · 이 사람이 처음 묻는 코드 → 다음 갱신을 당긴다(갱신 사이 MIN_GAP_MS, 하루 요청이 많으면 당기지 않음)
-    const soon = (added && this._doReq() < LIVE_DO_REQ_SOFT) || now - this.lastRun > 2 * liveNextDelay(now, now, this._doReq(), true);
+    const soon = !peek && ((added && this._doReq() < LIVE_DO_REQ_SOFT) || now - this.lastRun > 2 * liveNextDelay(now, now, this._doReq(), true));
     try { await this._arm(now, soon); } catch (_) { this.alarmAt = undefined; }
     const items = {};
     for (const [k, v] of Object.entries(this.items)) if (isMarketKey(k)) items[k] = v;
@@ -538,6 +606,59 @@ export class LiveHub {
     await Promise.all(jobs);
     if (stockFallback) await this._fallback('naverStock', now, () => this._yahooStocks(codes, now, budget));
     if (SOURCES.some(k => this.src[k].got === now)) this.lastOk = now;
+    try { await this._wake(now, budget); } catch (_) { this._count('err'); }   // 깨움 오류가 갱신을 망치지 않게
+  }
+
+  /**
+   * 즉시 깨움 — 이번 갱신 값으로 그날 처음 넘은 단계가 있으면 alerts-cron 을 한 번 깨운다. 한 번의 dispatch 가 그때 새로 넘은
+   * 모든 열쇠를 덮는다. 상한 · 사이 · 예산에 걸린 열쇠는 기록하지 않아 다음 갱신에 다시 본다. 시도 전에 기록을 먼저 남긴다
+   * (dispatch 도중 DO 가 내려가도 같은 열쇠를 쏟아내지 않게). 실패한 열쇠는 다음 갱신(사이를 지킨 뒤)에 한 번만 다시 — 그 뒤엔 포기.
+   */
+  async _wake(now, budget) {
+    if (!(this.env && this.env.GH_DISPATCH_TOKEN)) return;            // 시험 · 로컬: 원천 · storage · dispatch 아무것도 안 부른다
+    const w = this.wake;
+    const kday = iso(now + 9 * 3600_000).slice(0, 10);
+    if (w.day !== kday) { w.day = kday; w.n = 0; }
+    const dirty = await this._btcLevel(now, budget);
+    const levels = { ...LIVE_WAKE_TIERS, ...(w.btc && w.btc.thr ? { btc: [w.btc.thr] } : {}) };
+    const due = liveCrossings(this.items, levels, now).filter(k => !(k in w.seen));
+    const skip = !due.length ? null : w.n >= LIVE_WAKE_DAY_MAX ? 'cap' : now - w.at < LIVE_WAKE_GAP_MS ? 'gap' : budget.left < WAKE_SUB ? 'budget' : null;
+    if (!due.length || skip) {
+      this.wakeSkip = skip;                                              // 남은 열쇠가 없으면 null
+      if (dirty) await this.state.storage.put('wake', w);
+      return;
+    }
+    budget.left -= WAKE_SUB;
+    w.n++; w.at = now;
+    for (const k of due) w.fails[k] = (w.fails[k] || 0) + 1;          // 끝나기 전까지는 실패로 센다
+    await this.state.storage.put('wake', w);
+    let res = false;
+    try { res = await this.wakeAlerts(due); } catch (_) { res = false; }
+    for (const k of due) {
+      if (res || w.fails[k] >= 2) { w.seen[k] = now; delete w.fails[k]; }
+    }
+    w.last = { at: now, keys: due, res: res === true ? 'sent' : res === 'queued' ? 'queued' : 'failed' };
+    this.wakeSkip = null;
+    const keep = iso(now - 3 * 86400_000).slice(0, 10);                  // 사흘 지난 열쇠는 버린다(거래일은 열쇠 끝)
+    for (const m of [w.seen, w.fails]) for (const k of Object.keys(m)) if (k.slice(-10) < keep) delete m[k];
+    await this.state.storage.put('wake', w);
+  }
+
+  /**
+   * 그날(UTC) 비트코인 단계 — Yahoo 1년 일봉 한 번(실패하면 30분 뒤 다시 — 시도 시각도 storage 에 남겨 DO 가 내려갔다 깨어나도
+   * 갱신마다 다시 부르지 않게). 기록이 바뀌었으면 true(저장할 것).
+   */
+  async _btcLevel(now, budget) {
+    const day = utcDay(now), w = this.wake;
+    if ((w.btc && w.btc.day === day) || now - (w.btcTry || 0) < BTC_LEVEL_RETRY_MS || budget.left < 1 + WAKE_SUB) return false;
+    w.btcTry = now;
+    try {
+      const thr = btcWakeLevel(await this._get(BTC_DAILY_URL, budget, YAHOO_HEAD), now);
+      if (thr != null) w.btc = { day, thr };                              // null = 표본 부족 · 빈 응답(그날 비트코인은 안 깨움), 30분 뒤 다시
+    } catch (_) {
+      this._count('err');
+    }
+    return true;
   }
 
   /** /live/health — 셈 · 원천 상태만(코드 · 비밀 없음). */
@@ -561,6 +682,17 @@ export class LiveHub {
         const s = this.src[k];
         return [k, { mode: s.mode || 'direct', okAgeSec: ageSec(s.ok), gotAgeSec: ageSec(s.got), fails: s.fails || 0, err: s.err || null, fallbackErr: s.fbErr || null }];
       })),
+      wake: {
+        enabled: !!(this.env && this.env.GH_DISPATCH_TOKEN),         // 값은 싣지 않는다 — 있고 없음만
+        day: this.wake.day || null,
+        tries: this.wake.n,
+        cap: LIVE_WAKE_DAY_MAX,
+        lastAgeSec: ageSec(this.wake.at),
+        last: this.wake.last ? { ageSec: ageSec(this.wake.last.at), keys: this.wake.last.keys, res: this.wake.last.res } : null,
+        retrying: Object.keys(this.wake.fails).length,
+        skipped: this.wakeSkip,
+        btcLevelPct: this.wake.btc ? this.wake.btc.thr : null,
+      },
     };
   }
 }
@@ -579,7 +711,8 @@ export async function handleLive(request, env, url, baseHeaders) {
   const ip = request.headers.get('CF-Connecting-IP') || '';
   const who = liveWho(ip), net = liveNet(ip);
   const codes = liveCodes(url.searchParams.get('k'));
-  if (codes.length && url.pathname === '/live') target.searchParams.set('k', codes.join(','));
+  if (url.pathname === '/live' && url.searchParams.get('peek') === '1') target.searchParams.set('peek', '1');   // 알림 런 — 시장 칸만
+  else if (codes.length && url.pathname === '/live') target.searchParams.set('k', codes.join(','));
   try {
     const stub = env.LIVE.get(env.LIVE.idFromName('main'));
     const inm = request.headers.get('If-None-Match');

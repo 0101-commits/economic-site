@@ -382,6 +382,8 @@ def main(argv=None) -> int:
         print(f"[v2] 국내 지수 실시간: {', '.join(ctx.apply_live_kr()) or '못 받음(묶음 값)'}")
         if args.mode == "light":                     # 비트코인(A4 · B2) = 24시간 자산 — 장외 5분 런에서도 묵지 않게 직접 받는다
             print(f"[v2] 비트코인 실시간: {', '.join(ctx.apply_live_btc()) or '못 받음(묶음 값)'}")
+            hub = ctx.apply_live_hub()               # 허브(LiveHub) 값이 더 새로우면 그것으로 — 미국 지수 · 필라 반도체는 이것만 분 단위(4b)
+            print(f"[v2] 허브 값: {', '.join(hub) or (('못 받음 ' + ctx.hub_err) if ctx.hub_err else '안 씀(지금 값이 더 새롭거나 장 밖)')}")
     ledger = Ledger(day=now.astimezone(KST).date())
     new_rows = extract(ctx, todo, ledger, render=_render(ctx))
     print(f"[v2] {args.mode}: 사전 {len(todo)} 판정, 새 행 {len(new_rows)}")
