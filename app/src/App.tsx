@@ -75,7 +75,7 @@ function SearchButton({ onOpen, compact }: { onOpen: () => void; compact?: boole
 
 /** 안 읽은 알림이 있다는 작은 점(아이콘 오른쪽 위). 뜻은 링크의 aria-label 이 말한다. */
 function Dot({ at }: { at: string }) {
-  return <span aria-hidden className={`absolute ${at} size-2 rounded-full bg-up`} />
+  return <span aria-hidden className={`absolute ${at} size-2 rounded-full bg-warn`} />
 }
 
 /** dot = 점의 뜻(있으면 점을 찍고 이름 뒤에 붙인다). */
@@ -197,13 +197,14 @@ function Shell() {
         </div>
       </header>}
 
-      {/* 모바일 상단: 이름 + 검색 + 종(알림 — 안 읽음 점) + 톱니 · 화면 모드 · 계정. 테두리 없이 흰 띠(토스) */}
+      {/* 모바일 상단: 이름 + 검색 · 내 자산 · 종(알림 — 안 읽음 점) · 톱니 · 화면 모드 · 계정. 테두리 없이 흰 띠(토스). 368px 아래는 화면 모드를 빼 한 줄에 둔다(설정에도 있다) */}
       {!welcome && <header className="pc:hidden bg-card px-4 h-12 flex items-center gap-1">
         <Link to="/" aria-label="ECOM 홈" className="mr-auto pl-2 inline-flex shrink-0 items-center text-brand-logo no-underline"><BrandLockup className="h-[26px] w-auto" /></Link>
         <SearchButton compact onOpen={() => setSearch(true)} />
+        <IconLink to="/my" label="내 자산" icon={Wallet} />
         <IconLink to="/alerts" label="알림" icon={Bell} dot={unseen ? '안 읽은 알림 있음' : undefined} />
         <IconLink to="/settings" label="설정" icon={Gear} dot={gearDot} />
-        <ThemeButton />
+        <span className="inline-flex max-[23rem]:hidden"><ThemeButton /></span>
         <AccountMenu />
       </header>}
 

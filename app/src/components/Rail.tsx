@@ -131,7 +131,7 @@ export default function Rail() {
             const on = key === tab
             return (
               <button key={key} type="button" role="tab" aria-selected={on} onClick={() => setRail({ tab: key })}
-                className={`h-14 px-1 border-0 border-b-2 bg-transparent cursor-pointer text-13 whitespace-nowrap ${on ? 'border-accent text-ink-1 font-bold' : 'border-transparent text-ink-2 hover:text-ink-1'}`}>{label}</button>
+                className={`h-14 px-1 border-0 border-b-2 bg-transparent cursor-pointer text-13 whitespace-nowrap ${on ? 'border-ink-1 text-ink-1 font-bold' : 'border-transparent text-ink-2 hover:text-ink-1'}`}>{label}</button>
             )
           })}
         </div>
@@ -152,7 +152,7 @@ export default function Rail() {
           const on = peek && key === tab
           return (
             <button key={key} type="button" onClick={() => choose(key)} aria-pressed={on} aria-label={label} title={label}
-              className={`size-9 inline-flex items-center justify-center rounded-btn border-0 cursor-pointer ${on ? 'bg-accent text-on-accent' : 'bg-transparent text-ink-2 hover:text-ink-1'}`}>
+              className={`size-9 inline-flex items-center justify-center rounded-btn border-0 cursor-pointer ${on ? 'bg-ink-1 text-card' : 'bg-transparent text-ink-2 hover:text-ink-1'}`}>
               <Icon size={18} aria-hidden />
             </button>
           )
