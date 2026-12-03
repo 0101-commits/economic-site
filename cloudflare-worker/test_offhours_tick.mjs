@@ -4,7 +4,7 @@
 // 2026-09-08 진단의 원인(장외 공백 최장 324분)이 그대로 돌아온다.
 //
 // 실행: node cloudflare-worker/test_offhours_tick.mjs
-import worker, { isOffHoursFetchTick, fullFetchMode, inMarketHours, isKrHoliday, v2Ticks, isEveAlertsTick, releaseWakeTicks } from './worker.js';
+import worker, { isOffHoursFetchTick, fullFetchMode, inMarketHours, isKrHoliday, v2Ticks, isEveAlertsTick, releaseWakeTicks, isMarketFetchTick, preOpenKey } from './worker.js';
 
 const at = (dowUtcDate, hUtc, mUtc) => new Date(Date.UTC(2026, 8, dowUtcDate, hUtc, mUtc));
 // 2026-09: 07일=월 … 11일=금, 12일=토, 13일=일
@@ -122,6 +122,48 @@ check('발표 +9분 13:39 → 깨움', ru(13, 39), '2026-11-12T13:39');
 check('발표 +29분 13:59 → 깨움', ru(13, 59), '2026-11-12T13:59');
 check('발표 +31분 14:01 → 없음', ru(14, 1), '');
 check('목록 없음 → 없음', releaseWakeTicks(new Date(), undefined).join(','), '');
+
+// 장중 경량 fetch-data — :0 · :3 분 결정적 2회(이전: :0 · :1 이중 발화), 공유 상태 없음
+check('장중 :00 → 틱', isMarketFetchTick(at(MON, 2, 0)), true);
+check('장중 :01 → 아님(이중 발화 제거)', isMarketFetchTick(at(MON, 2, 1)), false);
+check('장중 :03 → 틱', isMarketFetchTick(at(MON, 2, 3)), true);
+check('장중 :08 → 틱', isMarketFetchTick(at(MON, 2, 8)), true);
+check('장중 :04 → 아님', isMarketFetchTick(at(MON, 2, 4)), false);
+{
+  let n = 0; for (let m = 0; m < 60; m++) if (isMarketFetchTick(at(MON, 2, m))) n++;
+  check('시간당 24회(5분당 2회)', n, 24);
+}
+
+// 개장 직전 런 — 08:55 · 21:55 KST(영업일만), :56 은 보강
+const kst = (y, mo, d, h, m) => new Date(Date.UTC(y, mo, d, h - 9, m));
+check('월 08:55 KST → 깨움', preOpenKey(kst(2026, 8, 7, 8, 55)), '2026-09-07-8');
+check('월 08:56 KST → 같은 키(보강)', preOpenKey(kst(2026, 8, 7, 8, 56)), '2026-09-07-8');
+check('월 08:57 KST → 없음', preOpenKey(kst(2026, 8, 7, 8, 57)), null);
+check('월 21:55 KST → 깨움', preOpenKey(kst(2026, 8, 7, 21, 55)), '2026-09-07-21');
+check('월 12:55 KST → 없음', preOpenKey(kst(2026, 8, 7, 12, 55)), null);
+check('토 08:55 KST → 없음(주말)', preOpenKey(kst(2026, 8, 12, 8, 55)), null);
+check('일 21:55 KST → 없음(주말)', preOpenKey(kst(2026, 8, 13, 21, 55)), null);
+check('휴장일(10/5) 08:55 KST → 없음', preOpenKey(kst(2026, 9, 5, 8, 55)), null);
+check('휴장일(12/25) 21:55 KST → 없음', preOpenKey(kst(2026, 11, 25, 21, 55)), null);
+
+// 배선 — GET(진행 중 조회)은 빈 목록, POST dispatch 만 센다
+const posts = [];
+globalThis.fetch = async (url, init = {}) => {
+  if (init.method === 'POST') { posts.push(JSON.parse(init.body).event_type); return new Response(null, { status: 204 }); }
+  return new Response(JSON.stringify({ workflow_runs: [], total_count: 0 }), { status: 200 });
+};
+const fireAt = async (ms) => { posts.length = 0; const w = []; await worker.scheduled({ cron: '* * * * *', scheduledTime: ms }, { GH_DISPATCH_TOKEN: 't' }, { waitUntil: (p) => w.push(p) }); await Promise.all(w); return posts.filter((e) => e === 'fetch-data').length; };
+// 월 2026-09-07 KST 10:00~10:04 (장중) — :00 · :03 만 fetch-data
+const base = Date.UTC(2026, 8, 7, 1, 0);
+const cnt = [];
+for (let i = 0; i < 5; i++) cnt.push(await fireAt(base + i * 60000));
+check('장중 5분 창 dispatch 분포 :0~:4 = 1,0,0,1,0', cnt.join(','), '1,0,0,1,0');
+// 같은 isolate 에서 다시 같은 분 ≠ 공유 상태 의존(결정적)
+check('재호출해도 같은 결과', await fireAt(base + 60000), 0);
+check('08:55 KST(UTC 전날 23:55) → fetch-data 1번', await fireAt(Date.UTC(2026, 8, 7, 23, 55)), 1);   // = 화 09-08 08:55 KST
+check('08:56 KST 보강 → 이미 보냈으니 0번', await fireAt(Date.UTC(2026, 8, 7, 23, 56)), 0);
+check('21:55 KST(UTC 12:55) → fetch-data 1번', await fireAt(Date.UTC(2026, 8, 8, 12, 55)), 1);
+check('토 08:55 KST(금 UTC 23:55) → 0번', await fireAt(Date.UTC(2026, 8, 11, 23, 55)), 0);
 
 console.log(fails ? `실패 ${fails}건` : '실패 0건');
 process.exit(fails ? 1 : 0);

@@ -3,7 +3,7 @@
 // 장 상태 줄(MarketLine) · 값 시각 줄(DataTime) · 칸막이(Boundary)도 여기 — 홈 · 시장 머리와 패널 · 화면 단위가 같이 쓴다.
 import { Component, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import { RotateCw, TriangleAlert } from 'lucide-react'
-import { fmtNumber, fmtChange, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, marketLines, mdHm, type Market } from '../lib/format'
+import { fmtNumber, fmtChange, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, marketLines, mdHm, type Market } from '../lib/format'
 import { krOpenDay, marketNow, useMeta } from '../lib/bundle'
 import { countUse } from '../lib/usage'
 
@@ -51,21 +51,25 @@ export function NumBlock({ value, decimals = 0, chg, pct, size = 'M', unit }: {
  * (format.ts cellLabel). 묶음에 장 기준(미국 칸)이 없으면 종전 배지 그대로.
  */
 /** 배지 글자만(칸 모드 아님) — 같은 줄에 같은 시각을 두 번 적지 않으려고 비교할 때 쓴다. 배지가 안 뜨면 null. */
-export function asOfText({ asOf, state, liveUntil, filled, now = new Date() }: { asOf: string | null | undefined; state?: string; liveUntil?: string | null; filled?: boolean; now?: Date }): string | null {
+export function asOfText({ asOf, state, liveUntil, srcAt, filled, now = new Date() }: { asOf: string | null | undefined; state?: string; liveUntil?: string | null; srcAt?: string | null; filled?: boolean; now?: Date }): string | null {
   const fromState = kindFromState(state, liveUntil, now)
   if (fromState === null) return null
   const kind = fromState ?? (asOf ? asOfKind(asOf, now, { filled }) : filled ? 'filled' : null)
   if (!kind || (kind !== 'filled' && !asOf)) return null
+  if (kind === 'live' && srcAt) { const l = liveSrcLabel(srcAt, now); if (l) return l.text }
   return asOfLabel(kind, asOf || '', now, krOpenDay(), marketNow())
 }
 
-export function AsOfBadge({ asOf, state, liveUntil, filled, now = new Date(), cell }: {
-  asOf: string | null | undefined; state?: string; liveUntil?: string | null; filled?: boolean; now?: Date; cell?: boolean
+export function AsOfBadge({ asOf, state, liveUntil, srcAt, filled, now = new Date(), cell }: {
+  asOf: string | null | undefined; state?: string; liveUntil?: string | null; srcAt?: string | null; filled?: boolean; now?: Date; cell?: boolean
 }) {
   const fromState = kindFromState(state, liveUntil, now)
   if (fromState === null) return null
   const kind = fromState ?? (asOf ? asOfKind(asOf, now, { filled }) : filled ? 'filled' : null)
   if (!kind || (kind !== 'filled' && !asOf)) return null
+  // 소스 시각을 아는 live 칸: 90초 안 = 「실시간」(칸 모드에선 장 상태 줄이 같은 말을 하니 숨김), 넘으면 「N분 지연」(주의색)
+  const src = kind === 'live' && srcAt ? liveSrcLabel(srcAt, now) : null
+  if (src) return src.late || !cell ? <span className={`num text-12 ${src.late ? 'text-warn' : 'text-ink-3'}`}>{src.text}</span> : null
   const ctx = marketNow()
   const c = cell && ctx ? cellLabel(kind, asOf || '', now, ctx) : null
   if (c && !c.text) return null

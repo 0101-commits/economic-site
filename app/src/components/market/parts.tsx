@@ -88,7 +88,7 @@ export function BigChart({ item: raw, className = '' }: { item?: StripItem; clas
   const v = scaled(item.value, item.scale), c = scaled(item.change, item.scale)
   const r52 = series?.length && !rd ? range52(scaledPts(series, item.scale)) : null
   return (
-    <Panel className={className} title={item.short || item.label} asOf={item.asOf} state={item.state} liveUntil={item.liveUntil}
+    <Panel className={className} title={item.short || item.label} asOf={item.asOf} state={item.state} liveUntil={item.liveUntil} srcAt={item.srcAt}
       tools={<MoreLink to={`/i/${item.id}`}>자세히</MoreLink>}>
       <div className="mb-2 flex flex-wrap items-end gap-x-6 gap-y-2">
         {rd ? <span className="flex flex-col gap-1"><ReadBig r={rd} size="L" /><ReadLines r={rd} /></span>

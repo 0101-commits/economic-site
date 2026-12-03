@@ -1,7 +1,7 @@
 // 자가검사: npm test --prefix app  (node --test, 추가 도구 없음)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtShares, fmtNumber, fmtChange, changeDir, changeFromPct, scaled, asOfKind, asOfLabel, cellLabel, kindFromState, fmtPct, dayLabel, mdHm, marketCtx, marketLines, shortDate, heatStep, slicePeriods, range52, safeHref, type Market, type Pt } from './format.ts'
+import { fmtShares, fmtNumber, fmtChange, changeDir, changeFromPct, scaled, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, fmtPct, dayLabel, mdHm, marketCtx, marketLines, shortDate, heatStep, slicePeriods, range52, safeHref, type Market, type Pt } from './format.ts'
 
 // 계약 C1 의 장 상태 — 10/14(수) 국내 정규장 · 미국은 그날 밤 22:30 개장(서머타임: 마감 05:00)
 const MK: Market = {
@@ -259,4 +259,17 @@ test('safeHref: http/https 만 링크, 나머지는 null(글자만)', () => {
   assert.equal(safeHref(' HTTP://X.CO.KR/a '), 'http://x.co.kr/a')
   for (const bad of ['javascript:alert(1)', ' JavaScript:alert(1)', 'java	script:alert(1)', 'data:text/html,x', 'vbscript:x', '//x.co.kr/a', '/a', 'ftp://x/a', '', null, undefined, 3])
     assert.equal(safeHref(bad), null, String(bad))
+})
+
+test('liveSrcLabel: 90초 안 실시간, 5분 안 「HH:MM 값」(묶음 길 나이), 5분부터 N분 지연(원천 지연), 시각이 없거나 깨졌으면 null', () => {
+  const now = new Date('2026-10-14T11:00:00+09:00')
+  assert.deepEqual(liveSrcLabel('2026-10-14T10:59:31+09:00', now), { text: '실시간', late: false })     // 29초
+  assert.deepEqual(liveSrcLabel('2026-10-14T10:58:31+09:00', now), { text: '실시간', late: false })     // 89초
+  assert.deepEqual(liveSrcLabel('2026-10-14T10:58:30+09:00', now), { text: '10:58 값', late: false })   // 90초 → 시각만
+  assert.deepEqual(liveSrcLabel('2026-10-14T10:55:01+09:00', now), { text: '10:55 값', late: false })   // 4분 59초
+  assert.deepEqual(liveSrcLabel('2026-10-14T10:55:00+09:00', now), { text: '5분 지연', late: true })
+  assert.deepEqual(liveSrcLabel('2026-10-14T10:50:00+09:00', now), { text: '10분 지연', late: true })   // 선물
+  assert.deepEqual(liveSrcLabel('2026-10-14T11:00:20+09:00', now), { text: '실시간', late: false })     // 시계가 조금 앞서도
+  assert.equal(liveSrcLabel(null, now), null)
+  assert.equal(liveSrcLabel('garbage', now), null)
 })

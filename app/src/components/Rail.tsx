@@ -186,7 +186,7 @@ function ItemList({ rows }: { rows: { key: string; label: string; to?: string; h
           <>
             <span className="min-w-0 flex-1">
               <span className="block text-13 text-ink-1 [overflow-wrap:anywhere]">{r.label}</span>
-              {r.item?.asOf && <span className="block leading-tight"><AsOfBadge asOf={r.item.asOf} state={r.item.state} liveUntil={r.item.liveUntil} /></span>}
+              {r.item?.asOf && <span className="block leading-tight"><AsOfBadge asOf={r.item.asOf} state={r.item.state} liveUntil={r.item.liveUntil} srcAt={r.item.srcAt} /></span>}
             </span>
             <ValueCell item={r.item} />
           </>

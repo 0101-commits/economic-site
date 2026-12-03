@@ -92,6 +92,26 @@ ok(r.status === 304 && (await r.text()) === '', 'if-none-match 일치 → 304');
 r = await get('/data.json', 'HEAD');
 ok(r.status === 200 && (await r.text()) === '', 'HEAD → 본문 없음');
 
+// ④-2 번호 묵음은 메모 + 캐시를 합쳐 20초 상한 — 캐시에서 이은 번호는 '받은 시각'을 그대로 이어 간다(now 로 다시 찍지 않음)
+{
+  const realNow = Date.now; const T0 = realNow.call(Date) + 60000;
+  const store = new Map();
+  globalThis.caches = { default: { match: async k => store.get(k.url)?.clone(), put: async (k, res) => { store.set(k.url, res); } } };
+  Date.now = () => T0;                                  // 메모는 ④ 로 이미 만료(T0 는 60초 뒤)
+  calls = []; await get('/data.json');
+  ok(calls.some(u => u.includes('/info/refs')), '메모 만료 · 캐시 비어 있음 → 번호 조회');
+  Date.now = () => T0 + 5000; calls = []; await get('/data.json');
+  ok(!calls.some(u => u.includes('/info/refs')), '5초 뒤 → 메모로');
+  Date.now = () => T0 + 19000; calls = []; await get('/data.json');
+  ok(!calls.some(u => u.includes('/info/refs')), '19초 뒤 → 아직 재사용');
+  Date.now = () => T0 + 21000; calls = []; await get('/data.json');
+  ok(calls.some(u => u.includes('/info/refs')), '21초 뒤 → 다시 조회(캐시가 남아 있어도 최대 20초)');
+  Date.now = () => T0 + 41000; store.clear(); store.set('https://ecom-terminal.internal/head-sha', new Response(SHA, { headers: { 'x-sha-at': String(T0 + 21000 - 0) } }));
+  calls = []; await get('/data.json');                  // 새 isolate 가정: 메모는 만료, 캐시에 20초 된 번호
+  ok(calls.some(u => u.includes('/info/refs')), '캐시의 번호가 20초 넘음 → 조회(두 겹으로 40초 묵지 않음)');
+  Date.now = realNow; delete globalThis.caches;
+}
+
 // ⑤ 허용 목록 밖은 저장소로 안 간다
 calls = []; await get('/alerts_config.json');
 ok(calls.length === 1 && calls[0] === 'https://0101-commits.github.io/economic-site/alerts_config.json', 'alerts_config.json 은 원본(404)으로만');

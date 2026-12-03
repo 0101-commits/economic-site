@@ -32,14 +32,18 @@ async function headSha() {
   const key = new Request('https://ecom-terminal.internal/head-sha');
   try {
     const hit = await caches.default.match(key);
-    if (hit) { memo = { sha: await hit.text(), at: now }; return memo.sha; }
+    if (hit) {
+      // 캐시에 든 번호의 '받은 시각'을 그대로 잇는다 — now 로 다시 찍으면 메모(20초) + 캐시(20초)가 겹쳐 최대 40초 묵는다.
+      const at = Number(hit.headers.get('x-sha-at')) || 0;
+      if (at && now - at < SHA_TTL_MS) { memo = { sha: await hit.text(), at }; return memo.sha; }
+    }
   } catch (_) { /* 캐시 없이 간다 */ }
   const r = await fetch(`https://github.com/${REPO}.git/info/refs?service=git-upload-pack`, { headers: { 'user-agent': UA } });
   if (!r.ok) throw new Error(`refs ${r.status}`);
   const m = (await r.text()).match(/([0-9a-f]{40}) refs\/heads\/main\b/);
   if (!m) throw new Error('refs: main 없음');
   memo = { sha: m[1], at: now };
-  try { await caches.default.put(key, new Response(m[1], { headers: { 'cache-control': `max-age=${SHA_TTL_MS / 1000}` } })); }
+  try { await caches.default.put(key, new Response(m[1], { headers: { 'cache-control': `max-age=${SHA_TTL_MS / 1000}`, 'x-sha-at': String(now) } })); }
   catch (_) { /* 메모만으로 충분 */ }
   return m[1];
 }

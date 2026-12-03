@@ -93,8 +93,8 @@ export function useMeta(): Meta | null {
 }
 
 // ── 다시 읽기(명세 C7 → 계약 C2 · 과제 5) ─────────────────────────
-// meta 가 알려 준 다음 묶음 시각(nextAt) + 30초에 meta.json(1KB)부터 받아, 묶음별 지문(hashes)이 바뀐 묶음만 새로 받아 바꿔 끼우고
-// rev 를 올린다. 지문이 없는 옛 meta 는 generatedAt 이 바뀌었을 때 지금 기억하는 묶음 전부. nextAt 이 없거나 이미 지났으면 5분 규칙.
+// meta 가 알려 준 다음 묶음 시각(nextAt = 칸 + 90초)에, 그리고 탭이 보이는 동안 국내 장중 1분 · 그 밖 5분마다 meta.json(1KB, no-cache)부터 받아, 묶음별 지문(hashes)이 바뀐 묶음만 새로 받아 바꿔 끼우고
+// rev 를 올린다. 지문이 없는 옛 meta 는 generatedAt 이 바뀌었을 때 지금 기억하는 묶음 전부.
 // 숨은 탭은 읽지 않고, 돌아오면 읽을 때가 지났을 때 곧바로. 홈 · 시장 · 지표 상세 · 내 자산은 묶음을 읽는 곳이 rev 를 의존성에 넣어
 // 그 자리에서 다시 읽는다 — 화면을 다시 만들지 않아 질문칸 · 표 정렬 · 열린 시트 · 더 보기 · 고른 칸이 남는다.
 // 다 받은 뒤에 바꿔 끼우므로 다시 읽으면 곧바로 새 값이다. 판정(언제 읽나)은 refresh.ts reloadDue · waitMs.
@@ -192,6 +192,7 @@ export type StripItem = {
   asOf: string | null
   state?: string
   liveUntil?: string | null
+  srcAt?: string | null   // live 칸의 소스 시각 — 아는 칸만(없으면 수집 시각이 asOf). 90초 안 「실시간」 · 넘으면 「N분 지연」(format.ts liveSrcLabel)
   keptSince?: string | null
   reason?: string
   reasonShort?: string
