@@ -368,7 +368,7 @@ def _feed_rows(stories: list[dict], ctx) -> list[tuple]:
     return out
 
 
-def _next_event(slot: str, ctx) -> str:
+def _next_event(slot: str, ctx, absolute: bool = False) -> str:
     """③ 칩 — 다음 ★★★ 일정 하나(「오늘 22:30 미국 비농업 고용」). 아침 · 점심 · 저녁 · 미국 = 오늘부터, 마감 = 내일부터, 주간 = 다음 주 월부터."""
     now, today = ctx.now, ctx.now.date()
     if slot == "weekly":
@@ -385,7 +385,8 @@ def _next_event(slot: str, ctx) -> str:
         d = dt.date(today.year + (int(m[1]) < today.month), int(m[1]), int(m[2]))     # 12/30 에 본 1/2 일정 = 다음 해
     except ValueError:
         return ""
-    word = "오늘" if d == today else "내일" if d == today + dt.timedelta(days=1) else f"{_md(d)}({WD[d.weekday()]})"
+    # absolute = 카드가 못 그려 행(카톡 글)으로 내려갈 때 — 글은 늦게 닿을 수 있어 상대 시점어(「내일」) 대신 날짜로 쓴다
+    word = f"{_md(d)}({WD[d.weekday()]})" if absolute or d > today + dt.timedelta(days=1)         else "오늘" if d == today else "내일"
     return " ".join(x for x in (word, m[3], m[4]) if x)
 
 
@@ -519,7 +520,8 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
         print(f"[v2 brief] 카드 렌더 실패: {type(e).__name__} {str(e)[:120]}")
         png = None
     if png is None:                                    # 카드가 못 그린 일정 칩은 행으로(「오늘 바뀐 것」은 위 facts 가 이미 싣는다)
-        extra_rows = [("다음 일정", spec["next"])] if spec.get("next") else []
+        nxt = _next_event(slot, ctx, absolute=True) if spec.get("next") else ""
+        extra_rows = [("다음 일정", nxt)] if nxt else []
         items = (extra_rows + items)[:ITEMS_MAX]
     return {"title": title, "lines": lines, "items": items, "card_png": png, "held_rows": held,
             "changed_rows": changed, "calendar_lines": cal, "holiday": holiday, "links": links,

@@ -279,3 +279,16 @@ def test_next_event_rolls_into_next_year(real_ctx, monkeypatch):
     ctx.now = dt.datetime(2026, 12, 31, 7, 0, tzinfo=KST)
     monkeypatch.setattr(briefing, "calendar_lines", lambda *a, **k: ["1/1 09:00 새해 지표 ★★★"])
     assert briefing._next_event("morning", ctx) == "내일 09:00 새해 지표"
+
+
+def test_next_event_row_is_absolute_when_card_fails(real_ctx, tmp_path, monkeypatch):
+    """카드를 못 그리면(경량 수집 런 = 한글 폰트 없음) 「다음 일정」 칩이 행으로 내려간다 — 행은 날짜로 쓴다.
+    12/3 저녁 Market Data Fetch 가 「다음 일정 내일 22:30 미국 비농업고용(NFP)」 행에 걸려 두 번 실패했다."""
+    now = dt.datetime(2026, 12, 3, 22, 58, tzinfo=KST)
+    ctx = copy.copy(real_ctx)
+    ctx.now = now
+    monkeypatch.setattr(briefing, "calendar_lines", lambda *a, **kw: ["12/4 22:30 미국 비농업고용(NFP) ★★★"])
+    monkeypatch.setattr(briefing.cards, "board_card_png", lambda *a, **kw: None)
+    out = briefing.build("evening", ctx, Ledger(day=now.date(), root=str(tmp_path)), ALL_ON)
+    assert ("다음 일정", "12/4(금) 22:30 미국 비농업고용(NFP)") in out["items"], out["items"]
+    assert not _no_relative(out), _no_relative(out)
