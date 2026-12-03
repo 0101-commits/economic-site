@@ -9,12 +9,13 @@
 //   econHoldKey_v1 = 보유 재료 hex(sync.ts — 앱키에서 만든 것, 기억 해시와 같은 수명). 맞춘 기록은 econPrefsSync_v1(sync.ts) · econHoldSync_v1(holdSync.ts),
 //                   둘 다 바뀌어 진 쪽 한 벌은 econPrefsV1:prev · portfolioV1:prev(scoped.ts keepPrev). 옛 범위 기록 econSyncScope_v1 은 읽지 않는다.
 //   econSearchRecentV1 = [{ label, to, kind }]                            「최근 본 것」(검색 · 오른쪽 패널) — 검색에서 고른 것 + 상세를 연 것(recent.ts).
+//   econSearchHist_v1 = [{ label, to, kind }]                             「최근 검색」 칩(검색 첫 화면) — 검색에서 고른 것만 10개(✕ 로 하나씩 지움).
 //   econRail_v1   = { open, tab }                                         오른쪽 패널(components/Rail.tsx) 펼침 · 고른 탭.
 // 보유 금액이 든 읽기(readPortfolio·readSnaps·readLedger)는 PinGate 안의 화면과, 잠금이 열린 뒤의 내려받기에서만 부른다.
 import { upsertSnap, type Holding, type Snap, type Unit } from './calc'
 import { upgradePrefs } from './prefsV2'
 import { housekeep, type Hk } from './housekeeping'
-import { addRecent, recentList, type Recent } from './recent'
+import { addRecent, HIST_MAX, recentList, type Recent } from './recent'
 import { watchKind } from './remote'
 import { unsubscribePush, type GetKeyHash } from '../push'
 import { applyTheme, readTheme } from '../theme'
@@ -33,9 +34,11 @@ export const KEYS = {
   // 보유 · 스냅샷 · 원장 · 설정 · 관심 · 시나리오는 사람마다 이름이 갈린다 → who.ts storeKey(). 여기엔 두지 않는다.
   // recent(와 quotes.ts 시세 캐시 · 맞춘 기록)도 사람마다 갈린다 — 쓰는 곳은 이 이름을 storeKey() 로 감싸 쓴다(마스터는 이 이름 그대로).
   recent: 'econSearchRecentV1', theme: 'econNextTheme_v1',
+  hist: 'econSearchHist_v1',     // 최근 검색 칩(검색 첫 화면) — 검색에서 고른 것 10개
   hk: 'econAlertsHk_v1',         // 알림 자동 정리 기록(housekeeping.ts) — 조건 id · 시각만
   holdKey: 'econHoldKey_v1',     // 보유 재료(sync.ts) — 앱키에서 만든 hex
   rail: 'econRail_v1',           // 오른쪽 패널 펼침 · 탭(components/Rail.tsx)
+  watchView: 'econWatchView_v1', // 관심 탭 정렬 · 숨긴 시스템 그룹(screens/Watch.tsx) — 이 기기 화면 설정
 } as const
 
 // ── 보유 ──────────────────────────────────────────────
@@ -136,6 +139,10 @@ export const readRecent = (): Recent[] => recentList(read<unknown>(storeKey(KEYS
 export function pushRecent(r: Recent) {
   write(storeKey(KEYS.recent), addRecent(readRecent(), r))
 }
+// ── 최근 검색(검색 첫 화면 칩) — 검색에서 고른 것만, 10개, 이 기기에만 ──────────
+export const readSearchHist = (): Recent[] => recentList(read<unknown>(storeKey(KEYS.hist), []), HIST_MAX)
+export const pushSearchHist = (r: Recent) => write(storeKey(KEYS.hist), addRecent(readSearchHist(), r, false, HIST_MAX))
+export const dropSearchHist = (to: string) => write(storeKey(KEYS.hist), readSearchHist().filter(x => x.to !== to))
 /** 상세(/i/<id>)를 열 때 한 번 — 지표 · 종목 모두. 이름은 모르므로 id 를 적고, 전에 적힌 이름이 있으면 남긴다(보이는 이름은 읽는 쪽이 사전 · 묶음에서 찾는다). */
 export function noteRecent(id: string) {
   if (id) write(storeKey(KEYS.recent), addRecent(readRecent(), { label: id, to: `/i/${id}`, kind: watchKind(id) === 'stock' ? '종목' : '지표' }, true))

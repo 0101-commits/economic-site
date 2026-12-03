@@ -42,6 +42,7 @@ import zoneinfo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_indicators as bi  # noqa: E402
 import data_sla  # noqa: E402
+import news_tags  # noqa: E402
 import nyse_calendar  # noqa: E402
 import one_liners as ol  # noqa: E402
 from check_text_limits import LIMITS  # noqa: E402  길이 상한 표(줄임 이름·이유 한 줄)의 단일 원천
@@ -926,9 +927,15 @@ def news_top(data, n=5):
     return [x[1] for x in sorted(out, key=lambda x: -x[0])[:n]]
 
 
-def news_bundle(data, health=None):
+def news_bundle(data, health=None, listed=None, inds=None):
     """bundles/news.json — data.json.news 16주제(lastFetched 제외)를 주제마다 최신순 NEWS_MAX 건.
-    지표 상세는 registry 행의 news, 자산군 화면은 market-*.json 의 newsTopic 으로 주제를 찾는다."""
+    지표 상세는 registry 행의 news, 자산군 화면은 market-*.json 의 newsTopic 으로 주제를 찾는다.
+
+    판 2 과제 5(시장 「뉴스」 탭 · 관심 「관심 종목 뉴스」) — 묶기는 여기서 하고 화면은 결과만 읽는다(news_tags):
+    - 기사마다 tags(제목에 든 종목 코드 · 지표 id, ≤3) · kw(아래 키워드 중 제목에 든 것)
+    - keywords = 여러 기사에 되풀이된 낱말 [{w, n}] · byCode = 종목별 오늘 기사(data.stockNews, ≤3)
+    - names = tags · byCode 에 나온 종목 코드 → 이름(화면이 상장 목록 92KB 를 받지 않게)
+    listed = [(이름, 코드)] 상장 종목 · inds = [(이름, id)] 지표 이름 — 없으면 묶지 않는다."""
     news = data.get("news") or {}
     health = health or Health(data)
     topics = {}
@@ -946,7 +953,44 @@ def news_bundle(data, health=None):
             rows.append((t.timestamp() if t else 0, {"title": clean_title(it["title"]), "source": host or None, "url": url,
                                                      "at": t.isoformat() if t else it.get("isoDate")}))
         topics[topic] = [r for _, r in sorted(rows, key=lambda x: -x[0])[:NEWS_MAX]]
-    return {"asOf": news.get("lastFetched"), "state": block_state(health, "news", topics), "topics": topics}
+    out = {"asOf": news.get("lastFetched"), "state": block_state(health, "news", topics), "topics": topics}
+    by_code = {}
+    for code, arts in ((data.get("stockNews") or {}).get("items") or {}).items():
+        got = []
+        for a in arts if isinstance(arts, list) else []:
+            url = _web_url(a.get("url")) if isinstance(a, dict) else None
+            if url and clean_title(a.get("title")) and url not in [g["url"] for g in got]:
+                got.append({"title": clean_title(a["title"]), "source": a.get("src") or None, "url": url, "at": a.get("at")})
+        if got:
+            by_code[str(code)] = got[:3]
+    if not (listed or inds):
+        return out
+    m = news_tags.Matcher(listed or [], inds or [])
+    seen, titles = set(), []
+    for items in topics.values():
+        for it in items:
+            if it["url"] not in seen:
+                seen.add(it["url"])
+                titles.append(it["title"])
+    skip = {n for n, _ in inds or []} | {n for n, _ in listed or []}
+    kws = [k for k in news_tags.keywords(titles, news_tags.KW_MAX + 6) if k["w"] not in skip][:news_tags.KW_MAX]
+    words = [k["w"] for k in kws]
+    used = set(by_code)
+    for items in topics.values():
+        for it in items:
+            tags = m.find(it["title"])
+            if tags:
+                it["tags"] = tags
+                used.update(t for t in tags if re.fullmatch(r"\d[0-9A-Z]{5}", t))   # 종목 코드만(지표 id 는 registry 가 이름을 준다)
+            toks = news_tags.tokens(it["title"])
+            kw = [w for w in words if w in toks]
+            if kw:
+                it["kw"] = kw
+    name_of = {c: n for n, c in listed or []}
+    out["keywords"] = kws
+    out["byCode"] = by_code
+    out["names"] = {c: name_of[c] for c in sorted(used) if c in name_of}
+    return out
 
 
 def kst_stamp(s):
@@ -1136,7 +1180,7 @@ def gold_premium(krw_per_g, usd_per_oz, usdkrw):
 
 
 # ── 묶음 조립 ──────────────────────────────────────────────────────────────
-def build_all(data, mer, now, toss=None):
+def build_all(data, mer, now, toss=None, listed=None):
     rows, _datasets, _ = bi.build(data, mer)
     clock = Clock(now, data.get("marketCalendarKr"))
     Q = Quotes(data, rows, clock, toss)
@@ -1526,7 +1570,9 @@ def build_all(data, mer, now, toss=None):
         b["market-" + name]["line"] = ol.line(parts)
 
     b["lens"] = build_lens(mer)
-    b["news"] = news_bundle(data, H)
+    inds = [(n, r["id"]) for r in reg if r.get("tier", 3) <= 2 for n in {r.get("short"), r.get("label")} if n]
+    inds += [(a, i) for i, al in news_tags.ALIASES.items() for a in al]
+    b["news"] = news_bundle(data, H, listed=listed, inds=inds)
     b["home"]["reasons"] = home_reasons(data, today)     # 종목 「왜 움직였나」(계약 C4) — 오늘 쓴 것만
     b["_issues"] = issues            # 파일로 쓰지 않는다(write 가 meta 에 합친다)
     b["_checks"] = checks
@@ -1637,7 +1683,9 @@ def main(argv):
     if "--now" in argv:
         now = _iso_dt(argv[argv.index("--now") + 1]).astimezone(KST)
     data, mer = load("data.json"), load("mer_signals.json", {})
-    bundles = build_all(data, mer, now, load("toss_snapshot.json", {}))
+    stocks = load("bundles/stocks-kr.json", {}) or {}
+    listed = [(r[1], r[0]) for r in stocks.get("rows") or [] if isinstance(r, list) and len(r) >= 2]
+    bundles = build_all(data, mer, now, load("toss_snapshot.json", {}), listed=listed)
     sizes = write(bundles, data, mer, now)
     over = {k: v for k, v in sizes.items() if v > MAX_BYTES}
     for k, v in sizes.items():

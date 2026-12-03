@@ -7,8 +7,8 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Bell, CalendarDays, ChevronRight, History, PanelRightClose, Star, type LucideIcon } from 'lucide-react'
-import { loadHome, loadIndicator, loadStocks, useBundleRev, type HomeBundle, type Sched, type StripItem } from '../lib/bundle'
-import { isStockId, type StockRow } from '../lib/detail'
+import { loadBundle, loadHome, loadIndicator, loadStocks, useBundleRev, type HomeBundle, type Sched, type StripItem } from '../lib/bundle'
+import { isStockId, listedRows, type ListedBundle, type StockRow } from '../lib/detail'
 import { changeDir, fmtChange, fmtNumber, fmtPct, mdHm, safeHref, scaled, shortDate } from '../lib/format'
 import { hhmm, railFeed, type FeedRow } from '../lib/alerts/v2'
 import { firedGet } from '../lib/personal/remote'
@@ -26,10 +26,11 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
 
 /**
  * id(지표 · 종목) 목록의 값 칸. 지표 = loadIndicator(홈 띠 → 시장 묶음, 이름은 지표 사전),
- * 종목 = 묶음 행(홈 거래대금과 같은 날 값만 — 지난 상승 · 하락 목록 값을 오늘 값처럼 두지 않는다) → 없으면 /quotes(batchQuotes), 이름은 묶음 행.
+ * 종목 = 묶음 행(홈 거래대금과 같은 날 값만 — 지난 상승 · 하락 목록 값을 오늘 값처럼 두지 않는다) → 없으면 /quotes(batchQuotes), 이름은 묶음 행 → 상장 목록.
+ * names = 부르는 쪽이 이미 아는 종목 이름(뉴스 묶음 names) — 그 종목엔 상장 목록(92KB)을 받지 않는다.
  * 묶음을 다시 읽으면(rev) 다시 찾는다. 검색은 글자마다 목록이 바뀌므로 250ms 모아서 한 번. 못 찾은 id 는 결과에 없다.
  */
-export function useItems(ids: string[]): Map<string, StripItem> {
+export function useItems(ids: string[], names?: Record<string, string>): Map<string, StripItem> {
   const rev = useBundleRev()
   const key = [...new Set(ids)].join(',')
   const [got, setGot] = useState(() => new Map<string, StripItem>())
@@ -53,9 +54,12 @@ export function useItems(ids: string[]): Map<string, StripItem> {
         if (base) out.set(id, { ...base, label: r?.reg?.label ?? base.label, short: r?.reg?.short ?? base.short })
       }))
       const q = ask.length ? await batchQuotes(ask) : null
+      // 묶음 행이 없는 종목(검색으로 담은 상장 종목)은 상장 목록에서 이름만 — 시세를 못 받아도 코드 숫자를 이름 자리에 두지 않는다
+      const listed = ask.some(id => !rows.has(id) && !names?.[id])
+        ? await loadBundle<ListedBundle>('stocks-kr').then(b => new Map(listedRows(b).map(r => [r.code, r.name])), () => null) : null
       for (const id of ask) {
-        const row = rows.get(id)
-        if (q?.has(id) || row) out.set(id, quoteItem(id, row?.short || row?.name, q?.get(id)))
+        const row = rows.get(id), nm = row?.short || row?.name || names?.[id] || listed?.get(id)
+        if (q?.has(id) || nm) out.set(id, quoteItem(id, nm, q?.get(id)))
       }
       if (live) setGot(out)
     }, 250)

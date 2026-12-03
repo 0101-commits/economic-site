@@ -1,17 +1,16 @@
 // 홈에서 나눈 조각(판 2 과제 2 — 홈 줄이기). 홈 · 관심 · 발견 · 시장이 같은 것을 쓴다.
-// 값 줄(ValueRows) · 분위기 5칸(MoodGrid) · 뉴스 목록(NewsList) · 렌즈 오늘(LensToday) · 오늘 바뀐 것(ChangedList) · 다가오는 일정(SchedList).
+// 값 줄(ValueRows) · 분위기 5칸(MoodGrid) · 렌즈 오늘(LensToday) · 오늘 바뀐 것(ChangedList) · 다가오는 일정(SchedList).
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
-import type { HomeLens, MoodItem, News, Sched, StripItem, Trigger } from '../../lib/bundle'
-import { changeDir, fmtChange, fmtNumber, fmtPct, safeHref, scaled, shortDate } from '../../lib/format'
+import type { HomeLens, MoodItem, Sched, StripItem, Trigger } from '../../lib/bundle'
+import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, shortDate } from '../../lib/format'
 import { hhmm, type FeedRow } from '../../lib/alerts/v2'
 import { AsOfBadge, Pill } from '../ui'
 import { More, WatchStar } from '../panels'
 import { LevelPill } from '../personal/bits'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
-const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return '' } }
 
 /** 「더 보기」 줄 링크(회색 글 + 꺾쇠). */
 export const MoreLink = ({ to, children, className = '' }: { to: string; children: ReactNode; className?: string }) => (
@@ -33,11 +32,13 @@ export function EmptyNote({ title, children, action }: { title: string; children
  * 값 줄 목록(관심 · 최근 본): 별 | 이름(+ 기준 시각) | 값 · 등락. 줄을 누르면 상세. 토스 관심 목록처럼 이름 15 · 값 15 · 등락 13.
  * 값을 못 찾은 id 는 이름 자리에 id 를 둔다(지운 종목 · 아직 못 받은 값).
  */
-export function ValueRows({ ids, items, watched, onWatch }: {
+export function ValueRows({ ids, items, watched, onWatch, note }: {
   ids: string[]
   items: Map<string, StripItem>
   watched?: (id: string) => boolean
   onWatch?: (id: string) => void
+  /** 이름 아래 회색 한 줄(관심 탭의 「왜 움직였나」) — 없으면 기준 시각만 */
+  note?: (id: string) => string | null | undefined
 }) {
   return (
     <ul className="m-0 p-0 list-none">
@@ -46,6 +47,7 @@ export function ValueRows({ ids, items, watched, onWatch }: {
         const name = it?.short || it?.label || id
         const v = it ? scaled(it.value, it.scale) : null, chg = it ? scaled(it.change, it.scale) : null
         const dir = it?.changePct != null ? changeDir(it.changePct, 2) : changeDir(chg, it?.decimals ?? 2)
+        const nt = note?.(id)
         return (
           <li key={id} className="flex items-center gap-1">
             {onWatch && <WatchStar on={watched?.(id) ?? true} onToggle={() => onWatch(id)} label={name} className="shrink-0" />}
@@ -53,6 +55,7 @@ export function ValueRows({ ids, items, watched, onWatch }: {
               <span className="min-w-0 flex-1">
                 <span className="block text-15 font-bold text-ink-1 truncate">{name}</span>
                 {it?.asOf && <span className="block leading-tight"><AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} /></span>}
+                {nt && <span className="block mt-0.5 text-13 text-ink-3 line-clamp-1">{nt}</span>}
               </span>
               {v != null && (
                 <span className="shrink-0 text-right">
@@ -95,24 +98,6 @@ function MoodCell({ m }: { m: MoodItem }) {
         </span>
       </Link>
     </li>
-  )
-}
-
-/** 뉴스 목록: 제목(바깥 글은 새 탭) + 출처 · 날짜. */
-export function NewsList({ news }: { news: News[] }) {
-  return (
-    <ul className="m-0 p-0 list-none">
-      {news.map(n => {
-        const href = safeHref(n.url)
-        return (
-          <li key={n.url} className="py-2.5 border-b border-line last:border-b-0">
-            {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-15 text-ink-1 no-underline hover:underline">{n.title}</a>
-              : <span className="text-15 text-ink-1">{n.title}</span>}
-            <span className="block mt-0.5 text-12 text-ink-3">{host(n.url)}{n.date ? <> · <span className="num">{shortDate(n.date)}</span></> : null}</span>
-          </li>
-        )
-      })}
-    </ul>
   )
 }
 

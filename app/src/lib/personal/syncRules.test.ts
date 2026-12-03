@@ -69,3 +69,23 @@ test('prefsStep: 들어와 있는 동안 — 바뀐 쪽 · 둘 다면 나중 것
   // 둘 다 — 서버가 나중
   assert.deepEqual(prefsStep({ ...rec, editAt: '2026-10-27T02:00:00.000Z' }, local(['vix']), fp(local(['vix'])), doc(['usdkrw'], '2026-10-27T03:00:00.000Z')), { act: 'pull', keep: 'device' })
 })
+
+test('관심 그룹(판 2 과제 3): 칸이 없는 문서 · 기기는 옛 모양 그대로 · 칸이 있으면 오가며 관심 안의 id 만', async () => {
+  const { toServer } = await import('./remote.ts')
+  const doc = (extra: Partial<PrefsDoc> = {}): PrefsDoc => ({ v: 2, updatedAt: '2026-12-03T00:00:00Z', watch: [{ id: '005930', kind: 'stock', addedAt: null }], alerts: [], settings: fromServer({}).settings, scenarios: [], ...extra })
+  // 그룹을 만든 적 없는 문서 → 이 기기 모양에 칸이 없다(writeLocal 이 이 기기 그룹을 건드리지 않는다)
+  assert.equal('watchGroups' in fromServer(doc()), false)
+  // 그룹 없는 기기 → 올리는 문서에도 칸이 없다(Worker 가 저장본 그룹을 잇는다 — 옛 화면과 같은 모양)
+  const plain: Local = { watch: ['005930'], alerts: [], settings: fromServer({}).settings, scenarios: [] }
+  assert.equal('watchGroups' in toServer(plain, null, 'now'), false)
+  // 칸이 있으면 오간다 — 관심에 없는 id 는 빠진다
+  const withG: Local = { ...plain, watchGroups: [{ name: '반도체', ids: ['005930', '000660'] }] }
+  assert.deepEqual(toServer(withG, null, 'now').watchGroups, [{ name: '반도체', ids: ['005930'] }])
+  assert.deepEqual(fromServer(doc({ watchGroups: [{ name: '반도체', ids: ['005930', 'GONE'] }] })).watchGroups, [{ name: '반도체', ids: ['005930'] }])
+  // 같은지 판정: 그룹이 없는 기기 ↔ 칸 없는 문서는 같다 · 기기에만 그룹이 있으면 다르다(올린다)
+  const f = (l: Local) => JSON.stringify(l)
+  assert.equal(prefsStep({ base: f(plain), srvAt: '2026-12-03T00:00:00Z' }, plain, f(plain), doc()).act, 'none')
+  assert.equal(prefsStep({ base: f(plain), srvAt: '2026-12-03T00:00:00Z' }, withG, f(withG), doc()).act, 'push')
+  // 빈 그룹 목록([])은 「다 지움」이라 칸이 있다 — 저장본 그룹을 잇지 않게
+  assert.deepEqual(toServer({ ...plain, watchGroups: [] }, null, 'now').watchGroups, [])
+})

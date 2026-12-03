@@ -362,6 +362,15 @@ jobs:
           OPENDART_API_KEY: ${{ secrets.OPENDART_API_KEY }}
         run: python scripts/fetch_fundamentals.py
 
+      # 🔎 상장 종목 목록(bundles/stocks-kr.json) — 새 화면 검색이 코스피 · 코스닥 전체를 찾는다(판 2 과제 4).
+      #   KIND 상장법인목록 내려받기(공개 · 무키). 하루 한 번이면 충분하다(신규 상장 · 이름 변경).
+      #   받지 못하거나 행이 너무 적으면 있던 파일을 그대로 둔다.
+      - name: Fetch KR stock list (일일 런)
+        if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily' || github.event_name == 'workflow_dispatch')
+        continue-on-error: true
+        timeout-minutes: 3
+        run: python scripts/fetch_stock_list.py
+
       # 🤖 오늘의 매크로 3줄 요약 — data.json 의 aiBriefing 키 생성/갱신.
       # GEMINI_API_KEY / OPENAI_API_KEY 시크릿이 있으면 LLM 요약, 없으면 규칙 기반 폴백.
       # 스크립트는 어떤 경우에도 exit 0 (빌드 파이프라인을 깨지 않음).
