@@ -3,7 +3,9 @@
 """종목 펀더멘털 수집 → fundamentals.json (2026-08-11 재구성 기획안 P2)
 
 대상: alerts_config.json 의 tracking.items (공개 관심목록 — 보유량 정보 없음)
-      + data.json corpEvents.corpMap (배당·실적 일정 대상 = 거래대금 상위, ETF 제외).
+      + data.json corpEvents.corpMap (배당·실적 일정 대상 = 거래대금 상위, ETF 제외)
+      + data.json rankingsKr 시가총액 코스피 · 코스닥 상위 + 거래대금 상위 주식(판 2 과제 8 종목 화면 투자 지표).
+  대상에서 빠진 종목은 받은 지 KEEP_DAYS 안이면 잇는다. RECHECK_DAYS 안에 받은 종목은 다시 받지 않는다.
   - KR: OpenDART (OPENDART_API_KEY 시크릿 필요, 없으면 KR 은 건너뜀)
         corpCode zip → 종목코드 매핑, 주요계정(fnlttSinglAcnt)·발행주식(stockTotqySttus)·
         배당(alotMatter) 에서 EPS/BPS/ROE/영업이익률/부채비율/DPS 산출.
@@ -22,6 +24,7 @@ import json
 import os
 import sys
 import time
+import re
 import zipfile
 import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
@@ -35,6 +38,9 @@ CFG_PATH = os.path.join(ROOT, "alerts_config.json")
 DATA_PATH = os.path.join(ROOT, "data.json")   # 같은 일일 런에서 fetch_data 가 먼저 쓴다
 DART_KEY = os.environ.get("OPENDART_API_KEY", "").strip()
 DART = "https://opendart.fss.or.kr/api"
+CODE_RE = re.compile(r"^\d{6}$")   # 숫자 6자리(신형 영문 섞인 코드 뺌). 우선주는 기업코드가 없어 받을 때 건너뛴다
+KEEP_DAYS = 120      # 대상에서 빠진 종목도 이 기간은 잇는다 — 사업보고서 값은 1년 내내 같고 순위는 날마다 바뀐다
+RECHECK_DAYS = 3     # 이 기간 안에 받은 종목은 다시 받지 않는다(하루 3번 일일 런 × 대상 수만큼 DART 호출을 줄인다)
 
 
 def log(msg):
@@ -69,12 +75,22 @@ def load_symbols(data=None):
         elif mkt == "US" and sym:
             us[sym.upper()] = (it.get("yahoo") or sym).upper()
     data = data or {}
-    names = {r.get("code"): r.get("name") for r in ((data.get("rankingsKr") or {}).get("tradingAmount") or [])}
+    rk = data.get("rankingsKr") or {}
+    names = {r.get("code"): r.get("name") for r in (rk.get("tradingAmount") or [])}
     seen = {k["code"] for k in kr}
     for code, cc in (((data.get("corpEvents") or {}).get("corpMap")) or {}).items():
         if cc and code not in seen:
             kr.append({"code": code, "name": names.get(code) or code})
             seen.add(code)
+    # 판 2 과제 8 — 종목 화면 투자 지표. 공개 순위(시가총액 코스피 · 코스닥 상위, 거래대금 상위)의 주식만 더한다.
+    #   관심 종목은 개인 자료라 공개 수집기 대상에 넣지 않는다(화면은 값이 없으면 「아직 모으지 않은 종목」).
+    mc = rk.get("marketCap") or {}
+    for r in (mc.get("kospi") or []) + (mc.get("kosdaq") or []) + (rk.get("tradingAmount") or []):
+        code = str(r.get("code") or "")
+        if r.get("type", "STOCK") != "STOCK" or not CODE_RE.match(code) or code in seen:
+            continue
+        kr.append({"code": code, "name": r.get("name") or code})
+        seen.add(code)
     return kr, us
 
 
@@ -116,6 +132,18 @@ def _num(s):
         return None
 
 
+def pick_account(acc, *names, prefix=()):
+    """주요계정 이름 → 값. 정확한 이름을 앞에서부터, 없으면 머리말(prefix)로 시작하는 첫 계정.
+    「법인세차감전 순이익」처럼 가운데에 순이익이 든 계정은 머리말이 달라 잡히지 않는다."""
+    for n in names:
+        if acc.get(n) is not None:
+            return acc[n]
+    for nm, v in acc.items():
+        if prefix and nm.startswith(prefix):
+            return v
+    return None
+
+
 def fetch_kr_one(corp_code, code, name, year):
     """주요계정 + 발행주식 + 배당 → 파생 지표. 최신 확정 사업보고서(11011)부터 역순 탐색."""
     fin = None
@@ -146,9 +174,10 @@ def fetch_kr_one(corp_code, code, name, year):
                 acc[nm] = v
         if acc:
             break
-    revenue = acc.get("매출액")
-    op = acc.get("영업이익")
-    net = acc.get("당기순이익")
+    revenue = pick_account(acc, "매출액", "수익(매출액)", "영업수익")
+    op = pick_account(acc, "영업이익", "영업이익(손실)")
+    # DART 주요계정 이름은 「당기순이익(손실)」(2026-12-03 삼성전자 2025 사업보고서 실측) — 「당기순이익」만 찾아 순이익 · EPS · ROE 가 비었다
+    net = pick_account(acc, "당기순이익", "당기순이익(손실)", "당기순손익", prefix=("당기순이익", "당기순손익"))
     equity = acc.get("자본총계")
     debt = acc.get("부채총계")
 
@@ -192,6 +221,14 @@ def fetch_kr_one(corp_code, code, name, year):
     if debt is not None and equity:
         out["debtRatio"] = round(debt / equity * 100, 1)
     return out
+
+
+def _age_days(row, today):
+    """받은 날(fetchedAt)부터 며칠 지났나. 날짜가 없으면 아주 오래된 것으로 본다."""
+    try:
+        return (today - datetime.strptime(str((row or {}).get("fetchedAt"))[:10], "%Y-%m-%d").date()).days
+    except (ValueError, TypeError):
+        return 10 ** 6
 
 
 # ── yfinance (US) ─────────────────────────────────────────
@@ -244,11 +281,14 @@ def main():
         want_kr = set(prev["kr"])
         log(f"[FUNDA] KR 대상 0 — 직전 {len(want_kr)}종목 보존")
     cmap = {**(prev.get("corpMap") or {}), **(((data.get("corpEvents") or {}).get("corpMap")) or {})}
+    today = datetime.now(KST).date()
+    keep_kr = {c: v for c, v in (prev.get("kr") or {}).items()
+               if c in want_kr or _age_days(v, today) <= KEEP_DAYS}
     out = {
         "asOf": datetime.now(KST).isoformat(timespec="seconds"),
-        "kr": {c: v for c, v in (prev.get("kr") or {}).items() if c in want_kr},
+        "kr": keep_kr,
         "us": {s: v for s, v in (prev.get("us") or {}).items() if s in us_items},
-        "corpMap": {c: v for c, v in cmap.items() if c in want_kr},
+        "corpMap": {c: v for c, v in cmap.items() if c in want_kr or c in keep_kr},
         "sources": {"kr": "OpenDART (사업보고서 주요계정)", "us": "yfinance Ticker.info"},
     }
     year = datetime.now(KST).year
@@ -258,10 +298,15 @@ def main():
     elif kr_items:
         try:
             out["corpMap"] = build_corp_map([k["code"] for k in kr_items], out["corpMap"])
+            for k in kr_items:
+                out["corpMap"].setdefault(k["code"], "")   # 기업코드 목록에 없는 종목 — 다음 런에 목록을 다시 받지 않게
             log(f"[FUNDA] corpMap {len(out['corpMap'])}건")
         except Exception as e:
             log(f"[FUNDA] corpMap 실패: {e}")
         for k in kr_items:
+            old_row = out["kr"].get(k["code"])
+            if old_row and old_row.get("netIncome") is not None and _age_days(old_row, today) <= RECHECK_DAYS:
+                continue   # 며칠 안에 받은 값 — 사업보고서는 1년에 한 번 바뀐다
             cc = out["corpMap"].get(k["code"])
             if not cc:
                 log(f"[FUNDA] KR {k['code']} corp_code 미매핑(ETF 등) — skip")
