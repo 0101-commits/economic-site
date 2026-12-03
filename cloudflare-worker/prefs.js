@@ -158,6 +158,9 @@ export class PrefsHub {
     const entries = { rec };
     if (keepPrev) entries['prev:' + day] = { version: rec.version - 1, doc: cur, savedAt: new Date(now).toISOString() };
     if (this.seenDay !== day) { this.seenDay = day; entries.seen = day; }
+    // 거울 안전망을 먼저 건다 — 저장 뒤 KV 쓰기 전에 객체가 다시 뜨면(배포 · 축출) 거울이 다음 실제 변경까지 옛 판에 머문다.
+    // alarm 은 KV 가 이미 같으면 아무것도 안 한다(바뀐 저장마다 alarm 1 · KV 읽기 1).
+    if (changed) { try { await this.state.storage.setAlarm(now + PREFS_MIRROR_RETRY_MS); } catch (_) { /* 저장 뒤 _mirror 가 쓴다 */ } }
     await this.state.storage.put(entries);
     if (keepPrev) await this._prune(now);
     if (changed) await this._mirror();
@@ -171,6 +174,7 @@ export class PrefsHub {
     const d = b && b.doc;
     if (this.rec.version !== 0 || !d || typeof d !== 'object' || Array.isArray(d)) return this._json(200, { seeded: false });
     this.rec = { ...this.rec, version: 1, doc: d };
+    try { await this.state.storage.setAlarm(Date.now() + PREFS_MIRROR_RETRY_MS); } catch (_) { /* 아래 _mirror 가 쓴다 */ }
     await this.state.storage.put('rec', this.rec);
     await this._mirror();
     return this._json(200, { seeded: true });
@@ -229,6 +233,7 @@ export class PrefsHub {
   async alarm() {
     await this._ready;
     if (!this.rec || !this.rec.doc) return;
+    try { await this._prune(Date.now()); } catch (_) { /* 다음 alarm · 저장 때 */ }
     let kv = null;
     try { kv = await this.env.ECON_PORTFOLIO.get(this.rec.kvKey, 'json'); } catch (_) { /* 못 읽으면 쓴다 */ }
     if (kv && contentSig(kv) === contentSig(this.rec.doc)) return;

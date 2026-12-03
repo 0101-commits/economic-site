@@ -126,6 +126,7 @@ check('맞는 판 → 200 · 판 2', [r.status, r.j.version, r.j.watch.length], 
 const v2At = r.j.updatedAt;
 check('KV 거울 1번 · 옛 모양(판 번호 · 접속일 칸 없음)', [kvPuts, Object.keys(JSON.parse(kv.get('prefs:' + h16)))], [1, ['v', 'updatedAt', 'watch', 'alerts', 'settings', 'scenarios']]);
 check('거울 = DO 문서', JSON.parse(kv.get('prefs:' + h16)).updatedAt, v2At);
+check('바뀐 저장은 거울 안전망 alarm 을 먼저 건다(저장 뒤 KV 쓰기 전 재시작 대비)', typeof hub0.st.alarm === 'number' && hub0.st.alarm > Date.now(), true);
 r = await call('PUT', '/prefs', { body: { watch: W(['000660']) }, headers: { 'If-Match': '1' } });
 check('낡은 판 → 409 + 지금 문서 · 판', [r.status, r.j.error, r.j.version, r.j.updatedAt, r.j.doc.version, r.j.doc.watch.length], [409, 'conflict', 2, v2At, 2, 2]);
 check('409 는 KV 를 쓰지 않는다', kvPuts, 1);

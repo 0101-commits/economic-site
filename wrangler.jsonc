@@ -38,9 +38,9 @@
   "ratelimits": [
     { "name": "AI_LIMITER",    "namespace_id": "1001", "simple": { "limit": 10,  "period": 60 } },
     { "name": "PROXY_LIMITER", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } },
-    // PREFS_LIMITER: GET /prefs?v=1(설정 판 확인 — 앱이 보이는 동안 15초마다) 분당 30회, fail-open.
+    // PREFS_LIMITER: GET /prefs?v=1(설정 판 확인 — 앱이 보이는 동안 15초마다) 분당 60회(한 집 공유기 뒤 기기 여럿), fail-open.
     //   키 대입은 따로 막는다 — 이 isolate 가 모르는 키 해시는 인증 전에 AI_LIMITER 도 쓴다(worker.js handlePrefsVersion).
-    { "name": "PREFS_LIMITER", "namespace_id": "1003", "simple": { "limit": 30,  "period": 60 } }
+    { "name": "PREFS_LIMITER", "namespace_id": "1003", "simple": { "limit": 60,  "period": 60 } }
   ],
   // 📡 근실시간 값(단계 3) — Durable Object LiveHub 하나(idFromName('main')). 본체 cloudflare-worker/live.js,
   //   클래스는 worker.js 가 내보낸다(장 창만 덧씌운 하위 클래스). GET /live · /live/health 가 이 바인딩으로 넘긴다.
