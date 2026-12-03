@@ -270,9 +270,14 @@ export type RegRow = { id: string; label: string; short?: string; shortM?: strin
 export const loadRegistry = () => loadBundle<{ count: number; rows: RegRow[] }>('registry').then(r => r.rows)
 
 /** 뉴스 한 건(bundles/news.json). at = 기사 시각(KST ISO), source = 언론사 도메인. */
-export type NewsItem = { title: string; source?: string; url: string; at?: string }
+/** 기사 한 건. tags = 제목에 든 종목 코드 · 지표 id(≤3) · kw = 그날 키워드 중 제목에 든 것 — 수집기(news_tags)가 묶는다(판 2 과제 5). */
+export type NewsItem = { title: string; source?: string | null; url: string; at?: string | null; tags?: string[]; kw?: string[] }
 /** 뉴스 묶음: 주제마다 최신순 8건 이하. 주제 이름은 사전 행 news · 시장 묶음 newsTopic 이 가리킨다. */
-export type NewsBundle = { asOf?: string; state?: string; topics: Record<string, NewsItem[]> }
+/** keywords = 여러 기사에 되풀이된 낱말 · byCode = 종목별 오늘 기사(≤3) · names = tags · byCode 의 종목 코드 → 이름. */
+export type NewsBundle = {
+  asOf?: string; state?: string; topics: Record<string, NewsItem[]>
+  keywords?: { w: string; n: number }[]; byCode?: Record<string, NewsItem[]>; names?: Record<string, string>
+}
 export const loadNews = () => loadBundle<NewsBundle>('news')
 
 /** 자산군 → 시계열이 든 시장 묶음(앞에서부터 찾는다). */

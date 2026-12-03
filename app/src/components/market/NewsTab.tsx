@@ -1,0 +1,38 @@
+// 시장 「뉴스」 탭(판 2 과제 5) — 묶음 칩 주요 · 관심 종목 · #키워드(그날 여러 기사에 되풀이된 낱말, 수집기가 고른다).
+// 고른 묶음은 주소 n(주요는 기본이라 안 남긴다). 그날 키워드가 바뀌어 주소의 키워드가 없으면 주요로 읽는다.
+import { useEffect, useState } from 'react'
+import { loadNews, useBundleRev, type NewsBundle } from '../../lib/bundle'
+import { allArticles, keywordArticles, watchArticles } from '../../lib/newsView'
+import { useViewParam } from '../../lib/useViewParam'
+import { useWatch } from '../../lib/watch'
+import { AsOfBadge, Card, SegBar } from '../ui'
+import { NewsFeed } from '../news/NewsFeed'
+
+export default function NewsTab() {
+  const watch = useWatch()
+  const rev = useBundleRev()
+  const [b, setB] = useState<NewsBundle | null | 'err'>(null)
+  useEffect(() => { loadNews().then(setB, () => setB(m => (m && m !== 'err' ? m : 'err'))) }, [rev])
+  const ok = b && b !== 'err' ? b : null
+  const groups = [
+    { key: 'top', label: '주요' }, { key: 'watch', label: '관심 종목' },
+    ...(ok?.keywords ?? []).map(k => ({ key: `k:${k.w}`, label: `#${k.w} ${k.n}` })),
+  ]
+  const [n, setN] = useViewParam<string>('n', 'top', ok ? groups.map(g => g.key) : undefined)
+  const items = !ok ? [] : n === 'watch' ? watchArticles(ok, watch.ids) : n.startsWith('k:') ? keywordArticles(ok, n.slice(2)) : allArticles(ok)
+  const empty = n === 'watch'
+    ? (watch.ids.length ? '오늘은 관심 종목 이름이 든 기사가 없어요' : '관심에 담은 종목이 없어요')
+    : '오늘 모은 기사가 없어요'
+  return (
+    <Card title={<span className="inline-flex items-center gap-2">뉴스 {ok && <AsOfBadge asOf={ok.asOf} />}</span>}>
+      {b === 'err' ? <p className="m-0 text-15 text-ink-2">뉴스를 불러오지 못했어요.</p>
+        : !ok ? <p className="m-0 text-15 text-ink-3">불러오는 중</p> : (
+          <div className="flex flex-col gap-2">
+            <SegBar scroll label="뉴스 묶음" options={groups} value={n} onChange={setN} />
+            {items.length ? <NewsFeed key={n} items={items} names={ok.names} name="뉴스" />
+              : <p className="m-0 py-4 text-13 text-ink-3">{empty}</p>}
+          </div>
+        )}
+    </Card>
+  )
+}

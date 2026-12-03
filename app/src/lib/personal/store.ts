@@ -38,6 +38,7 @@ export const KEYS = {
   hk: 'econAlertsHk_v1',         // 알림 자동 정리 기록(housekeeping.ts) — 조건 id · 시각만
   holdKey: 'econHoldKey_v1',     // 보유 재료(sync.ts) — 앱키에서 만든 hex
   rail: 'econRail_v1',           // 오른쪽 패널 펼침 · 탭(components/Rail.tsx)
+  watchView: 'econWatchView_v1', // 관심 탭 정렬 · 숨긴 시스템 그룹(screens/Watch.tsx) — 이 기기 화면 설정
 } as const
 
 // ── 보유 ──────────────────────────────────────────────

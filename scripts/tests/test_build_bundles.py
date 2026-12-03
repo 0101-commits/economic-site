@@ -465,7 +465,7 @@ def test_news_bundle_and_topic_links():
     assert set(b["news"]["topics"]) == topics and b["news"]["asOf"] == DATA["news"].get("lastFetched")
     assert b["news"]["state"] in bb.STATES
     for rows in b["news"]["topics"].values():
-        assert len(rows) <= bb.NEWS_MAX and all(set(r) == {"title", "source", "url", "at"} and r["title"] for r in rows)
+        assert len(rows) <= bb.NEWS_MAX and all({"title", "source", "url", "at"} <= set(r) <= {"title", "source", "url", "at", "tags", "kw"} and r["title"] for r in rows)
     assert {r["news"] for r in b["registry"]["rows"]} <= topics | {None}
     markets = [k for k in b if k.startswith("market-")]
     assert len(markets) == 7 and all(b[k]["newsTopic"] in topics | {None} for k in markets)

@@ -1,14 +1,14 @@
 // 시장 — 기획안 v4 4장. 머리(장 상태 줄 · 값 시각) → 자산군 버튼 7(a=) → 지표 띠(s=) → 자산군별 보기 바(v=, 범위·나라 m=) → 격자(PC 12열 / 모바일 1열).
-// 판 2(과제 2): 홈에서 옮겨 온 분위기 5칸 · 뉴스를 맨 아래에 둔다(홈 묶음 — 자산군과 상관없이 같다). 2단계(과제 5)에서 뉴스는 위쪽 탭으로 간다.
+// 판 2: 위 탭 셋(t=) — 한눈에(자산군 본문 + 맨 아래 분위기 5칸, 홈 묶음) · 뉴스(과제 5, components/market/NewsTab) · 일정(홈 묶음 일정 + 거시 달력 길).
 // 자산군마다 묶음 하나(bundles/market-<이름>.json)만 받는다. 한 번 받은 묶음은 bundle.ts 가 기억해 다시 고르면 그 자리에서 바뀐다.
 import { useEffect, useState, type ComponentType } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { loadBundle, loadHome, useBundleRev, type HomeBundle } from '../lib/bundle'
 import { useViewParam } from '../lib/useViewParam'
 import { useWatch } from '../lib/watch'
-import { DataTime, MarketLine, SegBar } from '../components/ui'
+import { DataTime, MarketLine, SegBar, TopTabs } from '../components/ui'
 import { Panel, StripCard } from '../components/panels'
-import { MoodGrid, NewsList } from '../components/home/parts'
+import { MoodGrid } from '../components/home/parts'
 import type { BodyProps, MarketBundle } from '../components/market/parts'
 import Domestic from '../components/market/Domestic'
 import Global from '../components/market/Global'
@@ -17,6 +17,8 @@ import Commodities from '../components/market/Commodities'
 import Macro from '../components/market/Macro'
 import Flows from '../components/market/Flows'
 import RealEstate from '../components/market/RealEstate'
+import NewsTab from '../components/market/NewsTab'
+import SchedTab from '../components/market/SchedTab'
 
 const ASSETS = [
   { key: 'kr', label: '국내', bundle: 'market-domestic', Body: Domestic },
@@ -28,11 +30,14 @@ const ASSETS = [
   { key: 'realestate', label: '부동산', bundle: 'market-realestate', Body: RealEstate },
 ] as const
 type Asset = typeof ASSETS[number]['key']
+const TABS = [{ key: 'all', label: '한눈에' }, { key: 'news', label: '뉴스' }, { key: 'cal', label: '일정' }] as const
+type Tab = typeof TABS[number]['key']
 // 띠 칸 수(묶음이 정한다: 대부분 6, 원자재 7) → PC 한 줄 열 수
 const STRIP_COLS: Record<number, string> = { 6: 'pc:grid-cols-6', 7: 'pc:grid-cols-7' }
 
 export default function Market() {
   const [, setParams] = useSearchParams()
+  const [t, setT] = useViewParam<Tab>('t', 'all', TABS.map(o => o.key))
   const [a] = useViewParam<Asset>('a', 'kr', ASSETS.map(o => o.key))
   const [s, setS] = useViewParam<string>('s', '')
   const watch = useWatch()
@@ -65,11 +70,19 @@ export default function Market() {
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h1 className="m-0 text-22 font-bold text-ink-1">시장</h1>
-        <span className="text-15 font-bold text-ink-2">{def.label}</span>
+        {t === 'all' && <span className="text-15 font-bold text-ink-2">{def.label}</span>}
         <MarketLine market={mk} />
         <DataTime />
       </header>
 
+      <TopTabs label="시장 보기" options={TABS} value={t} onChange={k => setParams(prev => {
+        const p = new URLSearchParams(prev)
+        if (k === 'all') p.delete('t'); else p.set('t', k)
+        p.delete('n')
+        return p
+      }, { replace: true })} />
+
+      {t === 'news' ? <NewsTab /> : t === 'cal' ? <SchedTab home={home} /> : <>
       {/* 자산군 7 — 좁은 화면은 한 줄 가로 스크롤 */}
       <SegBar scroll label="자산군" options={ASSETS} value={a} onChange={pickAsset} />
 
@@ -86,21 +99,13 @@ export default function Market() {
           </>
         )}
 
-      {/* 분위기 · 뉴스(홈 묶음) */}
-      {home && (!!home.mood?.length || !!home.news?.length) && (
-        <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
-          {!!home.mood?.length && (
-            <Panel className="pc:col-span-7" title="분위기" source="1주 전 대비">
-              <MoodGrid mood={home.mood} />
-            </Panel>
-          )}
-          {!!home.news?.length && (
-            <Panel className="pc:col-span-5" title="경제 뉴스" fold>
-              <NewsList news={home.news.slice(0, 5)} />
-            </Panel>
-          )}
-        </div>
+      {/* 분위기(홈 묶음 — 자산군과 상관없이 같다). 뉴스는 위 「뉴스」 탭으로 옮겼다 */}
+      {!!home?.mood?.length && (
+        <Panel title="분위기" source="1주 전 대비">
+          <MoodGrid mood={home.mood} />
+        </Panel>
       )}
+      </>}
     </div>
   )
 }

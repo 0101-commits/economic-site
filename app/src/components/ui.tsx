@@ -206,6 +206,38 @@ export function SegBar<T extends string>({ options, value, onChange, label, scro
   )
 }
 
+/**
+ * 화면 위 탭(판 2 — 시장 한눈에 · 뉴스 · 일정): 화면 내용을 통째로 바꾸는 탭이라 tablist · tab · aria-selected.
+ * 고른 탭 = 굵은 글 + 아래 막대(글 색), 나머지 = 옅은 글. 좌우 화살표로 옮긴다.
+ */
+export function TopTabs<T extends string>({ options, value, onChange, label }: {
+  options: readonly { key: T; label: string }[]; value: T; onChange: (key: T) => void; label: string
+}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const onKey = (e: KeyboardEvent) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    const next = (Math.max(0, options.findIndex(o => o.key === value)) + step + options.length) % options.length
+    onChange(options[next].key)
+    ref.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[next]?.focus()
+  }
+  return (
+    <div ref={ref} role="tablist" aria-label={label} onKeyDown={onKey} className="flex gap-5">
+      {options.map(o => {
+        const on = o.key === value
+        return (
+          <button key={o.key} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} onClick={() => onChange(o.key)}
+            className={`relative h-10 px-0 border-0 bg-transparent cursor-pointer text-17 whitespace-nowrap ${on ? 'font-bold text-ink-1' : 'text-ink-3 hover:text-ink-2'}`}>
+            {o.label}
+            {on && <span aria-hidden className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-ink-1" />}
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
 /** 상태 표시 알약: x 돌파(빨강) · n 주시(주황) · o 해당 없음(회색) · g 정상(초록). 테두리만 칠한다. */
 const PILL = { x: 'text-up', n: 'text-warn', o: 'text-ink-3', g: 'text-ok' } as const
 export function Pill({ tone, children }: { tone: keyof typeof PILL; children: ReactNode }) {

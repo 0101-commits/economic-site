@@ -23,6 +23,7 @@ import { MovedBanner } from './components/MovedBanner'
 import { Boundary, Pill } from './components/ui'
 import { AccountMenu } from './components/personal/AccountMenu'
 import { SearchOverlay } from './components/personal/SearchOverlay'
+import { SEARCH_EVENT } from './lib/search'
 import Rail, { useRail } from './components/Rail'
 import { applyUpdown, readPrefs, tidyAlerts } from './lib/personal/store'
 import { loadRootJson } from './lib/personal/data'
@@ -159,8 +160,10 @@ function Shell() {
       e.preventDefault()
       setSearch(true)
     }
+    const onOpen = () => setSearch(true)
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    window.addEventListener(SEARCH_EVENT, onOpen)
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener(SEARCH_EVENT, onOpen) }
   }, [])
   // 입장 관문(lib/welcome.ts gateRedirect): 키 없는 기기는 입장 화면부터(주소를 그대로 next 로 넘겨 들어간 뒤 돌아온다).
   // 401 로 끊겼으면 why=lost, 멈춘 사람이면 why=paused — 키 해시 · me 가 바뀌는 순간 다시 그려 바로 보낸다(다음 이동을 기다리지 않는다).

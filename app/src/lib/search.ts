@@ -3,6 +3,10 @@
 import type { NewsBundle, RegRow, StripItem } from './bundle.ts'
 import { reasonOf, type StockRow } from './detail.ts'
 
+/** 다른 화면(관심 탭 「종목 추가」)이 검색을 연다 — App.tsx 가 이 이벤트를 듣는다. */
+export const SEARCH_EVENT = 'ecom:search'
+export const openSearch = () => window.dispatchEvent(new Event(SEARCH_EVENT))
+
 /** 한 줄: 종목 · 지표 id, 이름, 등락률, 왜 한 줄(이유 문장 · 띠 이유 · 그 주제의 오늘 기사 제목). */
 export type Issue = { id: string; label: string; chgPct: number; line: string }
 
