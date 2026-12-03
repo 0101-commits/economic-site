@@ -94,3 +94,8 @@ export function recentCorp(events: CorpEv[] | null | undefined, codes: ReadonlyS
   return (events ?? []).filter(e => !!e.code && codes.has(e.code) && e.date >= from && e.date <= today)
     .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
 }
+
+/** 거르기 전 자리(1부터)를 단 채로 거른다 — 「N위」는 원래 순위를 말한다(레버리지 · 인버스를 숨겨도 2위가 1위가 되지 않게). */
+export function keepRank<R>(rows: readonly R[], keep: (r: R) => boolean): { r: R; rank: number }[] {
+  return rows.flatMap((r, i) => (keep(r) ? [{ r, rank: i + 1 }] : []))
+}

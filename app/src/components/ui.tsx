@@ -266,18 +266,3 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
   )
 }
 
-/**
- * 켬 · 끔 단추 하나(role=switch). 판 2 과제 7 「레버리지, 인버스 숨김」처럼 목록을 거르는 설정에 쓴다.
- * 켜짐 = 글 색 채움 손잡이 오른쪽, 꺼짐 = 옅은 회색. 글은 늘 같은 이름(상태는 손잡이와 aria-checked 가 말한다).
- */
-export function Switch({ on, onChange, label }: { on: boolean; onChange: (on: boolean) => void; label: string }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)}
-      className="inline-flex items-center gap-2 h-8 px-1 border-0 bg-transparent cursor-pointer text-13 text-ink-2 hover:text-ink-1">
-      <span aria-hidden className={`relative inline-block w-8 h-5 rounded-full transition-colors ${on ? 'bg-ink-1' : 'bg-ink-1/15'}`}>
-        <span className={`absolute top-0.5 size-4 rounded-full bg-card transition-[left] ${on ? 'left-3.5' : 'left-0.5'}`} />
-      </span>
-      {label}
-    </button>
-  )
-}

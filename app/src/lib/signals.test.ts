@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bothBought, briefFacts, eokText, fearBand, isLevInv, recentCorp, rsiLast, rsiSide, volRatio } from './signals.ts'
+import { bothBought, briefFacts, eokText, fearBand, isLevInv, keepRank, recentCorp, rsiLast, rsiSide, volRatio } from './signals.ts'
 import type { Candle } from './ta.ts'
 
 const day = (i: number) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10)
@@ -73,4 +73,10 @@ test('recentCorp: 고른 종목의 최근 7일(오늘 포함) 공시만, 새것�
   ]
   assert.deepEqual(recentCorp(ev, new Set(['A', 'B']), '2026-12-03').map(e => e.date + e.code), ['2026-12-03B', '2026-12-01A', '2026-11-27A'])
   assert.deepEqual(recentCorp(null, new Set(['A']), '2026-12-03'), [])
+})
+
+test('keepRank: 숨긴 줄이 있어도 순위는 원래 자리', () => {
+  const rows = [{ name: 'KODEX 레버리지' }, { name: 'SK하이닉스' }, { name: 'KODEX 200선물인버스2X' }, { name: '삼성전자' }]
+  assert.deepEqual(keepRank(rows, r => !isLevInv(r.name)).map(x => [x.r.name, x.rank]), [['SK하이닉스', 2], ['삼성전자', 4]])
+  assert.deepEqual(keepRank(rows, () => true).map(x => x.rank), [1, 2, 3, 4])
 })
