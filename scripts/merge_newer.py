@@ -40,6 +40,52 @@ LIGHT_OWNED = {
 }
 
 
+# 맨 위 칸 주인 표(점검 판 3 6단계) — 경량 런(fetch_data.build_light_data · _light_toss · run_light_build)이 실제로 쓰는 칸.
+# 시세 3블록(SPOT) · 토스 블록(SNAP) · lastUpdated 밖에서 경량 런이 쓰는 칸은 이것뿐이다(test_p3a_sync 가 경량 빌드를 돌려 확인).
+# 나머지 맨 위 칸(economicIndicators · yieldCurve · marketBreadthIntraday · 뉴스 …)의 주인은 풀 · 일일 런 — 경량 런 재시도는
+# 그 칸을 origin 에서 받는다. 종전엔 run 을 바탕으로 해, 일일 런(11:35:54)이 넣은 일본 도쿄 물가 · 장중 시장 폭이 그 뒤 경량 런
+# (옛 data.json 으로 시작, lastUpdated 11:38:47)의 재시도 병합으로 지워졌다(2026-12-04 72b7e7b1e → c8e34c2d8).
+LIGHT_TOP = frozenset({"stockMovers", "etfMovers", "marketHalts"})
+# 나눠 쓰는 사전 — 경량 런 몫 항목만 run, 나머지는 origin
+LIGHT_SOURCES = ("stockMovers", "etfMovers", "rankingsKr", "stockFlows", "indices_kr_live")   # 이름 그대로 또는 「이름.」 으로 시작
+LIGHT_DIAG = frozenset({"toss", "stockMoversSource", "etfMoversSource", "krxLoggedIn", "krxLoginTrace", "kindRead"})
+SHARED = {"sources": lambda k: any(k == p or k.startswith(p + ".") for p in LIGHT_SOURCES),
+          "diagnostics": lambda k: k in LIGHT_DIAG}
+
+
+def take_full_owned(run, origin):
+    """경량 런 재시도 — 주인이 풀 · 일일 런인 맨 위 칸을 origin 것으로(origin 에만 있는 칸은 더하고, origin 이 뺀 칸은 뺀다).
+    origin 은 이 런이 시작할 때 받은 data.json 위에 그 뒤 푸시가 쌓인 것이라 경량 런이 쓰지 않는 칸은 늘 origin 이 같거나 새롭다
+    (lastUpdated 로 가르지 않는다 — 경량 런의 시세 시각이 일일 런보다 늦어도 일일 런 칸은 일일 런 것이 맞다). → 바꾼 칸 목록."""
+    keep = set(SPOT) | set(SNAP) | LIGHT_TOP | set(SHARED) | {"history", "lastUpdated", "historyVersion"}
+    changed = []
+    for k in set(run) | set(origin):
+        if k in keep:
+            continue
+        if k in origin:
+            if run.get(k) != origin[k]:
+                run[k] = origin[k]
+                changed.append(k)
+        elif k in run:
+            run.pop(k)
+            changed.append(k)
+    for k, light_owned in SHARED.items():
+        r, o = run.get(k), origin.get(k)
+        if not isinstance(o, dict):
+            continue
+        r = r if isinstance(r, dict) else {}
+        merged = {e: v for e, v in o.items() if not light_owned(e)}
+        merged.update({e: v for e, v in r.items() if light_owned(e)})
+        if merged != r:
+            changed.append(k)
+        run[k] = merged
+    oh = origin.get("history")
+    if isinstance(oh, dict) and run.get("history") != oh:
+        run["history"] = json.loads(json.dumps(oh))          # 이력도 경량 런은 쓰지 않는다 — 끝 칸은 아래 reconcile 이 시세로 맞춘다
+        changed.append("history")
+    return sorted(changed)
+
+
 def owner(cat, sym):
     """시세 잎의 (주인, 보조) 수집."""
     return ("light", "full") if sym in LIGHT_OWNED.get(cat, ()) else ("full", None)
@@ -143,6 +189,8 @@ def merge(run, origin, this_run=None, now=None):
     now = now or datetime.now(timezone(timedelta(hours=9)))
     origin_newer = _newer(origin.get("lastUpdated"), run.get("lastUpdated"))
     took = set(keep_newer_leaves(run, origin, this_run))
+    if this_run == "light":
+        take_full_owned(run, origin)
     _merge_history(run, origin, origin_newer, now, took)
     if origin_newer:
         run["lastUpdated"] = origin["lastUpdated"]

@@ -206,3 +206,83 @@ def test_index_snapshot_fallback_kst_today_only(monkeypatch):
     i = src.index("_snap_idx = (_toss_snapshot(max_age_hours=12)")
     assert 'datetime.now(KST).strftime("%Y-%m-%d")' in src[i:i + 300]
     assert snap["indices"]["KOSPI"]["asOf"] != at(4, "00:30").strftime("%Y-%m-%d")
+
+
+def test_light_retry_keeps_full_owned_top_level(tmp_path, monkeypatch):
+    """일일 런(11:35:54)이 넣은 도쿄 물가 · 장중 시장 폭 · 두바이 출처가 그 뒤 경량 런(옛 바탕, lastUpdated 11:38:47) 재시도로
+    지워지지 않는다(2026-12-04 72b7e7b1e → c8e34c2d8). 경량 런 몫(시세 · 등락 목록 · 그 출처)은 경량 런 것."""
+    import json
+    base = {"lastUpdated": "2026-12-04T11:20:00+09:00", "indices": {"KOSPI": {"price": 5600.0, "change": 1.0}},
+            "fx": {}, "commodities": {}, "history": {},
+            "economicIndicators": {"jp": {"cpi_jp": {"value": 2.3}}},
+            "oldOnly": {"x": 1},
+            "stockMovers": {"kospiGainers": [{"code": "000001", "as_of": "2026-12-04"}]},
+            "sources": {"commodity_Dubai": "FRED POILDUBUSDM (두바이 현물유, 월간)", "stockMovers.kospiGainers": "옛"},
+            "diagnostics": {"toss": {"generatedAt": "2026-12-04T11:00:00+09:00"}, "readValues": {"filled": 1}}}
+    daily = json.loads(json.dumps(base))
+    daily.update(lastUpdated="2026-12-04T11:35:54+09:00", marketBreadthIntraday={"kospi": {"up": 318, "down": 534}})
+    daily["economicIndicators"]["jp"]["cpi_tokyo_jp"] = {"value": 2.1, "kind": "속보"}
+    daily["sources"]["commodity_Dubai"] = "오피넷 국제유가 일별(비공식 페이지) + FRED POILDUBUSDM 월평균"
+    daily["diagnostics"]["readValues"] = {"filled": 2}
+    daily.pop("oldOnly")
+    light = json.loads(json.dumps(base))
+    light.update(lastUpdated="2026-12-04T11:38:47+09:00")
+    light["indices"]["KOSPI"] = {"price": 5610.0, "change": 1.2, "srcAt": "2026-12-04T11:38:30+09:00"}
+    light["stockMovers"]["kospiGainers"] = [{"code": "000002", "as_of": "2026-12-04"}]
+    light["sources"]["stockMovers.kospiGainers"] = "토스증권 Open API"
+    light["diagnostics"]["toss"] = {"generatedAt": "2026-12-04T11:30:00+09:00"}
+    rp, op, out = (tmp_path / n for n in ("r.json", "o.json", "out.json"))
+    rp.write_text(json.dumps(light), encoding="utf-8")
+    op.write_text(json.dumps(daily), encoding="utf-8")
+    monkeypatch.setenv("FETCH_LIGHT", "1")
+    mn.main(str(rp), str(op), str(out))
+    got = json.loads(out.read_text(encoding="utf-8"))
+    assert got["economicIndicators"]["jp"]["cpi_tokyo_jp"] == {"value": 2.1, "kind": "속보"}
+    assert got["marketBreadthIntraday"] == {"kospi": {"up": 318, "down": 534}}
+    assert "oldOnly" not in got                                                # origin 이 뺀 칸은 뺀다
+    assert got["sources"]["commodity_Dubai"].startswith("오피넷")
+    assert got["diagnostics"]["readValues"] == {"filled": 2}
+    # 경량 런 몫은 경량 런 것
+    assert got["indices"]["KOSPI"]["price"] == 5610.0 and got["lastUpdated"] == "2026-12-04T11:38:47+09:00"
+    assert got["stockMovers"]["kospiGainers"][0]["code"] == "000002"
+    assert got["sources"]["stockMovers.kospiGainers"] == "토스증권 Open API"
+    assert got["diagnostics"]["toss"]["generatedAt"] == "2026-12-04T11:30:00+09:00"
+
+
+def test_light_top_matches_light_build(tmp_path, monkeypatch):
+    """경량 빌드를 실제로 돌려 바뀐 맨 위 칸 · 출처 · 진단 항목이 주인 표(LIGHT_TOP · SHARED) 안인지."""
+    import json
+    import types
+    D = "2026-12-04"
+    rows = lambda mk, s: [{"name": f"종목{i}", "code": f"00000{i}", "price": 1000.0 + i, "chg": s * (1.0 + i),
+                           "vol": 50000.0 + i, "market": mk, "as_of": D} for i in range(5)]
+    snap = {"generatedAt": "2026-12-04T11:30:00+09:00",
+            "stockMovers": {"kospiGainers": rows("KOSPI", 1), "kospiLosers": rows("KOSPI", -1),
+                            "kosdaqGainers": rows("KOSDAQ", 1), "kosdaqLosers": rows("KOSDAQ", -1)},
+            "etfMovers": {"etfGainers": rows("ETF", 1), "etfLosers": rows("ETF", -1)},
+            "rankings": {"tradingAmount": [{"name": "A", "code": "000660", "amount": 4.9e12, "as_of": D}]},
+            "stockData": [{"code": "005930"}]}
+    prev = {"lastUpdated": "2026-12-04T11:00:00+09:00", "historyVersion": "2026-12-04T09:05:00+09:00",
+            "indices": {k: {"price": 100.0, "change": 0.0} for k, _ in fd._LIGHT_INDICES},
+            "fx": {k: {"rate": 100.0, "change": 0.0} for k in ("USDKRW", "EURUSD", "USDJPY", "EURKRW", "JPYKRW")},
+            "commodities": {k: {"price": 100.0, "change": 0.0} for k, _ in fd._LIGHT_COMMODITIES},
+            "history": {}, "economicIndicators": {"jp": {}}, "yieldCurve": {}, "news": [1],
+            "sources": {"commodity_Dubai": "FRED", "fx": "er-api"}, "diagnostics": {"readValues": {}},
+            "marketHalts": {"active": [], "history": [], "kindRead": "ok"}}
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data.json").write_text(json.dumps(prev), encoding="utf-8")
+    monkeypatch.setattr(fd, "fetch_yf", lambda sym: {"price": 101.0, "change": 1.0, "srcAt": "2026-12-04T11:39:00+09:00"})
+    monkeypatch.setattr(fd, "_toss_snap_cache", {"loaded": True, "data": snap})
+    monkeypatch.setattr(fd, "_kr_session_date", lambda now=None: D)
+    monkeypatch.setitem(sys.modules, "naver_realtime", types.SimpleNamespace(
+        quote=lambda t: {"value": 5600.0, "changePct": 1.1, "asOf": "2026-12-04T11:39:00+09:00", "live": True}))
+    monkeypatch.setitem(sys.modules, "market_halts", types.SimpleNamespace(
+        detect_market_halts=lambda d, p: {"active": [], "history": [], "kindRead": "ok"}))
+    fd.run_light_build()
+    out = json.loads((tmp_path / "data.json").read_text(encoding="utf-8"))
+    changed = {k for k in set(out) | set(prev) if out.get(k) != prev.get(k)}
+    assert changed - set(mn.SHARED) <= mn.LIGHT_TOP | set(mn.SPOT) | set(mn.SNAP) | {"lastUpdated"}, changed
+    assert {"stockMovers", "etfMovers", "indices", "lastUpdated"} <= changed                 # 시험이 경량 경로를 실제로 탔다
+    for blk, owned in mn.SHARED.items():
+        diff = {e for e in set(out.get(blk, {})) | set(prev.get(blk, {})) if out.get(blk, {}).get(e) != prev.get(blk, {}).get(e)}
+        assert diff and all(owned(e) for e in diff), (blk, diff)
