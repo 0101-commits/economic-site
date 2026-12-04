@@ -80,3 +80,9 @@ def test_customs_repairs_polluted_node():
            "history": {"2026-09-01": 5, "2026-10-01": 6, "2026-202611-01": 7}}
     out = ds.merge_customs_exports(bad, {"year": 2026, "month": 11, "day_to": 20, "total": 9})
     assert out["period"] == "2026-11-01" and "2026-202611-01" not in out["history"]
+
+
+def test_dubai_source_label_keeps_opinet():
+    import fetch_data as fd
+    assert "오피넷" in fd._dubai_source_label({"price": 88, "unofficial": True})
+    assert fd._dubai_source_label({"price": 111}).startswith("FRED POILDUBUSDM")
