@@ -293,7 +293,7 @@ export default function StockDetail({ id }: { id: string }) {
       </>
     ) : sub === 'news' ? newsEl(30, true)
       : sub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : nothing('이 종목은 모아 둔 공시가 아직 없어요'))
-        : sub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} flush />
+        : sub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} state={info.flowState} flush />
           : merEl(true)
     const up = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
     return (
@@ -337,7 +337,7 @@ export default function StockDetail({ id }: { id: string }) {
   const pcBody = pcSub === 'chart' ? <StockChartPanel id={id} name={name} kr={kr} decimals={decimals} chart={chart} pc />
     : pcSub === 'news' ? newsEl(30, true)
       : pcSub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : pcNothing('이 종목은 모아 둔 공시가 아직 없어요'))
-        : pcSub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} flush />
+        : pcSub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} state={info.flowState} flush />
           : merEl(true)
   const pcUp = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
   const prev = headPrev(row, fromRow, chart)

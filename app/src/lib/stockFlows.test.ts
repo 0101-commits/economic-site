@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bundleRows, fetchStockFlows, mergeFlows, parseFlowsReply, parseNaverTrend, sharesShort, sharesTick } from './stockFlows.ts'
+import { bundleRows, fetchStockFlows, flowLabel, mergeFlows, parseFlowsReply, parseNaverTrend, sharesShort, sharesTick } from './stockFlows.ts'
 
 // 네이버 trend 모양(2026-12-04 실측) — 최신이 앞
 const nrow = (code: string, bizdate: string, f: string, o: string, p: string, hold = '46.06%') => ({
@@ -45,6 +45,15 @@ test('mergeFlows: 같은 날짜는 묶음 행, 없는 날짜는 네이버로 채
   const m = mergeFlows(b, n)
   assert.deepEqual(m.map(r => [r.d, r.src]), [['2026-12-02', 'naver'], ['2026-12-03', 'bundle'], ['2026-12-04', 'bundle']])
   assert.equal(m[1].foreign, 9)
+})
+
+test('flowLabel: 묶음의 오늘 행은 15:30 전이거나 live 면 장중 잠정, 그 밖은 마감', () => {
+  const at = (s: string) => Date.parse(s + '+09:00')
+  assert.equal(flowLabel({ d: '2026-12-04', src: 'bundle' }, 'ok', at('2026-12-04T13:45:00')), '12/4 장중 잠정')
+  assert.equal(flowLabel({ d: '2026-12-04', src: 'bundle' }, 'live', at('2026-12-04T16:00:00')), '12/4 장중 잠정')
+  assert.equal(flowLabel({ d: '2026-12-04', src: 'bundle' }, 'ok', at('2026-12-04T19:00:00')), '12/4 마감')
+  assert.equal(flowLabel({ d: '2026-12-03', src: 'bundle' }, 'live', at('2026-12-04T10:00:00')), '12/3 마감')
+  assert.equal(flowLabel({ d: '2026-12-03', src: 'naver' }, undefined, at('2026-12-04T10:00:00')), '12/3 마감')
 })
 
 test('sharesShort · sharesTick: 1만 미만 그대로, 100만 미만 소수 한 자리 만, 그 위 만', () => {

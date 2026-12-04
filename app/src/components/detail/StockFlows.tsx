@@ -1,10 +1,10 @@
-// 종목 상세 「수급」 탭 — 투자자별 매매동향(네이버 증권 짜임): 머리(「M/D 마감」 · 비공식 · 출처) → 투자자 고르기 → 일별 막대(최근 20거래일) →
+// 종목 상세 「수급」 탭 — 투자자별 매매동향(네이버 증권 짜임): 머리(「M/D 마감」 또는 「M/D 장중 잠정」 · 비공식 · 출처) → 투자자 고르기 → 일별 막대(최근 20거래일) →
 // 날짜별 표(개인 · 외국인 · 기관 · 외국인 보유율, 5일 · 20일 합계, 긴 목록은 More) → 공매도 · 대차 · 프로그램(묶음에 있을 때만).
 // 자료 = 묶음 종목 칸(토스 수집기 종목만) + 탭을 열 때 Worker /flows(네이버, 볼 때 조회) — 합치는 규칙은 lib/stockFlows.ts.
-// 국내 종목만 조회한다. 원천에 장중 값이 없어 「장중」은 쓰지 않는다. 표시 전용 — 알림(D5) · 발견 「외국인, 기관 함께 산」은 묶음 종목만 본다.
+// 국내 종목만 조회한다. 네이버 행은 마감 값만, 토스 묶음의 오늘 행은 장중 잠정일 수 있다(flowLabel). 표시 전용 — 알림(D5) · 발견 「외국인, 기관 함께 산」은 묶음 종목만 본다.
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { WHO_LABEL, WHO_ORDER, md, signClass, sumLast, type Who } from '../../lib/flows'
-import { bundleRows, fetchStockFlows, mergeFlows, sharesShort, sharesTick, type StockFlowRow } from '../../lib/stockFlows'
+import { bundleRows, fetchStockFlows, flowLabel, mergeFlows, sharesShort, sharesTick, type StockFlowRow } from '../../lib/stockFlows'
 import { fmtNumber, shortDate } from '../../lib/format'
 import { SegBar } from '../ui'
 import { More, Panel } from '../panels'
@@ -20,7 +20,7 @@ export type BundleFlow = {
 }
 const TAG = 'inline-flex items-center h-5 px-1.5 rounded-chip bg-ink-1/6 text-12'
 
-export default function StockFlows({ code, kr, flow, columns, flush }: { code: string; kr: boolean; flow?: BundleFlow; columns?: string[]; flush?: boolean }) {
+export default function StockFlows({ code, kr, flow, columns, state, flush }: { code: string; kr: boolean; flow?: BundleFlow; columns?: string[]; state?: string; flush?: boolean }) {
   const base = useMemo(() => bundleRows(flow?.investor, columns), [flow, columns])
   const [got, setGot] = useState<StockFlowRow[] | 'fail' | null>(null)   // null = 받는 중
   const [who, setWho] = useState<Who>('foreign')
@@ -53,7 +53,7 @@ export default function StockFlows({ code, kr, flow, columns, flush }: { code: s
   return (
     <Panel flush={flush} title="투자자별 매매동향" unit="주">
       <p className="m-0 -mt-1 mb-3 flex flex-wrap items-center gap-1.5 text-13 text-ink-3">
-        <span className="num text-ink-2">{md(last.d)} 마감</span>
+        <span className="num text-ink-2">{flowLabel(last, state)}</span>
         {naver && <span className={`${TAG} text-warn`}>비공식</span>}
         <span>{source}</span>
       </p>

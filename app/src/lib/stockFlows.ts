@@ -64,6 +64,15 @@ export function mergeFlows(bundle: StockFlowRow[], fetched: StockFlowRow[]): Sto
   return [...by.values()].sort(byDate)
 }
 
+/** 머리 꼬리표 「12/3 마감」 · 「12/4 장중 잠정」. 토스 수집기는 장중에도 그날 행을 싣는다(12-04 13:45 스냅샷 실측) —
+ *  마지막 행이 묶음의 오늘(KST) 행이고 묶음이 live 이거나 15:30 전이면 잠정. 네이버 행은 마감 뒤 값만 있다. */
+export function flowLabel(last: Pick<StockFlowRow, 'd' | 'src'>, state?: string, now = Date.now()): string {
+  const k = new Date(now + 9 * 3600e3)
+  const prelim = last.src === 'bundle' && last.d === k.toISOString().slice(0, 10) && (state === 'live' || k.getUTCHours() * 60 + k.getUTCMinutes() < 930)
+  const m = /^\d{4}-(\d{2})-(\d{2})$/.exec(last.d)
+  return `${m ? `${+m[1]}/${+m[2]}` : last.d} ${prelim ? '장중 잠정' : '마감'}`
+}
+
 const nf = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
 /** 표 칸 주 수(부호 붙음): 1만 미만은 그대로(+1,234), 그 위는 만 단위(+146.9만 · −270만). 값이 없으면 —. 마이너스는 − (U+2212). */
 export function sharesShort(v: number | null | undefined): string {
