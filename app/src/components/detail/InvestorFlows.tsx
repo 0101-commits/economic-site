@@ -51,7 +51,7 @@ export function FlowsHeader({ fv }: { fv: FlowsView }) {
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
         <div className="min-w-0">
-          <div className="num text-28 font-bold leading-tight text-ink-1">{signed(v)}<span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span></div>
+          <div className="num text-26 font-bold leading-tight text-ink-1">{signed(v)}<span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span></div>
         </div>
         {last && <AsOfBadge asOf={fv.asOf ?? last.d} state={fv.state} liveUntil={fv.liveUntil} />}
       </div>

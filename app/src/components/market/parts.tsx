@@ -192,7 +192,7 @@ export function MarketGrid({ blocks: given, per = 3 }: { blocks: [string, Block]
   return (
     <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
       {/* PC: 옆 칸과 같은 높이로 채우고(h-full), 긴 패널은 28rem 에서 멈춰 안에서 내려간다 — 한 칸이 길어도 옆 칸 아래가 휑하지 않게 */}
-      {blocks.map(([k, f], i) => <div key={k} data-toc={k} className={`${SPAN[sp[i]]} scroll-mt-14 pc:[&>section]:h-full pc:[&>section]:max-h-[28rem] pc:[&>section]:overflow-y-auto`}>{f('', i === 1)}</div>)}
+      {blocks.map(([k, f], i) => <div key={k} data-toc={k} className={`${SPAN[sp[i]]} scroll-mt-24 pc:[&>section]:h-full pc:[&>section]:max-h-[28rem] pc:[&>section]:overflow-y-auto`}>{f('', i === 1)}</div>)}
       <NewsPanel key={topic} className="pc:col-span-12" topic={topic} n={5} more title={`뉴스 · ${(topic && NEWS_NAME[topic]) ?? topic}`} />
     </div>
   )
