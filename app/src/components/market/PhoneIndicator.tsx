@@ -33,7 +33,8 @@ export default function PhoneIndicator({ id, name, reg, item, v, c, decimals, un
   const [bell] = useViewParam<string>('bell', '')
   const [bellOpen, setBellOpen] = useState(bell === '1')
   const options = TABS.filter(o => tabs[o.key])
-  const [tab, setTab] = useViewParam<DetailTab>('v', 'all', options.map(o => o.key))
+  const [tab, setTab] = useViewParam<DetailTab>('v', 'all', TABS.map(o => o.key))
+  const cur: DetailTab = tabs[tab] ? tab : 'all'
   const periods = slicePeriods(pts)
   const ov = cmp?.pts?.length ? overlay(periods, cmp.pts) : null
   const r52 = range52(pts)
@@ -75,8 +76,8 @@ export default function PhoneIndicator({ id, name, reg, item, v, c, decimals, un
         </div>
       </Card>
 
-      {options.length > 1 && <div className="-mx-5 px-5 bg-card border-t-8 border-band"><TopTabs label="지표 보기" options={options} value={tab} onChange={setTab} /></div>}
-      {panels[tab]}
+      {options.length > 1 && <div className="-mx-5 px-5 bg-card border-t-8 border-band"><TopTabs label="지표 보기" options={options} value={cur} onChange={setTab} /></div>}
+      {panels[cur]}
       <BellSheet open={bellOpen} onClose={() => setBellOpen(false)} id={id} label={name} cur={v} unit={bellUnit} />
     </>
   )

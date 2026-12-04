@@ -121,12 +121,13 @@ function IndicatorList({ rows, name }: { rows: StripItem[]; name: string }) {
 }
 
 export default function MarketPhone() {
-  const [, setParams] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const [t] = useViewParam<'all' | 'news' | 'cal'>('t', 'all', ['all', 'news', 'cal'])
   const [a] = useViewParam<Asset>('a', 'kr', ASSETS)
-  const [v] = useViewParam<string>('v', '')
+  // v · m 은 옛 본문(FxRates · Domestic …)이 허용 목록과 함께 읽는다 — 여기선 값만 본다(주소 게이트 test_v2_urls 가 자산군별 허용 값을 그 본문에서 읽게)
+  const v = params.get('v') ?? ''
   const [s, setS] = useViewParam<string>('s', '')
-  const [m] = useViewParam<string>('m', '')
+  const m = params.get('m') ?? ''
   const rev = useBundleRev()
   const [got, setGot] = useState<Partial<Record<Asset, MarketBundle | 'err'>>>({})
   useEffect(() => {
