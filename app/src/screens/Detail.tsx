@@ -16,6 +16,7 @@ import { Panel, WatchStar } from '../components/panels'
 import { TrigPill, asOfText, btn, trigValue } from '../components/lens/parts'
 import type { LensBundle, LensChain } from '../components/lens/model'
 import { NewsPanel } from '../components/market/parts'
+import { itemTags, monthAvgRef } from '../lib/tags'
 import { BellPanel, FlowPanel, Related, useCmp } from '../components/detail/parts'
 import { FlowsHeader, FlowsPanels, useFlowsView } from '../components/detail/InvestorFlows'
 import StockDetail from '../components/detail/Stock'
@@ -116,7 +117,7 @@ function IndicatorDetail({ id }: { id: string }) {
         </div>
         {fv ? <FlowsHeader fv={fv} /> : rd ? (
           <div className="flex flex-col gap-1">
-            <span className="text-13 text-ink-2"><b className="num text-ink-1">{refLabel(rd.ref)}</b>{kindTag(rd.kind) && <span className="ml-1.5 inline-flex items-center h-5 px-1.5 rounded-chip bg-ink-1/6 text-12 text-ink-2">{kindTag(rd.kind)}</span>}{rd.released && <span className="ml-2 num text-ink-3">{releasedLabel(rd.released)}</span>}</span>
+            <span className="text-13 text-ink-2"><b className="num text-ink-1">{refLabel(rd.ref)}</b>{kindTag(rd.kind) && <span className="ml-1.5 inline-flex items-center h-5 px-1.5 rounded-chip bg-ink-1/6 text-12 text-ink-2">{kindTag(rd.kind)}</span>}{rd.released && <span className="ml-2 num text-ink-3">{releasedLabel(rd.released)}</span>}{itemTags({ ...item, kind: null, revisedFrom: null }).map(t => <span key={t.text} className={`ml-1.5 inline-flex items-center h-5 px-1.5 rounded-chip bg-ink-1/6 text-12 ${t.warn ? 'text-warn' : 'text-ink-2'}`}>{t.text}</span>)}</span>
             <ReadBig r={rd} size="L" />
             <ReadLines r={rd} />
           </div>
@@ -125,6 +126,7 @@ function IndicatorDetail({ id }: { id: string }) {
             <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
               <NumBlock value={v} decimals={decimals} chg={item?.change !== undefined ? c : undefined} pct={item?.changePct} size="L" unit={unitShown} muted={staleHours(item) != null} />
               <AsOfBadge asOf={item?.asOf} state={item?.state} liveUntil={item?.liveUntil} srcAt={item?.srcAt} live={item?.liveBadge} />
+              {itemTags(item).map(t => <span key={t.text} className={`inline-flex items-center h-5 px-1.5 rounded-chip bg-ink-1/6 text-12 ${t.warn ? 'text-warn' : 'text-ink-2'}`}>{t.text}</span>)}
             </div>
             {reg?.unit && !unitShown && <p className="m-0 text-13 text-ink-3">단위 {reg.unit}</p>}
           </>
@@ -142,7 +144,7 @@ function IndicatorDetail({ id }: { id: string }) {
           </div>
         ) : (
           <FlowPanel className="pc:col-span-8" name={name} short={reg?.short} pts={pts ?? []} decimals={decimals} value={v} unit={unitShown}
-            base={v != null && c != null ? { value: v - c, label: '전일' } : null} limit={limit} cmp={cmpGot} onCmpOff={() => setCmp('')} />
+            base={v != null && c != null ? { value: v - c, label: '전일' } : null} limit={monthAvgRef(item) ?? limit} cmp={cmpGot} onCmpOff={() => setCmp('')} />
         )}
 
         <div className="pc:col-span-4 pc:sticky pc:top-4 pc:max-h-[calc(100dvh-2rem)] pc:overflow-y-auto flex flex-col gap-4">

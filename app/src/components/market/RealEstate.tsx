@@ -134,7 +134,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
         return (
           <Panel className={cls} title={`${CAPITAL.find(o => o.key === cap)!.label} 구별`} source={REGION_NOTE} asOf={area?.period} state={vw?.regionSub?.state}>
             <div className="mb-3"><SegBar label="수도권 시도" options={CAPITAL} value={cap} onChange={setCap} /></div>
-            {area?.subs.length ? <RankTable label={`${area.name ?? ''} 구별 매매가격지수 전월 대비`} cols={subCols} rows={gapRows(area.subs)} rowKey={r => r.name} /> : <Empty>구별 자료가 없습니다.</Empty>}
+            {area?.subs.length ? <RankTable label={`${area.name ?? ''} 구별 매매가격지수 전월 대비`} cols={subCols} rows={gapRows(area.subs)} rowKey={r => r.name} /> : <Empty>구별 자료가 없어요.</Empty>}
           </Panel>
         )
       },
@@ -166,7 +166,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
                     className="mt-2 h-8 px-3 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-2 hover:text-ink-1 cursor-pointer">{name} 시군구 표 보기</button>
                 )}
               </>
-            ) : <Empty>시도 자료가 없습니다.</Empty>}
+            ) : <Empty>시도 자료가 없어요.</Empty>}
           </Panel>
         )
       },
@@ -196,7 +196,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
                 {subKeys.map(k => <option key={k} value={k}>{vw!.regionSub!.items[k].name ?? k}</option>)}
               </select>
             </label>
-            {area?.subs.length ? <RankTable label={`${area.name ?? ''} 시군구 매매가격지수 전월 대비`} cols={subCols} rows={gapRows(area.subs)} rowKey={r => r.name} /> : <Empty>시군구 자료가 없습니다.</Empty>}
+            {area?.subs.length ? <RankTable label={`${area.name ?? ''} 시군구 매매가격지수 전월 대비`} cols={subCols} rows={gapRows(area.subs)} rowKey={r => r.name} /> : <Empty>시군구 자료가 없어요.</Empty>}
           </Panel>
         )
       },
@@ -226,7 +226,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
         const rows = Object.entries(vw?.usStates?.items ?? {}).map(([st, x]): StateRow => ({ st, ...x }))
         return (
           <Panel className={cls} title={`주별 집값 ${rows.length}`} source="케이스실러 주별" state={vw?.usStates?.state} fold>
-            {rows.length ? <RankTable label="미국 주별 집값" cols={stateCols} rows={rows} rowKey={r => r.st} /> : <Empty>주별 자료가 없습니다.</Empty>}
+            {rows.length ? <RankTable label="미국 주별 집값" cols={stateCols} rows={rows} rowKey={r => r.st} /> : <Empty>주별 자료가 없어요.</Empty>}
           </Panel>
         )
       },

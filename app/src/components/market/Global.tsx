@@ -63,7 +63,7 @@ export default function Global({ b, selId, setS }: BodyProps<GlobalBundle>) {
   const panels: Record<View, (cls: string, primary: boolean) => ReactNode> = {
     indices: (cls, primary) => (
       <Panel className={cls} title="세계 지수" asOf={oldestAsOf(indices)} fold={!primary}>
-        {indices.length ? <RankTable label="세계 지수" cols={idxCols} rows={indices} rowKey={r => r.id} /> : <Empty>지수 자료가 없습니다.</Empty>}
+        {indices.length ? <RankTable label="세계 지수" cols={idxCols} rows={indices} rowKey={r => r.id} /> : <Empty>지수 자료가 없어요.</Empty>}
       </Panel>
     ),
     compare: cls => <CompareChart className={cls} compare={vw?.compare} lead={sel?.id} name={name} ids={Object.keys(vw?.compare?.series ?? {})} />,
@@ -89,14 +89,14 @@ export default function Global({ b, selId, setS }: BodyProps<GlobalBundle>) {
               </li>
             ))}
           </ul>
-        ) : <Empty>심리 지표 자료가 없습니다.</Empty>}
+        ) : <Empty>심리 지표 자료가 없어요.</Empty>}
       </Panel>
     ),
     curve: (cls, primary) => (
       <Panel className={cls} title="미국 국채 수익률" asOf={vw?.usCurve?.asOf} state={vw?.usCurve?.state} fold={!primary}>
         {vw?.usCurve?.current.some(x => x != null) ? (
           <div className="flex flex-col gap-3"><CurveChart curve={vw.usCurve} label="미국 국채 수익률 곡선" /><CurveTable curve={vw.usCurve} /></div>
-        ) : <Empty>수익률 곡선 자료가 없습니다.</Empty>}
+        ) : <Empty>수익률 곡선 자료가 없어요.</Empty>}
       </Panel>
     ),
     calendar: (cls, primary) => (

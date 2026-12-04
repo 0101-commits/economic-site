@@ -49,12 +49,12 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
   const panels: Record<View, (cls: string, primary: boolean) => ReactNode> = {
     fx: (cls, primary) => (
       <Panel className={cls} title={`환율 ${fx.length}`} fold={!primary}>
-        {fx.length ? <RankTable label="환율" cols={fxCols} rows={fx} rowKey={r => r.id} onPick={r => setS(r.id)} selectedKey={sel?.id} /> : <Empty>환율 자료가 없습니다.</Empty>}
+        {fx.length ? <RankTable label="환율" cols={fxCols} rows={fx} rowKey={r => r.id} onPick={r => setS(r.id)} selectedKey={sel?.id} /> : <Empty>환율 자료가 없어요.</Empty>}
       </Panel>
     ),
     rates: (cls, primary) => (
       <Panel className={cls} title={`금리 ${vw?.rates?.length ?? ''}`} fold={!primary}>
-        {vw?.rates?.length ? <RankTable label="국채 금리" cols={rateCols} rows={vw.rates} rowKey={r => r.id} onPick={r => setS(r.id)} selectedKey={sel?.id} /> : <Empty>금리 자료가 없습니다.</Empty>}
+        {vw?.rates?.length ? <RankTable label="국채 금리" cols={rateCols} rows={vw.rates} rowKey={r => r.id} onPick={r => setS(r.id)} selectedKey={sel?.id} /> : <Empty>금리 자료가 없어요.</Empty>}
       </Panel>
     ),
     curves: (cls, primary) => (
@@ -65,7 +65,7 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
             <CurveChart curve={curve} label={`${COUNTRY[cc] ?? cc} 수익률 곡선`} />
             <CurveTable curve={curve} />
           </div>
-        ) : <Empty>수익률 곡선 자료가 없습니다.</Empty>}
+        ) : <Empty>수익률 곡선 자료가 없어요.</Empty>}
       </Panel>
     ),
     banks: (cls, primary) => (
@@ -84,7 +84,7 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
               </li>
             ))}
           </ul>
-        ) : <Empty>중앙은행 자료가 없습니다.</Empty>}
+        ) : <Empty>중앙은행 자료가 없어요.</Empty>}
       </Panel>
     ),
   }

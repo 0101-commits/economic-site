@@ -130,7 +130,7 @@ export default function Flows({ b, selId }: BodyProps<FlowsBundle>) {
             <p className="md:hidden m-0 -mb-2 text-12 text-ink-3">숫자는 외국인 · 행을 누르면 기관·개인</p>
             <RankTable label={`투자자 순매수 ${VIEWS.find(o => o.key === grain)!.label}`} cols={flowCols} rows={[...rows].reverse().slice(0, 20)} rowKey={r => r[0]} />
           </div>
-        ) : <Empty>수급 자료가 없습니다.</Empty>}
+        ) : <Empty>수급 자료가 없어요.</Empty>}
       </Panel>
     )
   }
@@ -155,7 +155,7 @@ export default function Flows({ b, selId }: BodyProps<FlowsBundle>) {
             <RankTable label="종목별 투자자 순매수" cols={!pc ? stockCols : wide ? stockColsPc : stockColsPcNarrow} rows={rows} rowKey={r => r.code}
               onPick={r => nav(`/i/${r.code}`)} />
           </>
-        ) : <Empty>종목별 수급 자료가 없습니다.</Empty>}
+        ) : <Empty>종목별 수급 자료가 없어요.</Empty>}
       </Panel>
     )
   }
@@ -173,7 +173,7 @@ export default function Flows({ b, selId }: BodyProps<FlowsBundle>) {
               </li>
             ))}
           </ul>
-        ) : <Empty>국민연금 자료가 없습니다.</Empty>}
+        ) : <Empty>국민연금 자료가 없어요.</Empty>}
       </Panel>
     )
   }
