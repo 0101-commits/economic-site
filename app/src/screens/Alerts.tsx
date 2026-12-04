@@ -240,7 +240,7 @@ function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; led
       )}
       <p className="mt-3 mb-0 text-13 text-ink-3">내 조건 이름은 이 기기에 있는 조건에서 찾습니다. 다른 기기에서 만든 조건은 ecom이 붙인 제목으로 보입니다.</p>
     </Panel>
-    <Card className="max-pc:hidden pc:col-span-4 pc:self-start pc:sticky pc:top-4" title="알림 요약">
+    <Card className="max-pc:hidden pc:col-span-4 pc:self-start pc:sticky pc:top-[calc(var(--sticky-top)+16px)]" title="알림 요약">
       <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-15">
         {sum.map(([k, v]) => <Fragment key={k}><dt className="text-ink-2">{k}</dt><dd className="m-0 num font-bold text-ink-1 text-right">{v}</dd></Fragment>)}
       </dl>

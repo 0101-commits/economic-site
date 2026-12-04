@@ -76,10 +76,10 @@ export function BellPanel({ id, name, what, cur, unit, basis }: { id: string; na
   const [open, setOpen] = useState<'' | 'stock' | 'raw'>(bell === '1' ? (stock ? 'stock' : 'raw') : '')
   return (
     <Panel title="알림">
-      <p className="m-0 mb-3 text-13 text-ink-2">{stock ? `${what} 크게 움직이거나 공시가 나오면 알려 드립니다.` : `${what} 정한 값을 ${basis === 'read' ? '넘으면' : '넘거나 크게 움직이면'} 알려 드립니다.`}</p>
+      <p className="m-0 mb-3 text-15 text-ink-2">{stock ? `${what} 크게 움직이거나 공시가 나오면 알려 드립니다.` : `${what} 정한 값을 ${basis === 'read' ? '넘으면' : '넘거나 크게 움직이면'} 알려 드립니다.`}</p>
       <button type="button" onClick={() => setOpen(stock ? 'stock' : 'raw')}
-        className="inline-flex items-center gap-1.5 h-9 px-3 rounded-btn bg-accent text-on-accent text-13 font-bold border-0 cursor-pointer">
-        <BellPlus size={16} aria-hidden />{stock ? '알림 설정' : '알림 조건 추가'}
+        className="w-full inline-flex items-center justify-center gap-1.5 h-(--h-more) px-4 rounded-btn bg-accent text-on-accent text-16 font-bold border-0 cursor-pointer pc:h-11 pc:text-15">
+        <BellPlus size={18} aria-hidden />{stock ? '알림 설정' : '알림 조건 추가'}
       </button>
       {stock && <StockAlertSheet open={open === 'stock'} onClose={() => setOpen(o => (o === 'stock' ? '' : o))} onRaw={() => setOpen('raw')} id={id} name={name} cur={cur} kr={isKrStock(id)} />}
       <BellSheet open={open === 'raw'} onClose={() => setOpen(o => (o === 'raw' ? '' : o))} id={id} label={name} cur={cur} unit={unit} basis={basis} />

@@ -1,48 +1,82 @@
-// 공통 부품 — 화면은 이 부품과 토큰 클래스만 쓴다. 카드 테두리 · 그림자 · 그라데이션 금지(판 2 과제 1 — tokens.css 머리 주석).
-// 구역 = Card(폰은 화면 끝까지 차고 위 띠 8px 로 갈림, PC 는 띠 색 바탕 위 흰 상자) · 구역 안 묶음 = fill-box(app.css) · 고르기 = 칩(SegBar).
+// 공통 부품 — 화면은 이 부품과 토큰 클래스만 쓴다. 그림자 · 그라데이션 금지(tokens.css 머리 주석). 규격은 기획 판 1(네이버식) 2-4 표.
+// 구역 = Card(폰은 화면 끝까지 차고 위 띠 8px 로 갈림, PC 는 띠 색 바탕 위 흰 상자) · 구역 안 묶음 = fill-box(app.css)
+// 고르기 = SegBar(칩 · 세그먼트 · 기간 알약) · 밑줄 하위 탭 = TopTabs · 바텀 시트 = BottomSheet · 큰 값 = NumBlock
+// 등락 상자 = ChangeBox · 지표 목록 줄 = IndicatorRow · 3열 그리드 = GridCells · 2열 정보 칸 = KeyValueGrid · AI 상자 = AiBox.
 // 장 상태 줄(MarketLine) · 값 시각 줄(DataTime) · 칸막이(Boundary)도 여기 — 홈 · 시장 머리와 패널 · 화면 단위가 같이 쓴다.
 import { Component, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
-import { RotateCw, TriangleAlert } from 'lucide-react'
-import { fmtNumber, fmtChange, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, staleHours, marketLines, mdHm, type Market } from '../lib/format'
-import { krOpenDay, marketNow, useMeta } from '../lib/bundle'
+import { Link } from 'react-router-dom'
+import { ChevronRight, RotateCw, TriangleAlert, X } from 'lucide-react'
+import { fmtNumber, fmtChange, fmtPct, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, scaled, staleHours, marketLines, mdHm, type Market } from '../lib/format'
+import { krOpenDay, marketNow, useMeta, type StripItem } from '../lib/bundle'
 import { countUse } from '../lib/usage'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 
 /**
- * 구역 상자(토스 짜임). 폰(<980): 화면 끝까지 차고(main 여백 24 를 되돌림) 위에 8px 띠 — 구역 사이 띠는 이것 하나로 생긴다.
- * PC: 띠 색 바탕 위 흰 상자, 둥글기 16, 테두리 없음.
+ * 구역 상자. 폰(<980): 흰 바탕이 화면 끝까지 차고(main 좌우 여백 20 을 되돌림) 위에 8px 띠 — 구역 사이 띠는 이것 하나로 생긴다.
+ *   제목 줄 58(위 20 · 20/700 · 아래 12) + 오른쪽 「더보기 ›」(13/500 ink-3), 아래 여백 16.
+ * PC: 띠 색 바탕 위 흰 상자, 둥글기 16, 제목 18/700. 홈 카드처럼 테두리가 필요하면 className 에 CARD_LINE.
  * box = 홀로 선 상자(입장 · PIN · 다른 상자 안) — 끝까지 차지 않고 띠도 없다. dense = 구역 안 작은 값 칸(채움 상자).
+ * top = 화면 맨 위 구역(폰): 위 띠 없이 머리 바로 아래 붙는다(main 위 여백 16 을 되돌림).
+ * more = 제목 줄 오른쪽 링크(to · 글, 기본 「더보기」).
  */
-export const SECTION = 'ecom-card bg-card max-pc:-mx-6 max-pc:px-6 max-pc:pt-6 max-pc:pb-2 max-pc:border-t-8 max-pc:border-band pc:rounded-card pc:p-5'
-export function Card({ title, children, dense, box, fill, scroll, className = '' }: {
-  title?: ReactNode; children: ReactNode; dense?: boolean; box?: boolean; fill?: boolean; scroll?: boolean; className?: string
+export const SECTION = 'ecom-card bg-card max-pc:-mx-5 max-pc:px-(--pad-x) max-pc:pt-5 max-pc:pb-4 max-pc:border-t-8 max-pc:border-band pc:rounded-card pc:p-5'
+/** PC 카드 옅은 테두리(홈 카드 1px rgba(3,14,27,.08) — 글 색 8%) */
+export const CARD_LINE = 'pc:border pc:border-ink-1/8'
+export function Card({ title, children, dense, box, fill, scroll, top, more, className = '' }: {
+  title?: ReactNode; children: ReactNode; dense?: boolean; box?: boolean; fill?: boolean; scroll?: boolean; top?: boolean
+  more?: { to: string; label?: string }; className?: string
 }) {
   // PC 전용: fill = 옆 칸과 같은 높이로 채움(부모 격자가 items-stretch), scroll = 높이는 옆 칸이 정하고 긴 목록은 안에서 내려감(옆 칸이 비어 보이지 않게 — 격자 안에서만 쓴다)
-  const cls = `${dense ? 'fill-box p-3' : box ? 'ecom-card bg-card rounded-card p-5' : SECTION}${fill || scroll ? ' pc:h-full pc:flex pc:flex-col' : ''}`
+  const cls = `${dense ? 'fill-box p-3' : box ? 'ecom-card bg-card rounded-card p-5' : `${SECTION}${top ? ' max-pc:-mt-4 max-pc:border-t-0' : ''}`}${fill || scroll ? ' pc:h-full pc:flex pc:flex-col' : ''}`
   return (
     <section className={`${cls} ${className}`}>
-      {title != null && <h3 className="m-0 mb-3 text-17 font-bold text-ink-1">{title}</h3>}
+      {(title != null || more) && (
+        <div className="flex items-center gap-1.5 mb-3">
+          {title != null && <h3 className="m-0 min-w-0 text-20 leading-[26px] tracking-[-0.5px] pc:text-18 pc:leading-6 font-bold text-ink-1">{title}</h3>}
+          {more && <SeeMore to={more.to}>{more.label ?? '더보기'}</SeeMore>}
+        </div>
+      )}
       {scroll ? <div className="pc:relative pc:flex-1 pc:min-h-64"><div className="pc:absolute pc:inset-0 pc:overflow-y-auto">{children}</div></div> : children}
     </section>
   )
 }
 
-/** 큰 숫자 한 덩어리: L 28(토스 큰 가격) · M 17 · S 15, 등락은 그 아래 한 줄. */
-const NUM_SIZE = { L: 'text-28', M: 'text-17', S: 'text-15' } as const
-export function NumBlock({ value, decimals = 0, chg, pct, size = 'M', unit, muted }: {
+/** 구역 제목 줄 오른쪽 「더보기 ›」(13/500 ink-3). */
+export function SeeMore({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link to={to} className="ml-auto shrink-0 inline-flex items-center text-13 font-medium text-ink-3 no-underline hover:text-ink-1">
+      {children}<ChevronRight size={16} aria-hidden />
+    </Link>
+  )
+}
+
+/** 「실시간」 · 「정규장」 앞 작은 초록 점(초록은 「정상」 상태 표시에만). 뜻은 옆 글이 말한다. */
+export function LiveDot({ on = true }: { on?: boolean }) {
+  return <span aria-hidden className={`inline-block size-[5px] shrink-0 rounded-full align-middle ${on ? 'bg-ok' : 'bg-faint'}`} />
+}
+
+/**
+ * 큰 값 묶음: L = 가격 26/700 + 단위 20/400, 등락 16/500, 시각 줄 12 ink-3(time — 「12. 4. 14:30 기준 · 정규장」 + LiveDot 은 부르는 쪽이 만든다).
+ * M 17 · S 15 는 단위 13 ink-3, 등락 13.
+ */
+const NUM_SIZE = { L: 'text-26 leading-[30px]', M: 'text-17 leading-tight', S: 'text-15 leading-tight' } as const
+export function NumBlock({ value, decimals = 0, chg, pct, size = 'M', unit, muted, time }: {
   value: number | null | undefined; decimals?: number; chg?: number | null; pct?: number | null; size?: keyof typeof NUM_SIZE; unit?: string
   /** 멈춘 시세(format.ts staleHours): 값 회색 · 등락 색 끔 */
   muted?: boolean
+  time?: ReactNode
 }) {
+  const big = size === 'L'
   return (
     <div className="min-w-0">
-      <div className={`num font-bold leading-tight ${muted ? 'text-ink-3' : 'text-ink-1'} ${NUM_SIZE[size]}`}>
-        {fmtNumber(value, decimals)}{unit && <span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span>}
+      <div className={`num font-bold ${muted ? 'text-ink-3' : 'text-ink-1'} ${NUM_SIZE[size]}`}>
+        {fmtNumber(value, decimals)}{unit && <span className={big ? 'ml-0.5 text-20 font-normal' : 'ml-0.5 text-13 font-normal text-ink-3'}>{unit}</span>}
       </div>
       {chg !== undefined && (
-        <div className={`num text-13 mt-1 ${muted ? 'text-ink-3' : DIR_TEXT[changeDir(chg, decimals)]}`}>{fmtChange(chg, pct, decimals)}</div>
+        <div className={`num ${big ? 'text-16 font-medium mt-0.5' : 'text-13 mt-1'} ${muted ? 'text-ink-3' : DIR_TEXT[changeDir(chg, decimals)]}`}>{fmtChange(chg, pct, decimals)}</div>
       )}
+      {time != null && <div className="mt-2 flex flex-wrap items-center gap-1 text-12 text-ink-3">{time}</div>}
     </div>
   )
 }
@@ -67,30 +101,33 @@ export function asOfText({ asOf, state, liveUntil, srcAt, filled, now = new Date
   return asOfLabel(kind, asOf || '', now, krOpenDay(), marketNow())
 }
 
-export function AsOfBadge({ asOf, state, liveUntil, srcAt, filled, now = new Date(), cell, live }: {
+export function AsOfBadge({ asOf, state, liveUntil, srcAt, filled, now = new Date(), cell, live, size = 12 }: {
   asOf: string | null | undefined; state?: string; liveUntil?: string | null; srcAt?: string | null; filled?: boolean; now?: Date; cell?: boolean
+  /** 글자 크기: 12 기본 · 10 작은 지수 카드 · 그리드 칸 시각 · 13 목록 셀 둘째 줄 */
+  size?: 10 | 12 | 13
   /** 근실시간 값을 얹은 칸(lib/live.ts liveBadge): 「실시간 14:03:21」 · 「3분 지연」 — 있으면 그 글이 배지다.
    *  칸 시각(cell, 띠 카드 — 작은 차트와 한 줄을 나눠 쓴다)에선 「실시간」 말을 빼고 시각만(장 상태 줄이 이미 말한다, 온 글은 title). */
   live?: string
 }) {
+  const sz = size === 10 ? 'text-10' : size === 13 ? 'text-13' : 'text-12'
   if (live) {
     const shown = cell && live.startsWith('실시간 ') ? live.slice(4) : live
-    return <span className={`num text-12 ${live.endsWith('지연') ? 'text-warn' : 'text-ink-3'}`} title={shown !== live ? live : undefined}>{shown}</span>
+    return <span className={`num ${sz} ${live.endsWith('지연') ? 'text-warn' : 'text-ink-3'}`} title={shown !== live ? live : undefined}>{shown}</span>
   }
   const fromState = kindFromState(state, liveUntil, now)
   if (fromState === null) return null
   const kind = fromState ?? (asOf ? asOfKind(asOf, now, { filled }) : filled ? 'filled' : null)
   if (!kind || (kind !== 'filled' && !asOf)) return null
   const sh = staleHours({ state, srcAt, asOf }, now)
-  if (sh != null) return <span className="num text-12 text-ink-3" title="장이 열려 있는데 원천 시각이 오래 그대로예요">{sh}시간 전 값</span>
+  if (sh != null) return <span className={`num ${sz} text-ink-3`} title="장이 열려 있는데 원천 시각이 오래 그대로예요">{sh}시간 전 값</span>
   // 소스 시각을 아는 live 칸: 90초 안 = 「실시간」(칸 모드에선 장 상태 줄이 같은 말을 하니 숨김), 넘으면 「N분 지연」(주의색)
   const src = kind === 'live' && srcAt ? liveSrcLabel(srcAt, now) : null
-  if (src) return src.late || !cell ? <span className={`num text-12 ${src.late ? 'text-warn' : 'text-ink-3'}`}>{src.text}</span> : null
+  if (src) return src.late || !cell ? <span className={`num ${sz} ${src.late ? 'text-warn' : 'text-ink-3'}`}>{src.text}</span> : null
   const ctx = marketNow()
   const c = cell && ctx ? cellLabel(kind, asOf || '', now, ctx) : null
   if (c && !c.text) return null
   const tone = kind === 'delayed' || c?.late ? 'text-warn' : 'text-ink-3'
-  return <span className={`num text-12 ${tone}`} title={kind === 'filled' ? '이번에 못 받아 직전 값을 이어 쓴 값' : undefined}>{c ? c.text : asOfLabel(kind, asOf || '', now, krOpenDay(), ctx)}</span>
+  return <span className={`num ${sz} ${tone}`} title={kind === 'filled' ? '이번에 못 받아 직전 값을 이어 쓴 값' : undefined}>{c ? c.text : asOfLabel(kind, asOf || '', now, krOpenDay(), ctx)}</span>
 }
 
 /**
@@ -98,7 +135,7 @@ export function AsOfBadge({ asOf, state, liveUntil, srcAt, filled, now = new Dat
  * 남은 시간이 분 단위라 분이 바뀔 때마다 다시 판정하되, 글이 그대로면 상태를 바꾸지 않는다(가만히 있어야 하는 화면 — 다시 그리지 않게).
  * 점은 정규장일 때만 「정상」 초록(토큰 규칙: 초록은 상태 표시에만). 묶음에 market 이 없으면(data.json 폴백) 아무것도 그리지 않는다.
  */
-export function MarketLine({ market }: { market: Market | null | undefined }) {
+export function MarketLine({ market, plain }: { market: Market | null | undefined; /** 알약 바탕 없이 글만(PC 메뉴 줄 오른쪽) */ plain?: boolean }) {
   const [lines, setLines] = useState(() => marketLines(market, new Date()))
   useEffect(() => {
     const put = () => {
@@ -114,8 +151,8 @@ export function MarketLine({ market }: { market: Market | null | undefined }) {
   return (
     <>
       {lines.map(l => (
-        <span key={l.key} className="inline-flex items-center gap-1.5 min-h-6 px-2.5 py-0.5 rounded-chip bg-ink-1/6 text-13 text-ink-2 tabular-nums">
-          <span aria-hidden className={`size-2 shrink-0 rounded-full ${l.on ? 'bg-ok' : 'bg-ink-3'}`} />
+        <span key={l.key} className={`inline-flex items-center gap-1.5 text-13 text-ink-2 tabular-nums whitespace-nowrap ${plain ? '' : 'min-h-6 px-2.5 py-0.5 rounded-chip bg-band'}`}>
+          <span aria-hidden className={`${plain ? 'size-1.5' : 'size-2'} shrink-0 rounded-full ${l.on ? 'bg-ok' : 'bg-ink-3'}`} />
           {l.text}
         </span>
       ))}
@@ -165,17 +202,35 @@ export class Boundary extends Component<{ where: string; screen?: boolean; reset
 }
 
 /**
- * 고르기 버튼 줄. 한 줄에 7개까지만 둔다(넘치면 줄이 바뀐다 — 8개 이상이면 묶음을 나눌 것).
- * scroll = 줄을 바꾸지 않고 한 줄 가로 스크롤(좁은 화면의 자산군 줄). 가려진 쪽 끝을 흐리게 하고, 고른 버튼을 줄 가운데로 민다.
- * 칩(토스 짜임): 꺼짐 = 옅은 회색 채움(글 색 6% — 흰 구역 · 띠 바탕 어디서나 보인다) · 고름 = 글 색 채움 + 흰 글자 · 700. 테두리 없음.
- * 왼쪽·오른쪽 화살표로 옮긴다(라디오 묶음과 같은 키보드 규칙).
+ * 고르기 버튼 줄(라디오 묶음 — 왼쪽 · 오른쪽 화살표로 옮긴다). kind 가 모양을 정한다.
+ * - chip(기본) = 칩: 폰 34 알약 15/500 · 바탕 band, 고른 것 chip-on + 흰 글 700. PC 32 · 13 · 1px 테두리. 사이 6, 넘치면 줄이 바뀐다.
+ * - seg = 세그먼트(「코스피 | 코스닥」「목록 | 표」「알림 기록 | 설정」): 폰 = band 바탕 안 흰 고른 칸 14, PC = seg 바탕 r6 · 12.
+ * - period = 기간 알약(차트 1일 · 1주 · 3개월 …): 27 · 13/500, 고른 것 period-on + 흰 글.
+ * 한 줄에 7개까지만 둔다(8개 이상이면 묶음을 나눌 것).
+ * scroll = 줄을 바꾸지 않고 한 줄 가로 스크롤(좁은 화면의 칩 줄). 가려진 쪽 끝을 흐리게 하고, 고른 버튼을 줄 가운데로 민다.
  */
-export const CHIP_ON = 'bg-ink-1 text-card font-bold'
-export const CHIP_OFF = 'bg-ink-1/6 text-ink-2 hover:text-ink-1'
-export function SegBar<T extends string>({ options, value, onChange, label, scroll }: {
-  options: readonly { key: T; label: string }[]; value: T; onChange: (key: T) => void; label: string; scroll?: boolean
+// PC 테두리는 CHIP_ON · CHIP_OFF 가 갖는다 — 크기를 따로 주고 이 둘만 붙이는 화면(관심 그룹 칩)도 PC 흰 바탕에서 칩 모양이 남게.
+export const CHIP = 'h-(--h-chip) px-3.5 rounded-chip text-15 font-medium whitespace-nowrap border-0 cursor-pointer pc:h-8 pc:px-3 pc:text-13'
+export const CHIP_ON = 'bg-chip-on text-on-chip font-bold pc:border pc:border-chip-on'
+export const CHIP_OFF = 'bg-band text-ink-1 hover:bg-line pc:bg-card pc:text-ink-2 pc:hover:text-ink-1 pc:border pc:border-ink-1/15'
+const KIND = {
+  chip: { box: 'flex flex-wrap gap-1.5', btn: CHIP, on: CHIP_ON, off: CHIP_OFF },
+  seg: {
+    box: 'inline-flex w-fit max-w-full self-start p-0.5 rounded-tab bg-band pc:bg-seg',
+    btn: 'h-7 px-2.5 rounded-badge border-0 cursor-pointer whitespace-nowrap text-14 pc:h-6 pc:text-12',
+    on: 'bg-card text-ink-1 font-bold', off: 'bg-transparent text-ink-3 hover:text-ink-1',
+  },
+  period: {
+    box: 'flex flex-wrap gap-1.5',
+    btn: 'h-(--h-period) px-3.5 rounded-chip border-0 cursor-pointer whitespace-nowrap text-13 font-medium',
+    on: 'bg-period-on text-on-chip font-bold', off: 'bg-band text-ink-2 hover:text-ink-1',
+  },
+} as const
+export function SegBar<T extends string>({ options, value, onChange, label, scroll, kind = 'chip' }: {
+  options: readonly { key: T; label: string }[]; value: T; onChange: (key: T) => void; label: string; scroll?: boolean; kind?: keyof typeof KIND
 }) {
   const ref = useRef<HTMLDivElement>(null)
+  const k = KIND[kind]
   // 스크롤 줄: 왼쪽·오른쪽에 가려진 버튼이 있는지(그쪽 끝만 흐린다)
   const [edge, setEdge] = useState({ l: false, r: false })
   useLayoutEffect(() => {
@@ -211,13 +266,13 @@ export function SegBar<T extends string>({ options, value, onChange, label, scro
   }
   return (
     <div ref={ref} role="radiogroup" aria-label={label} onKeyDown={onKey} style={mask}
-      className={scroll ? 'relative -my-1 p-1 flex flex-nowrap gap-1 overflow-x-auto [scrollbar-width:thin]' : 'flex flex-wrap gap-1'}>
+      className={scroll ? `relative -my-1 py-1 ${k.box.replace('flex-wrap', 'flex-nowrap')} scroll-x` : k.box}>
       {options.map(o => {
         const on = o.key === value
         return (
           <button key={o.key} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
             onClick={() => onChange(o.key)}
-            className={`h-8 px-3 rounded-chip text-13 whitespace-nowrap border-0 cursor-pointer ${on ? CHIP_ON : CHIP_OFF}`}>
+            className={`shrink-0 ${k.btn} ${on ? k.on : k.off}`}>
             {o.label}
           </button>
         )
@@ -227,8 +282,8 @@ export function SegBar<T extends string>({ options, value, onChange, label, scro
 }
 
 /**
- * 화면 위 탭(판 2 — 시장 한눈에 · 뉴스 · 일정): 화면 내용을 통째로 바꾸는 탭이라 tablist · tab · aria-selected.
- * 고른 탭 = 굵은 글 + 아래 막대(글 색), 나머지 = 옅은 글. 좌우 화살표로 옮긴다.
+ * 밑줄 하위 탭(Underline tabs — 지표 「주요 · 환율 …」, 종목 「종합 · 뉴스 …」): 화면 내용을 통째로 바꾸는 탭이라 tablist · tab · aria-selected.
+ * 16/700, 꺼짐 ink-3 500, 고른 것 2px 글 색 밑줄, 사이 20, 줄 아래 1px 선. 넘치면 가로로 민다. 좌우 화살표로 옮긴다.
  */
 export function TopTabs<T extends string>({ options, value, onChange, label }: {
   options: readonly { key: T; label: string }[]; value: T; onChange: (key: T) => void; label: string
@@ -243,14 +298,14 @@ export function TopTabs<T extends string>({ options, value, onChange, label }: {
     ref.current?.querySelectorAll<HTMLButtonElement>('[role=tab]')[next]?.focus()
   }
   return (
-    <div ref={ref} role="tablist" aria-label={label} onKeyDown={onKey} className="flex gap-5">
+    <div ref={ref} role="tablist" aria-label={label} onKeyDown={onKey} className="flex gap-5 border-b border-line scroll-x">
       {options.map(o => {
         const on = o.key === value
         return (
           <button key={o.key} type="button" role="tab" aria-selected={on} tabIndex={on ? 0 : -1} onClick={() => onChange(o.key)}
-            className={`relative h-10 px-0 border-0 bg-transparent cursor-pointer text-17 whitespace-nowrap ${on ? 'font-bold text-ink-1' : 'text-ink-3 hover:text-ink-2'}`}>
+            className={`relative shrink-0 h-[46px] px-0 border-0 bg-transparent cursor-pointer text-16 whitespace-nowrap ${on ? 'font-bold text-ink-1' : 'font-medium text-ink-3 hover:text-ink-2'}`}>
             {o.label}
-            {on && <span aria-hidden className="absolute left-0 right-0 bottom-0 h-0.5 rounded-full bg-ink-1" />}
+            {on && <span aria-hidden className="absolute left-0 right-0 bottom-0 h-0.5 bg-ink-1" />}
           </button>
         )
       })}
@@ -258,13 +313,16 @@ export function TopTabs<T extends string>({ options, value, onChange, label }: {
   )
 }
 
-/** 상태 표시 알약: x 돌파(빨강) · n 주시(주황) · o 해당 없음(회색) · g 정상(초록). 테두리만 칠한다. */
+/** 상태 표시 알약: x 돌파(빨강) · n 주시(주황) · o 해당 없음(회색) · g 정상(초록). 테두리만 칠한다. (기간 알약은 SegBar kind="period") */
 const PILL = { x: 'text-up', n: 'text-warn', o: 'text-ink-3', g: 'text-ok' } as const
 export function Pill({ tone, children }: { tone: keyof typeof PILL; children: ReactNode }) {
   return <span className={`inline-flex items-center h-5 px-2 rounded-chip border border-current text-12 whitespace-nowrap ${PILL[tone]}`}>{children}</span>
 }
 
-/** 아래에서 올라오는 시트 자리. 브라우저 기본 dialog 를 써서 Esc·초점 가두기를 그대로 얻는다. */
+/**
+ * 바텀 시트(Bottom sheet). 브라우저 기본 dialog 를 써서 Esc · 초점 가두기를 그대로 얻는다.
+ * 위 모서리 16, 머리 = 가운데 제목 17/700 + 오른쪽 닫기 ×(24). 손잡이 없음, 바깥은 어둡게(scrim). 본문 좌우 여백 20. PC 는 가운데 상자(560).
+ */
 export function BottomSheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -275,14 +333,137 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
   }, [open])
   return (
     <dialog ref={ref} onClose={onClose} aria-label={title}
-      className="m-0 mt-auto w-full max-w-none max-h-[80dvh] bg-card text-ink-1 border-0 rounded-t-[22px] px-6 pt-2.5 pb-6 backdrop:bg-ink-1/45 pc:mx-auto pc:max-w-[560px] pc:mb-auto pc:rounded-card">
-      <div aria-hidden className="mx-auto mb-3 h-1 w-9 rounded-full bg-faint pc:hidden" />
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="m-0 text-17 font-bold">{title}</h2>
-        <button type="button" onClick={onClose} className="h-8 px-3 rounded-chip text-13 border-0 bg-ink-1/6 text-ink-2 cursor-pointer">닫기</button>
+      className="m-0 mt-auto w-full max-w-none max-h-[85dvh] p-0 pb-[calc(24px+env(safe-area-inset-bottom))] bg-card text-ink-1 border-0 rounded-t-card backdrop:bg-scrim pc:mx-auto pc:max-w-[560px] pc:mb-auto pc:pb-6 pc:rounded-card">
+      <div className="relative h-16 flex items-center justify-center px-14">
+        <h2 className="m-0 text-17 font-bold text-center [overflow-wrap:anywhere]">{title}</h2>
+        <button type="button" onClick={onClose} aria-label="닫기"
+          className="absolute right-3 top-1/2 -translate-y-1/2 size-10 inline-flex items-center justify-center rounded-full border-0 bg-transparent text-ink-1 cursor-pointer hover:bg-band">
+          <X size={24} aria-hidden />
+        </button>
       </div>
-      {children}
+      <div className="px-(--pad-x)">{children}</div>
     </dialog>
   )
 }
 
+// ── 네이버식 새 부품(기획 판 1 2-4) — S2 · S3 화면이 가져다 쓴다 ──────────────────
+
+const BOX_FILL = { up: 'bg-up-fill', down: 'bg-down-fill', flat: 'bg-flat' } as const
+/**
+ * 등락 상자(Badge): 60×32, r4, 상승 · 하락 채움(0 · 값 없음 = 보합 회색), 흰 글 12/600.
+ * pct 가 있으면 등락률, 없으면 차이(diff) + unit — 금리는 %p 차이를 적는다(diff · decimals · unit='%p').
+ */
+export function ChangeBox({ pct, diff, decimals = 2, unit = '%p' }: { pct?: number | null; diff?: number | null; decimals?: number; unit?: string }) {
+  const byPct = pct != null && Number.isFinite(pct)
+  const v = byPct ? pct : diff
+  const dir = changeDir(v, byPct ? 2 : decimals)
+  const text = v == null || !Number.isFinite(v) ? '—' : byPct ? fmtPct(v) : `${fmtChange(v, null, decimals)}${unit}`
+  return (
+    <span className={`num shrink-0 inline-flex items-center justify-center min-w-[60px] h-8 px-1 rounded-badge text-12 font-semibold text-on-fill ${BOX_FILL[dir]}`}>{text}</span>
+  )
+}
+
+/** 칸 하나의 화면 값 · 등락 · 방향(멈춘 시세면 회색). StripItem 을 그리는 새 부품이 같이 쓴다. */
+function cellOf(it: StripItem) {
+  const v = scaled(it.value, it.scale), chg = scaled(it.change, it.scale)
+  const stale = staleHours(it) != null
+  const dir = stale ? 'flat' : it.changePct != null ? changeDir(it.changePct, 2) : changeDir(chg, it.decimals)
+  return { v, chg, stale, dir }
+}
+
+/**
+ * 지표 목록 줄(m04): 높이 65. 이름 18/500 + 시각 12 ink-3 / 값 17/700 + 차이 13 / 등락 상자.
+ * to = 누르면 갈 곳(보통 `/i/${id}`). 줄 아래 1px 선(마지막 줄은 없음 — 부모 ul 에서 last).
+ */
+export function IndicatorRow({ item, to }: { item: StripItem; to?: string }) {
+  const { v, chg, stale, dir } = cellOf(item)
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-18 font-medium leading-[22px] text-ink-1 [overflow-wrap:anywhere]">{item.short || item.label}</span>
+        <span className="block mt-0.5 leading-4"><AsOfBadge asOf={item.asOf} state={item.state} liveUntil={item.liveUntil} srcAt={item.srcAt} live={item.liveBadge} /></span>
+      </span>
+      <span className="shrink-0 text-right">
+        <span className={`block num text-17 font-bold leading-[22px] ${stale ? 'text-ink-3' : 'text-ink-1'}`}>{fmtNumber(v, item.decimals)}</span>
+        <span className={`block num text-13 leading-4 ${DIR_TEXT[dir]}`}>{fmtChange(chg, null, item.decimals)}</span>
+      </span>
+      <ChangeBox pct={stale ? null : item.changePct} diff={stale ? null : chg} decimals={item.decimals} />
+    </>
+  )
+  const cls = 'flex items-center gap-2.5 min-h-(--h-mi) py-2 no-underline'
+  return (
+    <li className="border-b border-line last:border-b-0">
+      {to ? <Link to={to} className={cls}>{body}</Link> : <div className={cls}>{body}</div>}
+    </li>
+  )
+}
+
+/**
+ * 그리드 카드(m03 · m04): 3열, 칸마다 이름 13 · 값 17/700 · 등락 13 · 시각 10. 테두리 없음.
+ * to = 칸을 누르면 갈 곳, onSelect = 칸이 고르기 버튼(selected 칸 옅은 채움). 값이 없는 칸은 부르는 쪽이 뺀다.
+ */
+export function GridCells({ items, to, onSelect, selected, label }: {
+  items: StripItem[]; to?: (it: StripItem) => string | undefined; onSelect?: (it: StripItem) => void; selected?: string | null; label?: string
+}) {
+  return (
+    <ul aria-label={label} className="m-0 p-0 list-none grid grid-cols-3 gap-x-2 gap-y-3.5">
+      {items.map(it => {
+        const { v, chg, stale, dir } = cellOf(it)
+        const on = selected != null && selected === it.id
+        const body = (
+          <>
+            <span className="block text-13 font-medium text-ink-1 [overflow-wrap:anywhere]">{it.shortM || it.short || it.label}</span>
+            <span className={`block num text-17 font-bold leading-[23px] ${stale ? 'text-ink-3' : 'text-ink-1'}`}>{fmtNumber(v, it.decimals)}</span>
+            <span className={`block num text-13 font-medium ${DIR_TEXT[dir]}`}>{it.changePct != null ? fmtPct(it.changePct) : fmtChange(chg, null, it.decimals)}</span>
+            <span className="block leading-4"><AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} srcAt={it.srcAt} live={it.liveBadge} size={10} /></span>
+          </>
+        )
+        const href = to?.(it)
+        const cls = `block w-full p-0 text-left no-underline rounded-btn ${on ? 'bg-fill' : ''}`
+        return (
+          <li key={it.id} className="min-w-0">
+            {onSelect ? <button type="button" onClick={() => onSelect(it)} aria-pressed={on} className={`${cls} border-0 bg-transparent cursor-pointer text-ink-1`}>{body}</button>
+              : href ? <Link to={href} className={cls}>{body}</Link> : <div className={cls}>{body}</div>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/**
+ * 2열 정보 칸(Key value grid — 종목 시세 · 투자 지표, m05 · p02): 폰 2열(칸 높이 42, 이름 14 ink-3 왼쪽 · 값 14/500 오른쪽),
+ * PC 1열(줄 34 + 아래 선). 값이 없으면 「—」를 넘긴다.
+ */
+export function KeyValueGrid({ rows, label }: { rows: { key?: string; label: ReactNode; value: ReactNode }[]; label?: string }) {
+  return (
+    <dl aria-label={label} className="m-0 grid grid-cols-2 gap-x-4 pc:grid-cols-1">
+      {rows.map((r, i) => (
+        <div key={r.key ?? i} className="flex items-center justify-between gap-2 min-h-[42px] text-14 pc:min-h-[34px] pc:border-b pc:border-ink-1/6 pc:last:border-b-0">
+          <dt className="min-w-0 text-ink-3">{r.label}</dt>
+          <dd className="m-0 num font-medium text-ink-1 text-right">{r.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+/**
+ * AI 상자(m01 「AI 요약」, m05 「왜 움직였나」, m03 「오늘 시황 한 장」): 채움 바탕 r12 · 안 여백 16.
+ * 이름 13/700 + 시각 12 ink-3, 본문 15/700, 누를 곳(to · onClick)이 있으면 오른쪽 ›.
+ */
+export function AiBox({ label, time, children, to, onClick }: { label: ReactNode; time?: ReactNode; children: ReactNode; to?: string; onClick?: () => void }) {
+  const body = (
+    <>
+      <span className="min-w-0 flex-1">
+        <span className="block text-13 font-bold text-ink-1">{label}{time != null && <span className="ml-1.5 num text-12 font-normal text-ink-3">{time}</span>}</span>
+        <span className="block mt-1 text-15 font-bold leading-[21px] text-ink-1 [overflow-wrap:anywhere]">{children}</span>
+      </span>
+      {(to || onClick) && <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-3" />}
+    </>
+  )
+  const cls = 'w-full flex items-center gap-2.5 p-4 rounded-inner bg-fill text-left no-underline'
+  if (to) return <Link to={to} className={cls}>{body}</Link>
+  if (onClick) return <button type="button" onClick={onClick} className={`${cls} border-0 cursor-pointer`}>{body}</button>
+  return <div className={cls}>{body}</div>
+}
