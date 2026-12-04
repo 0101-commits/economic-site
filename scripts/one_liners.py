@@ -246,8 +246,21 @@ def enso_line(enso):
         return None
     head = (_STRENGTH.get(enso.get("strength"), "") + " " + _PHASE.get(enso.get("phase"), "중립")).strip()
     trend = _TREND.get(enso.get("trend"))
-    tail = "ONI %+.1f, %s" % (oni["value"], oni.get("asOf") or "")
+    tail = "해수면 온도 차 %+.1f℃, %s" % (oni["value"], _oni_season_ko(oni.get("asOf")))
     return head + (" · " + trend if trend else "") + " (" + tail.rstrip(", ") + ")"
+
+
+_SEASONS = ["DJF", "JFM", "FMA", "MAM", "AMJ", "MJJ", "JJA", "JAS", "ASO", "SON", "OND", "NDJ"]
+
+
+def _oni_season_ko(as_of):
+    """「ASO 2026」 → 「2026년 8~10월」 (용어 정제 4단계: 영어 약어를 풀어 쓴다). 못 읽으면 그대로."""
+    parts = str(as_of or "").split()
+    if len(parts) == 2 and parts[0] in _SEASONS and parts[1].isdigit():
+        m = _SEASONS.index(parts[0]) or 12
+        end = (m + 1) % 12 + 1
+        return "%s년 %d~%d월" % (parts[1], m, end)
+    return str(as_of or "")
 
 
 if __name__ == "__main__":

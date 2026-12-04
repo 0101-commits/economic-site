@@ -3,7 +3,7 @@
 // 장 상태 줄(MarketLine) · 값 시각 줄(DataTime) · 칸막이(Boundary)도 여기 — 홈 · 시장 머리와 패널 · 화면 단위가 같이 쓴다.
 import { Component, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import { RotateCw, TriangleAlert } from 'lucide-react'
-import { fmtNumber, fmtChange, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, marketLines, mdHm, type Market } from '../lib/format'
+import { fmtNumber, fmtChange, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, staleHours, marketLines, mdHm, type Market } from '../lib/format'
 import { krOpenDay, marketNow, useMeta } from '../lib/bundle'
 import { countUse } from '../lib/usage'
 
@@ -30,16 +30,18 @@ export function Card({ title, children, dense, box, fill, scroll, className = ''
 
 /** 큰 숫자 한 덩어리: L 28(토스 큰 가격) · M 17 · S 15, 등락은 그 아래 한 줄. */
 const NUM_SIZE = { L: 'text-28', M: 'text-17', S: 'text-15' } as const
-export function NumBlock({ value, decimals = 0, chg, pct, size = 'M', unit }: {
+export function NumBlock({ value, decimals = 0, chg, pct, size = 'M', unit, muted }: {
   value: number | null | undefined; decimals?: number; chg?: number | null; pct?: number | null; size?: keyof typeof NUM_SIZE; unit?: string
+  /** 멈춘 시세(format.ts staleHours): 값 회색 · 등락 색 끔 */
+  muted?: boolean
 }) {
   return (
     <div className="min-w-0">
-      <div className={`num font-bold leading-tight text-ink-1 ${NUM_SIZE[size]}`}>
+      <div className={`num font-bold leading-tight ${muted ? 'text-ink-3' : 'text-ink-1'} ${NUM_SIZE[size]}`}>
         {fmtNumber(value, decimals)}{unit && <span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span>}
       </div>
       {chg !== undefined && (
-        <div className={`num text-13 mt-1 ${DIR_TEXT[changeDir(chg, decimals)]}`}>{fmtChange(chg, pct, decimals)}</div>
+        <div className={`num text-13 mt-1 ${muted ? 'text-ink-3' : DIR_TEXT[changeDir(chg, decimals)]}`}>{fmtChange(chg, pct, decimals)}</div>
       )}
     </div>
   )
@@ -59,6 +61,8 @@ export function asOfText({ asOf, state, liveUntil, srcAt, filled, now = new Date
   if (fromState === null) return null
   const kind = fromState ?? (asOf ? asOfKind(asOf, now, { filled }) : filled ? 'filled' : null)
   if (!kind || (kind !== 'filled' && !asOf)) return null
+  const sh = staleHours({ state, srcAt, asOf }, now)
+  if (sh != null) return `${sh}시간 전 값`
   if (kind === 'live' && srcAt) { const l = liveSrcLabel(srcAt, now); if (l) return l.text }
   return asOfLabel(kind, asOf || '', now, krOpenDay(), marketNow())
 }
@@ -77,6 +81,8 @@ export function AsOfBadge({ asOf, state, liveUntil, srcAt, filled, now = new Dat
   if (fromState === null) return null
   const kind = fromState ?? (asOf ? asOfKind(asOf, now, { filled }) : filled ? 'filled' : null)
   if (!kind || (kind !== 'filled' && !asOf)) return null
+  const sh = staleHours({ state, srcAt, asOf }, now)
+  if (sh != null) return <span className="num text-12 text-ink-3" title="장이 열려 있는데 원천 시각이 오래 그대로예요">{sh}시간 전 값</span>
   // 소스 시각을 아는 live 칸: 90초 안 = 「실시간」(칸 모드에선 장 상태 줄이 같은 말을 하니 숨김), 넘으면 「N분 지연」(주의색)
   const src = kind === 'live' && srcAt ? liveSrcLabel(srcAt, now) : null
   if (src) return src.late || !cell ? <span className={`num text-12 ${src.late ? 'text-warn' : 'text-ink-3'}`}>{src.text}</span> : null

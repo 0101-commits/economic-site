@@ -46,8 +46,8 @@ export const HOLD_TEXT = {
   dropEmpty: '이 기기에 보유가 없어 새로 잠글 수 없습니다. 저장된 보유를 열 수 있는 예전 암호를 넣어 주세요.',
   tooBig: '보유 종목이 너무 많아 저장할 수 없습니다.',
   saveFail: '이 기기에 저장하지 못했습니다. 시크릿 창이거나 저장 공간이 찼습니다.',
-  keptDevice: '저장된 보유로 바꿨습니다. 이 기기에 있던 것은 한 벌 남겨 두었습니다.',
-  keptServer: '이 기기에서 나중에 바꾼 보유로 저장했습니다. 다른 기기에서 바꾼 것은 이 기기에 한 벌 남겨 두었습니다.',
+  keptDevice: '저장된 보유로 바꿨습니다. 이 기기에 있던 것은 따로 남겨 두었습니다.',
+  keptServer: '이 기기에서 나중에 바꾼 보유로 저장했습니다. 다른 기기에서 바꾼 것은 이 기기에 따로 남겨 두었습니다.',
 } as const
 const st = (kind: HoldKind, text = ''): HoldState => ({ kind, text })
 const OK = st('')

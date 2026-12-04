@@ -26,7 +26,7 @@ export type GlobalBundle = {
 // 차례 = 격자 차례. 비교(겹침 차트)를 끝에 둬 한 줄을 다 쓴다.
 const VIEWS = [
   { key: 'indices', label: '지수' }, { key: 'fear', label: '공포·변동성' },
-  { key: 'curve', label: '미 국채' }, { key: 'calendar', label: '미국 일정' }, { key: 'compare', label: '비교' },
+  { key: 'curve', label: '미국 국채' }, { key: 'calendar', label: '미국 일정' }, { key: 'compare', label: '비교' },
 ] as const
 type View = typeof VIEWS[number]['key']
 // CNN 공포·탐욕 등급(묶음 rating 원문) → 우리말
@@ -93,9 +93,9 @@ export default function Global({ b, selId, setS }: BodyProps<GlobalBundle>) {
       </Panel>
     ),
     curve: (cls, primary) => (
-      <Panel className={cls} title="미 국채 수익률" asOf={vw?.usCurve?.asOf} state={vw?.usCurve?.state} fold={!primary}>
+      <Panel className={cls} title="미국 국채 수익률" asOf={vw?.usCurve?.asOf} state={vw?.usCurve?.state} fold={!primary}>
         {vw?.usCurve?.current.some(x => x != null) ? (
-          <div className="flex flex-col gap-3"><CurveChart curve={vw.usCurve} label="미 국채 수익률 곡선" /><CurveTable curve={vw.usCurve} /></div>
+          <div className="flex flex-col gap-3"><CurveChart curve={vw.usCurve} label="미국 국채 수익률 곡선" /><CurveTable curve={vw.usCurve} /></div>
         ) : <Empty>수익률 곡선 자료가 없습니다.</Empty>}
       </Panel>
     ),

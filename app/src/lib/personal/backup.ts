@@ -67,8 +67,8 @@ const fail = (msg: string) => new Error(msg)
 export async function readFile(text: string, pass?: string): Promise<Loaded> {
   if (new TextEncoder().encode(text).length > MAX_BYTES) throw fail('파일이 너무 큽니다(2MB 넘음). 이 화면에서 내려받은 파일이 아닙니다.')
   let doc: any
-  try { doc = JSON.parse(text) } catch { throw fail('JSON 파일이 아니거나 깨졌습니다.') }
-  if (!isObj(doc)) throw fail('JSON 파일이 아니거나 깨졌습니다.')
+  try { doc = JSON.parse(text) } catch { throw fail('올바른 백업 파일이 아니거나 손상됐습니다.') }
+  if (!isObj(doc)) throw fail('올바른 백업 파일이 아니거나 손상됐습니다.')
   if (doc.schema === 'econ-terminal-backup') return legacy(doc)
   // format 이 없는 것은 이 판 전에 새 화면에서 내려받은 파일이다(모양은 같다)
   if (doc.format !== FORMAT && !(doc.format === undefined && 'portfolio' in doc && 'prefs' in doc)) throw fail('이 화면에서 내려받은 파일이 아닙니다.')
@@ -90,7 +90,7 @@ export async function readFile(text: string, pass?: string): Promise<Loaded> {
     const out = v.filter(ok)
     return out.length || !v.length ? out : undefined
   }
-  if (!isObj(doc.portfolio) || !Array.isArray(doc.portfolio.items)) throw fail('「portfolio」 항목이 깨졌습니다.')
+  if (!isObj(doc.portfolio) || !Array.isArray(doc.portfolio.items)) throw fail('「보유」 항목이 손상됐습니다.')
   if (doc.prefs != null && !isObj(doc.prefs)) throw fail('「prefs」 항목이 깨졌습니다.')
   const p = doc.prefs != null ? upgradePrefs(doc.prefs) : undefined, th = doc.prefs?.settings?.theme
   return {

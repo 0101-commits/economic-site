@@ -76,7 +76,7 @@ def test_idle_on_holiday_by_calendar_today():
                                 "nextBusinessDay": {"date": "2026-09-28", "open": True}}})
     r = toss_connection_status(SOURCES, now=datetime.fromisoformat("2026-09-24T15:22:00+09:00"))
     assert r["state"] == "IDLE", r
-    assert "2026-09-23" in r["reason"]
+    assert "9/23" in r["reason"]
 
 
 def test_idle_on_holiday_by_yesterdays_calendar():

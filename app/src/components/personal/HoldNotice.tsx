@@ -40,7 +40,7 @@ export function HoldNotice({ onPulled }: { onPulled: () => void }) {
       )}
       {fixable && sure && (
         <div className="flex flex-col gap-2">
-          <p role="alert" className="m-0 text-13 text-ink-1">저장돼 있던 보유 대신 이 기기 보유를 지금 앱키로 잠가 둡니다. 저장돼 있던 것은 이 기기에 잠긴 채 한 벌 남습니다.</p>
+          <p role="alert" className="m-0 text-13 text-ink-1">저장돼 있던 보유 대신 이 기기 보유를 지금 앱키로 잠가 둡니다. 저장돼 있던 것은 이 기기에 잠긴 채 따로 남습니다.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={busy} className={BTN} onClick={() => void run(replaceHoldings)}>{busy ? '잠그는 중' : '새로 잠그기'}</button>
             <button type="button" disabled={busy} className={BTN2} onClick={() => setSure(false)}>그만두기</button>

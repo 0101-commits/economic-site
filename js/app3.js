@@ -73,7 +73,7 @@ function composeClientBriefingLines() {
   const w = com.WTI || {}, g = com.Gold || {};
   let line3 = `원자재·심리. WTI $${num(w.price,'oil')} (${chg(w.change)}), 금 $${num(g.price,'gold')} (${chg(g.change)})`;
   const fg = (d.sentiment || {}).fear_greed || {};
-  if(fg.value != null) line3 += `, 공포탐욕 ${num(fg.value, 'count')}(${fg.rating || '—'})`;
+  if(fg.value != null) line3 += `, 공포·탐욕 ${num(fg.value, 'count')}(${fg.rating || '—'})`;
   return [line1, line2, line3];
 }
 
@@ -135,7 +135,7 @@ function computeRiskScore(d) {
   try { const rv = _rollingVol20(((d.history || {}).indices || {}).KOSPI ? d.history.indices.KOSPI.map(p => +p.close) : []);
         if(rv) add('KOSPI 20일 실현변동성', rv[rv.length-1], rv[rv.length-1].toFixed(1) + '%', _pctRank(rv, rv[rv.length-1]), 0.20, '5년 백분위'); } catch(_) {}
   try { const fg = sent.fear_greed;
-        if(fg && fg.value != null) add('공포탐욕지수 (역방향)', +fg.value, (+fg.value).toFixed(0) + ' (' + (fg.rating || '—') + ')', 100 - (+fg.value), 0.15, '0~100 원척도'); } catch(_) {}
+        if(fg && fg.value != null) add('공포·탐욕 지수 (역방향)', +fg.value, (+fg.value).toFixed(0) + ' (' + (fg.rating || '—') + ')', 100 - (+fg.value), 0.15, '0~100 원척도'); } catch(_) {}
   try { const m = sent.move;
         if(m && m.value != null) add('MOVE (미 채권 변동성)', +m.value, (+m.value).toFixed(1), _pctRank(_histVals(m.history), +m.value), 0.10, '2년 백분위'); } catch(_) {}
   try { const yk = d.yieldCurve && d.yieldCurve.kr;

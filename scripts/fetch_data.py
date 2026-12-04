@@ -2159,7 +2159,7 @@ def fetch_fred_economic_indicators():
         # 미국 GDP '성장률' — BEA 헤드라인(실질, 전기비 연율 SAAR). 캘린더용.
         # gdp_us(명목 수준)의 단순 전기비%는 발표치(예: +1.6%)와 다르므로 별도 시리즈 사용.
         "gdp_growth_us":("A191RL1Q225SBEA", "미국 실질GDP 성장률 (전기비 연율, BEA)"),
-        "hy_spread":   ("BAMLH0A0HYM2",    "HY 크레딧 스프레드"),
+        "hy_spread":   ("BAMLH0A0HYM2",    "하이일드 스프레드"),
         "us10y":       ("GS10",            "미국 10년 국채"),
         "us2y":        ("GS2",             "미국 2년 국채"),
         # ⚠ DXY 는 FRED 에 없음. 아래는 Broad Dollar Index (참고용, 1월 2006=100 베이스).
@@ -2690,6 +2690,32 @@ def _kr_session_date(now=None):
     return d.strftime("%Y-%m-%d")
 
 
+def _kr_last_traded_day(now=None):
+    """화면 문구용 「마지막 거래일」(YYYY-MM-DD) — 한국 장이 아직 안 열린 영업일 09:00 전이면 오늘이 아니라 직전 영업일
+    (결정 2: 그 시장의 거래일). 가드용 _kr_session_date 는 건드리지 않는다."""
+    now = now or datetime.now(KST)
+    day = _kr_session_date(now)
+    if day == now.strftime("%Y-%m-%d") and now.hour < 9:
+        cal = (_toss_snapshot() or {}).get("marketCalendarKr") or {}
+        prev = (cal.get("previousBusinessDay") or {}).get("date") if (cal.get("today") or {}).get("date") == day else None
+        if prev and prev < day:
+            return prev
+        d = now - timedelta(days=1)
+        while d.weekday() >= 5:
+            d -= timedelta(days=1)
+        return d.strftime("%Y-%m-%d")
+    return day
+
+
+def _md_ko(iso):
+    """'2026-12-03' → '12/3'. 못 읽으면 그대로."""
+    try:
+        d = datetime.strptime(str(iso)[:10], "%Y-%m-%d")
+    except ValueError:
+        return str(iso)
+    return f"{d.month}/{d.day}"
+
+
 # 스냅샷 신선도가 곧 토스 연결상태다 — 수집기 PC 가 꺼져 있으면 파일이 늙는다.
 # LIVE 2시간은 수집기 스케줄(평일 09~20시 매시)보다 한 텀 넉넉하게 잡은 값이고,
 # STALE 96시간은 국고채 가드(_toss_snapshot(max_age_hours=96))와 맞춘 것이다.
@@ -2754,7 +2780,7 @@ def toss_connection_status(sources=None, now=None):
         # 휴장일·장외에는 PC 가 멀쩡히 돌아도 스냅샷이 늙는다 — 이것을 'PC 미가동'으로
         # 부르던 것이 2026-09-24 추석 오진이다(수집기 로그는 15분마다 exit 0).
         state = "IDLE"
-        reason = f"휴장·장외 — 마지막 거래일 {_kr_session_date(now)} 기준 값 유지"
+        reason = f"휴장·장외 — 마지막 거래일 {_md_ko(_kr_last_traded_day(now))} 기준 값 유지"
     elif age_min <= _TOSS_STALE_MAX_H * 60:
         state, reason = "STALE", "수집기 PC 미가동 — 신선도 가드를 통과한 항목만 사용"
     else:

@@ -13,7 +13,7 @@ from alerts_v2 import schema  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(ROOT, "app", "src", "lib", "alerts", "dict.json")
-FAMILY_KO = {"A": "급변", "B": "기록 · 마디", "C": "임계 · 단계", "D": "수급", "E": "일정 · 발표",
+FAMILY_KO = {"A": "급변", "B": "신고가 · 선 돌파", "C": "기준선 · 단계", "D": "수급", "E": "일정 · 발표",
              "F": "공시 · 종목", "G": "렌즈 · 메르", "H": "실물 · 월간"}
 LEVEL_KO = {"alarm": "경보", "alert": "주의", "notice": "안내", "record": "기록"}
 PACKAGE_KO = {"quiet": "조용히", "normal": "보통", "many": "많이"}

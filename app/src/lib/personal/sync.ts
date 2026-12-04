@@ -141,7 +141,7 @@ function errText(r: Reply): string {
 const refused = (r: Reply) => r.status === 400 || r.status === 413
 
 const KEY_LOST = '앱키가 맞지 않아 이 기기에서 나갔습니다. 앱키로 다시 들어와 주세요.'
-const PREFS_KEPT = '다른 기기에서 나중에 바꾼 설정을 받았습니다. 이 기기에서 바꾼 것은 한 벌 남겨 두었습니다.'
+const PREFS_KEPT = '다른 기기에서 나중에 바꾼 설정을 받았습니다. 이 기기에서 바꾼 것은 따로 남겨 두었습니다.'
 const PREFS_PULLED = '다른 기기에서 바꾼 내용을 불러왔어요'
 /** 401: 같은 브라우저의 다른 탭이 앱키를 바꿨으면(기억 해시가 다르면) 그 해시로 잇고, 아니면 끊는다. */
 function lost(h: string) {

@@ -97,7 +97,10 @@ def build_snapshot(d):
 
     def with_day(key):
         q, h = idx.get(key), hist.get(key)
-        last = h[-1].get("date") if isinstance(h, list) and h and isinstance(h[-1], dict) else None
+        # 날짜는 현재가 칸(원천 시각)에서 — 이력 끝 칸은 다른 날일 수 있다. 원천 시각이 없을 때만 이력 끝 칸.
+        last = _market_day(key, (q or {}).get("srcAt")) if isinstance(q, dict) else None
+        if not last:
+            last = h[-1].get("date") if isinstance(h, list) and h and isinstance(h[-1], dict) else None
         return dict(q, 기준일=_md_dow(last)) if isinstance(q, dict) and _md_dow(last) else q
 
     snap = {
@@ -215,6 +218,27 @@ def _up_label(e):
 _DOW = "월화수목금토일"
 
 
+_US_KEYS = ("SP500", "NASDAQ", "DOW", "SOX")
+
+
+def _market_day(key, src_at):
+    """현재가 칸의 원천 시각(srcAt, KST ISO) → 그 시장의 거래일(YYYY-MM-DD). 한국 = 한국 날짜, 미국 = 뉴욕 날짜(결정 2:
+    그 시장의 거래일). 이력 끝 칸이 아니라 현재가 칸에서 날짜를 얻는다. 못 읽으면 None."""
+    try:
+        t = datetime.fromisoformat(str(src_at))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=KST)
+    if key in _US_KEYS:
+        try:
+            from zoneinfo import ZoneInfo
+            return t.astimezone(ZoneInfo("America/New_York")).date().isoformat()
+        except Exception:  # noqa: BLE001 — tzdata 없는 환경: 뉴욕 표준시(−5h)로 근사
+            return t.astimezone(timezone(timedelta(hours=-5))).date().isoformat()
+    return t.astimezone(KST).date().isoformat()
+
+
 def _md_dow(iso):
     """'2026-10-14' → '10/14(수)'. 못 읽으면 None."""
     try:
@@ -259,6 +283,8 @@ def _llm_prompt(snap, sources=()):
         "규칙: 정확히 3줄(한 줄 = 한 문장), 각 줄 90자 이내, 번호/불릿/머리말 없이 본문만. "
         "각 줄 끝에 그 문장이 기댄 근거 번호를 [1][4]처럼 단다 — 번호 없는 문장은 버려진다. "
         "숫자는 근거에 적힌 값만 그대로(반올림만 허용) 쓰고 새로 계산하거나 지어내지 말 것. "
+        "문장은 명사형으로 끝내고(예: 「코스피 5,667 ▲2.7%」), 사실만 나열하라 — 원인 · 영향을 짐작하는 말(때문 · 인해 · 영향으로)과 번역투(~에 의해 · ~를 통해)는 쓰지 말 것. "
+        "이름은 근거에 적힌 그대로(코스피 · 나스닥 · 원·달러 · 공포·탐욕 지수) 쓸 것. "
         "'스냅샷'·'데이터셋'·'JSON' 같은 자료 이름을 쓰지 말 것. 매수·매도 권유 금지.\n"
         "날짜: 아래 '오늘'이 기준이다. 일정은 근거에 적힌 날짜 그대로(예: 10/14(수)) 말하고 '내일'·'모레' 같은 "
         "상대 표현을 쓰지 말 것. 지수 등락률은 그 근거의 기준 시각 값이다(오늘이 아니면 그 날짜를 밝힐 것). "
@@ -453,7 +479,11 @@ def try_openai(snap, sources=()):
 # ── 근거 목록 · 대조(C3, 2026-10-14) ─────────────────────────────────────────
 # 근거는 요약 전에 data.json 에서 만든다 — 지표 값 · 수급(연속 일수는 investorTrading 행으로 직접 센다, 기사 제목의 「7일째」가
 # 아니라) · 기사 제목(출처 · 주소 · 시각) · 오늘~모레 일정. 화면은 문장 끝 근거 번호와 이 목록을 그린다(home.brief).
-BRIEF_BANNED = SLOT_LINE_BANNED + ("스냅샷", "묶음", "데이터셋", "JSON", "json")
+# 용어 정제 4단계(2026-12-04): 인과 낱말 · 번역투 · 이름 갈림(원/달러 · 달러원 …)도 문장째 버린다 — 사실만 나열한다.
+BRIEF_CAUSAL = ("때문에", "때문이", "로 인해", "으로 인해", "탓에", "덕분에", "영향으로", "여파로", "힘입어")
+BRIEF_TRANSLATIONESE = ("에 의해", "를 통해", "을 통해", "가지고 있", "에 대한 우려", "것으로 보인다", "것으로 예상된다", "라고 할 수 있")
+BRIEF_NAME_VARIANTS = ("원/달러", "달러/원", "달러원", "공포탐욕", "공포/탐욕", "KOSPI", "KOSDAQ", "NASDAQ", "미 국채", "필라델피아반도체")
+BRIEF_BANNED = SLOT_LINE_BANNED + ("스냅샷", "묶음", "데이터셋", "JSON", "json") + BRIEF_CAUSAL + BRIEF_TRANSLATIONESE + BRIEF_NAME_VARIANTS
 BRIEF_NEWS = 5                      # 기사 근거 수(최신순)
 BRIEF_NEWS_TOPICS = ("주식", "외환", "채권", "미국CPI", "원자재", "원유", "한국은행", "한국수출")   # data.json.news 주제 중 시장 기사
 BRIEF_SCHED = 6                     # 일정 근거 상한(★2 이상, 오늘~모레)
@@ -522,10 +552,10 @@ def build_sources(d, snap, now=None):
         q, h = idx.get(key) or {}, hist.get(key)
         if not _isnum(q.get("price")):
             continue
-        last = h[-1].get("date") if isinstance(h, list) and h and isinstance(h[-1], dict) else None
+        last = _market_day(key, q.get("srcAt")) or (h[-1].get("date") if isinstance(h, list) and h and isinstance(h[-1], dict) else None)
         add("지표", f"{name} {_num(q['price'])}" + (f" {_arrow(q['change'])}" if _isnum(q.get("change")) else ""),
             key, at=_md_dow(last) if last and last != today else upd_at)
-    for key, name, q, pre, post in (("USDKRW", "원/달러", (d.get("fx") or {}).get("USDKRW") or {}, "", "원"),
+    for key, name, q, pre, post in (("USDKRW", "원·달러", (d.get("fx") or {}).get("USDKRW") or {}, "", "원"),
                                     ("WTI", "WTI", (d.get("commodities") or {}).get("WTI") or {}, "$", ""),
                                     ("Gold", "금", (d.get("commodities") or {}).get("Gold") or {}, "$", "")):
         v = q.get("rate") if key == "USDKRW" else q.get("price")

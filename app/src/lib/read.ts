@@ -11,6 +11,8 @@ export type ReadCell = {
 export type Read = {
   name?: string; ref: string; freq: 'M' | 'Q' | 'D'; released?: string; main: ReadCell; subs: ReadCell[]
   prev?: number | null; cons?: number | null; diff?: number | null; size?: string | null
+  /** 자료 종류(속보 · 잠정 · 수정 …) — kindTag 로 꼬리표 글을 얻는다 */
+  kind?: string
   series?: [string, number | null][]; rel?: [string, number | null, number | null][]; calc?: number
 }
 
@@ -40,6 +42,16 @@ export function refLabel(ref?: string | null): string {
   const m = /^(\d{4})-(\d{2})$/.exec(ref)
   return m ? `${+m[2]}월분` : ref
 }
+
+/**
+ * 자료 종류 꼬리표 — 기간 옆에 붙는다(「11월분 속보」). 공식 속보 · 잠정치 · 수정치 · 월평균은 확정값과 다른 종류라 큰 숫자 옆에 밝힌다.
+ * 영어 열쇠(flash · prelim · prelim20 · revised · monthavg)와 우리말 그대로 모두 받는다. 확정값 · 모르는 종류는 null.
+ */
+const KIND_TAG: Record<string, string> = {
+  flash: '속보', 속보: '속보', prelim: '잠정', 잠정: '잠정', prelim20: '1~20일 잠정', '1~20일 잠정': '1~20일 잠정',
+  revised: '수정', 수정: '수정', monthavg: '월평균', 월평균: '월평균',
+}
+export const kindTag = (kind?: string | null): string | null => (kind ? KIND_TAG[kind] ?? null : null)
 
 /** 발표일 말: 2026-11-10 → 「11/10 발표」. */
 export const releasedLabel = (iso?: string) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)} 발표` : '')
@@ -115,5 +127,5 @@ export function pendingRelease(it: { country?: string; read?: Read }, events: re
   }
   if (!best) return null
   const q = /-Q([1-4])$/.exec(best)
-  return { ref: best, label: `${q ? `${q[1]}분기` : `${+best.slice(5, 7)}월`} 발표됨, 원천 반영 전` }
+  return { ref: best, label: `${q ? `${q[1]}분기` : `${+best.slice(5, 7)}월`} 발표됐지만 아직 자료에 들어오지 않음` }
 }

@@ -280,7 +280,7 @@ def test_g3_kst_today(tmp_path):
 def test_g4_mri(tmp_path):
     hits = _run("G4", _ctx(tmp_path))
     assert len(hits) == 1 and hits[0].dir == "up" and hits[0].fields["reason"] == "60 선 위로"
-    assert hits[0].fields["components"] == "임계 돌파 40 · 부정 입장 16.5 · 위험 신호 4.5"
+    assert hits[0].fields["components"] == "기준선 돌파 40 · 부정 입장 16.5 · 위험 신호 4.5"
     assert _run("G4", _ctx(tmp_path, edit=lambda d, m: m["lens"].update(score=59))) == []
 
 
@@ -301,7 +301,7 @@ def test_h2_monthly_new_value(tmp_path):
     hits = _run("H2", _ctx(tmp_path))
     assert sorted(h.target for h in hits) == ["base_rate_kr", "cpi_us"]   # 일간 ff_target 은 아님
     cpi = next(h for h in hits if h.target == "cpi_us")
-    assert cpi.asOf == "2026-08-01" and cpi.fields["period"] == "2026-08"
+    assert cpi.asOf == "2026-08-01" and cpi.fields["period"] == "8월"
     _ledger(tmp_path, "2026-09-15", {"key": "H2:cpi_us:new:2026-08-01", "event": "H2", "target": "cpi_us"})
     assert [h.target for h in _run("H2", _ctx(tmp_path))] == ["base_rate_kr"]
 

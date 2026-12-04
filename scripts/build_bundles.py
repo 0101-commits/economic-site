@@ -137,8 +137,8 @@ SHORT_M, SHORT_PC = LIMITS["short"]          # 상한 표의 단일 원천 = che
 SHORT = {
     # 알림 · 화면 한 이름(2026-11-06 알림 개편 P2 · 용어 정제 2차 D2 · D3): 지수 · 코인은 한글, 환율은 언론 표기(원·달러), 국채는 「10년」
     "kospi": ("코스피", "코스피"), "kosdaq": ("코스닥", "코스닥"), "nasdaq": ("나스닥", "나스닥"), "btc": ("비트코인", "비트코인"),
-    "usdkrw": ("원·달러", "원·달러"), "jpykrw": ("원·엔(100엔)", "원·엔"), "usdjpy": ("엔·달러", "엔·달러"), "eurkrw": ("원·유로", "원·유로"),
-    "us10y": ("미국 국채 10년", "미 국채 10년"), "us30y": ("미국 국채 30년", "미 국채 30년"), "kr10y": ("한국 국채 10년", "한국 10년"),
+    "usdkrw": ("원·달러", "원·달러"), "usdjpy": ("엔·달러", "엔·달러"), "eurkrw": ("원·유로", "원·유로"),
+    "us10y": ("미국 국채 10년", "미국채 10년"), "us30y": ("미국 국채 30년", "미국채 30년"), "kr10y": ("한국 국채 10년", "한국 10년"),
     "core_pce_us": ("미국 근원 PCE", "근원 PCE"),      # 2026-11-04 새 잎(근원 물가)
     "ip_all_kr": ("한국 전산업생산", "전산업생산"),     # 2026-11-04 새 잎(산업활동동향 헤드라인)
     "trade_count_kr": ("아파트 거래량", "아파트 거래"),
@@ -150,7 +150,7 @@ SHORT = {
     "ppi_us": ("미국 PPI", "미국 PPI"),
     "ff_target": ("미국 기준금리", "미 기준금리"),
     "retail_us": ("미국 소매판매", "미 소매판매"),
-    "nfp_us": ("미국 비농업고용", "비농업고용"),
+    "nfp_us": ("미국 비농업 고용(NFP)", "비농업 고용"),
     "existing_home_sales_us": ("기존주택판매", "기존주택판매"),
     "new_home_sales_us": ("신규주택판매", "신규주택판매"),
     "gdp_jp": ("일본 실질GDP", "일본 GDP"),
@@ -174,7 +174,7 @@ SHORT = {
     "pmi_de": ("독일 제조업 PMI", "독일 PMI"), "pmi_kr": ("한국 제조업 PMI", "한국 PMI"),
     "pmi_uk": ("영국 제조업 PMI", "영국 PMI"),
     "gdp_kr": ("GDP 성장률", "GDP 성장"),
-    "hy_spread": ("하이일드 스프레드", "HY 스프레드"),
+    "hy_spread": ("하이일드 스프레드", "하이일드"),
     "claims_us": ("신규 실업수당", "실업수당"),
     "bond10y_jp": ("일본 국채 10년", "일본 10년"),
     "housing_permit_kr": ("주택 인허가", "주택 인허가"),
@@ -184,9 +184,9 @@ SHORT = {
     "sox": ("필라델피아 반도체", "필라 반도체"),
     "rrp_us": ("역레포 잔액", "역레포"),
     "dxy_idx": ("달러 인덱스", "달러인덱스"),
-    "fear_greed": ("공포·탐욕", "공포·탐욕"),
+    "fear_greed": ("공포·탐욕 지수", "공포·탐욕"),
     "goldkrw": ("금 현물 KRX", "금 KRX"),
-    "jpykrw": ("JPY100/KRW", "엔/원"),
+    "jpykrw": ("100엔당 원", "100엔당 원"),
     "cpi_de": ("독일 소비자물가", "독일 CPI"), "cpi_uk": ("영국 소비자물가", "영국 CPI"),
     "ip_kr": ("한국 산업생산", "한국 산업생산"), "ip_us": ("미국 산업생산", "미국 산업생산"),
     # 한국 지표 중 레지스트리 이름에 나라가 없는 것 — 띠에 미국 지표와 나란히 서면 구분이 안 된다
@@ -260,6 +260,14 @@ def make_shorts(rows):
         seen[r["label"]] = seen.get(r["label"], 0) + 1
     return {r["id"]: short_names(r["id"], r["label"], r.get("country") if seen[r["label"]] > 1 else None)
             for r in rows}
+
+
+def duplicate_names(rows, shorts):
+    """같은 줄임 이름(PC)을 쓰는 지표 묶음 {이름: [id…]} — 알림 제목 · 화면이 이름으로 지표를 가리므로 겹치면 헷갈린다."""
+    seen = {}
+    for r in rows:
+        seen.setdefault(shorts[r["id"]][0], []).append(r["id"])
+    return {n: ids for n, ids in seen.items() if len(ids) > 1}
 
 
 def _cut(s, cap):
@@ -471,6 +479,8 @@ class Quotes:
         self.data, self.clock, self.health = data, clock, Health(data)
         self.rows = {r["id"]: r for r in rows}
         self.shorts = make_shorts(rows)
+        for n, ids in sorted(duplicate_names(rows, self.shorts).items()):
+            print(f"[경고] 지표 줄임 이름 중복 「{n}」: {', '.join(ids)} — build_bundles.SHORT 에서 구분하세요", file=sys.stderr)
         self.scales = macro_scales()
         self.updated = _iso_dt(data.get("lastUpdated"))
         self.toss = toss or {}
@@ -1337,7 +1347,7 @@ def build_all(data, mer, now, toss=None, listed=None):
     amt = [_num(r.get("amount")) for r in ((data.get("rankingsKr") or {}).get("tradingAmount") or [])[:20]]
     ok20 = bool(amt) and all(a is not None for a in amt)
     ta = b["home"]["topAmount"]                      # 같은 목록 — 기준(asOf · state · liveUntil)도 같다
-    dv("top20_amount", "거래대금 상위 20 합계", "상위20 거래대금", "거래대금20", unit="조원", decimals=1,
+    dv("top20_amount", "거래대금 상위 20 합계", "거래대금 상위 20", "거래대금 상위 20", unit="조원", decimals=1,
        value=sum(amt) if ok20 else None, as_of=ta["asOf"], state=ta["state"],
        scale=1e12, count=len(amt), **{k: v for k, v in ta.items() if k == "liveUntil"})
 
@@ -1507,7 +1517,7 @@ def build_all(data, mer, now, toss=None, listed=None):
     gp_state = ("missing" if prem is None else
                 "kept" if "kept" in (gk.get("state"), g.get("state"), fxq.get("state")) else
                 "stale" if "stale" in (gk.get("state"), g.get("state"), fxq.get("state")) else "prev")
-    dv("gold_premium", "금 김치프리미엄", "금 김프", unit="%", decimals=2, value=prem,
+    dv("gold_premium", "금 국내외 가격차", "금 가격차", unit="%", decimals=2, value=prem,
        as_of=d or gk.get("asOf"), state=gp_state, basis=basis)
     fr = data.get("freight") or {}
     enso = (data.get("climate") or {}).get("enso") or {}
@@ -1526,7 +1536,7 @@ def build_all(data, mer, now, toss=None, listed=None):
                         "asOf": {"goldkrw": gk.get("asOf"), "gold": d if basis == "sameDay" else g.get("asOf"),
                                  "usdkrw": d if basis == "sameDay" else fxq.get("asOf")},
                         "state": gp_state,
-                        "formula": "국내 금 원/g ÷ (국제 금 $/oz × 달러원 ÷ 31.1035) − 1"},
+                        "formula": "국내 금 원/g ÷ (국제 금 $/oz × 원·달러 ÷ 31.1035) − 1"},
     })
 
     # 거시

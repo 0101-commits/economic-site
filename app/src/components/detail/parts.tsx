@@ -35,9 +35,9 @@ export function useCmp(id: string): [string, (next: string) => void, Cmp | null]
  * 흐름 패널: 기간 차트(주소 p) + 52주 범위. cmp 가 오면 두 선을 그 기간 첫 날 = 100 으로 바꿔 겹치고(전일선 · 기준선은 빼고),
  * 머리에 두 선 이름 범례와 「겹침 끄기」. fail = 시계열을 못 받았을 때 차트 대신 한 줄.
  */
-export function FlowPanel({ name, short, pts, decimals, value, base, limit, cmp, onCmpOff, fail, className, title = '흐름', noRange, unit }: {
+export function FlowPanel({ name, short, pts, decimals, value, base, limit, cmp, onCmpOff, fail, className, title = '흐름', noRange, unit, tailDash }: {
   name: string; short?: string; pts?: Pt[]; decimals: number; value: number | null; base?: Ref; limit?: Ref
-  cmp?: Cmp | null; onCmpOff: () => void; fail?: string; className?: string; title?: string; noRange?: boolean; unit?: string
+  cmp?: Cmp | null; onCmpOff: () => void; fail?: string; className?: string; title?: string; noRange?: boolean; unit?: string; tailDash?: boolean
 }) {
   const [p, setP] = useViewParam<PeriodKey>('p', '3m', PERIODS.map(o => o.key))
   const periods = slicePeriods(pts)
@@ -57,7 +57,7 @@ export function FlowPanel({ name, short, pts, decimals, value, base, limit, cmp,
             period={p} onPeriod={setP} decimals={1} />
         </>
       ) : (
-        <LineChart label={name} periods={periods} period={p} onPeriod={setP} decimals={decimals} base={base} limit={limit} empty={pts ? undefined : '불러오는 중'} />
+        <LineChart label={name} periods={periods} period={p} onPeriod={setP} decimals={decimals} base={base} limit={limit} tailDash={tailDash} empty={pts ? undefined : '불러오는 중'} />
       )}
       {r52 && <div className="mt-4"><Range52 low={r52.low} high={r52.high} value={value} decimals={decimals} unit={unit} /></div>}
     </Panel>

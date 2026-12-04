@@ -1,7 +1,7 @@
 // 자가검사: npm test --prefix app  (node --test, 추가 도구 없음)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtShares, fmtNumber, fmtChange, changeDir, changeFromPct, scaled, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, fmtPct, dayLabel, mdHm, marketCtx, marketLines, shortDate, heatStep, slicePeriods, range52, safeHref, oldestAsOf, type Market, type Pt } from './format.ts'
+import { fmtShares, fmtNumber, fmtChange, changeDir, changeFromPct, scaled, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, staleHours, fmtPct, dayLabel, mdHm, marketCtx, marketLines, shortDate, heatStep, slicePeriods, range52, safeHref, oldestAsOf, type Market, type Pt } from './format.ts'
 
 // 계약 C1 의 장 상태 — 10/14(수) 국내 정규장 · 미국은 그날 밤 22:30 개장(서머타임: 마감 05:00)
 const MK: Market = {
@@ -37,22 +37,22 @@ test('marketLines: 휴장 · 옛 묶음 · 묶음 없음', () => {
   assert.deepEqual(lines(null, '2026-10-14T10:00:00+09:00'), [])
 })
 
-test('cellLabel: 칸 시각 — 장 상태와 같으면 숨김, 다르면 「10/13 종가」 「10/9 값」', () => {
+test('cellLabel: 칸 시각 — 장 상태와 같으면 숨김, 다르면 「10/13 마감」 「10/9 기준」', () => {
   const ctx = marketCtx(MK)!
   assert.deepEqual(ctx, { sessions: ['2026-10-14', '2026-10-13'], closes: ['2026-10-14T15:30:00+09:00', '2026-10-15T05:00:00+09:00'] })
   assert.equal(marketCtx({ state: 'open', label: '정규장' }), null)   // 미국 칸이 없는 옛 묶음 → 종전 배지
   const now = new Date('2026-10-14T14:35:00+09:00')
   const c = (kind: Parameters<typeof cellLabel>[0], asOf: string, t = now) => { const r = cellLabel(kind, asOf, t, ctx); return r.late ? `!${r.text}` : r.text }
   assert.equal(c('live', '2026-10-14T14:35:00+09:00'), '')                    // 장중 실시간
-  assert.equal(c('prev', '2026-10-13'), '10/13 종가')                         // 미국 마지막 세션(S&P 500)
-  assert.equal(c('prev', '2026-10-09'), '!10/9 값')                           // 그보다 앞선 값(FRED 10년 금리) — 주의색
+  assert.equal(c('prev', '2026-10-13'), '10/13 마감')                         // 미국 마지막 세션(S&P 500)
+  assert.equal(c('prev', '2026-10-09'), '!10/9 기준')                           // 그보다 앞선 값(FRED 10년 금리) — 주의색
   assert.equal(c('prev', '2026-10-14'), '')                                   // 오늘 날짜만 있는 값
-  assert.equal(c('prev', '2026-10-14T11:00:03+09:00'), '!11:00 값')            // 실시간 기한이 지난 장중 값
+  assert.equal(c('prev', '2026-10-14T11:00:03+09:00'), '!11:00 기준')            // 실시간 기한이 지난 장중 값
   assert.equal(c('prev', '2026-10-14T05:00:00+09:00'), '')                    // 오늘 새벽 미국 마감
   const evening = new Date('2026-10-14T17:10:00+09:00')
   assert.equal(c('prev', '2026-10-14T17:00:03+09:00', evening), '')           // 국내 마감 뒤 값(오늘 종가)
-  assert.equal(c('prev', '2026-10-14T15:20:00+09:00', evening), '!15:20 값')   // 마감 앞 값은 종가가 아니다
-  assert.equal(c('delayed', '2026-10-14T14:00:00+09:00'), '!지연 14:00')
+  assert.equal(c('prev', '2026-10-14T15:20:00+09:00', evening), '!15:20 기준')   // 마감 앞 값은 종가가 아니다
+  assert.equal(c('delayed', '2026-10-14T14:00:00+09:00'), '!14:00 기준')
   assert.equal(c('filled', '2026-10-14T14:00:00+09:00'), '보강')
   assert.equal(c('prev', '2026-09'), '9월')
 })
@@ -60,10 +60,10 @@ test('cellLabel: 칸 시각 — 장 상태와 같으면 숨김, 다르면 「10/
 test('asOfLabel: 묶음 장 기준이 있으면 전일 = 마지막 세션, 종가 시각 = 묶음 마감', () => {
   const tue = new Date('2026-10-13T10:20:00+09:00')
   const ctx = { sessions: ['2026-10-13', '2026-10-12'], closes: ['2026-10-13T16:30:00+09:00', '2026-10-14T05:00:00+09:00'] }
-  assert.equal(asOfLabel('prev', '2026-10-12', tue, null, ctx), '전일 10/12')
-  assert.equal(asOfLabel('prev', '2026-10-08', tue, null, ctx), '10/8')
+  assert.equal(asOfLabel('prev', '2026-10-12', tue, null, ctx), '10/12 마감')
+  assert.equal(asOfLabel('prev', '2026-10-08', tue, null, ctx), '10/8 기준')
   const late = new Date('2026-10-13T17:00:00+09:00')
-  assert.equal(asOfLabel('prev', '2026-10-13T16:30:00+09:00', late, null, ctx), '종가 16:30')   // 마감이 늦춰진 날(묶음 closeAt)
+  assert.equal(asOfLabel('prev', '2026-10-13T16:30:00+09:00', late, null, ctx), '10/13 마감')   // 마감이 늦춰진 날(묶음 closeAt)
   assert.equal(asOfLabel('prev', '2026-10-13T16:30:00+09:00', late, null), '16:30 기준')         // 묶음이 없으면 고정 표(15:30)
 })
 
@@ -108,27 +108,27 @@ test('asOfKind / asOfLabel: 네 갈래 판정', () => {
   assert.equal(asOfLabel('live', '2026-10-01T15:41:45+09:00'), '15:41')
   assert.equal(asOfKind('2026-10-01T15:34:00+09:00', now), 'delayed')   // 16분 지남 — 기준 15분(묶음 liveMin)
   assert.equal(asOfKind('2026-10-01T14:00:00+09:00', now), 'delayed')
-  assert.equal(asOfLabel('delayed', '2026-10-01T14:00:00+09:00'), '지연 14:00')
-  assert.equal(asOfLabel('delayed', '2026-10-01', now), '지연 10/1')   // 묶음 stale + 날짜만 → 「지연 00:00」 이 아니다
+  assert.equal(asOfLabel('delayed', '2026-10-01T14:00:00+09:00'), '14:00 기준')
+  assert.equal(asOfLabel('delayed', '2026-10-01', now), '10/1 기준')   // 묶음 stale + 날짜만 → 「지연 00:00」 이 아니다
   assert.equal(asOfKind('2026-09-30', now), 'prev')
-  assert.equal(asOfLabel('prev', '2026-09-30', now), '전일 9/30')
-  assert.equal(asOfLabel('prev', '2026-10-01T15:30:03+09:00', now), '종가 15:30')   // 오늘 장 마감 값
-  assert.equal(asOfLabel('prev', '2026-10-01', now), '종가 10/1')                    // 오늘 날짜만 있는 값은 「전일」이 아니다
+  assert.equal(asOfLabel('prev', '2026-09-30', now), '9/30 마감')
+  assert.equal(asOfLabel('prev', '2026-10-01T15:30:03+09:00', now), '10/1 마감')   // 오늘 장 마감 값
+  assert.equal(asOfLabel('prev', '2026-10-01', now), '10/1 마감')                    // 오늘 날짜만 있는 값은 「전일」이 아니다
   // 장이 열린 날(묶음 market.state = open)의 그날 값은 아직 종가가 아니다 — 2026-10-12 장중 「종가 10/12」 실측
   assert.equal(asOfLabel('prev', '2026-10-01', now, '2026-10-01'), '오늘 10/1')
   assert.equal(asOfLabel('prev', '2026-10-01T11:00:03+09:00', now, '2026-10-01'), '11:00 기준')   // 실시간 기한이 지난 장중 목록(묶음 prev + 수집 시각)
-  assert.equal(asOfLabel('prev', '2026-10-01T15:30:03+09:00', now, null), '종가 15:30')           // 국내 주식 마감 시각만 종가
+  assert.equal(asOfLabel('prev', '2026-10-01T15:30:03+09:00', now, null), '10/1 마감')           // 국내 주식 마감 시각만 종가
   assert.equal(asOfLabel('prev', '2026-10-01T16:10:00+09:00', now, null), '16:10 기준')           // 24시간 자산(환율 · 금 · BTC)의 기한 지난 값은 종가가 아니다
-  assert.equal(asOfLabel('prev', '2026-10-01T05:00:00+09:00', now, null), '종가 05:00')           // 미국 주식 마감(서머타임)
-  assert.equal(asOfLabel('prev', '2026-09-30', now, '2026-10-01'), '전일 9/30')                   // 앞선 날은 그대로
-  assert.equal(asOfLabel('prev', '2026-10-01', now, null), '종가 10/1')                           // 장이 닫힌 날은 종가
+  assert.equal(asOfLabel('prev', '2026-10-01T05:00:00+09:00', now, null), '10/1 마감')           // 미국 주식 마감(서머타임)
+  assert.equal(asOfLabel('prev', '2026-09-30', now, '2026-10-01'), '9/30 마감')                   // 앞선 날은 그대로
+  assert.equal(asOfLabel('prev', '2026-10-01', now, null), '10/1 마감')                           // 장이 닫힌 날은 종가
   // 「전일」은 바로 앞 평일만 — 10/13(화)에 FRED 10/8 금리가 「전일 10/8」로 나왔다
   const tue = new Date('2026-10-13T10:20:00+09:00')
-  assert.equal(asOfLabel('prev', '2026-10-12', tue), '전일 10/12')
-  assert.equal(asOfLabel('prev', '2026-10-08', tue), '10/8')
-  assert.equal(asOfLabel('prev', '2026-10-09', new Date('2026-10-12T10:00:00+09:00')), '전일 10/9')   // 월요일의 금요일 값은 전일
-  assert.equal(asOfLabel('prev', '2026-10-11', new Date('2026-10-12T10:00:00+09:00')), '전일 10/11')  // 24시간 자산의 일요일 값
-  assert.equal(asOfLabel('prev', '2026-10-12', new Date('2026-10-12T15:00:30Z')), '전일 10/12')       // 한국 자정 직후(UTC 는 아직 전날)
+  assert.equal(asOfLabel('prev', '2026-10-12', tue), '10/12 마감')
+  assert.equal(asOfLabel('prev', '2026-10-08', tue), '10/8 기준')
+  assert.equal(asOfLabel('prev', '2026-10-09', new Date('2026-10-12T10:00:00+09:00')), '10/9 마감')   // 월요일의 금요일 값은 전일
+  assert.equal(asOfLabel('prev', '2026-10-11', new Date('2026-10-12T10:00:00+09:00')), '10/11 기준')  // 24시간 자산의 일요일 값
+  assert.equal(asOfLabel('prev', '2026-10-12', new Date('2026-10-12T15:00:30Z')), '10/12 마감')       // 한국 자정 직후(UTC 는 아직 전날)
   assert.equal(asOfLabel('prev', '2026-Q2', now), '2분기')                            // 분기(GDP) — 「전일 4/1」이 아니다
   assert.equal(asOfLabel('prev', '2025-Q4', now), '25.4분기')
   assert.equal(asOfLabel('prev', '2025', now), '2025년')                              // 연간(중국 GDP)
@@ -261,12 +261,12 @@ test('safeHref: http/https 만 링크, 나머지는 null(글자만)', () => {
     assert.equal(safeHref(bad), null, String(bad))
 })
 
-test('liveSrcLabel: 90초 안 실시간, 5분 안 「HH:MM 값」(묶음 길 나이), 5분부터 N분 지연(원천 지연), 시각이 없거나 깨졌으면 null', () => {
+test('liveSrcLabel: 90초 안 실시간, 5분 안 「실시간」(묶음 길 나이), 5분부터 N분 지연(원천 지연), 시각이 없거나 깨졌으면 null', () => {
   const now = new Date('2026-10-14T11:00:00+09:00')
   assert.deepEqual(liveSrcLabel('2026-10-14T10:59:31+09:00', now), { text: '실시간', late: false })     // 29초
   assert.deepEqual(liveSrcLabel('2026-10-14T10:58:31+09:00', now), { text: '실시간', late: false })     // 89초
-  assert.deepEqual(liveSrcLabel('2026-10-14T10:58:30+09:00', now), { text: '10:58 값', late: false })   // 90초 → 시각만
-  assert.deepEqual(liveSrcLabel('2026-10-14T10:55:01+09:00', now), { text: '10:55 값', late: false })   // 4분 59초
+  assert.deepEqual(liveSrcLabel('2026-10-14T10:58:30+09:00', now), { text: '실시간', late: false })     // 90초~5분 = 묶음 길 나이
+  assert.deepEqual(liveSrcLabel('2026-10-14T10:55:01+09:00', now), { text: '실시간', late: false })     // 4분 59초
   assert.deepEqual(liveSrcLabel('2026-10-14T10:55:00+09:00', now), { text: '5분 지연', late: true })
   assert.deepEqual(liveSrcLabel('2026-10-14T10:50:00+09:00', now), { text: '10분 지연', late: true })   // 선물
   assert.deepEqual(liveSrcLabel('2026-10-14T11:00:20+09:00', now), { text: '실시간', late: false })     // 시계가 조금 앞서도
@@ -278,4 +278,15 @@ test('oldestAsOf: 가장 오래된 칸의 시각, 빈 칸 · 값 없음은 건�
   assert.equal(oldestAsOf([{ asOf: '2026-12-03T20:30:03+09:00' }, { asOf: '2026-12-02' }, { asOf: null }, {}]), '2026-12-02')
   assert.equal(oldestAsOf([{ asOf: null }]), undefined)
   assert.equal(oldestAsOf(undefined), undefined)
+})
+
+test('staleHours: 장 열림(live · stale)인데 원천 시각이 2시간 넘게 그대로면 n시간, 아니면 null', () => {
+  const now = new Date('2026-12-04T15:00:00+09:00')
+  assert.equal(staleHours({ state: 'live', srcAt: '2026-12-04T10:30:00+09:00' }, now), 4)
+  assert.equal(staleHours({ state: 'stale', srcAt: '2026-12-04T12:59:00+09:00' }, now), 2)
+  assert.equal(staleHours({ state: 'live', srcAt: '2026-12-04T13:01:00+09:00' }, now), null)   // 2시간 안
+  assert.equal(staleHours({ state: 'prev', srcAt: '2026-12-03T10:30:00+09:00' }, now), null)   // 닫힌 장은 「M/D 마감」
+  assert.equal(staleHours({ state: 'live', asOf: '2026-12-04' }, now), null)                   // 날짜만 있으면 못 잰다
+  assert.equal(staleHours({ state: 'live', asOf: '2026-12-04T09:00:00+09:00' }, now), 6)       // srcAt 이 없으면 시각 있는 asOf
+  assert.equal(staleHours(undefined, now), null)
 })

@@ -1,12 +1,12 @@
 // 공통 패널 — 패널 머리 · 지표 띠 카드 · 순위 표 · 더 보기. ui.tsx 의 Card·AsOfBadge·BottomSheet·Boundary 위에 얹는다.
-import { asRead, cellAt, fmtRead, prevWord } from '../lib/read'
+import { asRead, cellAt, fmtRead, kindTag, prevWord } from '../lib/read'
 import { CalcTag } from './market/read'
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ChevronDown, Star, type LucideIcon } from 'lucide-react'
 import { AsOfBadge, BottomSheet, Boundary, Card } from './ui'
 import { Sparkline } from './charts'
-import { changeDir, fmtChange, fmtNumber, fmtPct, scaled } from '../lib/format'
+import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, staleHours } from '../lib/format'
 import { shownUnit, useBundleRev, type StripItem } from '../lib/bundle'
 import { foldId, hiddenRows, isFolded, setFolded } from '../lib/fold'
 import { isLiveKey, overlayItem } from '../lib/live'
@@ -110,7 +110,8 @@ export function StripCard({ item: given, selected, onSelect, to, watched, onWatc
   const unit = rd ? undefined : shownUnit(item)
   const breadth = item.up != null && item.down != null
   const pctOnly = chg == null && !breadth && item.changePct != null   // 등락률만 있는 칸(홈 띠의 관심 종목)
-  const dir = pctOnly ? changeDir(item.changePct, 2) : changeDir(chg, item.decimals)
+  const stale = staleHours(item) != null   // 멈춘 시세 — 값 회색 · 등락 색 끔(결정 1)
+  const dir = stale ? 'flat' : pctOnly ? changeDir(item.changePct, 2) : changeDir(chg, item.decimals)
   const name = item.short || item.label
   // 바뀐 값 1초 옅은 바탕(과제 5): 다시 읽기(rev)로 값이 바뀐 칸만 — 처음 그릴 때와 첫 화면 보관 값이 새 값으로 바뀔 때(rev 그대로)는 칠하지 않는다.
   // 칠은 app.css flash-up · flash-down(움직임 줄이기 설정이면 없음). key 를 바꿔 값 줄을 새로 만들어 애니메이션을 다시 건다.
@@ -137,13 +138,13 @@ export function StripCard({ item: given, selected, onSelect, to, watched, onWatc
         <AsOfBadge asOf={item.asOf} state={item.state} liveUntil={item.liveUntil} srcAt={item.srcAt} live={item.liveBadge} cell />
         <Sparkline values={item.spark} dir={dir} />
       </span>
-      <span key={flash?.n ?? 0} className={`block num text-17 font-bold leading-tight text-ink-1 rounded-inner ${flash ? `flash-${flash.dir}` : ''}`}>
+      <span key={flash?.n ?? 0} className={`block num text-17 font-bold leading-tight ${stale ? 'text-ink-3' : 'text-ink-1'} rounded-inner ${flash ? `flash-${flash.dir}` : ''}`}>
         {breadth ? `${item.up}/${item.down}` : rd ? fmtRead(rd.main) : fmtNumber(v, item.decimals)}
         {unit && <span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span>}
       </span>
       {rd ? (
         <span className="block num text-13 mt-1 text-ink-3">
-          {[rd.main.short, rd.prev != null ? `${prevWord(rd.freq)} ${fmtRead(cellAt(rd.main, rd.prev))}` : ''].filter(Boolean).join(' · ') || ' '}
+          {[kindTag(rd.kind), rd.main.short, rd.prev != null ? `${prevWord(rd.freq)} ${fmtRead(cellAt(rd.main, rd.prev))}` : ''].filter(Boolean).join(' · ') || ' '}
           {rd.main.src === 'calc' && <span className="ml-1 align-middle"><CalcTag /></span>}
         </span>
       ) : (

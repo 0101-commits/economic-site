@@ -49,7 +49,7 @@ export type DomesticBundle = {
 
 const SCOPES = [{ key: 'kospi', label: '코스피' }, { key: 'all', label: '전체' }, { key: 'kosdaq', label: '코스닥' }, { key: 'etf', label: 'ETF' }] as const
 const VIEWS = [
-  { key: 'amount', label: '거래대금' }, { key: 'toss', label: '체결 Top20' }, { key: 'marketCap', label: '시가총액' }, { key: 'volume', label: '거래량' },
+  { key: 'amount', label: '거래대금' }, { key: 'toss', label: '체결 상위 20' }, { key: 'marketCap', label: '시가총액' }, { key: 'volume', label: '거래량' },
   { key: 'gainers', label: '상승' }, { key: 'losers', label: '하락' }, { key: 'high52', label: '52주 신고가' }, { key: 'low52', label: '52주 신저가' },
   { key: 'sectors', label: '업종' }, { key: 'flows', label: '수급' }, { key: 'breadth', label: '시장 폭' }, { key: 'halts', label: '매매중단' },
 ] as const
@@ -159,7 +159,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
     const cnt = is52 ? krxCount(r?.count, m) : undefined
     const empty = !is52 ? `${title} 자료가 없습니다.`
         : cnt != null ? `오늘 ${title} 종목이 없습니다.`
-          : krxOn ? '52주 고저 축적 중(약 3일 뒤 게재)' : 'KRX 자료 수집 대기 · 들어온 뒤 약 3일이면 52주 목록이 실립니다.'
+          : krxOn ? '52주 최고·최저를 모으는 중(약 3일 뒤 표시)' : 'KRX 자료 수집 대기 · 들어온 뒤 약 3일이면 52주 목록이 실립니다.'
     return (
       <Panel className={cls} title={`${title} · ${scopeName}`} source={cnt != null ? `해당 ${fmtNumber(cnt)}종목` : undefined}
         asOf={r?.asOf} state={r?.state} fold={!primary}>
@@ -210,7 +210,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
       const t = vw?.tossAmount
       const rows = lev((t?.items ?? []).filter(x => (m === 'etf' ? x.isEtf : !MARKET[m] || x.market === MARKET[m])))
       return (
-        <Panel className={cls} title={`체결 Top20 · ${scopeName}`} source="토스증권 체결 기준" asOf={t?.asOf} state={t?.state} liveUntil={t?.liveUntil} fold={!primary}>
+        <Panel className={cls} title={`체결 상위 20 · ${scopeName}`} source="토스증권 체결 기준" asOf={t?.asOf} state={t?.state} liveUntil={t?.liveUntil} fold={!primary}>
           {rows.length ? <RankTable label="토스 체결 상위 종목" cols={tossCols} rows={rows} rowKey={r => r.code} onPick={toStock} />
             : <Empty>{t?.items.length ? '이 범위의 종목이 체결 상위 20에 없습니다.' : '체결 상위 자료가 없습니다.'}</Empty>}
         </Panel>
