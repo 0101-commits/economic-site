@@ -180,3 +180,171 @@ def test_keep_newer_periods_allows_newer_same_and_future_fix():
     assert fl.keep_newer_periods(data, _ei("us", "dxy_idx", "2026-12-04", "yfinance DX-Y.NYB"), now) == []
     # 직전에 없던 잎 · prev 없음
     assert fl.keep_newer_periods(_ei("kr", "x", "2026-01-01", "a"), {}, now) == []
+
+
+# ── 규칙 4 — 두 원천 대조(같은 런 · 같은 기간 · 같은 종류) ─────────────────────────
+ES = "Eurostat:teicp000"
+FRED_EA = "FRED:CP0000EZ19M086NEST"
+# 실제 값(2026-12-04 무키 조회): Eurostat teicp000 I25 EA vs FRED CP0000EZ19M086NEST — 차이 최대 0.030%
+REAL_ES = {"2026-08-01": 103.69, "2026-09-01": 104.32, "2026-10-01": 104.80, "2026-11-01": 104.15}
+REAL_FRED = {"2026-08-01": 103.66, "2026-09-01": 104.30, "2026-10-01": 104.77}
+
+
+def _hicp(hist, kind="속보", period="2026-11-01", **kw):
+    leaf = {"value": hist[period], "period": period, "source": ES, "history": dict(hist), **kw}
+    if kind:
+        leaf["kind"] = kind
+    return {"economicIndicators": {"eu": {"cpi_eu": leaf}}}
+
+
+def _alt(hist, **kw):
+    return dict({"cc": "eu", "name": "cpi_eu", "against": ES, "source": FRED_EA, "family": "price", "scale": "index",
+                 "kind": "확정", "history": dict(hist)}, **kw)
+
+
+class _Send:
+    def __init__(self): self.msgs = []
+    def __call__(self, msg, title): self.msgs.append((title, msg)); return True
+
+
+def test_cross_pair_same_period_same_kind_only():
+    leaf = _hicp(REAL_ES)["economicIndicators"]["eu"]["cpi_eu"]
+    per, a, b, diff, lim = fl.cross_pair(leaf, _alt(REAL_FRED))
+    assert per == "2026-10-01" and (a, b) == (104.80, 104.77) and diff < lim == 0.1    # 속보 달(11월)은 견주지 않는다
+    assert fl.cross_pair(dict(leaf, source="FRED:x"), _alt(REAL_FRED)) is None        # 덮은 원천이 아니면 견주지 않는다
+    assert fl.cross_pair(dict(leaf, partial=True), _alt(REAL_FRED)) is None           # 진행 중인 달(가지 A partial)
+    assert fl.cross_pair(dict(leaf, kind="일별", monthly_avg={}), _alt(REAL_FRED)) is None
+    assert fl.cross_pair(leaf, _alt(REAL_FRED, kind="속보")) is None                   # 속보 대 확정
+    assert fl.cross_pair(leaf, _alt({"2026-11-01": 1})) is None                       # 같은 기간이 속보 달뿐
+    # 한도 경계: 정확히 0.1% 는 통과(부동소수 끝자리로 걸리지 않음), 넘으면 걸림
+    at = fl.cross_pair({"source": ES, "history": {"m": 100.1}}, _alt({"m": 100.0}))
+    assert at[3] == 0.1 and not at[3] > at[4]
+    assert fl.cross_pair({"source": ES, "history": {"m": 100.11}}, _alt({"m": 100.0}))[3] > 0.1
+    assert fl.cross_pair({"source": ES, "history": {"m": 2.31}}, _alt({"m": 2.2}, scale="rate"))[3] == 0.11
+
+
+def test_cross_check_holds_prev_alerts_once_then_recovers():
+    prev = _hicp(REAL_ES)
+    bad = dict(REAL_ES, **{"2026-10-01": 105.5})                       # Eurostat 10월이 FRED 와 0.7% 어긋남
+    send, logs = _Send(), []
+    d1 = _hicp(bad)
+    assert fl.cross_check(d1, prev, [_alt(REAL_FRED)], NOON, logs.append, send) == ["eu.cpi_eu"]
+    assert d1["economicIndicators"]["eu"]["cpi_eu"]["history"]["2026-10-01"] == 104.80    # 앞 값 유지
+    st = d1["diagnostics"]["sourceCross"]["eu.cpi_eu"]
+    assert st["period"] == "2026-10-01" and st["alertedAt"] and st["held"] and len(send.msgs) == 1
+    # 다음 런도 어긋남 — 잎은 그대로, 같은 (잎, 기간)은 다시 알리지 않는다
+    d2 = _hicp(bad)
+    fl.cross_check(d2, d1, [_alt(REAL_FRED)], NIGHT, logs.append, send)
+    assert d2["economicIndicators"]["eu"]["cpi_eu"] == d1["economicIndicators"]["eu"]["cpi_eu"] and len(send.msgs) == 1
+    # 매시 런(거시 건너뜀 = 다른 원천 없음) — 판정 없이 상태만 잇는다
+    d3 = _hicp(bad)
+    assert fl.cross_check(d3, d2, [], NIGHT, logs.append, send) == [] and d3["diagnostics"]["sourceCross"]["eu.cpi_eu"]
+    assert d3["economicIndicators"]["eu"]["cpi_eu"]["history"]["2026-10-01"] == 105.5          # 견주지 않은 런은 막지 않는다
+    # 다시 맞으면 회복 한 줄 + 상태 지움
+    d4 = _hicp(REAL_ES)
+    fl.cross_check(d4, d3, [_alt(REAL_FRED)], NIGHT, logs.append, send)
+    assert len(send.msgs) == 2 and send.msgs[-1][0] == "✅ 회복" and "sourceCross" not in d4.get("diagnostics", {})
+
+
+def test_cross_check_new_period_alerts_again_and_send_failure_retries():
+    prev = _hicp(REAL_ES)
+    d1 = _hicp(dict(REAL_ES, **{"2026-10-01": 105.5}))
+    fl.cross_check(d1, prev, [_alt(REAL_FRED)], NOON, lambda *_: None, lambda *a: False)   # 웹훅 실패 — 표식 안 찍음
+    assert "alertedAt" not in d1["diagnostics"]["sourceCross"]["eu.cpi_eu"]
+    send = _Send()
+    d2 = _hicp(dict(REAL_ES, **{"2026-10-01": 105.5}))
+    fl.cross_check(d2, d1, [_alt(REAL_FRED)], NOON, lambda *_: None, send)
+    assert len(send.msgs) == 1                                                     # 다음 런에 다시 시도
+    fred11 = dict(REAL_FRED, **{"2026-11-01": 104.15})
+    d3 = _hicp(dict(REAL_ES, **{"2026-11-01": 99.0}), kind=None)                   # 11월 확정 · FRED 도 11월 — 새 기간
+    fl.cross_check(d3, d2, [_alt(fred11)], NIGHT, lambda *_: None, send)
+    assert len(send.msgs) == 2 and d3["diagnostics"]["sourceCross"]["eu.cpi_eu"]["period"] == "2026-11-01"
+
+
+def test_apply_all_held_value_not_recorded_as_revision():
+    prev = _hicp(REAL_ES)
+    d = _hicp(dict(REAL_ES, **{"2026-10-01": 105.5}))
+    fl.apply_all(d, prev, now=NIGHT, get=_get({}), log=lambda *_: None, alts=[_alt(REAL_FRED)], send=_Send())
+    leaf = d["economicIndicators"]["eu"]["cpi_eu"]
+    assert "revisions" not in leaf and leaf["history"]["2026-10-01"] == 104.80
+
+
+def test_real_hicp_pair_no_false_positive():
+    """2026-12-04 무키 조회 실제 값으로 판정 — EA(유로존 19개국 FRED vs 회원국 바뀌는 Eurostat) 최대 0.030%, DE 0%."""
+    ea_es = {"2025-12": 100.63, "2026-01": 100.07, "2026-02": 100.71, "2026-03": 101.99, "2026-04": 103.04, "2026-05": 103.13,
+             "2026-06": 103.02, "2026-07": 103.24, "2026-08": 103.69, "2026-09": 104.32, "2026-10": 104.8}
+    ea_fr = {"2025-12": 100.62, "2026-01": 100.04, "2026-02": 100.7, "2026-03": 101.98, "2026-04": 103.02, "2026-05": 103.1,
+             "2026-06": 103.0, "2026-07": 103.22, "2026-08": 103.66, "2026-09": 104.3, "2026-10": 104.77}
+    for m in ea_es:
+        r = fl.cross_pair({"source": ES, "history": {m: ea_es[m]}}, _alt({m: ea_fr[m]}))
+        assert r[3] <= r[4], (m, r)
+
+
+def test_fred_alt_only_when_fred_gave_this_run():
+    assert ds.fred_alt({"source": "FRED:CP0000DEM086NEST", "history": {"2026-10-01": 1}}, "de", "cpi_de", ES)["kind"] == "확정"
+    assert ds.fred_alt({"source": ES, "history": {"x": 1}}, "de", "cpi_de", ES) is None
+    assert ds.fred_alt(None, "de", "cpi_de", ES) is None
+
+
+# ── 한국 GDP 속보 → 잠정 (발표일을 적지 않고 신호로만) ─────────────────────────────
+def _gdp(period, value, kind=None, rel=(), **kw):
+    leaf = {"value": value, "period": period, "source": "ECOS:200Y102", "history": {period: value}, **kw}
+    if kind:
+        leaf["kind"] = kind
+    return {"economicIndicators": {"kr": {"gdp_kr": leaf}},
+            "economicCalendar": {"officialHistory": {"series": {"kr_gdp_qoq": [{"q": q, "a": value} for q in rel]}}}}
+
+
+def test_gdp_current_quarter_without_signal_untagged():
+    prev, d = _gdp("2026Q3", 1.0, rel=["2026-10-27"]), _gdp("2026Q3", 1.0, rel=["2026-10-27"])
+    assert fl.tag_gdp_stage(d, prev, NOON) == 0 and "kind" not in d["economicIndicators"]["kr"]["gdp_kr"]
+
+
+def test_gdp_new_quarter_is_flash_and_carried():
+    d = _gdp("2026Q4", 0.5, rel=["2026-10-27"])
+    fl.tag_gdp_stage(d, _gdp("2026Q3", 1.0), NOON)
+    assert d["economicIndicators"]["kr"]["gdp_kr"]["kind"] == "속보"
+    d2 = _gdp("2026Q4", 0.5, rel=["2026-10-27", "2027-01-22"])                       # 속보 발표 한 번 = 그대로 속보
+    fl.tag_gdp_stage(d2, d, NOON)
+    assert d2["economicIndicators"]["kr"]["gdp_kr"]["kind"] == "속보"
+    fl.track_lifecycle(d2, d, NOON)                                                 # 꼬리표가 붙어 있어 「확정 교체(차이 0)」로 안 읽힌다
+    assert "revised_from" not in d2["economicIndicators"]["kr"]["gdp_kr"]
+
+
+def test_gdp_second_release_or_value_change_means_preliminary():
+    # 같은 분기 두 번째 공식 발표(2026 실제: Q2 07-23 속보 · 09-08 잠정, 값은 0.6 그대로)
+    prev = _gdp("2026Q2", 0.6, kind="속보", rel=["2026-07-23"])
+    d = _gdp("2026Q2", 0.6, rel=["2026-07-23", "2026-09-08"])
+    fl.tag_gdp_stage(d, prev, NOON)
+    leaf = d["economicIndicators"]["kr"]["gdp_kr"]
+    assert leaf["kind"] == "잠정" and "revised_from" not in leaf
+    d2 = _gdp("2026Q2", 0.6, rel=["2026-07-23", "2026-09-08"])
+    fl.tag_gdp_stage(d2, d, NOON)
+    assert d2["economicIndicators"]["kr"]["gdp_kr"]["kind"] == "잠정"                 # 잇는다
+    # 값이 바뀌면(수정) 공식 기록이 아직 없어도 잠정 + 속보와의 차이
+    prev = _gdp("2026Q3", 1.0, kind="속보", rel=["2026-10-27"])
+    d = _gdp("2026Q3", 1.1, rel=["2026-10-27"])
+    fl.apply_all(d, prev, now=NIGHT, get=_get({}), log=lambda *_: None, send=_Send())
+    leaf = d["economicIndicators"]["kr"]["gdp_kr"]
+    assert leaf["kind"] == "잠정" and leaf["revised_from"]["kind"] == "속보" and leaf["revised_from"]["diff"] == 0.1
+    assert leaf["revisions"][0]["from"] == 1.0                                       # 수정치 기록도 남는다
+
+
+def test_gdp_gap_in_official_history_not_counted_as_preliminary():
+    # 2025-Q4 는 공식 기록에 잠정(03-10) 한 줄뿐 — 첫 등장 기록이 없으면 꼬리표 없이 둔다
+    d = _gdp("2025Q4", -0.2, rel=["2026-03-10"])
+    assert fl.tag_gdp_stage(d, _gdp("2025Q4", -0.2), NOON) == 0
+
+
+# ── 이어 쓰기 표식 — 판정표가 읽는 형식(preserved_reason · preserved) ────────────────────
+def test_carry_markers_read_by_health_table():
+    import datetime as _dt
+    import data_sla
+    d = {"stockNews": {"asOf": "2026-12-03T19:00:00+09:00", "items": {}, "preserved_reason": "carry"},
+         "climate": {"enso": {"as_of": "2026-11-25", "phase": "x", "preserved_reason": "lane"}},
+         "marketHalts": {"asOf": "2026-12-04T09:00:00+09:00", "active": [], "history": [], "preserved": True}}
+    h = data_sla.build_health(d, today=_dt.date(2026, 12, 4), now=NOON, probe={}, prev_items={})
+    it = {i["path"]: i for i in h["items"]}
+    assert it["stockNews"]["state"] == "ok" and it["stockNews"]["carryLabel"].startswith("이어 씀")
+    assert it["climate.enso"]["state"] == "ok" and it["climate.enso"]["carryLabel"].startswith("이어 씀")
+    assert it["marketHalts"]["state"] == "preserved"

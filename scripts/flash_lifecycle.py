@@ -1,4 +1,4 @@
-"""8단계 — 장중 시장 폭, 속보·잠정 → 확정 교체 기록, 수정치 추적, 한 카드 두 기간 표식.
+"""8단계 — 장중 시장 폭, 속보·잠정 → 확정 교체 기록, 수정치 추적, 한 카드 두 기간 표식, 두 원천 대조(규칙 4), 한국 GDP 속보·잠정.
 
 보수적 채택 규칙(BUILD_SPEC 3절)을 지킨다: 장중 집계는 알림 문턱에 쓰지 않고(별도 최상위 칸 marketBreadthIntraday,
 알림 판정은 읽지 않는다), 거래소 확정이 오면 버리고, 범위 가드를 넘으면 거부한다. 모든 fetch_* 는 실패하면 None.
@@ -17,6 +17,10 @@ FLASH_KINDS = ("속보", "잠정")      # 확정이 오면 교체하고 차이�
 REVISION_CAP = 5
 REVISION_KEEP_DAYS = 90
 REVISION_REL_LIMIT = 0.2    # 같은 기간 값이 20% 넘게 바뀌면 수정이 아니라 기준 개편·단위 변경으로 보고 기록하지 않는다
+CROSS_LIMIT = {"price": 0.1, "amount": 0.5}   # 규칙 4 한도 — 물가 0.1(율은 %p, 지수는 같은 달 수준 차 %), 금액 0.5%
+CROSS_STATE = "sourceCross"                   # diagnostics 안 칸 — (잎, 기간)당 #시스템 알림 1회(kindRead 와 같은 방식)
+# 한국 GDP 는 한 분기를 속보 → 잠정 두 번 낸다. (나라, 잎, 공식 발표 기록 열쇠 = consensus.OFFICIAL_MAP)
+GDP_STAGE = (("kr", "gdp_kr", "kr_gdp_qoq"),)
 
 
 def in_krx_hours(now):
@@ -138,6 +142,145 @@ def keep_newer_periods(data, prev, now=None):
     return kept
 
 
+# ── 규칙 4 — 두 원천 대조 ─────────────────────────────────────────────────────
+def cross_pair(leaf, alt):
+    """잎과 같은 런에 받은 다른 원천(alt) 한 쌍 → (기간, 잎 값, 다른 원천 값, 차이, 한도) 또는 None(견줄 것 없음 — 조용히 통과).
+    같은 기간 + 같은 종류만: 잎의 원천이 alt 가 견주려던 원천(against)이어야 하고, 꼬리표 달린 큰 숫자 기간(속보 · 잠정)과
+    진행 중인 달(partial), 일별 값(월평균 노드 위 일별 끝 값)은 확정 원천과 견주지 않는다. 비교 기간 = 둘 다 가진 가장 새 기간."""
+    if (not isinstance(leaf, dict) or leaf.get("source") != alt.get("against") or leaf.get("partial")
+            or leaf.get("kind") == "일별" or "monthly_avg" in leaf or alt.get("kind") not in (None, "확정")):
+        return None
+    lh, ah = leaf.get("history") or {}, alt.get("history") or {}
+    if not isinstance(lh, dict) or not isinstance(ah, dict):
+        return None
+    skip = leaf.get("period") if leaf.get("kind") else None
+    common = [k for k in lh if k in ah and k != skip and _num(lh[k]) is not None and _num(ah[k]) is not None]
+    if not common:
+        return None
+    per = max(common)
+    a, b = _num(lh[per]), _num(ah[per])
+    if alt.get("scale") == "rate":
+        diff = abs(a - b)                       # 율끼리 = %p
+    elif b:
+        diff = abs(a / b - 1) * 100             # 지수 수준 · 금액 = 상대 %
+    else:
+        return None
+    return per, a, b, round(diff, 4), CROSS_LIMIT[alt.get("family") or "price"]   # 부동소수 끝자리로 한도에 걸리지 않게 반올림 뒤 비교
+
+
+def _system(msg, title):
+    try:
+        import notify_discord
+        return bool(notify_discord.system(msg, title=title))
+    except Exception:
+        return False
+
+
+def cross_check(data, prev, alts, now=None, log=print, send=None):
+    """보수적 규칙 4 — 같은 런에 두 원천을 모두 받은 잎만 같은 기간 값을 견준다. 한도를 넘으면 직전 빌드 잎을 그대로 잇고
+    (앞 값 유지) #시스템에 알린다. 같은 (잎, 기간)은 한 번만 알리고, 다시 맞으면 「회복」 한 줄. 상태는 diagnostics.sourceCross
+    (새 자료 파일 없음). alts = 수집 쪽이 덮기 전에 남긴 다른 원천 [{cc, name, against, source, family, scale, kind, history}].
+    이번 런에 견줄 쌍이 없으면(매시 런은 거시를 건너뛴다) 아무것도 판정하지 않고 직전 상태를 잇는다. → 앞 값을 유지한 잎 목록."""
+    now = now or datetime.now(KST)
+    at = now.astimezone(KST).isoformat(timespec="minutes")
+    send = send or _system
+    ei = data.setdefault("economicIndicators", {})
+    pei = (prev or {}).get("economicIndicators") or {}
+    cutoff = (now - timedelta(days=REVISION_KEEP_DAYS)).astimezone(KST).isoformat(timespec="minutes")
+    st = {k: v for k, v in ((((prev or {}).get("diagnostics") or {}).get(CROSS_STATE)) or {}).items()
+          if isinstance(v, dict) and str(v.get("at") or "") >= cutoff}
+    held = []
+    for alt in alts or []:
+        cc, name = alt.get("cc"), alt.get("name")
+        key = "%s.%s" % (cc, name)
+        leaf = (ei.get(cc) or {}).get(name)
+        r = cross_pair(leaf, alt)
+        if r is None:
+            continue
+        per, a, b, diff, lim = r
+        unit = "%p" if alt.get("scale") == "rate" else "%"
+        rec = st.get(key)
+        if diff <= lim:
+            if rec and rec.get("alertedAt"):
+                send("%s %s 두 원천이 다시 맞음 (%s %s, %s %s)" % (key, per[:7], leaf.get("source"), a, alt.get("source"), b),
+                     "✅ 회복")
+            st.pop(key, None)
+            continue
+        p = (pei.get(cc) or {}).get(name)
+        if isinstance(p, dict) and "value" in p:
+            ei[cc][name] = p
+            held.append(key)
+        if not rec or rec.get("period") != per:
+            rec = {"period": per, "since": at}
+        rec.update({"a": a, "b": b, "srcA": leaf.get("source"), "srcB": alt.get("source"), "diff": diff,
+                    "limit": lim, "unit": unit, "at": at, "held": key in held})
+        log("[규칙4] %s %s 두 원천 차이 %s%s > 한도 %s%s (%s %s, %s %s)%s" % (
+            key, per[:7], diff, unit, lim, unit, rec["srcA"], a, rec["srcB"], b, " — 직전 값 유지" if key in held else ""))
+        if not rec.get("alertedAt") and send(
+                "%s %s 같은 기간 값이 두 원천에서 다름: %s %s, %s %s (차이 %s%s, 한도 %s%s). %s" % (
+                    key, per[:7], rec["srcA"], a, rec["srcB"], b, diff, unit, lim, unit,
+                    "직전 값을 유지합니다." if key in held else "직전 값이 없어 새 값을 둡니다."),
+                "⚙️ 두 원천 대조 어긋남"):
+            rec["alertedAt"] = at
+        st[key] = rec
+    if st:
+        data.setdefault("diagnostics", {})[CROSS_STATE] = st
+    return held
+
+
+# ── 한국 GDP 속보 → 잠정 ─────────────────────────────────────────────────────
+def _official_releases(data, key, ref):
+    """공식 발표 기록(economicCalendar.officialHistory)에서 그 분기(ref)로 매겨지는 발표일 목록(오름차순).
+    발표일 → 기준 분기 규칙은 read_values.ref_of_release(발표 10일 전까지 끝난 마지막 분기)를 그대로 쓴다 — 발표일을 코드에 적지 않는다."""
+    import read_values
+    rows = ((((data.get("economicCalendar") or {}).get("officialHistory") or {}).get("series") or {}).get(key)) or []
+    out = []
+    for o in rows:
+        try:
+            if read_values.ref_of_release(o["q"], "Q", 0, "South Korea", key) == ref:
+                out.append(str(o["q"])[:10])
+        except (KeyError, TypeError, ValueError):
+            continue
+    return sorted(out)
+
+
+def tag_gdp_stage(data, prev, now=None):
+    """한국 GDP 잎에 kind 속보 · 잠정을 단다(ECOS 는 발표 단계를 주지 않는다). 발표일을 적어 두지 않고 확인 가능한 신호만 쓴다:
+    - 잠정: 공식 발표 기록에 같은 분기 발표가 두 번 이상 있음(두 번째 = 잠정) · 같은 기간 값이 바뀜(수정) · 직전이 이미 잠정.
+    - 속보: 같은 원천에서 새 분기가 처음 나타남 · 직전이 속보이고 신호 없음.
+    - 그 밖(첫 등장 기록이 없는 분기, 직전 빌드 없음): 꼬리표 없음.
+    속보 → 잠정에서 값이 바뀌었으면 revised_from{kind 속보}. track_lifecycle 앞에서 돌아야 한다 — ECOS 가 매 런 꼬리표 없는 새 잎을
+    만들어, 그대로 두면 직전 속보와 견줘 「확정 교체(차이 0)」로 잘못 기록한다. → 꼬리표를 단 잎 수."""
+    import read_values
+    at = (now or datetime.now(KST)).astimezone(KST).isoformat(timespec="minutes")
+    n = 0
+    for cc, name, key in GDP_STAGE:
+        leaf = ((data.get("economicIndicators") or {}).get(cc) or {}).get(name)
+        p = ((((prev or {}).get("economicIndicators") or {}).get(cc)) or {}).get(name)
+        if not isinstance(leaf, dict) or "value" not in leaf:
+            continue
+        ref = read_values.ref_of_key(leaf.get("period") or "", "Q")
+        pref = read_values.ref_of_key(p.get("period") or "", "Q") if isinstance(p, dict) else None
+        if not ref:
+            continue
+        src_same = isinstance(p, dict) and p.get("source") == leaf.get("source")
+        same = src_same and pref == ref
+        pk = p.get("kind") if same else None
+        a, b = (_num(p.get("value")), _num(leaf.get("value"))) if same else (None, None)
+        changed = a is not None and b is not None and a != b
+        if len(_official_releases(data, key, ref)) >= 2 or changed or pk == "잠정":
+            kind = "잠정"
+        elif (src_same and pref and pref < ref) or pk == "속보":
+            kind = "속보"
+        else:
+            continue
+        leaf["kind"] = kind
+        if kind == "잠정" and pk == "속보" and changed and _rel_ok(a, b) and "revised_from" not in leaf:
+            leaf["revised_from"] = {"kind": "속보", "value": p["value"], "diff": round(b - a, 4), "at": at}
+        n += 1
+    return n
+
+
 def track_lifecycle(data, prev, now=None):
     """직전 빌드(prev)와 비교해 잎마다 (1) 속보·잠정 → 확정 교체 시 revised_from, (2) 같은 기간 값 변경 시 revisions 를 남긴다.
     원천(source)이 바뀐 잎은 비교하지 않는다(기준 개편 오인 방지). 바뀐 잎 수를 돌려준다."""
@@ -189,10 +332,14 @@ def flag_chart_gaps(data):
     return n
 
 
-def apply_all(data, prev, now=None, get=requests.get, log=print):
-    """fetch_data.main 이 거시 병합이 끝난 뒤 한 번 부른다. 각 단계는 독립이며 실패해도 기존 값을 건드리지 않는다."""
+def apply_all(data, prev, now=None, get=requests.get, log=print, alts=None, send=None):
+    """fetch_data.main 이 거시 병합이 끝난 뒤 한 번 부른다. 각 단계는 독립이며 실패해도 기존 값을 건드리지 않는다.
+    차례: 기간 되돌림 막기 → 두 원천 대조(앞 값 유지) → GDP 단계 꼬리표 → … → 속보·수정 추적. 앞 두 단계가 직전 잎을 되살리므로
+    추적보다 먼저 돌아야 되살린(거부한) 값이 수정 기록에 들어가지 않는다. alts = direct_sources.apply_all 이 돌려준 다른 원천."""
     for fn, label in ((lambda: [log(f"[8단계] 기간 되돌림 막음(직전 잎 유지): {k}") for k in keep_newer_periods(data, prev, now)],
                        "기간 되돌림 막기"),
+                      (lambda: cross_check(data, prev, alts, now, log, send), "두 원천 대조"),
+                      (lambda: tag_gdp_stage(data, prev, now), "GDP 속보·잠정"),
                       (lambda: apply_intraday_breadth(data, now, get, log), "장중 시장 폭"),
                       (lambda: track_lifecycle(data, prev, now), "속보·수정 추적"),
                       (lambda: flag_chart_gaps(data), "두 기간 표식")):

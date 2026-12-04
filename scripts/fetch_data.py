@@ -3203,6 +3203,46 @@ def _merge_toss_yield_curve(kr_block, toss_kr):
     return base
 
 
+YC_CARRY_MAX_DAYS = 30   # 이 날수보다 오래 못 받은 만기는 더 잇지 않는다(없어진 만기가 좀비로 남지 않게)
+
+
+def _carry_curve_tenors(blk, prev_blk, now=None):
+    """만기 일부만 받은 곡선 — 못 받은 만기만 직전 빌드 값을 잇는다(제자리 수정, 이은 만기 목록 반환).
+
+    왜: 2026-12-04 13:10 KST 한 런에서 ECB 5Y·7Y·10Y·20Y 만 실패했는데 곡선을 통째로 덮어
+    yieldCurve.eu 에서 10Y 가 사라졌다(eu10y 「자료 없음」, 지표 레지스트리 시험 실패).
+    이은 만기 series 엔 preserved · preservedAt(처음 못 받은 시각 유지), 곡선 블록엔
+    preserved_reason "tenor" — 판정표가 「이어 씀(n시간)」으로 읽고, 곡선 기준일은 가장 오래된
+    만기 날짜라 오래 이으면 지연으로 드러난다. 이번 런에 받은 만기는 건드리지 않는다.
+    """
+    if not isinstance(blk, dict) or not isinstance(prev_blk, dict):
+        return []
+    now = now or datetime.now(KST)
+    got = {s.get("tenor") for s in (blk.get("series") or []) if isinstance(s, dict)}
+    carried = []
+    for ps in prev_blk.get("series") or []:
+        t = ps.get("tenor") if isinstance(ps, dict) else None
+        if t not in _YC_TERMS or t in got or not ps.get("data"):
+            continue
+        try:
+            last = datetime.strptime(str(ps["data"][-1]["date"])[:10], "%Y-%m-%d").date()
+        except (KeyError, TypeError, ValueError, IndexError):
+            continue
+        if (now.date() - last).days > YC_CARRY_MAX_DAYS:
+            continue
+        i = _YC_TERMS.index(t)
+        blk.setdefault("series", []).append(_mark_preserved(ps))
+        for k in ("current", "prev_month"):
+            cur, pv = blk.get(k), prev_blk.get(k)
+            if (isinstance(cur, list) and isinstance(pv, list) and len(cur) == len(pv) == len(_YC_TERMS)
+                    and cur[i] is None):
+                cur[i] = pv[i]
+        carried.append(t)
+    if carried:
+        blk["preserved_reason"] = "tenor"
+    return carried
+
+
 # 미국 주(State) 코드 — FHFA 주별 주택가격지수(FRED {XX}STHPI) 조회용. DC 포함 51개.
 _US_STATE_CODES = [
     "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
@@ -7946,9 +7986,10 @@ def build_data():
             data["corpEvents"] = _mark_preserved(prev["corpEvents"])
     # 종목 「왜 움직였나」(계약 C4) — 만드는 곳은 이 뒤의 scripts/stock_reasons.py(장 서는 날 08~20시 풀 런)다. 여기서는 잇기만 한다:
     # 안 이으면 20시 뒤 · 휴장일 풀 런마다 키가 사라진다. 묶음(home.reasons)은 at 이 오늘인 것만 싣는다.
+    # 이어 씀 표식 preserved_reason(설계상 잇기 — 실패 아님, 판정표가 「이어 씀(n시간)」으로 보인다). stock_reasons.py 가 새로 만들면 블록째 바뀌어 표식이 빠진다.
     for _k in ("stockNews", "stockReasons"):
         if isinstance((prev or {}).get(_k), dict):
-            data[_k] = prev[_k]
+            data[_k] = dict(prev[_k], preserved_reason="carry")
 
     # ── 해상 운임지수(운송): SCFI/CCFI/BDI 등 — 네이버 시장지표 best-effort ──
     # 실패 시 직전 빌드의 freight 를 보존(있으면) → 일시 실패에도 마지막 값 유지.
@@ -8468,10 +8509,19 @@ def build_data():
             }
             log(f"[YC-jp] 일본 10Y={_jp_cur[_YC_TERMS.index('10Y')]} (월별 폴백)")
 
+    # 만기 일부만 받은 곡선은 못 받은 만기만 직전 값으로 잇는다(통째 덮기 금지 — _carry_curve_tenors).
+    # 일본은 mer_series.json 이 만기별로 쌓아 두는 파일이라 한 런 실패로 만기가 빠지지 않아 뺀다.
+    for _cc in ("us", "kr", "eu", "uk"):
+        _got = _carry_curve_tenors(data["yieldCurve"].get(_cc),
+                                   ((prev or {}).get("yieldCurve") or {}).get(_cc))
+        if _got:
+            log(f"[YC-{_cc}] 이번 런에 못 받은 만기 {_got} — 직전 값 이어 씀")
+
     # ── 직접 원천(3·5단계): Eurostat HICP · 일별 금리 카드 · EFFR · TGA · 관세청 수출 ──
     # ECOS 수출 노드(exports_kr)가 채워진 뒤에 얹어야 한다(관세청 잠정은 확정 노드 위에 얹힌다).
+    _alts = []      # 덮기 전 다른 원천(규칙 4 두 원천 대조) — 아래 flash_lifecycle.apply_all 이 견준다
     try:
-        direct_sources.apply_all(data, prev, _macro, log=log, service_key=DATA_GO_KR_API_KEY)
+        _alts = direct_sources.apply_all(data, prev, _macro, log=log, service_key=DATA_GO_KR_API_KEY) or []
     except Exception as _e:
         log(f"[직접원천] 오류(기존 값 유지): {_e}")
 
@@ -9030,7 +9080,7 @@ def build_data():
         log(f"[history-acc] 오류 (무시): {e}")
 
     # ── 8단계: 장중 시장 폭 · 속보→확정 교체 기록 · 수정치 · 한 카드 두 기간 표식 ──
-    flash_lifecycle.apply_all(data, prev, now=now, log=log)
+    flash_lifecycle.apply_all(data, prev, now=now, log=log, alts=_alts)
 
     # ── 단종/초장기 지연 PMI 정리 (preserve 부활 차단) ─────────────────
     # fetch_pmi_indicators 가 단종 시리즈(일본/중국 CLI 등, 400일+ 지연)를 폐기해도,
@@ -10939,7 +10989,11 @@ if __name__ == "__main__":
                 if isinstance(_prev.get("climate"), dict):
                     d["climate"] = _prev["climate"]
                     if isinstance(d["climate"].get("enso"), dict):      # 통째 복사 — 이어 씀 표식(판정표 climate.enso)
-                        d["climate"] = dict(d["climate"], enso=_mark_preserved(d["climate"]["enso"]))
+                        # 일일 런이 못 받은 것 = 미수집(preserved), 매시 런의 복사 = 설계상 잇기(lane — 판정표 「이어 씀」, 보존 아님).
+                        # 직전이 이미 미수집이면 그 표식을 매시 런이 지우지 않는다.
+                        _e0 = d["climate"]["enso"]
+                        d["climate"] = dict(d["climate"], enso=_mark_preserved(
+                            _e0, None if (_is_daily or _e0.get("preserved")) else "lane"))
             except (OSError, ValueError):
                 pass
         # 🌊 기후→경제 영향 매핑(IMF WP/15/89, 2015) — 실측 enso 국면에서 파생.
@@ -10961,7 +11015,7 @@ if __name__ == "__main__":
         print(f"[halts] 감지 skipped: {_e}")
         _prev_mh = (_load_prev_data("data.json") or {}).get("marketHalts")
         if isinstance(_prev_mh, dict):
-            d["marketHalts"] = _prev_mh
+            d["marketHalts"] = _mark_preserved(_prev_mh)     # 감지 실패 — 직전 블록을 잇되 판정표가 보존으로 센다
     # 📚 이력 분리(A14) — 모든 preserve/merge·끝점 동기화가 끝난 뒤, 직렬화 직전.
     # data.json 엔 계열마다 끝 HISTORY_TAIL점, 5년 전체는 history.json(일일 런에서만 재작성).
     split_history(d, _load_prev_data("data.json"),
