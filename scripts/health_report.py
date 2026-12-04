@@ -18,7 +18,9 @@ STATE = os.path.join(ROOT, "scripts", "health_report_state.json")
 # 왜: 판정표 상태는 ok·stale·preserved·missing·failed·unknown·suspect(범위 밖) — 목록에 없는 상태가 나오면
 #   next() 가 StopIteration 으로 죽는다(2026-09-30 첫 실행 실측: suspect 누락). 마지막 항목이 나머지를 받는다.
 LABELS = [("정상", ("ok",)), ("지연", ("stale",)), ("보존", ("preserved",)),
-          ("미확보", ("missing",)), ("검증 필요", ("suspect", "failed", "unknown"))]
+          ("미확보", ("missing",)),
+          ("원천보다 늦음", ("behind",)), ("두 기간 섞임", ("mixed",)), ("되돌아감", ("reverted",)),
+          ("검증 필요", ("suspect", "failed", "unknown"))]
 MAX_ITEMS = 15
 
 
@@ -48,7 +50,9 @@ def collect(data, toss_snap=None):
     bad = [i for i in items if i.get("state") not in ok_states]
     diag = data.get("diagnostics") or {}
     src = []
-    for host, s in (diag.get("sourceStatus") or {}).items():
+    # 야후(수집 중 직접 셈) · 나스닥 일정 · KIND · 업비트 등은 원천 탐침(source_probe.json)의 하루 1회 호출 결과를 합친다
+    probe_tally = (_load(os.path.join(ROOT, "source_probe.json"), {}) or {}).get("tally") or {}
+    for host, s in {**probe_tally, **(diag.get("sourceStatus") or {})}.items():
         calls, fails = s.get("calls") or 0, s.get("fails") or 0
         if fails:
             src.append({"host": host, "calls": calls, "fails": fails,
@@ -73,6 +77,8 @@ def collect(data, toss_snap=None):
         "gaps": gaps, "episodes": episodes, "lane": lane,
         "sources": src, "hasSourceStatus": "sourceStatus" in diag,
         "crossRate": rate, "crossChecked": chk, "crossMismatch": mis,
+        "spotWithin": ((data.get("dataHealth") or {}).get("summary") or {}).get("spotWithin"),
+        "srcEqual": ((data.get("dataHealth") or {}).get("summary") or {}).get("srcEqual"),
         "fxDiffPct": fx.get("diffPct"),
         "toss": {"state": t.get("state"), "host": snap.get("host"),
                  "generatedAt": snap.get("generatedAt") or t.get("generatedAt")},
@@ -134,6 +140,11 @@ def build_text(cur, dif, month):
                  + (" · 발표 깨움 런" if lane.get("releaseWake") else ""))
     else:
         L.append("- 기록 없음")
+    L.append("")
+    L.append("■ 기준 안 비율")
+    sw, se = cur.get("spotWithin") or {}, cur.get("srcEqual") or {}
+    L.append("- 현재가 기준 안 : " + (f"{sw['pct']}% ({sw['within']}/{sw['judged']}, 열린 장만)" if sw.get("pct") is not None else "판정할 열린 장 없음"))
+    L.append("- 원천 최신과 같은 잎 : " + (f"{se['pct']}% ({se['equal']}/{se['probed']})" if se.get("pct") is not None else "탐침 결과 없음"))
     L.append("")
     L.append("■ 교차검증")
     if cur["crossRate"] is None:
