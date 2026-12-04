@@ -114,7 +114,7 @@ function BreadthRow({ name, b }: { name: string; b?: Breadth }) {
   const w = (x = 0) => `${(x / total) * 100}%`
   return (
     <li className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-baseline gap-x-2 text-13">
+      <div className="flex flex-wrap items-baseline gap-x-2 text-14">
         <span className="font-bold text-ink-1">{name}</span>
         <span className="num text-up">상승 {fmtNumber(b.up)}</span>
         <span className="num text-down">하락 {fmtNumber(b.down)}</span>
@@ -174,15 +174,15 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
       {ce?.items.length ? <More rows={ce.items.slice(0, 10)} name="배당·실적 일정">{shown => (
         <ul className="m-0 p-0 list-none">
           {shown.map((e, i) => (
-            <li key={`${e.code}-${e.date}-${e.kind}-${i}`} className="py-1.5 border-b border-line last:border-b-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-13">
+            <li key={`${e.code}-${e.date}-${e.kind}-${i}`} className="py-2.5 border-b border-line last:border-b-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-14">
                 <Pill tone="o">{CORP_KIND[e.kind ?? ''] ?? '공시'}</Pill>
-                <span className="num text-13 text-ink-3">{shortDate(e.date)}</span>
+                <span className="num text-14 text-ink-3">{shortDate(e.date)}</span>
                 <span className="font-bold text-ink-1">{e.name ?? e.code}</span>
                 {e.title && <span className="text-ink-2">{e.title}</span>}
               </div>
               {(e.detail || e.rcpNo) && (
-                <p className="m-0 mt-0.5 text-13 text-ink-3">
+                <p className="m-0 mt-0.5 text-14 text-ink-3">
                   {e.detail}{e.detail && e.rcpNo ? ' · ' : ''}
                   {e.rcpNo && <a href={dartUrl(e.rcpNo)} target="_blank" rel="noopener noreferrer" className="text-ink-2 hover:text-ink-1">원문</a>}
                 </p>
@@ -275,14 +275,14 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
       const h = vw?.halts
       return (
         <Panel className={cls} title="매매중단" asOf={h?.asOf} state={h?.state} fold={!primary}>
-          <p className="m-0 mb-2 text-13 text-ink-2">{h?.active?.length ? `지금 발동 ${h.active.length}건` : '지금 발동 중인 매매중단은 없습니다.'}</p>
+          <p className="m-0 mb-2 text-14 text-ink-2">{h?.active?.length ? `지금 발동 ${h.active.length}건` : '지금 발동 중인 매매중단은 없습니다.'}</p>
           {[...(h?.active ?? []), ...(h?.recent ?? [])].length ? (
             <ul className="m-0 p-0 list-none">
               {[...(h?.active ?? []), ...(h?.recent ?? [])].map((x, i) => (
-                <li key={`${x.id}-${i}`} className="flex flex-wrap items-baseline gap-x-2 py-1.5 border-b border-line last:border-b-0 text-13">
-                  <span className="num text-13 text-ink-3">{x.triggeredAt ? mdHm(x.triggeredAt) : '—'}</span>
+                <li key={`${x.id}-${i}`} className="flex flex-wrap items-baseline gap-x-2 py-2.5 border-b border-line last:border-b-0 text-14">
+                  <span className="num text-14 text-ink-3">{x.triggeredAt ? mdHm(x.triggeredAt) : '—'}</span>
                   <span className="text-ink-1">{x.market} {HALT_TYPE[x.type] ?? x.type}{x.stage ? ` ${x.stage}단계` : ''}</span>
-                  {x.reason && <span className="text-13 text-ink-2">{x.reason}</span>}
+                  {x.reason && <span className="text-14 text-ink-2">{x.reason}</span>}
                 </li>
               ))}
             </ul>
