@@ -156,7 +156,7 @@ check('처음이라 곧바로 갱신(alarm ≈ 지금 + 0.2초)', st.alarm - clo
 check('storage 를 매 요청 부르지 않는다(getAlarm 은 메모리)', (await hub.fetch(req('005930,000660')), st.setAlarms.length), 1);
 calls.length = 0;
 await hub.alarm();
-check('한 번 갱신 하위 요청 ≤ 12(국내 · 미국 지수 2 + 종목 1 + 업비트 1 + Yahoo 7)', calls.length, 11);
+check('한 번 갱신 하위 요청 ≤ 19(국내 · 미국 지수 2 + 종목 1 + 업비트 1 + Yahoo 14)', calls.length, 18);
 check('다음 alarm = 15초(시청자 있음)', st.alarm - clock, LIVE_FAST_MS);
 r = await hub.fetch(req('005930,000660'));
 j = await r.json();
