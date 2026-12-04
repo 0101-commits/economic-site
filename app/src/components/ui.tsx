@@ -421,7 +421,7 @@ export function GridCells({ items, to, onSelect, selected, label }: {
               {breadth ? `${it.up}/${it.down}` : fmtNumber(v, it.decimals)}{unit && !breadth && <span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span>}
             </span>
             <span className={`block num text-13 font-medium ${breadth ? 'text-ink-2' : DIR_TEXT[dir]}`}>
-              {breadth ? `보합 ${it.flat ?? '—'}` : chg != null ? fmtChange(chg, it.changePct, it.decimals) : it.changePct != null ? fmtPct(it.changePct) : ' '}
+              {breadth ? `보합 ${it.flat ?? '—'}` : chg != null ? fmtChange(chg, it.changePct, it.decimals) : it.changePct != null ? fmtPct(it.changePct) : ''}
             </span>
             <span className="block leading-4"><AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} srcAt={it.srcAt} live={it.liveBadge} size={10} /></span>
           </>
