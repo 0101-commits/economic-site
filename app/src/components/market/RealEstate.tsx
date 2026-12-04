@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import type { StripItem } from '../../lib/bundle'
 import { fmtChange, fmtNumber, scaled, shortDate, slicePeriods, type PeriodKey, type Pt } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
-import { AsOfBadge, NumBlock, SegBar } from '../ui'
+import { AsOfBadge, NumBlock, SegBar, CELL, CELL_LINE, CELL_NAME, CELL_SUB, CELL_VALUE } from '../ui'
 import { DivergingBars, Heatmap, LineChart } from '../charts'
 import { Panel, RankTable, StripCard, type Col } from '../panels'
 import { BigChart, ChangeText, counted, Empty, MarketGrid, poolOf, type Block, type BodyProps } from './parts'
@@ -104,12 +104,15 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
         <Panel className={cls} title="공급 4종">
           <ul className="m-0 p-0 list-none">
             {METRIC_IDS.supply.map(id => kr(id)).filter((x): x is StripItem => !!x).map(it => (
-              <li key={it.id} className="flex flex-wrap items-baseline justify-between gap-x-3 py-1.5 border-b border-line last:border-b-0">
-                <span className="text-13 text-ink-1">{it.short || it.label}</span>
-                <span className="flex items-baseline gap-2">
-                  <span className="num text-15 font-bold text-ink-1">{fmtNumber(scaled(it.value, it.scale), 0)}</span>
-                  <ChangeText chg={it.change} pct={it.changePct} />
-                  <AsOfBadge asOf={it.asOf} state={it.state} />
+              // 목록 셀 값(ui.tsx CELL): 이름 17/500 → 기준 13, 값 17/700 → 등락 13 오른쪽
+              <li key={it.id} className={`${CELL} justify-between ${CELL_LINE}`}>
+                <span className="min-w-0">
+                  <span className={CELL_NAME}>{it.short || it.label}</span>
+                  <span className={CELL_SUB}><AsOfBadge asOf={it.asOf} state={it.state} size={13} /></span>
+                </span>
+                <span className="shrink-0 text-right">
+                  <span className={CELL_VALUE}>{fmtNumber(scaled(it.value, it.scale), 0)}</span>
+                  <span className="block leading-[18px]"><ChangeText chg={it.change} pct={it.changePct} /></span>
                 </span>
               </li>
             ))}

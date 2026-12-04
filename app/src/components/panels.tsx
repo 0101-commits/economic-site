@@ -4,7 +4,7 @@ import { CalcTag } from './market/read'
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { ChevronDown, Star, type LucideIcon } from 'lucide-react'
-import { AsOfBadge, BottomSheet, Boundary, Card } from './ui'
+import { AsOfBadge, BottomSheet, Boundary, Card, CELL, CELL_AVATAR, CELL_CHG, CELL_NAME, CELL_RANK, CELL_SUB, CELL_VALUE, initialOf } from './ui'
 import { Sparkline } from './charts'
 import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, staleHours } from '../lib/format'
 import { shownUnit, useBundleRev, type StripItem } from '../lib/bundle'
@@ -23,7 +23,7 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
  * 본문은 칸막이(ui.tsx Boundary) 안에 있다 — 본문이 그리다 오류를 내도 머리와 다른 패널은 남는다(과제 10).
  */
 /** id = 앵커(scrollIntoView 대상), top · flush = Card 와 같다(첫 구역 · 위 띠 없음). */
-export function Panel({ id: anchor, top, flush, title, icon: Icon, unit, source, asOf, state, liveUntil, srcAt, tools, fold, className = '', children }: {
+export function Panel({ id: anchor, top, flush, title, icon: Icon, unit, source, sourceBelow, asOf, state, liveUntil, srcAt, tools, fold, className = '', children }: {
   id?: string
   top?: boolean
   flush?: boolean
@@ -31,6 +31,8 @@ export function Panel({ id: anchor, top, flush, title, icon: Icon, unit, source,
   icon?: LucideIcon
   unit?: string
   source?: ReactNode
+  /** 폰에서 출처를 제목 줄 대신 구역 아래에 */
+  sourceBelow?: boolean
   asOf?: string | null
   state?: string
   liveUntil?: string | null
@@ -43,19 +45,24 @@ export function Panel({ id: anchor, top, flush, title, icon: Icon, unit, source,
   const id = foldId(useLocation().pathname, typeof title === 'string' ? title : '')
   const [open, setOpen] = useState(() => !fold || !isFolded(id))
   const rev = useBundleRev()   // 새 묶음이 오면 오류 칸도 다시 그려 본다
-  const body = <Boundary where={id} resetKey={String(rev)}>{children}</Boundary>
+
+  // 머리 = Card 제목 줄과 같은 값: 제목 20/700(PC 18/700) 왼쪽, 단위 · 출처 · 기준 시각은 오른쪽 끝 13/500 ink-3(Card 「더보기 ›」 자리), 접기 화살표는 그 뒤
+  // sourceBelow = 폰에서 출처를 구역 아래 13 ink-3 한 줄로(긴 제목 + 긴 출처가 제목 줄을 두 줄로 넘기는 칸만 — 체결 상위 20 · 52주)
+  const meta = !!(unit || source || asOf || state)
+  const foot = source && sourceBelow ? <p className="pc:hidden m-0 mt-3 text-13 text-ink-3">{source}</p> : null
+  const body = <Boundary where={id} resetKey={String(rev)}>{children}{foot}</Boundary>
   const head = (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${open ? 'mb-3' : ''}`}>
-      <h2 className="m-0 inline-flex items-center gap-1.5 text-20 leading-[26px] tracking-[-0.5px] font-bold text-ink-1 pc:text-18 pc:leading-6">{Icon && <Icon size={18} aria-hidden />}{title}</h2>
-      {(unit || source || asOf || state) && (
-        <span className="flex flex-wrap items-center gap-x-2 text-12 text-ink-3">
+      <h2 className="m-0 min-w-0 inline-flex items-center gap-1.5 text-20 leading-[26px] tracking-[-0.5px] font-bold text-ink-1 pc:text-18 pc:leading-6">{Icon && <Icon size={18} aria-hidden />}{title}</h2>
+      {meta && (
+        <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 text-13 font-medium leading-[19px] text-ink-3">
           {unit && <span>{unit}</span>}
-          {source && <span>{source}</span>}
-          <AsOfBadge asOf={asOf} state={state} liveUntil={liveUntil} srcAt={srcAt} />
+          {source && <span className={sourceBelow ? 'max-pc:hidden' : undefined}>{source}</span>}
+          <AsOfBadge asOf={asOf} state={state} liveUntil={liveUntil} srcAt={srcAt} size={13} />
         </span>
       )}
-      {tools && <div className="ml-auto flex items-center gap-1">{tools}</div>}
-      {fold && <ChevronDown size={16} aria-hidden className={`${tools ? '' : 'ml-auto'} text-ink-3 ${open ? 'rotate-180' : ''}`} />}
+      {tools && <div className={`${meta ? '' : 'ml-auto'} flex items-center gap-1`}>{tools}</div>}
+      {fold && <ChevronDown size={16} aria-hidden className={`${tools || meta ? '' : 'ml-auto'} shrink-0 text-ink-3 ${open ? 'rotate-180' : ''}`} />}
     </div>
   )
   if (!fold) return <Card id={anchor} top={top} flush={flush} className={className}>{head}{body}</Card>
@@ -77,6 +84,8 @@ const isPc = () => matchMedia(PC_MQ).matches
  * 단추 = 폭 꽉 참 52 · r8 · band 바탕 · 17/500(네이버 「더보기」). 그 자리에서 펼치므로 화살표는 아래(›가 아니라 ∨).
  * name = 사용 기록(lib/usage.ts)에 남는 목록 이름, unit = 단추의 셈 단위(카드 격자는 「개」).
  */
+/** 더 보기 단추 값(폭 꽉 참 52 · r8 · band · 17/500, PC 44 · 15) — 시장 폰 「더 보기」(옛 본문 펼치기)도 이 값. */
+export const MORE_BTN = 'w-full inline-flex items-center justify-center gap-1 h-(--h-more) px-4 border-0 rounded-btn bg-band cursor-pointer text-17 font-medium text-ink-1 hover:bg-line pc:h-11 pc:text-15'
 export function More<R>({ rows, children, name = '목록', unit = '행' }: { rows: R[]; children: (shown: R[]) => ReactNode; name?: string; unit?: string }) {
   const pc = useSyncExternalStore(onPcChange, isPc)
   const [all, setAll] = useState(false)
@@ -86,8 +95,7 @@ export function More<R>({ rows, children, name = '목록', unit = '행' }: { row
     <>
       {children(rest ? rows.slice(0, rows.length - rest) : rows)}
       {rest > 0 && (
-        <button type="button" onClick={() => { setAll(true); countUse('more', foldId(pathname, name)) }}
-          className="w-full inline-flex items-center justify-center gap-1 h-(--h-more) mt-2 px-4 border-0 rounded-btn bg-band cursor-pointer text-17 font-medium text-ink-1 hover:bg-line pc:h-11 pc:text-15">
+        <button type="button" onClick={() => { setAll(true); countUse('more', foldId(pathname, name)) }} className={`${MORE_BTN} mt-2`}>
           <span className="num">{rest}</span>{unit} 더 보기<ChevronDown size={18} aria-hidden className="text-ink-3" />
         </button>
       )}
@@ -224,9 +232,11 @@ function cmp(a: unknown, b: unknown): number | null {
  * 행 전체가 마우스 자리이고, 키보드·읽기 도구용으로 이름 칸 내용을 버튼으로 감싼다(핸들러 없이 행으로 버블링).
  * note = 행 아래 회색 한 줄(발견 거래대금의 「왜 움직였나」). 표(768 이상)는 표 폭 전체를 쓰는 둘째 줄로 — 이름 칸 폭을 늘리지 않는다. 폰 목록은 이름 아래 두 줄까지.
  */
-export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selectedKey, note }: {
+export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selectedKey, note, rank }: {
   cols: Col<R>[]; rows: R[]; rowKey: (r: R) => string; lead?: (r: R) => ReactNode; label: string
   onPick?: (r: R) => void; selectedKey?: string | null; note?: (r: R) => ReactNode
+  /** 폰 목록 줄 앞 순위 숫자(1부터 — 순위 목록만) */
+  rank?: boolean
 }) {
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null)
   const [sheet, setSheet] = useState<R | null>(null)
@@ -304,26 +314,30 @@ export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selected
         </table>
       </div>
 
+      {/* 폰 목록 = 목록 셀(ui.tsx CELL — 홈 · 순위 ValueRows 와 같은 값): 순위 숫자(rank) + 첫 글자 원 32 + 이름 17/500 · 둘째 줄 13 + 오른쪽 값 17/700 · 등락 13, 줄 선 없음 */}
       <ul className="md:hidden m-0 p-0 list-none" aria-label={label}>
-        {vis.map(r => {
+        {vis.map((r, i) => {
           const nt = note?.(r)
+          const name = String(text(nameC, r))
           const inner = (
             <>
-              <span className="min-w-0">
-                <span className="block text-17 font-medium leading-[22px] text-ink-1 [overflow-wrap:anywhere]">{text(nameC, r)}</span>
-                {subC && <span className="block num text-13 text-ink-3">{cell(subC, r)}</span>}
-                {nt && <span className="block mt-0.5 text-12 leading-snug text-ink-3 line-clamp-2 [overflow-wrap:anywhere]">{nt}</span>}
+              {rank && <span className={CELL_RANK}>{i + 1}</span>}
+              <span aria-hidden className={CELL_AVATAR}>{initialOf(name)}</span>
+              <span className="min-w-0 flex-1">
+                <span className={`${CELL_NAME} [overflow-wrap:anywhere]`}>{text(nameC, r)}</span>
+                {subC && <span className={`${CELL_SUB} num`}>{cell(subC, r)}</span>}
+                {nt && <span className="block mt-0.5 text-13 leading-[18px] text-ink-3 line-clamp-2 [overflow-wrap:anywhere]">{nt}</span>}
               </span>
-              <span className="shrink-0 self-start text-right">
-                {valueC && <span className="block num text-17 font-bold leading-[22px] text-ink-1">{cell(valueC, r)}</span>}
-                {changeC && <span className="block num text-13">{cell(changeC, r)}</span>}
+              <span className="shrink-0 self-center text-right">
+                {valueC && <span className={CELL_VALUE}>{cell(valueC, r)}</span>}
+                {changeC && <span className={CELL_CHG}>{cell(changeC, r)}</span>}
               </span>
             </>
           )
-          const row = 'flex-1 min-w-0 flex items-center justify-between gap-3 min-h-(--h-row) py-2 text-left'
+          const row = `flex-1 min-w-0 ${CELL} text-left`
           const on = isOn(r)
           return (
-            <li key={rowKey(r)} className={`flex items-center gap-1 border-b border-line last:border-b-0 ${on ? 'bg-ink-3/10' : ''}`}>
+            <li key={rowKey(r)} className={`flex items-center gap-1 ${on ? 'bg-ink-3/10' : ''}`}>
               {lead?.(r)}
               {onPick || rest.length
                 ? <button type="button" onClick={() => (onPick ? onPick(r) : setSheet(r))} aria-pressed={onPick ? on : undefined}

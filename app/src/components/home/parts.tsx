@@ -7,7 +7,7 @@ import type { HomeLens, MoodItem, Sched, StripItem, Trigger } from '../../lib/bu
 import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, shortDate, staleHours } from '../../lib/format'
 import { isStockId } from '../../lib/detail'
 import { hhmm, type FeedRow } from '../../lib/alerts/v2'
-import { AsOfBadge, Pill } from '../ui'
+import { AsOfBadge, initialOf, Pill } from '../ui'
 import { More, WatchStar } from '../panels'
 import { LevelPill } from '../personal/bits'
 import { GlossSheet } from '../detail/Gloss'
@@ -20,8 +20,6 @@ export const MoreLink = ({ to, children, className = '' }: { to: string; childre
   <Link to={to} className={`inline-flex items-center gap-0.5 text-13 font-medium text-ink-3 no-underline hover:text-ink-1 ${className}`}>{children}<ChevronRight size={16} aria-hidden /></Link>
 )
 
-/** 목록 셀 첫 글자 원에 쓸 글자: 로마자 이름은 앞 두 글자(대문자), 그 밖은 첫 글자. */
-const initialOf = (name: string) => (/^[A-Za-z]/.test(name) ? name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() : name.trim().charAt(0))
 
 /** 빈 칸 안내: 굵은 한 줄 + 회색 설명 + 길잡이 링크(토스 빈 화면). */
 export function EmptyNote({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {

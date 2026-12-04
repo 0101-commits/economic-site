@@ -5,6 +5,7 @@ import { fmtNumber, fmtPct, oldestAsOf, range52, slicePeriods, PERIODS, type Per
 import { useViewParam } from '../../lib/useViewParam'
 import { LineChart, Range52 } from '../charts'
 import { Panel, RankTable, type Col } from '../panels'
+import { CELL, CELL_LINE, CELL_NAME, CHIP, CHIP_OFF, CHIP_ON } from '../ui'
 import { BigChart, ChangeText, CurveChart, CurveTable, Empty, EventList, MarketGrid, poolOf, Toc, type Block, type BodyProps, type Curve } from './parts'
 import { rebase } from './calc'
 
@@ -72,14 +73,15 @@ export default function Global({ b, selId, setS }: BodyProps<GlobalBundle>) {
         {sense.length ? (
           <ul className="m-0 p-0 list-none">
             {sense.map(it => (
-              <li key={it.id} className="border-b border-line last:border-b-0">
+              <li key={it.id} className={CELL_LINE}>
+                {/* 목록 셀 값(ui.tsx CELL): 이름 17/500 왼쪽, 값 17/700 + 구간 13 · 등락 13 오른쪽 */}
                 <button type="button" onClick={() => setS(it.id)} aria-pressed={sel?.id === it.id}
-                  className={`w-full flex items-baseline justify-between gap-3 py-2 border-0 bg-transparent text-left cursor-pointer ${sel?.id === it.id ? 'font-bold' : ''}`}>
-                  <span className="text-13 text-ink-1">{it.short || it.label}</span>
+                  className={`w-full ${CELL} justify-between border-0 text-left cursor-pointer ${sel?.id === it.id ? 'bg-ink-3/10' : 'bg-transparent'}`}>
+                  <span className={`${CELL_NAME} min-w-0`}>{it.short || it.label}</span>
                   <span className="shrink-0 text-right">
-                    <span className="num text-15 text-ink-1">{fmtNumber(it.value, it.decimals)}</span>
+                    <span className="num text-17 font-bold leading-[22px] text-ink-1 pc:text-14 pc:font-medium pc:leading-5">{fmtNumber(it.value, it.decimals)}</span>
                     {it.rating && <span className="ml-2 text-13 text-ink-2">{RATING[it.rating.replace('_', ' ')] ?? it.rating}</span>}
-                    <span className="block">
+                    <span className="block leading-[18px]">
                       {it.change == null && moodOf.has(it.id)
                         ? <><span className="mr-1 text-12 text-ink-3">1주</span><ChangeText chg={moodOf.get(it.id)!.change} decimals={Math.max(it.decimals, 2)} /></>
                         : <ChangeText chg={it.change} pct={it.changePct} decimals={it.decimals} />}
@@ -128,12 +130,12 @@ function CompareChart({ compare, lead, ids, name, className }: {
   const [main, ...others] = picked
   return (
     <Panel className={className} title="지수 비교" source="기간 시작 = 100">
-      <div className="flex flex-wrap gap-1 mb-3" role="group" aria-label={`비교할 지수(최대 ${MAX_CMP}개)`}>
+      <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label={`비교할 지수(최대 ${MAX_CMP}개)`}>
         {ids.map(id => {
           const on = picked.includes(id)
           return (
             <button key={id} type="button" aria-pressed={on} onClick={() => toggle(id)} disabled={!on && picked.length >= MAX_CMP}
-              className={`h-8 px-3 rounded-btn text-13 whitespace-nowrap border-0 ${on ? 'bg-ink-1 text-card font-bold' : 'bg-ink-1/6 text-ink-2 hover:text-ink-1 disabled:opacity-50'}`}>
+              className={`${CHIP} ${on ? CHIP_ON : `${CHIP_OFF} disabled:opacity-50`}`}>
               {name(id)}
             </button>
           )

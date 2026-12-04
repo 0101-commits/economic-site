@@ -1,6 +1,6 @@
 // 공통 차트 — 외부 라이브러리 없이 SVG 로 그린다. 색은 토큰 클래스·변수만, 그림자·그라데이션 0.
 // 시장·렌즈·상세 화면이 같이 쓴다. 쓰는 법은 각 부품 위 주석.
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react'
 import { SegBar } from './ui'
 import { changeDir, fmtNumber, fmtPct, heatStep, shortDate, PERIODS, type Dir, type PeriodKey, type Pt } from '../lib/format'
 
@@ -238,17 +238,18 @@ export function Heatmap({ cells, onPick, minCell = 56, label, text = c => fmtPct
 }) {
   const mean = cells.reduce((a, c) => a + (c.weight ?? 0), 0) / (cells.length || 1)
   return (
-    <ul aria-label={label} className="m-0 p-0 list-none grid grid-flow-dense gap-1"
-      style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${minCell}px, 1fr))` }}>
+    // 폰 = 3열 · 칸 58(그리드 칸 GridCells 와 같은 이름 13/500 · 값 17/700), PC = minCell 이상 자동 열 · 칸 48(13 · 15/700)
+    <ul aria-label={label} className="m-0 p-0 list-none grid grid-flow-dense gap-1 grid-cols-3 pc:grid-cols-[repeat(auto-fill,minmax(var(--hm-min),1fr))]"
+      style={{ '--hm-min': `${minCell}px` } as CSSProperties}>
       {cells.map(c => {
         const wide = mean > 0 && (c.weight ?? 0) >= 2 * mean
-        const cls = `@container w-full h-10 rounded-inner border-0 p-0 flex flex-col items-center justify-center text-center ${heatInk(c.value)}`
+        const cls = `@container w-full h-[58px] pc:h-12 rounded-inner border-0 p-0 flex flex-col items-center justify-center text-center ${heatInk(c.value)}`
         const t = text(c)
         const tip = `${c.name} ${t}`
         const body = (
           <>
-            <span className="block w-full px-0.5 text-12 leading-tight ellipsis-ok @max-[28px]:hidden">{c.name}</span>
-            <span className="block num text-12 font-bold @max-[40px]:hidden">{t}</span>
+            <span className="block w-full px-1 text-13 font-medium leading-[19px] ellipsis-ok @max-[28px]:hidden">{c.name}</span>
+            <span className="block num text-17 font-bold leading-[23px] pc:text-15 pc:leading-5 @max-[40px]:hidden">{t}</span>
           </>
         )
         return (

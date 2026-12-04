@@ -2,10 +2,11 @@
 // 패널 차례는 고정 — 큰 차트 옆 첫 자리는 거래대금. 격자 끝에 배당·실적 일정.
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { ChevronRight } from 'lucide-react'
 import type { Flows, Stock, StripItem } from '../../lib/bundle'
 import { fmtNumber, fmtPct, fmtShares, mdHm, shortDate } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
-import { AsOfBadge, Pill, SegBar } from '../ui'
+import { AsOfBadge, CELL, CELL_AVATAR, CELL_LINE, CELL_NAME, CELL_SUB, initialOf, SegBar } from '../ui'
 import { Switch } from '../personal/bits'
 import { useHideLev } from '../../lib/hideLev'
 import { isLevInv } from '../../lib/signals'
@@ -109,23 +110,26 @@ type KrxView = keyof typeof KRX_VIEWS
 
 /** 상승/하락/보합 종목 수 막대 한 줄 + 상·하한. */
 function BreadthRow({ name, b }: { name: string; b?: Breadth }) {
-  if (!b || b.up == null || b.down == null) return <li className="text-13 text-ink-3">{name} 자료 없음</li>
+  if (!b || b.up == null || b.down == null) return <li className={`${CELL} text-13 text-ink-3`}>{name} 자료 없음</li>
   const total = b.up + b.down + (b.flat ?? 0) || 1
   const w = (x = 0) => `${(x / total) * 100}%`
+  // 목록 셀 값(ui.tsx CELL): 시장 이름 17/500 + 상승 · 하락 · 보합 13 오른쪽, 아래 막대와 상 · 하한 13
   return (
-    <li className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-baseline gap-x-2 text-14">
-        <span className="font-bold text-ink-1">{name}</span>
-        <span className="num text-up">상승 {fmtNumber(b.up)}</span>
-        <span className="num text-down">하락 {fmtNumber(b.down)}</span>
-        <span className="num text-ink-3">보합 {fmtNumber(b.flat)}</span>
-        {(b.limitUp != null || b.limitDown != null) && <span className="num text-12 text-ink-3">상한 {b.limitUp ?? '—'} · 하한 {b.limitDown ?? '—'}</span>}
+    <li className="flex flex-col gap-2 py-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+        <span className={CELL_NAME}>{name}</span>
+        <span className="flex flex-wrap gap-x-2 text-13 leading-[18px]">
+          <span className="num text-up">상승 {fmtNumber(b.up)}</span>
+          <span className="num text-down">하락 {fmtNumber(b.down)}</span>
+          <span className="num text-ink-3">보합 {fmtNumber(b.flat)}</span>
+        </span>
       </div>
       <div role="img" aria-label={`${name} 상승 ${b.up}, 보합 ${b.flat ?? 0}, 하락 ${b.down}`} className="flex h-3 rounded-chip overflow-hidden bg-line">
         <span className="bg-up-fill" style={{ width: w(b.up) }} />
         <span style={{ width: w(b.flat) }} />
         <span className="bg-down-fill" style={{ width: w(b.down) }} />
       </div>
+      {(b.limitUp != null || b.limitDown != null) && <span className="num text-13 leading-[18px] text-ink-3">상한 {b.limitUp ?? '—'} · 하한 {b.limitDown ?? '—'}</span>}
     </li>
   )
 }
@@ -161,9 +165,9 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
         : cnt != null ? `오늘 ${title} 종목이 없습니다.`
           : krxOn ? '52주 최고·최저를 모으는 중(약 3일 뒤 표시)' : 'KRX 자료 수집 대기 · 들어온 뒤 약 3일이면 52주 목록이 실립니다.'
     return (
-      <Panel className={cls} title={`${title} · ${scopeName}`} source={cnt != null ? `해당 ${fmtNumber(cnt)}종목` : undefined}
+      <Panel className={cls} title={`${title} · ${scopeName}`} source={cnt != null ? `해당 ${fmtNumber(cnt)}종목` : undefined} sourceBelow
         asOf={r?.asOf} state={r?.state} fold={!primary}>
-        {rows.length ? <RankTable label={`${title} 종목`} cols={cols} rows={rows.slice(0, primary ? 20 : 10)} rowKey={x => x.code} onPick={toStock} />
+        {rows.length ? <RankTable label={`${title} 종목`} cols={cols} rows={rows.slice(0, primary ? 20 : 10)} rowKey={x => x.code} onPick={toStock} rank={!is52} />
           : <Empty>{empty}</Empty>}
       </Panel>
     )
@@ -172,26 +176,27 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
   const corpPanel = (cls: string) => (
     <Panel className={cls} title="배당·실적 일정" source={ce?.from ? `${shortDate(ce.from)}부터` : undefined} asOf={ce?.asOf} state={ce?.state} fold>
       {ce?.items.length ? <More rows={ce.items.slice(0, 10)} name="배당·실적 일정">{shown => (
+        // 목록 셀 값(ui.tsx CELL): 첫 글자 원 + 종목 이름 17/500 → 종류 · 날짜 · 제목 · 공시 이름 13 한 줄, 원문은 오른쪽(13/500 ink-3)
         <ul className="m-0 p-0 list-none">
-          {shown.map((e, i) => (
-            <li key={`${e.code}-${e.date}-${e.kind}-${i}`} className="py-2.5 border-b border-line last:border-b-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-14">
-                <Pill tone="o">{CORP_KIND[e.kind ?? ''] ?? '공시'}</Pill>
-                <span className="num text-14 text-ink-3">{shortDate(e.date)}</span>
-                <span className="font-bold text-ink-1">{e.name ?? e.code}</span>
-                {e.title && <span className="text-ink-2">{e.title}</span>}
-              </div>
-              {(e.detail || e.rcpNo) && (
-                <p className="m-0 mt-0.5 text-14 text-ink-3">
-                  {e.detail}{e.detail && e.rcpNo ? ' · ' : ''}
-                  {e.rcpNo && <a href={dartUrl(e.rcpNo)} target="_blank" rel="noopener noreferrer" className="text-ink-2 hover:text-ink-1">원문</a>}
-                </p>
-              )}
-            </li>
-          ))}
+          {shown.map((e, i) => {
+            const name = e.name ?? e.code ?? ''
+            return (
+              <li key={`${e.code}-${e.date}-${e.kind}-${i}`} className={`${CELL} ${CELL_LINE}`}>
+                <span aria-hidden className={CELL_AVATAR}>{initialOf(name)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className={`${CELL_NAME} [overflow-wrap:anywhere]`}>{name}</span>
+                  <span className={`${CELL_SUB} truncate`} title={e.detail}>
+                    <span className="font-bold text-ink-2">{CORP_KIND[e.kind ?? ''] ?? '공시'}</span> <span className="num">{shortDate(e.date)}</span>
+                    {e.title && <span className="text-ink-2"> {e.title}</span>}{e.detail && <> · {e.detail}</>}
+                  </span>
+                </span>
+                {e.rcpNo && <a href={dartUrl(e.rcpNo)} target="_blank" rel="noopener noreferrer" className="shrink-0 inline-flex items-center text-13 font-medium text-ink-3 no-underline hover:text-ink-1">원문<ChevronRight size={16} aria-hidden /></a>}
+              </li>
+            )
+          })}
         </ul>
       )}</More> : <Empty>관심 종목 공시 없음</Empty>}
-      {ce && ce.items.length > 10 && <p className="m-0 mt-2 text-12 text-ink-3">최근 10건 · 전체 {ce.items.length}건</p>}
+      {ce && ce.items.length > 10 && <p className="m-0 mt-2 text-13 text-ink-3">최근 10건 · 전체 {ce.items.length}건</p>}
     </Panel>
   )
 
@@ -201,7 +206,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
       const rows = lev(items.filter(x => (m === 'etf' ? x.isEtf : !MARKET[m] || x.market === MARKET[m])))
       return (
         <Panel className={cls} title={`거래대금 상위 · ${scopeName}`} asOf={vw?.amount?.asOf} state={vw?.amount?.state} liveUntil={vw?.amount?.liveUntil} fold={!primary}>
-          {rows.length ? <RankTable label="거래대금 상위 종목" cols={amountCols} rows={rows.slice(0, primary ? 20 : 10)} rowKey={r => r.code} onPick={toStock} />
+          {rows.length ? <RankTable label="거래대금 상위 종목" cols={amountCols} rows={rows.slice(0, primary ? 20 : 10)} rowKey={r => r.code} onPick={toStock} rank />
             : <Empty>{items.length ? '이 범위의 종목이 거래대금 상위 20에 없습니다.' : '거래대금 자료가 없습니다.'}</Empty>}
         </Panel>
       )
@@ -210,8 +215,8 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
       const t = vw?.tossAmount
       const rows = lev((t?.items ?? []).filter(x => (m === 'etf' ? x.isEtf : !MARKET[m] || x.market === MARKET[m])))
       return (
-        <Panel className={cls} title={`체결 상위 20 · ${scopeName}`} source="토스증권 체결 기준" asOf={t?.asOf} state={t?.state} liveUntil={t?.liveUntil} fold={!primary}>
-          {rows.length ? <RankTable label="토스 체결 상위 종목" cols={tossCols} rows={rows} rowKey={r => r.code} onPick={toStock} />
+        <Panel className={cls} title={`체결 상위 20 · ${scopeName}`} source="토스증권 체결 기준" sourceBelow asOf={t?.asOf} state={t?.state} liveUntil={t?.liveUntil} fold={!primary}>
+          {rows.length ? <RankTable label="토스 체결 상위 종목" cols={tossCols} rows={rows} rowKey={r => r.code} onPick={toStock} rank />
             : <Empty>{t?.items.length ? '이 범위의 종목이 체결 상위 20에 없습니다.' : '체결 상위 자료가 없습니다.'}</Empty>}
         </Panel>
       )
@@ -264,7 +269,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
       const br = vw?.breadth
       return (
         <Panel className={cls} title="시장 폭" asOf={br?.kospi?.as_of ?? br?.kosdaq?.as_of} state={br?.state} fold={!primary}>
-          <ul className="m-0 p-0 list-none flex flex-col gap-3">
+          <ul className="m-0 p-0 list-none flex flex-col">
             {m !== 'kosdaq' && <BreadthRow name="코스피" b={br?.kospi} />}
             {m !== 'kospi' && <BreadthRow name="코스닥" b={br?.kosdaq} />}
           </ul>
@@ -275,14 +280,17 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
       const h = vw?.halts
       return (
         <Panel className={cls} title="매매중단" asOf={h?.asOf} state={h?.state} fold={!primary}>
-          <p className="m-0 mb-2 text-14 text-ink-2">{h?.active?.length ? `지금 발동 ${h.active.length}건` : '지금 발동 중인 매매중단은 없습니다.'}</p>
+          <p className="m-0 mb-1 text-15 font-medium text-ink-1 pc:text-14">{h?.active?.length ? `지금 발동 ${h.active.length}건` : '지금 발동 중인 매매중단은 없습니다.'}</p>
+          {/* 목록 셀 값(ui.tsx CELL): 시장 · 종류 17/500 → 사유 13 ink-3, 발동 시각은 오른쪽 13 */}
           {[...(h?.active ?? []), ...(h?.recent ?? [])].length ? (
             <ul className="m-0 p-0 list-none">
               {[...(h?.active ?? []), ...(h?.recent ?? [])].map((x, i) => (
-                <li key={`${x.id}-${i}`} className="flex flex-wrap items-baseline gap-x-2 py-2.5 border-b border-line last:border-b-0 text-14">
-                  <span className="num text-14 text-ink-3">{x.triggeredAt ? mdHm(x.triggeredAt) : '—'}</span>
-                  <span className="text-ink-1">{x.market} {HALT_TYPE[x.type] ?? x.type}{x.stage ? ` ${x.stage}단계` : ''}</span>
-                  {x.reason && <span className="text-14 text-ink-2">{x.reason}</span>}
+                <li key={`${x.id}-${i}`} className={`${CELL} ${CELL_LINE}`}>
+                  <span className="min-w-0 flex-1">
+                    <span className={CELL_NAME}>{x.market} {HALT_TYPE[x.type] ?? x.type}{x.stage ? ` ${x.stage}단계` : ''}</span>
+                    {x.reason && <span className={`${CELL_SUB} [overflow-wrap:anywhere]`}>{x.reason}</span>}
+                  </span>
+                  <span className="shrink-0 self-start num text-13 leading-[22px] pc:leading-5 text-ink-3">{x.triggeredAt ? mdHm(x.triggeredAt) : '—'}</span>
                 </li>
               ))}
             </ul>
@@ -333,7 +341,7 @@ function MoverPanel({ cls, primary, all, title, rows, at }: { cls: string; prima
       source={each.length ? <>{each.map(([name, x], i) => (
         <span key={name} className="inline-flex items-center gap-1">{i > 0 && <span aria-hidden className="ml-1">·</span>}{name} <AsOfBadge asOf={x.asOf} state={x.state} liveUntil={x.liveUntil} /></span>
       ))}</> : undefined}>
-      {rows.length ? <RankTable label={title} cols={moverCols(all)} rows={rows.slice(0, 10)} rowKey={r => r.code} onPick={toStock} />
+      {rows.length ? <RankTable label={title} cols={moverCols(all)} rows={rows.slice(0, 10)} rowKey={r => r.code} onPick={toStock} rank />
         : <Empty>이 범위의 종목이 목록에 없어요.</Empty>}
     </Panel>
   )

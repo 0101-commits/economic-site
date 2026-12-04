@@ -133,13 +133,14 @@ export function RankMini({ b, className = '' }: { b: DomesticBundle; className?:
       <div className="flex flex-col gap-3">
         <SegBar label="순위" options={MINI} value={k} onChange={setK} />
         {rows.length ? (
-          <ol className="m-0 p-0 list-none divide-y divide-line">
+          // 줄 = 순위 표(panels RankTable PC 표)와 같은 값: 37 · 14/500 · 선 ink-1 10%
+          <ol className="m-0 p-0 list-none divide-y divide-ink-1/10">
             {rows.map(({ r, rank }) => (
               <li key={r.code}>
-                <Link to={`/i/${r.code}`} className="flex items-center gap-3 py-2 no-underline">
-                  <span className="num w-5 shrink-0 text-13 text-ink-3">{rank}</span>
-                  <span className="min-w-0 flex-1 text-15 font-bold text-ink-1 truncate">{r.short || r.name}</span>
-                  <span className="num shrink-0 text-15 text-ink-1">{fmtNumber(r.price)}</span>
+                <Link to={`/i/${r.code}`} className="flex items-center gap-3 min-h-(--h-tbl-row) py-1 no-underline text-14 font-medium">
+                  <span className="num w-5 shrink-0 text-ink-3">{rank}</span>
+                  <span className="min-w-0 flex-1 text-ink-1 truncate">{r.short || r.name}</span>
+                  <span className="num shrink-0 text-ink-1">{fmtNumber(r.price)}</span>
                   <span className={`num shrink-0 w-16 text-right text-13 ${DIR_TEXT[changeDir(r.chgPct, 2)]}`}>{fmtPct(r.chgPct)}</span>
                   {k === 'amount' && r.amount != null && <span className="num shrink-0 w-14 text-right text-13 text-ink-3">{fmtNumber(r.amount / 1e12, 2)}조</span>}
                 </Link>
