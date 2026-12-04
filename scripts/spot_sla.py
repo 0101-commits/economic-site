@@ -4,7 +4,7 @@
 왜: 판정표는 history 만 봐서 현재가가 19시간 멈춰도 「정상」이었다(미국 장중 11종 멈춤). 닫힌 장은 판정하지 않고,
 열린 장은 5분 수집 대상 15분 · 매시 수집 대상 90분을 넘으면 지연(warn), 3시간을 넘으면 멈춤(error)이다.
 열린 지 얼마 안 된 때는 장이 연 뒤 지난 시간만 센다(개장 직후 직전 마감 값이 남아 있는 건 정상).
-ponytail: 일본 · 중국 · 홍콩 공휴일은 표가 없어 주말만 거른다 — 그날 지연 경고가 뜨면 표를 더한다.
+일본 · 중국 · 홍콩 공휴일은 market_dates 의 휴장표를 쓴다(없는 해는 주말만 거른다).
 """
 import datetime as dt
 
@@ -24,6 +24,10 @@ try:
     import nyse_calendar
 except Exception:                                    # noqa: BLE001
     nyse_calendar = None
+try:
+    import market_dates
+except Exception:                                    # noqa: BLE001
+    market_dates = None
 
 WARN_FAST_MIN, WARN_HOURLY_MIN, ERROR_MIN = 15, 90, 180
 # 5분 수집 대상(fetch_data._LIGHT_*) — 나머지는 매시 수집
@@ -63,6 +67,10 @@ def _ny_trading(d):
     return nyse_calendar.is_trading_day(d) if nyse_calendar else d.weekday() < 5
 
 
+def _asia_trading(kind, d):
+    return market_dates.is_open_day(kind.upper(), d) if market_dates else d.weekday() < 5
+
+
 def window_start(path, now, cal_kr=None):
     """장이 열려 있으면 지금 창이 시작된 시각(aware), 닫혀 있으면 None."""
     kind, tz, windows = _market_for(path)
@@ -86,14 +94,14 @@ def window_start(path, now, cal_kr=None):
     hm, d = local.hour * 60 + local.minute, local.date()
     for s, e in windows:
         if s < e:
-            ok = s <= hm < e and (_ny_trading(d) if kind == "ny" else d.weekday() < 5)
+            ok = s <= hm < e and (_ny_trading(d) if kind == "ny" else _asia_trading(kind, d))
             start = local.replace(hour=s // 60, minute=s % 60, second=0, microsecond=0)
         elif hm >= s:                                 # 자정 전 저녁 쪽 — 다음 날이 거래일이면 그 세션
             nxt = d + dt.timedelta(days=1)
-            ok = _ny_trading(nxt) if kind == "ny" else nxt.weekday() < 5
+            ok = _ny_trading(nxt) if kind == "ny" else _asia_trading(kind, nxt)
             start = local.replace(hour=s // 60, minute=s % 60, second=0, microsecond=0)
         elif hm < e:                                  # 자정 뒤 아침 쪽
-            ok = _ny_trading(d) if kind == "ny" else d.weekday() < 5
+            ok = _ny_trading(d) if kind == "ny" else _asia_trading(kind, d)
             start = (local - dt.timedelta(days=1)).replace(hour=s // 60, minute=s % 60, second=0, microsecond=0)
         else:
             continue

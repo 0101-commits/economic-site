@@ -16,6 +16,9 @@ economicIndicators[cc] 에 그대로 병합할 수 있게 한다:
 import json
 import sys
 import urllib.request
+from datetime import datetime, timedelta, timezone
+
+KST = timezone(timedelta(hours=9))
 
 _UA = {"User-Agent": "economic-site/1.0 (+https://github.com/0101-commits/economic-site)"}
 _TIMEOUT = 30
@@ -312,6 +315,8 @@ def fetch_all(log=print):
                        else f"{tag}:{seg[-2].upper() if tag == 'ONS' else seg[-1]}")   # ONS 는 경로 끝이 데이터셋(lms)
                 node = _node(fn(key), desc, src)
                 if node:
+                    if tag == "BOJ" and node["period"][:7] == datetime.now(KST).strftime("%Y-%m"):
+                        node["partial"] = True      # 이번 달 일별 평균(진행 중) — 화면 꼬리표 「N월 평균(진행 중)」, 수정치 기록 제외
                     out.setdefault(_CC_OF[name], {})[name] = node
                     log(f"[{tag}] {name}: {node['value']} ({node['period']}) +{len(node['history'])}점")
                 else:

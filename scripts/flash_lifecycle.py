@@ -99,11 +99,14 @@ def _revision_entries(prev_leaf, leaf, at):
     out = []
     ph, nh = prev_leaf.get("history"), leaf.get("history")
     pairs = []
-    if prev_leaf.get("period") == leaf.get("period"):
+    # 진행 중인 달(partial: BOJ 콜금리 이번 달 평균)은 매 런 값이 움직인다 — 수정이 아니다. 직전이 진행 중이던 달은 확정값으로 바뀌어도 같다.
+    skip = {p for p in (prev_leaf.get("period") if prev_leaf.get("partial") else None,
+                        leaf.get("period") if leaf.get("partial") else None) if p}
+    if prev_leaf.get("period") == leaf.get("period") and leaf.get("period") not in skip:
         pairs.append((leaf.get("period"), _num(prev_leaf.get("value")), _num(leaf.get("value"))))
     if isinstance(ph, dict) and isinstance(nh, dict):
         for k in sorted(nh)[-3:]:
-            if k in ph and k != leaf.get("period"):
+            if k in ph and k != leaf.get("period") and k not in skip:
                 pairs.append((k, _num(ph[k]), _num(nh[k])))
     for per, a, b in pairs:
         if a is not None and b is not None and a != b and _rel_ok(a, b):
