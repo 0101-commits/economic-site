@@ -10,7 +10,7 @@
  *   merLens    mer_signals.json 의 같은 지표 id
  *   onScreen   false = 수집은 되는데 아직 어느 화면에도 없다(처리 대상)
  *
- * 생성 시각 기준 지표 131 · 데이터셋 19 · 미노출 5.
+ * 생성 시각 기준 지표 132 · 데이터셋 19 · 미노출 5.
  */
 (function () {
   var ROWS = [
@@ -74,6 +74,7 @@
     {"id": "core_cpi_us", "label": "미국 근원 CPI (식품·에너지 제외, 계절조정)", "unit": null, "asset": "macro", "topic": "price", "cat": null, "country": "us", "data": "economicIndicators.us.core_cpi_us", "onScreen": false, "tier": 3, "canonical": "macro", "decimals": 1, "merLens": "core_cpi_us"},
     {"id": "core_pce_us", "label": "미국 근원 PCE 물가지수 (식품·에너지 제외)", "unit": null, "asset": "macro", "topic": "price", "cat": null, "country": "us", "data": "economicIndicators.us.core_pce_us", "onScreen": false, "tier": 3, "canonical": "macro", "decimals": 1, "merLens": "core_pce_us"},
     {"id": "cpi_cn", "label": "소비자물가지수 (CPI)", "unit": "% (전년 대비)", "asset": "macro", "topic": "price", "cat": "물가", "country": "cn", "data": "economicIndicators.cn.cpi_cn", "onScreen": true, "tier": 3, "canonical": "macro", "decimals": 1},
+    {"id": "cpi_core_jp", "label": "일본 근원 소비자물가(전년 대비)", "unit": "% (전년 대비)", "asset": "macro", "topic": "price", "cat": "물가", "country": "jp", "data": "economicIndicators.jp.cpi_core_jp", "onScreen": true, "tier": 3, "canonical": "macro", "decimals": 1},
     {"id": "cpi_de", "label": "소비자물가지수", "unit": "지수 (2015=100)", "asset": "macro", "topic": "price", "cat": "물가", "country": "de", "data": "economicIndicators.de.cpi_de", "onScreen": true, "tier": 3, "canonical": "macro", "decimals": 1},
     {"id": "cpi_eu", "label": "HICP 물가지수", "unit": "지수 (2015=100)", "asset": "macro", "topic": "price", "cat": "물가", "country": "eu", "data": "economicIndicators.eu.cpi_eu", "onScreen": true, "tier": 3, "canonical": "macro", "decimals": 1},
     {"id": "cpi_jp", "label": "일본 소비자물가(전년 대비)", "unit": "% (전년 대비)", "asset": "macro", "topic": "price", "cat": "물가", "country": "jp", "data": "economicIndicators.jp.cpi_jp", "onScreen": true, "tier": 3, "canonical": "macro", "decimals": 1},

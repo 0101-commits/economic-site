@@ -7350,6 +7350,8 @@ const macroIndicators = [
   // 값이 이미 전년동월비(%)라 uk/cn 처럼 지수 환산 없이 그대로 표시한다.
   {name:'소비자물가(전년 대비)',cc:'🇯🇵',cat:'물가',src:'DBnomics STATJP/CPIm (일본 총무성 통계국)',freq:'월간',unit:'% (전년 대비)',dataPath:'economicIndicators.jp.cpi_jp',fmt:v=>v==null?'—':(+v).toFixed(1)+'%',
     link:'https://www.stat.go.jp/english/data/cpi/',linkLabel:'총무성 CPI'},
+  {name:'근원 소비자물가(전년 대비)',cc:'🇯🇵',cat:'물가',src:'일본 통계국 e-Stat (신선식품 제외)',freq:'월간',unit:'% (전년 대비)',dataPath:'economicIndicators.jp.cpi_core_jp',fmt:v=>v==null?'—':(+v).toFixed(1)+'%',
+    link:'https://www.stat.go.jp/english/data/cpi/',linkLabel:'총무성 CPI'},
   {name:'GDP 성장률',cc:'🇯🇵',cat:'경기',src:'내각부 (FRED)',freq:'분기',unit:'% (전년 대비, 실질)',dataPath:'economicIndicators.jp.gdp_yoy_jp',fmt:v=>v==null?'—':(+v).toFixed(1)+'%',
     link:'https://www.esri.cao.go.jp/jp/sna/menu.html',linkLabel:'내각부 발표'},
   {name:'실업률',cc:'🇯🇵',cat:'고용',src:'총무성 (DBnomics)',freq:'월간',unit:'% (15세 이상, 계절조정)',dataPath:'economicIndicators.jp.unemployment_jp',fmt:v=>v?.toFixed(2)+'%',
