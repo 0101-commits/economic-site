@@ -9,7 +9,7 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Trash2 } from 'lucide-react'
-import { Card, SegBar } from '../components/ui'
+import { Card, KeyValueGrid, SegBar } from '../components/ui'
 import { Panel } from '../components/panels'
 import { BTN, BTN2, Field, INPUT, LevelPill, LV, Row, Switch } from '../components/personal/bits'
 import { loadRegistry, ROOT, unitWord, type RegRow } from '../lib/bundle'
@@ -191,7 +191,7 @@ export default function Alerts() {
     <>
       <div className="flex items-center gap-3">
         <h1 className="m-0 min-w-0 flex-1 text-22 leading-7 tracking-[-0.5px] font-bold text-ink-1">알림</h1>
-        <SegBar label="알림 보기" kind="seg" options={TABS} value={tab === 'chan' ? 'cond' : tab} onChange={setTab} />
+        {!pc && <SegBar label="알림 보기" kind="seg" options={TABS} value={tab === 'chan' ? 'cond' : tab} onChange={setTab} />}
       </div>
       <p className="m-0 mt-1 text-14 text-ink-3">
         오늘 폰 알림 <span className="num">{todays.filter(x => x.level !== 'notice' && x.level !== 'brief').length}</span>, 안내 <span className="num">{todays.filter(x => x.level === 'notice').length}</span>
@@ -199,6 +199,12 @@ export default function Alerts() {
     </>
   )
 
+  const inbox = <Inbox feed={feed} ledger={ledger} state={state} today={today} yesterday={yesterday} duo={pc} />
+  const events = (
+    <EventsTab prefs={prefs} save={save} sync={sync} pushOn={pushOn} ledger={statusRows} known={mv ? Array.isArray(firedItems) : Array.isArray(ledger) || !!state} fired={fired} hk={hk} setHk={setHk}
+      names={names} rows={reg} labelOf={labelOf} cur={id => curOf(md, id)} stats={stats} duo={pc}
+      channels={<Channels prefs={prefs} setS={setS} member={member} duo={pc} />} />
+  )
   return (
     <div className="flex flex-col max-pc:gap-0 pc:gap-4">
       {pc ? <header>{header}</header> : <Card top className="max-pc:pb-5">{header}</Card>}
@@ -206,19 +212,24 @@ export default function Alerts() {
 
       {msg && <p role="alert" className="m-0 text-13 text-warn">{msg}</p>}
 
-      {tab === 'inbox' && <Inbox feed={feed} ledger={ledger} state={state} today={today} yesterday={yesterday} />}
-      {(tab === 'cond' || tab === 'chan') && (
-        <EventsTab prefs={prefs} save={save} sync={sync} pushOn={pushOn} ledger={statusRows} known={mv ? Array.isArray(firedItems) : Array.isArray(ledger) || !!state} fired={fired} hk={hk} setHk={setHk}
-          names={names} rows={reg} labelOf={labelOf} cur={id => curOf(md, id)} stats={stats}
-          channels={<Channels prefs={prefs} setS={setS} member={member} />} />
-      )}
+      {/* PC = 기록 | 설정 두 칸을 함께(세그먼트 없음 — 주소 v · id · chan 은 그대로 받는다), 폰 = 세그먼트로 하나씩 */}
+      {pc ? (
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 items-start">
+          <div className="min-w-0 flex flex-col gap-4">{inbox}</div>
+          <div className="min-w-0 flex flex-col gap-4">{events}</div>
+        </div>
+      ) : <>
+        {tab === 'inbox' && inbox}
+        {(tab === 'cond' || tab === 'chan') && events}
+      </>}
     </div>
   )
 }
 
 // ── 받은 알림 ─────────────────────────────────────────
 
-function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; ledger: unknown; state: unknown; today: string; yesterday: string }) {
+/** duo = PC 두 칸(왼쪽 칸 하나에 요약 → 기록을 세로로) */
+function Inbox({ feed, ledger, state, today, yesterday, duo }: { feed: FeedRow[]; ledger: unknown; state: unknown; today: string; yesterday: string; duo?: boolean }) {
   const [f, setF] = useState<Filter>('all')
   const g = groupDays(feed, today, yesterday)
   const any = feed.some(x => passes(x, f))
@@ -226,9 +237,17 @@ function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; led
   const rang = (xs: FeedRow[]) => xs.filter(x => x.level !== 'notice' && x.level !== 'brief').length
   const sum: [string, number][] = [['오늘 폰 알림', rang(td)], ['오늘 안내', td.filter(x => x.level === 'notice').length], ['어제 폰 알림', rang(yd)], ['지난 7일 전체', feed.length]]
   // PC: 목록 8칸 + 오른쪽 4칸 요약(같은 높이) — 한 칸 목록이 1300px 폭으로 늘어져 오른쪽이 비지 않게. 폰은 목록만.
+  // duo(PC 두 칸): 설정이 옆 칸에 함께 보이므로 요약을 기록 위에 두고 「설정 탭에서」 안내는 뺀다.
+  const sumList = (
+    <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-15">
+      {sum.map(([k, v]) => <Fragment key={k}><dt className="text-ink-2">{k}</dt><dd className="m-0 num font-bold text-ink-1 text-right">{v}</dd></Fragment>)}
+    </dl>
+  )
+  const summary = <Card title="알림 요약">{sumList}</Card>
   return (
-    <div className="grid grid-cols-1 pc:grid-cols-12 max-pc:gap-0 pc:gap-4 items-stretch">
-    <Panel className="pc:col-span-8" title="지난 7일" source={ledger ? '알림 기록 · 생길 때마다 갱신' : '옛 발송 기록'}>
+    <div className={duo ? 'flex flex-col gap-4' : 'grid grid-cols-1 pc:grid-cols-12 max-pc:gap-0 pc:gap-4 items-stretch'}>
+    {duo && summary}
+    <Panel className={duo ? '' : 'pc:col-span-8'} title="지난 7일" source={ledger ? '알림 기록 · 생길 때마다 갱신' : '옛 발송 기록'}>
       {ledger === null && <p className="m-0 mb-2 text-13 text-ink-3">알림 기록이 아직 없습니다. 옛 발송 기록으로 보여 줍니다.</p>}
       {ledger === null && state === null && <p className="m-0 mb-2 text-13 text-warn">알림 기록도 불러오지 못했습니다.</p>}
       <div className="mb-3"><SegBar label="알림 거르기" options={FILTER_OPTS} value={f} onChange={setF} /></div>
@@ -248,12 +267,12 @@ function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; led
       )}
       <p className="mt-3 mb-0 text-13 text-ink-3">내 조건 이름은 이 기기에 있는 조건에서 찾습니다. 다른 기기에서 만든 조건은 ecom이 붙인 제목으로 보입니다.</p>
     </Panel>
+    {!duo && (
     <Card className="max-pc:hidden pc:col-span-4 pc:self-start pc:sticky pc:top-[calc(var(--sticky-top)+16px)]" title="알림 요약">
-      <dl className="m-0 grid grid-cols-[1fr_auto] gap-x-3 gap-y-2 text-15">
-        {sum.map(([k, v]) => <Fragment key={k}><dt className="text-ink-2">{k}</dt><dd className="m-0 num font-bold text-ink-1 text-right">{v}</dd></Fragment>)}
-      </dl>
+      {sumList}
       <p className="mt-3 mb-0 text-13 text-ink-3">보낼 알림의 양 · 받는 곳 · 내 조건은 위 「설정」 탭에서 바꿉니다.</p>
     </Card>
+    )}
     </div>
   )
 }
@@ -353,11 +372,13 @@ type EventsProps = {
   prefs: Prefs; save: (p: Prefs) => void; sync: SyncStatus; pushOn: boolean; ledger: LedgerRow[]; known: boolean; fired: Record<string, FiredRec>
   hk: Hk; setHk: (h: Hk) => void; names: Map<string, string>; rows: RegRow[]; labelOf: (id: string) => string; cur: (id: string) => number | null
   stats: unknown; channels: ReactNode
+  /** PC 두 칸(기록 옆 반 칸) — 안쪽 2열을 1열로 */
+  duo?: boolean
 }
 
 // known = 울림 기록(원장 · 현행 이력 · 멤버는 /fired)을 하나라도 읽었나 — 못 읽었으면 「대기」라고 말하지 않는다
 // ledger · fired = 조건 상태 재료(마스터 = 공개 원장 · 공개 기록 _prefs, 멤버 = 내 울림 /fired — Alerts 가 고른다)
-function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk, names, rows, labelOf, cur, stats, channels }: EventsProps) {
+function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk, names, rows, labelOf, cur, stats, channels, duo }: EventsProps) {
   const mine = prefs.alerts.filter(a => a.target !== '*')
   const off = new Set(hk.off ?? [])
   const put = (alerts: AlertCond[]) => save({ ...prefs, alerts })
@@ -397,7 +418,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
       {channels}
 
       <h2 className="m-0 mt-5 mb-3 text-18 font-bold text-ink-1 pc:mt-2 pc:mb-0">알림 종류</h2>
-      <div className="grid grid-cols-1 pc:grid-cols-2 max-pc:gap-0 pc:gap-4 items-stretch">
+      <div className={duo ? 'flex flex-col gap-4' : 'grid grid-cols-1 pc:grid-cols-2 max-pc:gap-0 pc:gap-4 items-stretch'}>
       <Panel title="알림 분류" source="종류를 누르면 알림마다 세기 · 등급">
         <ul className="m-0 p-0 list-none">
           {dict.families.map(f => <FamilyRow key={f.id} fam={f} prefs={prefs} save={save} adjust={adjust} />)}
@@ -670,7 +691,7 @@ const CAP_OPTS = [{ key: '5', label: '5' }, { key: '10', label: '10' }, { key: '
 
 /** 받는 곳: 받는 곳 표 · 하루 최대 · 조용한 시간 · 브리핑. 받는 곳 나누기(2026-11-06): 폰 알림 = 경보 · 주의 · 브리핑(아침 · 점심 · 마감, 판 4),
  *  알림 기록 = 전부, 카톡 = 브리핑만(마스터만 — 멤버 화면엔 카톡 칸 · 낱말이 없다). 앱키 · 받는 기기는 설정 「내 계정」. */
-function Channels({ prefs, setS, member }: { prefs: Prefs; setS: (k: Partial<Settings>) => void; member: boolean }) {
+function Channels({ prefs, setS, member, duo }: { prefs: Prefs; setS: (k: Partial<Settings>) => void; member: boolean; duo?: boolean }) {
   const s = prefs.settings
   const quiet = s.quiet
   const setQuiet = (q: Settings['quiet']) => setS({ quiet: q })
@@ -682,16 +703,9 @@ function Channels({ prefs, setS, member }: { prefs: Prefs; setS: (k: Partial<Set
   return (
     <>
       <p className="m-0 mt-3 mb-3 text-13 text-ink-2">앱키와 받는 기기는 <Link to="/settings" className="text-ink-1">설정 › 내 계정</Link>에서 바꿉니다</p>
-      <div className="grid grid-cols-1 pc:grid-cols-2 max-pc:gap-0 pc:gap-4 items-start">
+      <div className={duo ? 'flex flex-col gap-4' : 'grid grid-cols-1 pc:grid-cols-2 max-pc:gap-0 pc:gap-4 items-start'}>
         <Panel title="받는 곳">
-          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4">
-            {routes.map(([k, v]) => (
-              <Fragment key={k}>
-                <dt className="flex items-center min-h-[42px] text-14 text-ink-3">{k}</dt>
-                <dd className="m-0 flex items-center justify-end min-h-[42px] text-right text-15 font-medium text-ink-1">{v}</dd>
-              </Fragment>
-            ))}
-          </dl>
+          <KeyValueGrid label="받는 곳" cols={1} rows={routes.map(([k, v]) => ({ key: k, label: k, value: v }))} />
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-14 text-ink-3">하루 최대</span>
             <SegBar label="하루 최대 폰 알림" options={CAP_OPTS} value={String(s.dailyCap) as '10'} onChange={v => setS({ dailyCap: Number(v) })} />

@@ -8,6 +8,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { loadBundle, loadIndicator, loadNews, shownUnit, useBundleRev, type MarketState, type NewsBundle, type Sched, type StripItem } from '../../lib/bundle'
 import { changeDir, fmtChange, fmtNumber, fmtPct, mdHm, range52, safeHref, scaled, scaledPts, shortDate, slicePeriods, PERIODS, type PeriodKey, type Pt } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
+import { useIsPc } from '../../lib/useIsPc'
 import { foldId } from '../../lib/fold'
 import { countUse } from '../../lib/usage'
 import { NumBlock } from '../ui'
@@ -184,7 +185,10 @@ const NEWS_NAME: Record<string, string> = {
  * blocks 는 [패널 고유 키, 칸 → 패널]. 키는 목차가 찾는 표식(data-toc)이다. PC 12열, 모바일 1열 같은 순서.
  * 맨 끝은 그 자산군의 뉴스 5건(묶음 newsTopic, 없으면 칸 없음).
  */
-export function MarketGrid({ blocks: given, per = 3 }: { blocks: [string, Block][]; per?: 2 | 3 }) {
+export function MarketGrid({ blocks: given, per: want }: { blocks: [string, Block][]; per?: 2 | 3 }) {
+  // PC(네이버 판 p03)는 왼쪽 메뉴 옆 좁아진 칸이라 표 카드 두 칸 격자. 폰은 칸 순서만 쓰므로 3 그대로(순서가 바뀌지 않게).
+  const pc = useIsPc()
+  const per = want ?? (pc ? 2 : 3)
   // PC: 한 줄에 높이가 비슷한 칸끼리 오도록 꽉 찬 줄(큰 차트 · 보기 둘 뒤)만 높은 칸부터 늘어놓는다. 칸 키가 NAT_H 에 없으면 순서를 그대로 둔다. 폰은 한 칸씩이라 순서가 같다(목차가 키로 찾아간다).
   const blocks = sortByHeight(given, per)
   const sp = spans(blocks.length, per)

@@ -7,7 +7,7 @@ import { Component, Fragment, useEffect, useLayoutEffect, useRef, useState, type
 import { Link } from 'react-router-dom'
 import { ChevronRight, RotateCw, TriangleAlert, X } from 'lucide-react'
 import { fmtNumber, fmtChange, fmtPct, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, scaled, staleHours, marketLines, mdHm, type Market } from '../lib/format'
-import { krOpenDay, marketNow, useMeta, type StripItem } from '../lib/bundle'
+import { krOpenDay, marketNow, shownUnit, useMeta, type StripItem } from '../lib/bundle'
 import { countUse } from '../lib/usage'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
@@ -23,14 +23,15 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
 export const SECTION = 'ecom-card bg-card max-pc:-mx-5 max-pc:px-(--pad-x) max-pc:pt-5 max-pc:pb-4 max-pc:border-t-8 max-pc:border-band pc:rounded-card pc:p-5'
 /** PC 카드 옅은 테두리(홈 카드 1px rgba(3,14,27,.08) — 글 색 8%) */
 export const CARD_LINE = 'pc:border pc:border-ink-1/8'
-export function Card({ title, children, dense, box, fill, scroll, top, more, className = '' }: {
-  title?: ReactNode; children: ReactNode; dense?: boolean; box?: boolean; fill?: boolean; scroll?: boolean; top?: boolean
+export function Card({ id, title, children, dense, box, fill, scroll, top, flush, more, className = '' }: {
+  id?: string; title?: ReactNode; children: ReactNode; dense?: boolean; box?: boolean; fill?: boolean; scroll?: boolean; top?: boolean; flush?: boolean
   more?: { to: string; label?: string }; className?: string
 }) {
+  // top = 화면 첫 구역(폰: 위 띠 없음 + 본문 위 여백 당김), flush = 위 띠만 없음(하위 탭 바로 아래 구역)
   // PC 전용: fill = 옆 칸과 같은 높이로 채움(부모 격자가 items-stretch), scroll = 높이는 옆 칸이 정하고 긴 목록은 안에서 내려감(옆 칸이 비어 보이지 않게 — 격자 안에서만 쓴다)
-  const cls = `${dense ? 'fill-box p-3' : box ? 'ecom-card bg-card rounded-card p-5' : `${SECTION}${top ? ' max-pc:-mt-4 max-pc:border-t-0' : ''}`}${fill || scroll ? ' pc:h-full pc:flex pc:flex-col' : ''}`
+  const cls = `${dense ? 'fill-box p-3' : box ? 'ecom-card bg-card rounded-card p-5' : `${SECTION}${top ? ' max-pc:-mt-4 max-pc:border-t-0' : flush ? ' max-pc:border-t-0' : ''}`}${fill || scroll ? ' pc:h-full pc:flex pc:flex-col' : ''}`
   return (
-    <section className={`${cls} ${className}`}>
+    <section id={id} className={`${cls} ${className}`}>
       {(title != null || more) && (
         <div className="flex items-center gap-1.5 mb-3">
           {title != null && <h3 className="m-0 min-w-0 text-20 leading-[26px] tracking-[-0.5px] pc:text-18 pc:leading-6 font-bold text-ink-1">{title}</h3>}
@@ -399,7 +400,8 @@ export function IndicatorRow({ item, to }: { item: StripItem; to?: string }) {
 }
 
 /**
- * 그리드 카드(m03 · m04): 3열, 칸마다 이름 13 · 값 17/700 · 등락 13 · 시각 10. 테두리 없음.
+ * 그리드 카드(m03 · m04): 3열, 칸마다 이름 13 · 값 17/700(+ 단위) · 등락 13 · 시각 10. 테두리 없음.
+ * 「상승/하락」 종목 수 칸(up · down 이 있는 칸 — 값 = 「상승/하락」, 등락 줄 = 「보합 n」)도 그린다.
  * to = 칸을 누르면 갈 곳, onSelect = 칸이 고르기 버튼(selected 칸 옅은 채움). 값이 없는 칸은 부르는 쪽이 뺀다.
  */
 export function GridCells({ items, to, onSelect, selected, label }: {
@@ -409,12 +411,18 @@ export function GridCells({ items, to, onSelect, selected, label }: {
     <ul aria-label={label} className="m-0 p-0 list-none grid grid-cols-3 gap-x-2 gap-y-3.5">
       {items.map(it => {
         const { v, chg, stale, dir } = cellOf(it)
+        const breadth = it.up != null && it.down != null
+        const unit = shownUnit(it)
         const on = selected != null && selected === it.id
         const body = (
           <>
             <span className="block text-13 font-medium text-ink-1 [overflow-wrap:anywhere]">{it.shortM || it.short || it.label}</span>
-            <span className={`block num text-17 font-bold leading-[23px] ${stale ? 'text-ink-3' : 'text-ink-1'}`}>{fmtNumber(v, it.decimals)}</span>
-            <span className={`block num text-13 font-medium ${DIR_TEXT[dir]}`}>{it.changePct != null ? fmtPct(it.changePct) : fmtChange(chg, null, it.decimals)}</span>
+            <span className={`block num text-17 font-bold leading-[23px] ${stale ? 'text-ink-3' : 'text-ink-1'}`}>
+              {breadth ? `${it.up}/${it.down}` : fmtNumber(v, it.decimals)}{unit && !breadth && <span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span>}
+            </span>
+            <span className={`block num text-13 font-medium ${breadth ? 'text-ink-2' : DIR_TEXT[dir]}`}>
+              {breadth ? `보합 ${it.flat ?? '—'}` : chg != null ? fmtChange(chg, it.changePct, it.decimals) : it.changePct != null ? fmtPct(it.changePct) : ''}
+            </span>
             <span className="block leading-4"><AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} srcAt={it.srcAt} live={it.liveBadge} size={10} /></span>
           </>
         )
@@ -422,7 +430,7 @@ export function GridCells({ items, to, onSelect, selected, label }: {
         const cls = `block w-full p-0 text-left no-underline rounded-btn ${on ? 'bg-fill' : ''}`
         return (
           <li key={it.id} className="min-w-0">
-            {onSelect ? <button type="button" onClick={() => onSelect(it)} aria-pressed={on} className={`${cls} border-0 bg-transparent cursor-pointer text-ink-1`}>{body}</button>
+            {onSelect ? <button type="button" onClick={() => onSelect(it)} aria-pressed={on} className={`${cls} border-0 cursor-pointer text-ink-1 ${on ? '' : 'bg-transparent'}`}>{body}</button>
               : href ? <Link to={href} className={cls}>{body}</Link> : <div className={cls}>{body}</div>}
           </li>
         )
@@ -433,11 +441,11 @@ export function GridCells({ items, to, onSelect, selected, label }: {
 
 /**
  * 2열 정보 칸(Key value grid — 종목 시세 · 투자 지표, m05 · p02): 폰 2열(칸 높이 42, 이름 14 ink-3 왼쪽 · 값 14/500 오른쪽),
- * PC 1열(줄 34 + 아래 선). 값이 없으면 「—」를 넘긴다.
+ * PC 1열(줄 34 + 아래 선). cols={1} = 폰도 1열(알림 받는 곳). 값이 없으면 「—」를 넘긴다.
  */
-export function KeyValueGrid({ rows, label }: { rows: { key?: string; label: ReactNode; value: ReactNode }[]; label?: string }) {
+export function KeyValueGrid({ rows, label, cols = 2 }: { rows: { key?: string; label: ReactNode; value: ReactNode }[]; label?: string; cols?: 1 | 2 }) {
   return (
-    <dl aria-label={label} className="m-0 grid grid-cols-2 gap-x-4 pc:grid-cols-1">
+    <dl aria-label={label} className={`m-0 grid ${cols === 1 ? 'grid-cols-1' : 'grid-cols-2'} gap-x-4 pc:grid-cols-1`}>
       {rows.map((r, i) => (
         <div key={r.key ?? i} className="flex items-center justify-between gap-2 min-h-[42px] text-14 pc:min-h-[34px] pc:border-b pc:border-ink-1/6 pc:last:border-b-0">
           <dt className="min-w-0 text-ink-3">{r.label}</dt>

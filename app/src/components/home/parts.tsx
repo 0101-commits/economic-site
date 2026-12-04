@@ -83,7 +83,7 @@ export function ValueRows({ ids, items, watched, onWatch, note, rank, sub }: {
                 </span>
               )}
             </Link>
-            {onWatch && <WatchStar on={watched?.(id) ?? true} onToggle={() => onWatch(id)} label={name} className="shrink-0 -mr-1.5" />}
+            {onWatch && <WatchStar on={watched?.(id) ?? true} onToggle={() => onWatch(id)} label={name} size={24} className="-mr-2" />}
           </li>
         )
       })}

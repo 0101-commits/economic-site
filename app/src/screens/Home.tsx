@@ -2,16 +2,19 @@
 // 「홈」 머리 · 장 상태 알약 · 내 자산 줄 카드 · 「오늘 시장」 카드는 없앴다 — 장 상태는 지수 카드 아래 시각 · 「실시간」 점이 말한다. 내 자산은 칩으로 /my 로(PIN 그대로).
 // 금액(내 자산)은 여기서 절대 읽지 않는다 — PIN 뒤(/my)로 가는 칩만. 관심은 이 기기의 id 목록뿐(lib/watch.ts).
 // 첫 화면: 이 기기에 둔 마지막 홈 묶음(24시간 안, lib/bundle.ts readHomeCache)을 먼저 그리고 새 묶음이 오면 바꿔 낀다.
-// PC: 왼쪽 8칸(지수 · AI · 일정 · 순위) + 오른쪽 4칸 내 종목(S3 가 PC 짜임을 다시 짠다).
+// PC(네이버 판 p01): 왼쪽 큰 칸(지수 카드 5 · 고른 지수 선 차트 · 투자자 매매 → AI 요약 · 묻기 → 거래대금 상위 표) + 오른쪽 칸(관심 · 일정 · 내 자산 들어가기).
+// PC 큰 차트는 홈 묶음만 쓴다: 코스피 = kospiChart(1주 · 3달 · 1년), 나머지 지수 = 띠의 최근 7거래일(1주). 고른 지수 · 기간은 순간 고르기라 주소에 싣지 않는다.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Wallet } from 'lucide-react'
+import { ChevronRight, Wallet } from 'lucide-react'
 import { loadHome, readHomeCache, useBundleRev, type HomeBundle } from '../lib/bundle'
-import { mdHm } from '../lib/format'
+import { changeDir, fmtNumber, mdHm, PERIODS, type PeriodKey } from '../lib/format'
 import { useWatch } from '../lib/watch'
 import { useIsPc } from '../lib/useIsPc'
-import { Card, CHIP, CHIP_OFF, CHIP_ON, DataTime } from '../components/ui'
+import { Card, CARD_LINE, CHIP, CHIP_OFF, CHIP_ON, DataTime } from '../components/ui'
 import { StripCard } from '../components/panels'
+import { LineChart } from '../components/charts'
+import { DIR_TEXT, periodsOf } from '../components/market/parts'
 import Brief from '../components/home/Brief'
 import { AskBar, ChangedList, EmptyNote, MoreLink, ValueRows } from '../components/home/parts'
 import RankList from '../components/market/Rank'
@@ -26,8 +29,9 @@ import { aiAsk, aiErrText } from '../lib/personal/remote'
 import { getKeyHash, lastReqAt, noteReq, useSyncStatus } from '../lib/personal/sync'
 
 const HOME_WATCH = 5   // 폰 홈 내 종목 줄 상한 — 나머지는 관심 탭(/watch)
-const HOME_WATCH_PC = 30   // PC 는 오른쪽 칸이 왼쪽 구역 높이를 채우도록 더 보인다
+const HOME_WATCH_PC = 8   // PC 오른쪽 칸 관심 줄 상한(p01) — 나머지는 「전체」(/watch)
 const HOME_SCHED = 3   // 오늘의 일정 줄 — 나머지는 「일정 전체 보기」
+const PC_STRIP = ['kospi', 'kosdaq', 'usdkrw', 'sp500', 'nasdaq']   // PC 지수 카드 5(p01)
 const MINE = [{ key: 'watch', label: '관심' }, { key: 'recent', label: '최근 본' }] as const
 type Mine = typeof MINE[number]['key']
 
@@ -59,11 +63,100 @@ export default function Home() {
   const recent = useMemo(() => (mine === 'recent' ? readRecent().map(r => decodeURIComponent(r.to.replace(/^\/i\//, ''))) : []), [mine])
   const mineIds = (mine === 'watch' ? watch.ids : recent).slice(0, pc ? HOME_WATCH_PC : HOME_WATCH)
   const items = useItems(mineIds, undefined, true)
+  // PC 큰 차트: 고른 지수 · 기간(순간 고르기)
+  const [pick, setPick] = useState('kospi')
+  const [per, setPer] = useState<PeriodKey>('3m')
 
   if (err) return <p className="m-0 text-15 text-ink-2">자료를 불러오지 못했습니다.</p>
   if (!home) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
   const brief = home.brief
   const topAt = home.topAmount?.asOf ? mdHm(home.topAmount.asOf).split(' ')[1] : ''
+
+  if (pc) {
+    const cards = PC_STRIP.map(id => home.strip.find(x => x.id === id)).filter((x): x is HomeBundle['strip'][number] => !!x)
+    const strip5 = cards.length ? cards : home.strip.slice(0, 5)
+    const sel = strip5.find(x => x.id === pick) ?? strip5[0]
+    const periods = sel?.id === 'kospi' && home.kospiChart ? home.kospiChart : sel ? periodsOf(sel, []) : {}
+    const avail = PERIODS.filter(o => (periods[o.key]?.length ?? 0) >= 2)
+    const shown = avail.find(o => o.key === per) ?? avail.find(o => o.key === '3m') ?? avail[avail.length - 1]
+    // 투자자 매매(홈 묶음에 있는 값만): 코스피 외국인 · 기관 · 개인 + V-KOSPI(분위기) + 거래대금 상위 20 합
+    const inv = home.investors
+    const word = inv?.unit === '억원' ? '억' : inv?.unit ?? ''
+    const flow = (x: number | null | undefined) => (x == null ? '—' : `${x > 0 ? '+' : ''}${fmtNumber(x, 0)}${word}`)
+    const vk = home.mood?.find(x => x.id === 'vkospi')
+    const top = home.topAmount?.items?.slice(0, 20) ?? []
+    const topSum = top.reduce((a, x) => a + (x.amount ?? 0), 0)
+    const facts: [string, string, string][] = [
+      ...(inv?.today ? ([['외국인', inv.today.foreign], ['기관', inv.today.inst], ['개인', inv.today.retail]] as const).map(([k, x]): [string, string, string] => [k, flow(x), DIR_TEXT[changeDir(x)]]) : []),
+      ...(vk?.value != null ? [['V-KOSPI', fmtNumber(vk.value, vk.decimals), 'text-ink-1'] as [string, string, string]] : []),
+      ...(topSum > 0 ? [[`거래대금 상위 ${top.length}`, `${fmtNumber(topSum / 1e12, 1)}조`, 'text-ink-1'] as [string, string, string]] : []),
+    ]
+    return (
+      <div className="grid grid-cols-[minmax(0,1fr)_260px] gap-8 min-[1200px]:grid-cols-[minmax(0,1fr)_312px] min-[1200px]:gap-14 items-start">
+        <div className="min-w-0 flex flex-col gap-4">
+          {/* 큰 카드: 지수 카드 5(고르면 아래 차트가 그 지수로) + 선 차트 · 투자자 매매 두 칸 */}
+          <Card className={CARD_LINE}>
+            {wait && <div className="mb-3"><DataTime cachedAt={cache?.dataUpdated ?? cache?.home.asOf} failed={wait === 'fail'} /></div>}
+            <div className="grid grid-cols-3 min-[1200px]:grid-cols-5 gap-2">
+              {strip5.map(it => <div key={it.id} className="min-w-0"><StripCard item={{ ...it, reason: undefined, reasonShort: undefined }} selected={it.id === sel?.id} onSelect={() => setPick(it.id)} /></div>)}
+            </div>
+            <div className="mt-5 grid grid-cols-1 min-[1200px]:grid-cols-[minmax(0,1fr)_238px] gap-6">
+              <section aria-label={`${sel?.short || sel?.label || ''} 흐름`} className="min-w-0">
+                <h2 className="m-0 mb-2 flex items-baseline gap-1.5 text-22 font-bold text-ink-1">{sel?.short || sel?.label}{shown && <span className="text-13 font-normal text-ink-3">{shown.label}</span>}</h2>
+                {sel && <LineChart key={sel.id} label={sel.label} periods={periods} period={per} onPeriod={setPer} decimals={sel.decimals} />}
+              </section>
+              {facts.length > 0 && (
+                <section aria-label="투자자 매매" className="min-w-0">
+                  <h2 className="m-0 mb-1 text-13 font-bold text-ink-1">투자자 매매<span className="ml-1.5 num font-normal text-ink-3">{inv?.market === 'KOSDAQ' ? '코스닥' : '코스피'}{inv?.asOf ? ` ${inv.asOf.slice(5).replace('-', '. ')} 기준` : ''}</span></h2>
+                  <dl className="m-0">
+                    {facts.map(([k, val, cls]) => (
+                      <div key={k} className="flex items-center justify-between gap-3 h-[34px] border-b border-line">
+                        <dt className="text-14 text-ink-2">{k}</dt>
+                        <dd className={`m-0 num text-14 font-medium ${cls}`}>{val}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </section>
+              )}
+            </div>
+          </Card>
+
+          {/* AI 요약 한 줄 + 묻기 알약 */}
+          <Brief brief={brief}>{linked && <AskBox home={home} />}</Brief>
+
+          {/* 거래대금 상위 — 칩 + 표 */}
+          <Card className={CARD_LINE} title={<>거래대금 상위{topAt && <span className="ml-1.5 num text-13 font-normal text-ink-3">{topAt} 기준</span>}</>} more={{ to: '/market', label: '전체 보기' }}>
+            <RankList amount={home.topAmount?.items} />
+          </Card>
+        </div>
+
+        {/* 오른쪽 칸: 관심 · 일정 · 내 자산 들어가기(PIN 은 /my 가 묻는다) */}
+        <aside className="min-w-0 flex flex-col gap-4">
+          <Card className={CARD_LINE} title={<>관심{!!watch.ids.length && <span className="ml-1.5 num text-15 font-normal text-ink-3">{watch.ids.length}</span>}</>} more={{ to: '/watch', label: '전체' }}>
+            {mineIds.length ? <ValueRows ids={mineIds} items={items} />
+              : <EmptyNote title="아직 담은 종목이 없어요" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표, 종목의 별을 누르면 여기에 모여요</EmptyNote>}
+          </Card>
+          <Card className={CARD_LINE} title="일정" more={{ to: '/market?t=cal', label: '달력' }}>
+            {changed.rows.length > 0 && (
+              <section aria-label="오늘 바뀐 것" className="mb-3">
+                <h3 className="m-0 mb-1 text-14 font-bold text-ink-2">오늘 바뀐 것 <span className="num font-normal text-ink-3">{changed.total}</span></h3>
+                <ChangedList rows={changed.rows} />
+              </section>
+            )}
+            {home.schedule?.length ? <SchedCells rows={home.schedule.slice(0, HOME_SCHED)} /> : <p className="m-0 text-13 text-ink-3">다가오는 일정이 없습니다.</p>}
+          </Card>
+          <Link to="/my" className="flex items-center gap-3 p-4 rounded-inner bg-card border border-ink-1/8 no-underline text-ink-1 hover:bg-fill">
+            <Wallet size={20} aria-hidden className="shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-15 font-bold">내 자산</span>
+              <span className="block text-12 text-ink-3">PIN을 넣으면 보여요</span>
+            </span>
+            <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-3" />
+          </Link>
+        </aside>
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-4 max-pc:gap-0">

@@ -41,7 +41,7 @@ type Periods = Partial<Record<PeriodKey, Pt[] | null>>
  * base = 전일선(1일·1주에서만 그린다), limit = 임계선(주황). period/onPeriod 를 주면 바깥(주소)이 기간을 쥔다.
  * 높이 PC 150 / 모바일 110. 누르거나 마우스를 올리면 세로선 + 값 풍선.
  */
-export function LineChart({ periods, period, onPeriod, name, compare = [], decimals = 2, base, limit, label, tailDash, empty = '흐름 자료를 준비하고 있어요' }: {
+export function LineChart({ periods, period, onPeriod, name, compare = [], decimals = 2, base, limit, label, tailDash, tall, empty = '흐름 자료를 준비하고 있어요' }: {
   periods: Periods
   period?: PeriodKey
   onPeriod?: (p: PeriodKey) => void
@@ -53,6 +53,8 @@ export function LineChart({ periods, period, onPeriod, name, compare = [], decim
   label: string
   /** 큰 숫자의 기간과 차트 끝 기간이 다를 때(속보 · 잠정) 마지막 칸을 점선으로 */
   tailDash?: boolean
+  /** PC 큰 차트(지표 상세 오른쪽 칸): 높이 150 → 360. 폰은 그대로 110 */
+  tall?: boolean
   empty?: string
 }) {
   const avail = PERIODS.filter(o => (periods[o.key]?.length ?? 0) >= 2)
@@ -105,7 +107,7 @@ export function LineChart({ periods, period, onPeriod, name, compare = [], decim
 
   return (
     <div className="min-w-0">
-      <div ref={ref} className="relative h-[110px] pc:h-[150px]">
+      <div ref={ref} className={`relative h-[110px] ${tall ? 'pc:h-[360px]' : 'pc:h-[150px]'}`}>
         {!cur ? (
           <p className="m-0 h-full flex items-center justify-center text-13 text-ink-3">{empty}</p>
         ) : w > 0 && (
@@ -187,7 +189,8 @@ export function Sparkline({ values, dir, w = 44, h = 16, area, fluid }: { values
 }
 
 /** 52주 위치 바: 최저·최고 라벨 + 현재 점. 셋 중 하나라도 없거나 최고 ≤ 최저면 그리지 않는다(값은 format.ts range52). */
-export function Range52({ low, high, value, decimals = 2, unit, fmt }: { low?: number | null; high?: number | null; value?: number | null; decimals?: number; unit?: string; fmt?: (v: number) => string }) {
+/** stack = 글 2단(m11 지표 상세: 이름 12 ink-3 위, 값 14/500 아래, 양끝 정렬). 기본은 한 줄. */
+export function Range52({ low, high, value, decimals = 2, unit, fmt, stack }: { low?: number | null; high?: number | null; value?: number | null; decimals?: number; unit?: string; fmt?: (v: number) => string; stack?: boolean }) {
   const f = (v: number) => `${fmt ? fmt(v) : fmtNumber(v, decimals)}${unit ?? ''}`
   if (low == null || high == null || value == null || !(high > low)) return null
   const pos = Math.max(0, Math.min(1, (value - low) / (high - low))) * 100
@@ -198,10 +201,17 @@ export function Range52({ low, high, value, decimals = 2, unit, fmt }: { low?: n
         <div className="absolute inset-x-1.5 top-1/2 h-1 -translate-y-1/2 rounded-chip bg-line" />
         <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-1" style={{ left: `calc(5px + ${pos / 100} * (100% - 10px))` }} />
       </div>
-      <div className="flex justify-between gap-2 text-12 text-ink-3">
-        <span>52주 최저 <span className="num text-ink-2">{f(low)}</span></span>
-        <span>최고 <span className="num text-ink-2">{f(high)}</span></span>
-      </div>
+      {stack ? (
+        <div className="flex justify-between gap-2 mt-1 text-12 text-ink-3">
+          <span>52주 최저<span className="block num text-14 font-medium text-ink-1">{f(low)}</span></span>
+          <span className="text-right">52주 최고<span className="block num text-14 font-medium text-ink-1">{f(high)}</span></span>
+        </div>
+      ) : (
+        <div className="flex justify-between gap-2 text-12 text-ink-3">
+          <span>52주 최저 <span className="num text-ink-2">{f(low)}</span></span>
+          <span>최고 <span className="num text-ink-2">{f(high)}</span></span>
+        </div>
+      )}
     </div>
   )
 }

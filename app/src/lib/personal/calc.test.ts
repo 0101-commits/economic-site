@@ -174,8 +174,8 @@ test('fmtMoney · fmtMoneyChange', () => {
   assert.equal(fmtMoney(12_345_678, 'man'), '1,235만원')
   assert.equal(fmtMoney(123_456, 'man'), '12.3만원')
   assert.equal(fmtMoney(null), '—')
-  assert.equal(fmtMoneyChange(-50_000, -1.234, 'won'), '▼ 50,000원 (1.23%)')
-  assert.equal(fmtMoneyChange(120_000, 2, 'man'), '▲ 12.0만원 (2.00%)')
+  assert.equal(fmtMoneyChange(-50_000, -1.234, 'won'), '-50,000원 (1.23%)')
+  assert.equal(fmtMoneyChange(120_000, 2, 'man'), '+12.0만원 (2.00%)')
   assert.equal(fmtMoneyChange(0, 0, 'won'), '0원 (0.00%)')
   assert.equal(fmtMoneyChange(400, 0.01, 'man'), '0.0만원 (0.01%)')   // 만원으로 0.0 이면 보합
 })
