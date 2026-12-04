@@ -111,7 +111,7 @@ def keep_newer_leaves(run, origin, this_run="full", strict=False):
     return took
 
 
-def _merge_history(run, origin, origin_newer, now):
+def _merge_history(run, origin, origin_newer, now, took=()):
     """이력 — origin 의 더 뒤 날짜 칸은 그 시장 거래일 이하만 잇고, 끝 칸 종가는 병합된 시세 잎으로 다시 맞춘다
     (market_dates.reconcile_history — 풀 런과 같은 규칙). origin 이력 끝 종가를 그대로 옮기면 경량 런은 이력을 안 고치므로
     옛 종가가 매 재시도마다 되살아났다(S&P 끝 칸 7,373.88 이 00:10~06:10 고정, 현재가 7,408)."""
@@ -126,8 +126,13 @@ def _merge_history(run, origin, origin_newer, now):
             mk = market_dates.market_of(k, sym)
             cap = market_dates.session_date(mk, now) if market_dates.prunes_future(mk) else "9999"
             ol, rl = oarr[-1], rarr[-1]
-            if ol.get("date", "") == rl.get("date", "") and origin_newer and sym not in (run.get(k) or {}):
-                rl["close"] = ol.get("close", rl.get("close"))    # 시세 잎이 없는 계열만 종전 규칙
+            if ol.get("date", "") == rl.get("date", ""):
+                leaf = (run.get(k) or {}).get(sym)
+                val = leaf.get("rate" if k == "fx" else "price") if isinstance(leaf, dict) else None
+                if (k, sym) in took and isinstance(val, (int, float)) and val > 0:
+                    rl["close"] = round(float(val), 4)             # 같은 날 끝 칸 = origin 에서 가져온 현재가(시각 몰라도)
+                elif origin_newer and not isinstance(leaf, dict):
+                    rl["close"] = ol.get("close", rl.get("close"))  # 시세 잎이 없는 계열만 종전 규칙
             elif ol.get("date", "") > rl.get("date", "") and origin_newer:
                 rarr.extend(p for p in oarr if rl.get("date", "") < p.get("date", "") <= cap)
     market_dates.reconcile_history(run, now)
@@ -137,8 +142,8 @@ def merge(run, origin, this_run=None, now=None):
     this_run = this_run or ("light" if os.environ.get("FETCH_LIGHT", "").strip() in ("1", "true", "yes") else "full")
     now = now or datetime.now(timezone(timedelta(hours=9)))
     origin_newer = _newer(origin.get("lastUpdated"), run.get("lastUpdated"))
-    keep_newer_leaves(run, origin, this_run)
-    _merge_history(run, origin, origin_newer, now)
+    took = set(keep_newer_leaves(run, origin, this_run))
+    _merge_history(run, origin, origin_newer, now, took)
     if origin_newer:
         run["lastUpdated"] = origin["lastUpdated"]
     # historyVersion 은 history.json(일일 런이 다시 쓴다)의 짝 — 둘 중 새 쪽을 남긴다. 종전엔 run 것만 남아,

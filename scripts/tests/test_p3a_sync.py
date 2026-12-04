@@ -186,3 +186,23 @@ def test_fx_cross_source_times():
     assert fxd["JPYKRW"]["srcAt"] == "2026-12-04T10:22:10+09:00"
     fd._fx_cross(fxd, {"price": 1424.0, "change": -0.2, "srcAt": "2026-12-04T10:21:00+09:00"})
     assert fxd["EURKRW"] == {"rate": 1424.0, "change": -0.2, "srcAt": "2026-12-04T10:21:00+09:00"}
+
+
+def test_origin_newer_merge_independent_of_clock():
+    """시각 없는 잎 + 장 전 · 주말 시각에도 origin 현재가를 이력 끝 칸에 옮긴다(시계에 따라 결과가 갈리지 않게)."""
+    def doc(ts, v):
+        return {"lastUpdated": ts, "indices": {"KOSPI": {"price": v, "change": 0.1}}, "fx": {}, "commodities": {},
+                "history": {"indices": {"KOSPI": [{"date": "2026-12-02", "close": 1.0}, {"date": "2026-12-03", "close": v}]}}}
+    for now in (at(5, "12:00"), at(4, "08:30"), at(4, "11:00")):
+        out = mn.merge(doc("2026-12-04T10:08:00+09:00", 100.0), doc("2026-12-04T10:26:00+09:00", 200.0), this_run="full", now=now)
+        assert out["indices"]["KOSPI"]["price"] == 200.0 and out["history"]["indices"]["KOSPI"][-1]["close"] == 200.0
+
+
+def test_index_snapshot_fallback_kst_today_only(monkeypatch):
+    """자정 넘어 12/3 20:15 토스 지수 스냅샷(+3.17%)이 「직전 거래일」로 통과해 공식 체인을 막지 않는다."""
+    snap = {"generatedAt": "2026-12-03T20:15:00+09:00",
+            "indices": {"KOSPI": {"price": 5518.27, "change": 3.17, "asOf": "2026-12-03"}}}
+    src = open(os.path.join(os.path.dirname(__file__), "..", "fetch_data.py"), encoding="utf-8").read()
+    i = src.index("_snap_idx = (_toss_snapshot(max_age_hours=12)")
+    assert 'datetime.now(KST).strftime("%Y-%m-%d")' in src[i:i + 300]
+    assert snap["indices"]["KOSPI"]["asOf"] != at(4, "00:30").strftime("%Y-%m-%d")

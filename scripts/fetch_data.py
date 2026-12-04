@@ -7538,7 +7538,7 @@ def build_data():
             data["fx"][pair]["change"] = chg
             if q and q.get("srcAt") and q.get("price") and pair != "EURUSD" and data["fx"][pair].get("rate") == round(float(q["price"]), 2):
                 data["fx"][pair]["srcAt"] = q["srcAt"]   # 값을 Yahoo 로 바꾼 칸만 — er-api 값(EURUSD 는 change 만 갱신)이 남았으면 Yahoo 시각을 붙이지 않는다
-            elif _ERAPI_AT[0]:
+            elif _ERAPI_AT[0] and data["fx"][pair].get("rate") == spot.get(pair):
                 data["fx"][pair]["srcAt"] = _ERAPI_AT[0]   # er-api 값이 남은 칸 = er-api 시각(점검 판 3 6단계 — 원천 시각 없는 잎 해소)
             else:
                 data["fx"][pair].pop("srcAt", None)
@@ -7614,7 +7614,7 @@ def build_data():
     # 등락률(change)의 기준가는 당일이라야 맞으므로 asOf==오늘 + 12시간 이내만 채택.
     if "KOSPI" not in data["indices"] or "KOSDAQ" not in data["indices"]:
         _snap_idx = (_toss_snapshot(max_age_hours=12) or {}).get("indices") or {}
-        _today = _kr_session_date()
+        _today = datetime.now(KST).strftime("%Y-%m-%d")   # 지수 스냅샷은 KST 오늘 것만 — 자정 넘어 직전 거래일 스냅샷(토스 등락 기준)이 공식 체인보다 먼저 서지 않게
         for _name in ("KOSPI", "KOSDAQ"):
             _e = _snap_idx.get(_name)
             if _name not in data["indices"] and _e and _e.get("asOf") == _today \
