@@ -2158,6 +2158,13 @@ def fetch_dubai_crude():
     return {"price": round(latest, 2), "change": round(change, 2)}, hist
 
 
+def _dubai_source_label(dub):
+    """오피넷 일별 값이면 그 표기(비공식 + FRED 월평균 보조)를, 아니면 FRED 월간 표기를 돌려준다."""
+    if (dub or {}).get("unofficial"):
+        return "오피넷 국제유가 일별(비공식 페이지) + FRED POILDUBUSDM 월평균"
+    return "FRED POILDUBUSDM (두바이 현물유, 월간)"
+
+
 def fetch_fred_economic_indicators():
     """주요 미국 경제 지표 일괄 조회 (최신 값 + 24개 시점 시계열)."""
     if not FRED_API_KEY:
@@ -8817,7 +8824,7 @@ def build_data():
                 data.setdefault("commodities", {})["Dubai"] = dub
                 if dub_hist:
                     data.setdefault("history", {}).setdefault("commodities", {})["Dubai"] = dub_hist
-                data["sources"]["commodity_Dubai"] = "FRED POILDUBUSDM (두바이 현물유, 월간)"
+                data["sources"]["commodity_Dubai"] = _dubai_source_label(dub)
                 log(f"[FRED] 두바이 현물유 = ${dub['price']} ({dub['change']:+.2f}%)")
             else:
                 log("[FRED] 두바이유(POILDUBUSDM) 응답 없음 — 프론트 폴백값 유지")
