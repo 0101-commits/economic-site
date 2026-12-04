@@ -3640,6 +3640,8 @@ def fetch_real_pmi_scrape():
         if age > 45:
             continue
         out[cc] = {
+            **({"preserved_reason": "cache", "cachedAt": ent["scrapedAt"]}
+               if _hours_since(ent.get("scrapedAt") or "") >= 20.0 else {}),   # 캐시 이어 씀(최대 45일) 표식
             "value":   ent["value"],
             "period":  ent.get("period"),
             "desc":    "제조업 PMI (S&P Global / au Jibun Bank)",
@@ -7908,7 +7910,7 @@ def build_data():
         else:
             prev_fr = (prev.get("freight") or {}) if isinstance(prev, dict) else {}
             if prev_fr.get("items"):
-                data["freight"] = prev_fr
+                data["freight"] = _mark_preserved(prev_fr)     # 이어 씀 표식(점검 7단계) — 판정표가 「이어 씀(n시간)」으로 보인다
                 log(f"[운임] 신규 수집 실패 — 직전 빌드 보존({len(prev_fr['items'])}건)")
             else:
                 log("[운임] 미수집 — freight 비움 (프론트 '수집 중' + 네이버 링크)")
@@ -7926,7 +7928,7 @@ def build_data():
         else:
             prev_lme = (prev.get("lmeInventory") or {}) if isinstance(prev, dict) else {}
             if prev_lme.get("data"):
-                data["lmeInventory"] = prev_lme
+                data["lmeInventory"] = _mark_preserved(prev_lme)
                 log("[LME] 신규 수집 실패 — 직전 빌드 보존")
             else:
                 log("[LME] 미수집 — 프론트는 정적 스냅샷 표시")
@@ -8105,7 +8107,8 @@ def build_data():
                 data["economicIndicators"]["us"]["dxy_idx"] = {
                     "value":  round(dxy_quote["price"], 2),
                     "change": dxy_quote.get("change", 0),
-                    "period": datetime.now(KST).strftime("%Y-%m-%d"),
+                    # 기간 = 시계열 마지막 날(없을 때만 수집일) — 수집일로 적으면 야후가 멈춰도 판정표가 늘 신선했다
+                    "period": (max(history_map) if history_map else datetime.now(KST).strftime("%Y-%m-%d")),
                     "desc":   "달러 인덱스 (DXY, ICE 1973=100)",
                     "source": "yfinance DX-Y.NYB",
                     "history": history_map,
@@ -10861,6 +10864,8 @@ if __name__ == "__main__":
                     _prev = json.load(_f)
                 if isinstance(_prev.get("climate"), dict):
                     d["climate"] = _prev["climate"]
+                    if isinstance(d["climate"].get("enso"), dict):      # 통째 복사 — 이어 씀 표식(판정표 climate.enso)
+                        d["climate"] = dict(d["climate"], enso=_mark_preserved(d["climate"]["enso"]))
             except (OSError, ValueError):
                 pass
         # 🌊 기후→경제 영향 매핑(IMF WP/15/89, 2015) — 실측 enso 국면에서 파생.

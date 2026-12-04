@@ -252,7 +252,7 @@ def test_yoy_guard_cross_check_pass():
     assert not any(i["path"] == "economicIndicators.kr.exports_kr" for i in b["_issues"])
     m = bb.meta(data, MER, {}, NOW, b)
     assert any("대조 통과: 지수 전년비 55.0%" in i["note"] for i in m["health"]["checks"])
-    assert not any(i["path"] == "economicIndicators.kr.exports_kr" for i in m["health"]["issues"])
+    assert not any(i["path"] == "economicIndicators.kr.exports_kr" and i.get("state") == "suspect" for i in m["health"]["issues"])
 
 
 def test_yoy_guard_cross_check_fail():
