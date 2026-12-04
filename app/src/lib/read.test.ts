@@ -71,6 +71,7 @@ test('kindTag: 자료 종류 꼬리표 — 영어 열쇠와 우리말 모두, �
   assert.equal(kindTag('prelim20'), '1~20일 잠정')
   assert.equal(kindTag('월평균'), '월평균')
   assert.equal(kindTag('revised'), '수정')
+  assert.equal(kindTag('1~10일 잠정'), '1~10일 잠정')
   assert.equal(kindTag('final'), null)
   assert.equal(kindTag(undefined), null)
 })

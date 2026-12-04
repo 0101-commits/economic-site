@@ -316,8 +316,9 @@ def build_read(leaf, rule, off_hist, stats):
     read = {"name": rule["name"], "ref": ref, "freq": mf, "main": _cell(m, mf, value, src)}
     if o:
         read["released"] = released_of(o["q"], country)
-        if o.get("kind"):
-            read["kind"] = o["kind"]            # 자료 종류 꼬리표(속보 · 잠정 · 1~20일 잠정 · 수정 · 월평균) — 원천 수집(B)이 싣는다
+        kind = leaf.get("kind") or o.get("kind") or ("수정" if leaf.get("revised_from") else None)
+        if kind:
+            read["kind"] = kind                 # 자료 종류 꼬리표(속보 · 잠정 · 1~N일 잠정 · 수정) — 잎의 kind · revised_from(B)
         if ref in mcalc:
             read["calc"] = round(mcalc[ref], 3)
     # 지난 값 — 공식 발표 줄의 직전 값(수정 반영) 먼저

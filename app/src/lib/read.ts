@@ -51,7 +51,7 @@ const KIND_TAG: Record<string, string> = {
   flash: '속보', 속보: '속보', prelim: '잠정', 잠정: '잠정', prelim20: '1~20일 잠정', '1~20일 잠정': '1~20일 잠정',
   revised: '수정', 수정: '수정', monthavg: '월평균', 월평균: '월평균',
 }
-export const kindTag = (kind?: string | null): string | null => (kind ? KIND_TAG[kind] ?? null : null)
+export const kindTag = (kind?: string | null): string | null => (kind ? KIND_TAG[kind] ?? (/^1~\d+일 잠정$/.test(kind) ? kind : null) : null)
 
 /** 발표일 말: 2026-11-10 → 「11/10 발표」. */
 export const releasedLabel = (iso?: string) => (iso ? `${+iso.slice(5, 7)}/${+iso.slice(8, 10)} 발표` : '')
