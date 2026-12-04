@@ -10,7 +10,8 @@ import { changeDir, fmtNumber } from '../../lib/format'
 import { briefFacts } from '../../lib/signals'
 import { useViewParam } from '../../lib/useViewParam'
 import { AiBox, Card, GridCells, IndicatorRow, TopTabs } from '../ui'
-import { More, StripCard } from '../panels'
+import { More, MORE_BTN, StripCard } from '../panels'
+import { ChevronDown } from 'lucide-react'
 import type { BodyProps, MarketBundle } from './parts'
 import Domestic, { type DomesticBundle } from './Domestic'
 import Global from './Global'
@@ -68,14 +69,21 @@ function InvestorBars({ today, unit }: { today: { foreign: number | null; inst: 
   )
 }
 
+/**
+ * 옛 자산군 본문을 놓는 구역: 띠 8 + 위 20 안에 범위 칩 · 스위치 · 목차를 두고, 본문의 구역(Panel = Card)은 그 안에서 화면 끝까지 차며 띠로만 갈린다.
+ * 예전엔 범위 칩 · 목차가 구역 밖 흰 바탕에 떠서(틈 134) 앞 구역에 붙어 보였다. 목차(sticky)가 끝까지 붙도록 본문 전체를 품는다.
+ */
+function BodySection({ children }: { children: ReactNode }) {
+  return <section className="ecom-card bg-card -mx-5 px-(--pad-x) pt-5 border-t-8 border-band flex flex-col gap-3">{children}</section>
+}
+
 /** 「더 보기」 상자: 옛 자산군 본문(목차 · 격자 패널)을 접어 둔다. open 이면(주소에 v · m 이 있는 옛 딥링크) 처음부터 펼친다. */
 function OldBody({ title, hint, open: init, children }: { title: string; hint: string; open?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(!!init)
-  // 펼치면 옛 본문의 구역(Panel = Card)이 화면 끝까지 차는 구역으로 main 에 바로 놓인다 — 한 번 더 Card 로 감싸면 -mx-5 · 위 띠가 겹쳐 위쪽 구역과 간격 · 여백이 어긋났다.
-  if (open) return <div className="flex flex-col gap-4 -mb-4">{children}</div>
+  if (open) return <BodySection>{children}</BodySection>
   return (
     <Card title={title}>
-      <button type="button" onClick={() => setOpen(true)} className="w-full inline-flex items-center justify-center h-(--h-more) px-4 border-0 rounded-btn bg-band cursor-pointer text-17 font-medium text-ink-1 hover:bg-line">{hint}</button>
+      <button type="button" onClick={() => setOpen(true)} className={MORE_BTN}>{hint}<ChevronDown size={18} aria-hidden className="text-ink-3" /></button>
     </Card>
   )
 }
@@ -174,13 +182,15 @@ export default function MarketPhone() {
       <>
         <SubTabs label="국내 보기" options={KR_TABS} value={krTab} onChange={pickKr} />
         {wait ?? (
-          <Card top>
-            <div className="flex flex-col gap-4">
-              <GridCells label="수급" items={ok!.strip} selected={selId} onSelect={it => setS(it.id)} />
-              {lineBox}
-              {body}
-            </div>
-          </Card>
+          <>
+            <Card top>
+              <div className="flex flex-col gap-4">
+                <GridCells label="수급" items={ok!.strip} selected={selId} onSelect={it => setS(it.id)} />
+                {lineBox}
+              </div>
+            </Card>
+            <BodySection>{body}</BodySection>
+          </>
         )}
       </>
     )
@@ -189,13 +199,15 @@ export default function MarketPhone() {
   // 해외 — m03 과 같은 원칙(그리드 · AI 상자 · 본문)
   if (group === 'global') {
     return wait ?? (
-      <Card top>
-        <div className="flex flex-col gap-4">
-          <GridCells label="해외 지수" items={ok!.strip} selected={selId} onSelect={it => setS(it.id)} />
-          {lineBox}
-          {body}
-        </div>
-      </Card>
+      <>
+        <Card top>
+          <div className="flex flex-col gap-4">
+            <GridCells label="해외 지수" items={ok!.strip} selected={selId} onSelect={it => setS(it.id)} />
+            {lineBox}
+          </div>
+        </Card>
+        <BodySection>{body}</BodySection>
+      </>
     )
   }
 
@@ -245,15 +257,17 @@ export default function MarketPhone() {
         </>
       ))}
       {(indTab === 'macro' || indTab === 'realestate') && (wait ?? (
-        <Card top>
-          <div className="flex flex-col gap-4">
-            <div className="grid grid-cols-2 gap-2">
-              {ok!.strip.map(it => <StripCard key={it.id} item={it} selected={it.id === selId} onSelect={() => setS(it.id)} />)}
+        <>
+          <Card top>
+            <div className="flex flex-col gap-4">
+              <div className="grid grid-cols-2 gap-2">
+                {ok!.strip.map(it => <StripCard key={it.id} item={it} selected={it.id === selId} onSelect={() => setS(it.id)} />)}
+              </div>
+              {lineBox}
             </div>
-            {lineBox}
-            {body}
-          </div>
-        </Card>
+          </Card>
+          <BodySection>{body}</BodySection>
+        </>
       ))}
     </>
   )

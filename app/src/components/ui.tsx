@@ -439,6 +439,24 @@ export function GridCells({ items, to, onSelect, selected, label }: {
   )
 }
 
+/** 목록 셀 첫 글자 원에 쓸 글자: 로마자 이름은 앞 두 글자(대문자), 그 밖은 첫 글자. */
+export const initialOf = (name: string) => (/^[A-Za-z]/.test(name) ? name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() : name.trim().charAt(0))
+
+/**
+ * 목록 셀(List cell, 58) 값 한 벌 — home/parts ValueRows 와 같은 값. 펼친 구역의 목록(순위 표 폰 목록 · 매매중단 · 배당·실적 · 일정 …)도 이것을 쓴다.
+ * CELL = 줄(높이 58 · 위아래 8 · 사이 12), CELL_AVATAR = 첫 글자 원 32, CELL_RANK = 순위 숫자 16/700,
+ * CELL_NAME = 첫 줄 17/500, CELL_SUB = 둘째 줄 13 ink-3, CELL_VALUE = 오른쪽 값 17/700, CELL_CHG = 오른쪽 둘째 줄 13.
+ * CELL_LINE = 글 목록(일정 · 공시처럼 이름 → 설명이 이어지는 줄)의 줄 사이 1px 선(지표 목록 줄 IndicatorRow · 뉴스 목록과 같은 선).
+ */
+export const CELL = 'flex items-center gap-3 min-h-(--h-row) py-2'
+export const CELL_AVATAR = 'size-8 shrink-0 inline-flex items-center justify-center rounded-full bg-band text-12 font-bold text-ink-2'
+export const CELL_RANK = 'w-5 shrink-0 num text-16 font-bold text-ink-1 text-center'
+export const CELL_NAME = 'block text-17 font-medium leading-[22px] text-ink-1'
+export const CELL_SUB = 'block text-13 leading-[18px] text-ink-3'
+export const CELL_VALUE = 'block num text-17 font-bold leading-[22px] text-ink-1'
+export const CELL_CHG = 'block num text-13 leading-[18px]'
+export const CELL_LINE = 'border-b border-line last:border-b-0'
+
 /**
  * 2열 정보 칸(Key value grid — 종목 시세 · 투자 지표, m05 · p02): 폰 2열(칸 높이 42, 이름 14 ink-3 왼쪽 · 값 14/500 오른쪽),
  * PC 1열(줄 34 + 아래 선). cols={1} = 폰도 1열(알림 받는 곳). 값이 없으면 「—」를 넘긴다.

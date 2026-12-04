@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { shownUnit, type Sched, type StripItem } from '../../lib/bundle'
 import { fmtNumber, mdHm, range52, scaled, scaledPts } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
-import { AsOfBadge, SegBar } from '../ui'
+import { AsOfBadge, SegBar, CELL_LINE, CELL_NAME, CELL_VALUE } from '../ui'
 import { Range52 } from '../charts'
 import { Panel, RankTable, type Col } from '../panels'
 import { BigChart, ChangeText, CurveChart, CurveTable, Empty, MarketGrid, poolOf, Toc, type Block, type BodyProps, type Curve } from './parts'
@@ -73,12 +73,13 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
         {vw?.centralBanks?.length ? (
           <ul className="m-0 p-0 list-none">
             {vw.centralBanks.map(x => (
-              <li key={x.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-2 border-b border-line last:border-b-0">
-                <span className="text-13 text-ink-1">{x.short || x.label}</span>
-                <span className="num text-15 font-bold text-ink-1">{fmtNumber(x.value, 2)}%</span>
-                <span className="basis-full flex flex-wrap gap-x-3 text-12 text-ink-3">
+              // 목록 셀 값(ui.tsx CELL): 이름 17/500 · 값 17/700 → 변경 · 기준 · 다음 회의 13 ink-3
+              <li key={x.id} className={`flex flex-wrap items-center justify-between gap-x-3 min-h-(--h-row) py-2 ${CELL_LINE}`}>
+                <span className={CELL_NAME}>{x.short || x.label}</span>
+                <span className={CELL_VALUE}>{fmtNumber(x.value, 2)}%</span>
+                <span className="basis-full flex flex-wrap gap-x-3 text-13 leading-[18px] text-ink-3">
                   <span>변경 <ChangeText chg={x.change} decimals={2} suffix="%p" /></span>
-                  <AsOfBadge asOf={x.asOf} state={x.state} />
+                  <AsOfBadge asOf={x.asOf} state={x.state} size={13} />
                   <span>다음 회의 {x.nextMeeting?.date ? <span className="num text-ink-2">{mdHm(x.nextMeeting.date)}{x.nextMeeting.time ? ` ${x.nextMeeting.time}` : ''}{x.nextMeeting.approx ? ' (추정)' : ''}</span> : '—'}</span>
                 </span>
               </li>

@@ -11,9 +11,9 @@ import { useViewParam } from '../../lib/useViewParam'
 import { useIsPc } from '../../lib/useIsPc'
 import { foldId } from '../../lib/fold'
 import { countUse } from '../../lib/usage'
-import { NumBlock } from '../ui'
+import { CELL, CELL_LINE, CELL_NAME, CELL_SUB, CHIP, CHIP_OFF, CHIP_ON, NumBlock } from '../ui'
 import { LineChart, Range52 } from '../charts'
-import { More, Panel } from '../panels'
+import { More, MORE_BTN, Panel } from '../panels'
 import { spans } from './calc'
 
 /** 자산군 본문이 받는 것: 묶음 하나 + 고른 띠 지표(s). */
@@ -135,22 +135,22 @@ export function NewsPanel({ topic, n, more, title, className = '' }: { topic?: s
   const shown = all ? items : items.slice(0, n)
   return (
     <Panel className={className} title={title} asOf={b?.asOf} state={b?.state}>
+      {/* 뉴스 목록 값(news/NewsFeed): 제목 16/700 두 줄 · 출처와 시각 13 ink-3 · 줄 사이 1px 선, 더 보기는 More 단추 값 */}
       <ul className="m-0 p-0 list-none">
         {shown.map(x => {
           const href = safeHref(x.url)
           return (
-            <li key={x.url} className="py-1.5 border-b border-line last:border-b-0">
-              {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="block text-13 text-ink-1 no-underline hover:underline [overflow-wrap:anywhere]">{x.title}</a>
-                : <span className="block text-13 text-ink-1 [overflow-wrap:anywhere]">{x.title}</span>}
-              <span className="text-12 text-ink-3">{x.source}{x.source && x.at ? ' · ' : ''}{x.at && <span className="num">{mdHm(x.at)}</span>}</span>
+            <li key={x.url} className={`py-3.5 ${CELL_LINE}`}>
+              {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-16 font-bold leading-[22px] text-ink-1 no-underline hover:underline line-clamp-2 [overflow-wrap:anywhere]">{x.title}</a>
+                : <span className="text-16 font-bold leading-[22px] text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>}
+              <span className="block mt-1 text-13 text-ink-3">{x.source}{x.source && x.at ? ' · ' : ''}{x.at && <span className="num">{mdHm(x.at)}</span>}</span>
             </li>
           )
         })}
       </ul>
       {more && !all && items.length > n && (
-        <button type="button" onClick={() => { setAll(true); countUse('more', foldId(pathname, title)) }}
-          className="inline-flex items-center gap-1 h-8 mt-1 px-0 border-0 bg-transparent cursor-pointer text-13 text-ink-2 hover:text-ink-1">
-          <span className="num">{items.length - n}</span>건 더 보기<ChevronDown size={14} aria-hidden />
+        <button type="button" onClick={() => { setAll(true); countUse('more', foldId(pathname, title)) }} className={`${MORE_BTN} mt-2`}>
+          <span className="num">{items.length - n}</span>건 더 보기<ChevronDown size={18} aria-hidden className="text-ink-3" />
         </button>
       )}
     </Panel>
@@ -254,13 +254,14 @@ export function Toc<K extends string>({ where, items, onPick, on }: {
     if (el && b && el.scrollWidth > el.clientWidth) el.scrollTo({ left: b.offsetLeft - 8 })
   }, [first])
   return (
-    <nav ref={bar} aria-label="목차" className="sticky top-(--sticky-top) z-10 py-2 -my-2 bg-bg flex flex-nowrap gap-1 overflow-x-auto [scrollbar-width:thin]">
+    // 칩 = 순위 · 범위 칩과 같은 값(ui.tsx CHIP — 34 · 알약 · 15/500, 사이 6). 폰은 줄이 화면 끝까지 차서 붙어 있을 때 아래 구역이 옆으로 비치지 않는다.
+    <nav ref={bar} aria-label="목차" className="sticky top-(--sticky-top) z-10 py-2 -my-2 max-pc:-mx-5 max-pc:px-(--pad-x) bg-bg flex flex-nowrap gap-1.5 overflow-x-auto [scrollbar-width:thin]">
       {items.map(o => {
         const m = marked(o.key)
         return (
           <button key={o.key} type="button" aria-current={m || undefined}
             onClick={() => { countUse('views', `${where} 목차 · ${o.label}`); onPick(o.key); goTo(target(o.key)) }}
-            className={`shrink-0 h-8 px-3 rounded-btn text-13 whitespace-nowrap border-0 cursor-pointer ${m ? 'bg-ink-1 text-card font-bold' : 'bg-ink-1/6 text-ink-2 hover:text-ink-1'}`}>
+            className={`shrink-0 ${CHIP} ${m ? CHIP_ON : CHIP_OFF}`}>
             {o.label}
           </button>
         )
@@ -279,15 +280,18 @@ export function EventList({ events, today, tag }: { events: Ev[]; today?: string
       {shown.map((e, i) => {
         const nums = [['지난 값', s(e.prev)], ['컨센서스', s(e.fore)], ['발표', s(e.act)]].filter(([, x]) => x)
         return (
-          <li key={`${e.date}-${e.name}-${i}`} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5 border-b border-line last:border-b-0">
-            <span className="w-[5.5rem] shrink-0 num text-13 text-ink-3">{`${e.date === today ? '오늘' : shortDate(e.date)}${e.time ? ` ${e.time}` : ''}`}</span>
-            <span className="flex-1 min-w-[8rem] text-13 text-ink-1">{tag && <span className="mr-1.5 inline-flex align-middle">{tag(e)}</span>}{e.name}{e.ref ? <span className="ml-1 num text-12 text-ink-3">{refLabel(e.ref)}</span> : null}{e.approx ? <span className="text-ink-3"> (추정)</span> : null}</span>
-            {!!e.stars && <span className="shrink-0 text-12 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
-            {nums.length > 0 && (
-              <span className="basis-full pl-[6.25rem] text-12 text-ink-3">
-                {nums.map(([k, x]) => <span key={k} className="mr-3">{k} <span className="num text-ink-2">{x}</span></span>)}
-              </span>
-            )}
+          // 목록 셀 값(ui.tsx CELL): 이름 17/500 → 날짜 · 시각 13 ink-3 → 지난 값 · 컨센서스 · 발표 13, 중요도 별은 오른쪽
+          <li key={`${e.date}-${e.name}-${i}`} className={`${CELL} ${CELL_LINE}`}>
+            <span className="min-w-0 flex-1">
+              <span className={`${CELL_NAME} [overflow-wrap:anywhere]`}>{tag && <span className="mr-1.5 inline-flex align-middle">{tag(e)}</span>}{e.name}{e.ref ? <span className="ml-1 num text-13 font-normal text-ink-3">{refLabel(e.ref)}</span> : null}{e.approx ? <span className="text-ink-3"> (추정)</span> : null}</span>
+              <span className={`${CELL_SUB} num`}>{`${e.date === today ? '오늘' : shortDate(e.date)}${e.time ? ` ${e.time}` : ''}`}</span>
+              {nums.length > 0 && (
+                <span className={CELL_SUB}>
+                  {nums.map(([k, x]) => <span key={k} className="mr-3">{k} <span className="num text-ink-2">{x}</span></span>)}
+                </span>
+              )}
+            </span>
+            {!!e.stars && <span className="shrink-0 self-start text-13 leading-[22px] text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
           </li>
         )
       })}
@@ -337,14 +341,15 @@ export function CurveTable({ curve }: { curve: Curve }) {
     .filter(([, ...v]) => v.some(x => x != null))
   return (
     <div className="table-box">
-      <table className="w-full border-collapse text-13">
-        <thead><tr className="h-8 border-b border-line text-13 text-ink-3">
+      {/* 표 값 = panels RankTable(머리 28 · 12/400 ink-3, 줄 37 · 14/500, 선 ink-1 10%) */}
+      <table className="w-full border-collapse text-14 font-medium">
+        <thead><tr className="h-(--h-tbl-head) border-b border-ink-1/10 text-12 text-ink-3">
           <th scope="col" className="px-2 font-normal text-left">만기</th>
           {['현재', '전월', '1년 전'].map(h => <th key={h} scope="col" className="px-2 font-normal text-right">{h}</th>)}
         </tr></thead>
         <tbody>
           {rows.map(([t, ...v]) => (
-            <tr key={t} className="h-8 border-b border-line last:border-b-0">
+            <tr key={t} className="h-(--h-tbl-row) border-b border-ink-1/10 last:border-b-0">
               <th scope="row" className="px-2 font-normal text-left text-ink-2">{t}</th>
               {v.map((x, i) => <td key={i} className={`px-2 text-right num ${i ? 'text-ink-2' : 'text-ink-1 font-bold'}`}>{x == null ? '—' : `${fmtNumber(x, 2)}%`}</td>)}
             </tr>
