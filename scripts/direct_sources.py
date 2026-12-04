@@ -200,7 +200,9 @@ def parse_customs_exports(xml_text):
     best = None
     for it in root.iter("item"):
         y, m = (it.findtext("priodYear") or "").strip(), (it.findtext("priodMon") or "").strip()
-        m = re.sub(r"\D", "", m)
+        m = re.sub(r"\D", "", m)[-2:]   # 실응답은 「2026.11」 꼴 — 연도까지 붙은 숫자를 월로 읽으면 202611 월이 된다
+        if m.isdigit() and not 1 <= int(m) <= 12:
+            continue
         if not (y.isdigit() and m.isdigit()):
             continue
         dt = it.findtext("priodDt") or ""
@@ -234,6 +236,12 @@ def merge_customs_exports(node, c):
     if not node or not c:
         return node
     period = f"{c['year']:04d}-{c['month']:02d}-01"
+    ok = lambda k: re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(k)) is not None
+    if not ok(node.get("period")) or any(not ok(k) for k in node.get("history") or {}):
+        # 옛 파서가 남긴 오염(「2026-202611-01」)은 지우고 직전 확정 달로 되돌린다 — 두면 새 달이 영영 더 새롭지 않다
+        hist = {k: v for k, v in (node.get("history") or {}).items() if ok(k)}
+        node = dict(node, history=hist, period=max(hist) if hist else "", kind=None, final_period=None)
+        node = {k: v for k, v in node.items() if v is not None}
     if period <= str(node.get("period") or ""):
         return node
     day_to = c.get("day_to")

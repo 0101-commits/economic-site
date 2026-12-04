@@ -65,3 +65,18 @@ def test_customs_partial_and_full():
 def test_customs_rejects_entities_and_no_key():
     assert ds.parse_customs_exports("<!DOCTYPE x [<!ENTITY a 'b'>]><r/>") is None
     assert ds.fetch_customs_exports("", "202611", "202611") is None
+
+
+def test_customs_month_with_year_prefix():
+    """실응답 priodMon 이 「2026.11」 꼴이어도 월 11 로 읽는다(202611 월 → history 키 「2026-202611-01」 오염 방지)."""
+    x = ("<response><header><resultCode>00</resultCode></header><body><items><item><priodYear>2026</priodYear>"
+         "<priodMon>2026.11</priodMon><priodDt>2026.11.01 ~ 2026.11.20</priodDt><itemUsdAmt00>1,000</itemUsdAmt00></item></items></body></response>")
+    c = ds.parse_customs_exports(x)
+    assert c["year"] == 2026 and c["month"] == 11 and c["day_to"] == 20
+
+
+def test_customs_repairs_polluted_node():
+    bad = {"value": 1, "period": "2026-202611-01", "kind": "잠정", "final_period": "2026-10-01",
+           "history": {"2026-09-01": 5, "2026-10-01": 6, "2026-202611-01": 7}}
+    out = ds.merge_customs_exports(bad, {"year": 2026, "month": 11, "day_to": 20, "total": 9})
+    assert out["period"] == "2026-11-01" and "2026-202611-01" not in out["history"]

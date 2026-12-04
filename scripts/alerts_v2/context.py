@@ -63,11 +63,11 @@ def _tenor_row(node, tenor: str):
     return None
 
 
-PROVISIONAL_KINDS = ("속보", "잠정", "장중")
+PROVISIONAL_KINDS = ("장중", "참고")   # 공식 속보 · 월 전체 잠정은 알림에 쓴다(규칙 6)
 
 
 def provisional(leaf) -> bool:
-    """확정 전 · 비공식 잎 — kind 「속보」 「잠정」 「1~N일 잠정」 「장중」, 또는 비공식 표식. 알림 문턱 계산에 쓰지 않는다(점검 규칙 6)."""
+    """알림 문턱에 쓰지 않는 잎 — kind 「장중」 「참고」 「1~N일 잠정」(월 일부 누계), 또는 비공식 표식. 확정값과 공식 속보(Eurostat)·월 전체 잠정(관세청)은 쓴다(점검 규칙 6)."""
     if not isinstance(leaf, dict):
         return False
     k = str(leaf.get("kind") or "")
