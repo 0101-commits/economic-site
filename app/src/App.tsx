@@ -171,7 +171,7 @@ function Shell() {
         </div>
       )}
 
-      <main className={welcome ? undefined : 'mx-auto max-w-[1366px] px-(--pad-x) pt-4 pb-24 pc:px-6 pc:pb-8'}>
+      <main className={welcome ? undefined : 'mx-auto max-w-[1366px] px-(--pad-x) pt-4 pb-24 pc:px-6 pc:pb-8 pc:min-h-[calc(100dvh-var(--sticky-top)-var(--h-ticker))]'}>
         {/* 화면 단위 칸막이 — 한 화면이 그리다 오류를 내도 머리 · 탭은 남는다. 다른 화면으로 가면 풀린다 */}
         <Boundary screen where={screen} resetKey={`${pathname}:${rev}`}>
           <Routes>

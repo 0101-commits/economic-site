@@ -209,9 +209,10 @@ export class Boundary extends Component<{ where: string; screen?: boolean; reset
  * 한 줄에 7개까지만 둔다(8개 이상이면 묶음을 나눌 것).
  * scroll = 줄을 바꾸지 않고 한 줄 가로 스크롤(좁은 화면의 칩 줄). 가려진 쪽 끝을 흐리게 하고, 고른 버튼을 줄 가운데로 민다.
  */
-export const CHIP = 'h-(--h-chip) px-3.5 rounded-chip text-15 font-medium whitespace-nowrap border-0 cursor-pointer pc:h-8 pc:px-3 pc:text-13 pc:border pc:border-ink-1/15'
-export const CHIP_ON = 'bg-chip-on text-on-chip font-bold pc:border-chip-on'
-export const CHIP_OFF = 'bg-band text-ink-1 hover:bg-line pc:bg-card pc:text-ink-2 pc:hover:text-ink-1'
+// PC 테두리는 CHIP_ON · CHIP_OFF 가 갖는다 — 크기를 따로 주고 이 둘만 붙이는 화면(관심 그룹 칩)도 PC 흰 바탕에서 칩 모양이 남게.
+export const CHIP = 'h-(--h-chip) px-3.5 rounded-chip text-15 font-medium whitespace-nowrap border-0 cursor-pointer pc:h-8 pc:px-3 pc:text-13'
+export const CHIP_ON = 'bg-chip-on text-on-chip font-bold pc:border pc:border-chip-on'
+export const CHIP_OFF = 'bg-band text-ink-1 hover:bg-line pc:bg-card pc:text-ink-2 pc:hover:text-ink-1 pc:border pc:border-ink-1/15'
 const KIND = {
   chip: { box: 'flex flex-wrap gap-1.5', btn: CHIP, on: CHIP_ON, off: CHIP_OFF },
   seg: {
