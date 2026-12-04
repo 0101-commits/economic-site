@@ -8,6 +8,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { loadBundle, loadIndicator, loadNews, shownUnit, useBundleRev, type MarketState, type NewsBundle, type Sched, type StripItem } from '../../lib/bundle'
 import { changeDir, fmtChange, fmtNumber, fmtPct, mdHm, range52, safeHref, scaled, scaledPts, shortDate, slicePeriods, PERIODS, type PeriodKey, type Pt } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
+import { useIsPc } from '../../lib/useIsPc'
 import { foldId } from '../../lib/fold'
 import { countUse } from '../../lib/usage'
 import { NumBlock } from '../ui'
@@ -184,7 +185,10 @@ const NEWS_NAME: Record<string, string> = {
  * blocks 는 [패널 고유 키, 칸 → 패널]. 키는 목차가 찾는 표식(data-toc)이다. PC 12열, 모바일 1열 같은 순서.
  * 맨 끝은 그 자산군의 뉴스 5건(묶음 newsTopic, 없으면 칸 없음).
  */
-export function MarketGrid({ blocks: given, per = 3 }: { blocks: [string, Block][]; per?: 2 | 3 }) {
+export function MarketGrid({ blocks: given, per: want }: { blocks: [string, Block][]; per?: 2 | 3 }) {
+  // PC(네이버 판 p03)는 왼쪽 메뉴 옆 좁아진 칸이라 표 카드 두 칸 격자. 폰은 칸 순서만 쓰므로 3 그대로(순서가 바뀌지 않게).
+  const pc = useIsPc()
+  const per = want ?? (pc ? 2 : 3)
   // PC: 한 줄에 높이가 비슷한 칸끼리 오도록 꽉 찬 줄(큰 차트 · 보기 둘 뒤)만 높은 칸부터 늘어놓는다. 칸 키가 NAT_H 에 없으면 순서를 그대로 둔다. 폰은 한 칸씩이라 순서가 같다(목차가 키로 찾아간다).
   const blocks = sortByHeight(given, per)
   const sp = spans(blocks.length, per)
@@ -192,7 +196,7 @@ export function MarketGrid({ blocks: given, per = 3 }: { blocks: [string, Block]
   return (
     <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
       {/* PC: 옆 칸과 같은 높이로 채우고(h-full), 긴 패널은 28rem 에서 멈춰 안에서 내려간다 — 한 칸이 길어도 옆 칸 아래가 휑하지 않게 */}
-      {blocks.map(([k, f], i) => <div key={k} data-toc={k} className={`${SPAN[sp[i]]} scroll-mt-14 pc:[&>section]:h-full pc:[&>section]:max-h-[28rem] pc:[&>section]:overflow-y-auto`}>{f('', i === 1)}</div>)}
+      {blocks.map(([k, f], i) => <div key={k} data-toc={k} className={`${SPAN[sp[i]]} scroll-mt-24 pc:[&>section]:h-full pc:[&>section]:max-h-[28rem] pc:[&>section]:overflow-y-auto`}>{f('', i === 1)}</div>)}
       <NewsPanel key={topic} className="pc:col-span-12" topic={topic} n={5} more title={`뉴스 · ${(topic && NEWS_NAME[topic]) ?? topic}`} />
     </div>
   )
@@ -250,7 +254,7 @@ export function Toc<K extends string>({ where, items, onPick, on }: {
     if (el && b && el.scrollWidth > el.clientWidth) el.scrollTo({ left: b.offsetLeft - 8 })
   }, [first])
   return (
-    <nav ref={bar} aria-label="목차" className="sticky top-[env(safe-area-inset-top,0px)] z-10 py-2 -my-2 bg-bg flex flex-nowrap gap-1 overflow-x-auto [scrollbar-width:thin]">
+    <nav ref={bar} aria-label="목차" className="sticky top-(--sticky-top) z-10 py-2 -my-2 bg-bg flex flex-nowrap gap-1 overflow-x-auto [scrollbar-width:thin]">
       {items.map(o => {
         const m = marked(o.key)
         return (

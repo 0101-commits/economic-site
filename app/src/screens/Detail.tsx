@@ -11,7 +11,11 @@ import { loadBundle, loadIndicator, loadRegistry, shownUnit, unitWord, useBundle
 import { isStockId } from '../lib/detail'
 import { scaled, scaledPts, staleHours, type Pt } from '../lib/format'
 import { useWatch } from '../lib/watch'
-import { AsOfBadge, NumBlock } from '../components/ui'
+import { AsOfBadge, Card, NumBlock } from '../components/ui'
+import { useIsPc } from '../lib/useIsPc'
+import PhoneIndicator, { type DetailTab } from '../components/market/PhoneIndicator'
+import PcSplit from '../components/shell/PcSplit'
+import { useViewParam } from '../lib/useViewParam'
 import { Panel, WatchStar } from '../components/panels'
 import { TrigPill, asOfText, btn, trigValue } from '../components/lens/parts'
 import type { LensBundle, LensChain } from '../components/lens/model'
@@ -51,10 +55,12 @@ export default function Detail() {
 
 function IndicatorDetail({ id }: { id: string }) {
   const watch = useWatch()
+  const pc = useIsPc()
   const [got, setGot] = useState<Got | null>(null)
   const [cmp, setCmp, cmpGot] = useCmp(id)
   const rev = useBundleRev()
   const fv = useFlowsView(id)   // 투자자별 순매수(flow_*)만 값 — 전용 머리 · 막대 차트 · 날짜별 표
+  const [pcTab, setPcTab] = useViewParam<DetailTab>('v', 'all', PC_TABS.map(o => o.key))   // PC 오른쪽 탭(폰 하위 탭과 같은 주소 v)
   useEffect(() => setGot(null), [id])   // 다른 지표로 가면 「불러오는 중」부터, 다시 읽기(rev)는 보던 화면 위에 바꿔 낀다
   useEffect(() => {
     let live = true
@@ -108,6 +114,125 @@ function IndicatorDetail({ id }: { id: string }) {
   // 묶음 트리거엔 변환 칸이 없고 단위는 '%' 뿐이라 이름이 유일한 원천이다(2026-10-09 실측: 잣대가 다른 것 = cpi_kr · pce_us, 둘 다 괄호 있음).
   const scaleName = t && known && !same ? /\(([^)]+)\)\s*$/.exec(t.label)?.[1] ?? t.label : null
 
+  const lensPanel = lens && t ? (
+          <Panel title="렌즈" source="메르 글 기준">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13">
+              <TrigPill t={t} />
+              {scaleName && <span className="text-ink-2">{scaleName}</span>}
+              <span className="text-ink-3">기준 <span className="num text-ink-1">{trigValue({ ...t, value: t.level }) ?? '—'}</span></span>
+              <span className="text-ink-3">지금 <span className="num text-ink-1">{trigValue(t) ?? '—'}</span></span>
+              {t.asOf && <span className="num text-12 text-ink-3">{asOfText(t.asOf)}</span>}
+            </div>
+            <p className="m-0 mt-2 text-13 text-ink-2">
+              {lens.chains.length ? <>사슬 {lens.chains.map(c => c.label).join(' · ')}</> : '걸린 사슬 없음'}
+              {lens.posts > 0 && <> · 글 <span className="num">{lens.posts}</span>편</>}
+            </p>
+            <Link to={lens.chains.length ? `/lens?m=chain&s=${lens.chains[0].id}` : '/lens'} className={`${btn()} mt-3`}>
+              렌즈에서 보기<ChevronRight size={14} aria-hidden />
+            </Link>
+          </Panel>
+  ) : null
+  // 판 2 과제 9 — 지수는 「코스피는 언제 보나요?」 한 단락, 사전에 있는 지표(분위기 지표)는 뜻 · 읽는 법
+  const glossPanel = INDEX_GUIDE[id] ? (
+    <Panel title={INDEX_GUIDE[id].q}><p className="m-0 text-15 text-ink-2">{INDEX_GUIDE[id].body}</p></Panel>
+  ) : glossOf(id) ? (
+    <Panel title={`${glossOf(id)!.name}란?`}>
+      <p className="m-0 text-15 font-bold text-ink-1">{glossOf(id)!.short}</p>
+      <p className="m-0 mt-1 text-15 text-ink-2">{glossOf(id)!.easy}</p>
+      <p className="m-0 mt-2 text-13 text-ink-3">{glossOf(id)!.read}</p>
+    </Panel>
+  ) : null
+
+  // 폰: 네이버 판 m11 짜임(머리 + 차트 + 하위 탭). 읽는 값(거시) · 수급 상세는 아래 옛 짜임 그대로
+  if (!pc && !fv && !rd) {
+    const base = v != null && c != null ? { value: v - c, label: '전일' } : null
+    const more = reg && MARKET_TAB[reg.asset] ? <Link to={`/market?a=${MARKET_TAB[reg.asset]}`} className="inline-flex items-center text-13 text-ink-2 no-underline hover:text-ink-1">시장 화면에서 보기<ChevronRight size={14} aria-hidden /></Link> : null
+    const unitBig = unitShown ?? (unitRaw && unitRaw.length <= 4 ? unitRaw : undefined)
+    return (
+      <div className="flex flex-col">
+        <PhoneIndicator id={id} name={name} reg={reg} item={item} v={v} c={c} decimals={decimals} unit={unitBig} bellUnit={unitWord(id, item?.unit ?? reg?.unit)}
+          pts={pts} base={base} limit={monthAvgRef(item) ?? limit} cmp={cmpGot} onCmpOff={() => setCmp('')}
+          watched={watch.has(id)} onWatch={() => watch.toggle(id)}
+          tags={itemTags(item).map(tg => <span key={tg.text} className={`inline-flex items-center h-5 px-1.5 rounded-chip bg-ink-1/6 text-12 ${tg.warn ? 'text-warn' : 'text-ink-2'}`}>{tg.text}</span>)}
+          tabs={{ all: true, news: !!reg?.news, lens: !!lensPanel, rel: got.related.length > 0 }}
+          panels={{
+            all: <>{lensPanel}{glossPanel}{more && <Card>{more}</Card>}</>,
+            news: <NewsPanel topic={reg?.news} n={5} more title="관련 뉴스" />,
+            lens: <>{lensPanel}</>,
+            rel: <Card><Related items={got.related} cmp={cmp} onCmp={setCmp} canOverlay={!!pts?.length && pts.every(q => q[1] > 0)} /></Card>,
+          }} />
+      </div>
+    )
+  }
+
+  // PC(목업 p02 짜임, 종목 상세와 같은 PcSplit): 왼쪽 340 = 이름 · 별 / 머리 값 / 알림, 오른쪽 폴더 탭(종합 · 뉴스 · 렌즈 · 함께 볼 지표 = 주소 v) + 흰 카드.
+  //   종합 = 큰 흐름 차트(거시 = 읽는 값 흐름 · 발표값 · 원자료, 수급 = 막대 · 표) + 렌즈 + 뜻 + 시장 화면 링크. 자료 없는 탭은 감춘다(폰과 같음).
+  if (pc) {
+    const on: Record<DetailTab, boolean> = { all: true, news: !!reg?.news, lens: !!lensPanel, rel: got.related.length > 0 }
+    const cur: DetailTab = on[pcTab] ? pcTab : 'all'
+    const chip = (t: { text: string; warn?: boolean }) => <span key={t.text} className={`ml-1.5 inline-flex items-center h-5 px-1.5 rounded-chip bg-ink-1/6 text-12 ${t.warn ? 'text-warn' : 'text-ink-2'}`}>{t.text}</span>
+    const left = (
+      <>
+        <header>
+          <div className="flex items-start gap-2">
+            <h1 className="m-0 min-w-0 flex-1 text-20 leading-[26px] tracking-[-0.5px] font-bold text-ink-1 [overflow-wrap:anywhere]">{name}</h1>
+            <WatchStar on={watch.has(id)} onToggle={() => watch.toggle(id)} label={name} size={24} className="-mt-0.5 -mr-1.5" />
+          </div>
+          <div className="mt-1.5">
+            {fv ? <FlowsHeader fv={fv} /> : rd ? (
+              <div className="flex flex-col gap-1">
+                <span className="text-13 text-ink-2"><b className="num text-ink-1">{refLabel(rd.ref)}</b>{kindTag(rd.kind) && chip({ text: kindTag(rd.kind)! })}{rd.released && <span className="ml-2 num text-ink-3">{releasedLabel(rd.released)}</span>}{itemTags({ ...item, kind: null, revisedFrom: null }).map(chip)}</span>
+                <ReadBig r={rd} size="L" />
+                <ReadLines r={rd} />
+              </div>
+            ) : (
+              <>
+                <NumBlock value={v} decimals={decimals} chg={item?.change !== undefined ? c : undefined} pct={item?.changePct} size="L" unit={unitShown} muted={staleHours(item) != null}
+                  time={<><AsOfBadge asOf={item?.asOf} state={item?.state} liveUntil={item?.liveUntil} srcAt={item?.srcAt} live={item?.liveBadge} />{itemTags(item).map(chip)}</>} />
+                {reg?.unit && !unitShown && <p className="m-0 mt-1 text-13 text-ink-3">단위 {reg.unit}</p>}
+              </>
+            )}
+          </div>
+        </header>
+        {/* 알림 구역 — 주소 bell=1 로 오면 시트를 연다(BellPanel). 카드 안 여백을 왼쪽 칸 여백에 맞춘다 */}
+        <div className="mt-2 -mx-5">
+          {rd ? <BellPanel id={id} name={name} what={rd.main.short ? `이 지표(${rd.main.short})가` : '이 지표가'} cur={rd.main.value} unit={`${rd.main.unit}${rd.main.short ? ` (${rd.main.short})` : ''}`} basis="read" />
+            : <BellPanel id={id} name={name} what="이 지표가" cur={v} unit={unitWord(id, item?.unit ?? reg?.unit)} />}
+        </div>
+      </>
+    )
+    const canOverlay = !!pts?.length && pts.every(q => q[1] > 0)
+    const body = cur === 'news' ? <NewsPanel topic={reg?.news} n={5} more title="관련 뉴스" />
+      : cur === 'lens' ? lensPanel
+        : cur === 'rel' ? <div className="px-[18px] py-3.5"><Related items={got.related} cmp={cmp} onCmp={setCmp} canOverlay={canOverlay} /></div>
+          : (
+            <>
+              {fv ? <FlowsPanels fv={fv} /> : rd ? (
+                <>
+                  <FlowPanel tall name={name} short={name} pts={readPts(rd)} tailDash={!!rd.series?.length && rd.series[rd.series.length - 1][0] !== rd.ref} decimals={rd.main.dec} value={rd.main.value}
+                    title={`흐름 · ${rd.main.short || name}`} noRange limit={limit} cmp={null} onCmpOff={() => setCmp('')} />
+                  {(rd.rel ?? []).some(x => x[2] != null) && <Panel title="발표값과 컨센서스"><ReleasesChart r={rd} /></Panel>}
+                  <FlowPanel name={`${name} 원자료`} short={reg?.short} pts={pts ?? []} decimals={decimals} value={v} noRange
+                    title={`원자료${reg?.unit ? ` · ${reg.unit}` : ''}`} cmp={cmpGot} onCmpOff={() => setCmp('')} />
+                </>
+              ) : (
+                <FlowPanel tall name={name} short={reg?.short} pts={pts ?? []} decimals={decimals} value={v} unit={unitShown}
+                  base={v != null && c != null ? { value: v - c, label: '전일' } : null} limit={monthAvgRef(item) ?? limit} cmp={cmpGot} onCmpOff={() => setCmp('')} />
+              )}
+              {lensPanel}
+              {glossPanel}
+              {reg && MARKET_TAB[reg.asset] && (
+                <Link to={`/market?a=${MARKET_TAB[reg.asset]}`} className="mx-5 mb-5 inline-flex items-center self-start text-13 text-ink-2 no-underline hover:text-ink-1">시장 화면에서 보기<ChevronRight size={14} aria-hidden /></Link>
+              )}
+            </>
+          )
+    return (
+      <PcSplit left={left} flush tabs={{ label: '지표 화면', options: PC_TABS.filter(o => on[o.key]), value: cur, onChange: setPcTab }}>
+        {body}
+      </PcSplit>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
@@ -147,41 +272,15 @@ function IndicatorDetail({ id }: { id: string }) {
             base={v != null && c != null ? { value: v - c, label: '전일' } : null} limit={monthAvgRef(item) ?? limit} cmp={cmpGot} onCmpOff={() => setCmp('')} />
         )}
 
-        <div className="pc:col-span-4 pc:sticky pc:top-4 pc:max-h-[calc(100dvh-2rem)] pc:overflow-y-auto flex flex-col gap-4">
+        <div className="pc:col-span-4 pc:sticky pc:top-[calc(var(--sticky-top)+16px)] pc:max-h-[calc(100dvh-var(--sticky-top)-var(--h-ticker)-2rem)] pc:overflow-y-auto flex flex-col gap-4">
           {rd ? <BellPanel id={id} name={name} what={rd.main.short ? `이 지표(${rd.main.short})가` : '이 지표가'} cur={rd.main.value} unit={`${rd.main.unit}${rd.main.short ? ` (${rd.main.short})` : ''}`} basis="read" />
             : <BellPanel id={id} name={name} what="이 지표가" cur={v} unit={unitWord(id, item?.unit ?? reg?.unit)} />}
 
-          {lens && t && (
-            <Panel title="렌즈" source="메르 글 기준">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13">
-                <TrigPill t={t} />
-                {scaleName && <span className="text-ink-2">{scaleName}</span>}
-                <span className="text-ink-3">기준 <span className="num text-ink-1">{trigValue({ ...t, value: t.level }) ?? '—'}</span></span>
-                <span className="text-ink-3">지금 <span className="num text-ink-1">{trigValue(t) ?? '—'}</span></span>
-                {t.asOf && <span className="num text-12 text-ink-3">{asOfText(t.asOf)}</span>}
-              </div>
-              <p className="m-0 mt-2 text-13 text-ink-2">
-                {lens.chains.length ? <>사슬 {lens.chains.map(c => c.label).join(' · ')}</> : '걸린 사슬 없음'}
-                {lens.posts > 0 && <> · 글 <span className="num">{lens.posts}</span>편</>}
-              </p>
-              <Link to={lens.chains.length ? `/lens?m=chain&s=${lens.chains[0].id}` : '/lens'} className={`${btn()} mt-3`}>
-                렌즈에서 보기<ChevronRight size={14} aria-hidden />
-              </Link>
-            </Panel>
-          )}
+          {lensPanel}
 
           <NewsPanel topic={reg?.news} n={3} title="관련 뉴스" />
 
-          {/* 판 2 과제 9 — 지수는 「코스피는 언제 보나요?」 한 단락, 사전에 있는 지표(분위기 지표)는 뜻 · 읽는 법 */}
-          {INDEX_GUIDE[id] ? (
-            <Panel title={INDEX_GUIDE[id].q}><p className="m-0 text-15 text-ink-2">{INDEX_GUIDE[id].body}</p></Panel>
-          ) : glossOf(id) && (
-            <Panel title={`${glossOf(id)!.name}란?`}>
-              <p className="m-0 text-15 font-bold text-ink-1">{glossOf(id)!.short}</p>
-              <p className="m-0 mt-1 text-15 text-ink-2">{glossOf(id)!.easy}</p>
-              <p className="m-0 mt-2 text-13 text-ink-3">{glossOf(id)!.read}</p>
-            </Panel>
-          )}
+          {glossPanel}
         </div>
 
         <Related items={got.related} cmp={cmp} onCmp={setCmp} canOverlay={!!pts?.length && pts.every(q => q[1] > 0)} />
@@ -193,3 +292,5 @@ function IndicatorDetail({ id }: { id: string }) {
     </div>
   )
 }
+
+const PC_TABS: readonly { key: DetailTab; label: string }[] = [{ key: 'all', label: '종합' }, { key: 'news', label: '뉴스' }, { key: 'lens', label: '렌즈' }, { key: 'rel', label: '함께 볼 지표' }]

@@ -48,7 +48,7 @@ test('eokText · fearBand', () => {
 
 test('briefFacts: 투자자 · 거래대금 1위 · 공포탐욕 차례, 없는 줄은 뺀다', () => {
   const lines = briefFacts({ foreign: 7412, inst: -1200 }, { name: 'SK하이닉스', amount: 6.469e12, chgPct: 3.4 }, { id: 'fear_greed', value: 36.6 })
-  assert.deepEqual(lines, ['외국인 7,412억 순매수, 기관 1,200억 순매도', '거래대금 1위 SK하이닉스 6.47조 (▲ 3.40%)', '공포 · 탐욕 37, 공포 구간'])
+  assert.deepEqual(lines, ['외국인 7,412억 순매수, 기관 1,200억 순매도', '거래대금 1위 SK하이닉스 6.47조 (+3.40%)', '공포 · 탐욕 37, 공포 구간'])
   assert.deepEqual(briefFacts(null, null, null), [])
   assert.deepEqual(briefFacts({ foreign: -100, inst: null }, { name: 'A', amount: null, chgPct: 1 }, { id: 'fear_greed', value: null }), ['외국인 100억 순매도'])
 })

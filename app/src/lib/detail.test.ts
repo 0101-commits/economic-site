@@ -187,15 +187,15 @@ test('headPrev: 일봉 머리는 일봉 prev · 묶음 머리는 행 prev → �
 
 test('headChange · changeLine: 원 단위 등락 — 값 − 전일 종가, 기준이 다르면 등락률만', () => {
   assert.deepEqual(headChange(236000, 232000, 1.72), { chg: 4000, pct: 1.72 })
-  assert.equal(changeLine(4000, 1.72, 0, '원'), '▲4,000원 (1.72%)')
-  assert.equal(changeLine(-2000, -0.86, 0, '원'), '▼2,000원 (0.86%)')
+  assert.equal(changeLine(4000, 1.72, 0, '원'), '+4,000원 (1.72%)')
+  assert.equal(changeLine(-2000, -0.86, 0, '원'), '-2,000원 (0.86%)')
   assert.equal(changeLine(0, 0, 0, '원'), '0원 (0.00%)')
-  assert.equal(changeLine(1.234, 0.4, 2, '달러'), '▲1.23달러 (0.40%)')
+  assert.equal(changeLine(1.234, 0.4, 2, '달러'), '+1.23달러 (0.40%)')
   assert.deepEqual(headChange(236000, 232000, null), { chg: 4000, pct: (236000 / 232000 - 1) * 100 })   // 등락률이 없으면 전일로
   assert.deepEqual(headChange(236000, 230000, 1.72), { chg: null, pct: 1.72 })                      // 전일로 구한 2.61% ≠ 1.72% — 등락폭을 지어내지 않는다
   assert.deepEqual(headChange(236000, null, 1.72), { chg: null, pct: 1.72 })
   assert.deepEqual(headChange(null, 232000, null), { chg: null, pct: null })
-  assert.equal(changeLine(null, 1.72, 0, '원'), '▲ 1.72%')
+  assert.equal(changeLine(null, 1.72, 0, '원'), '+1.72%')
   assert.equal(changeLine(null, null, 0, '원'), '—')
 })
 

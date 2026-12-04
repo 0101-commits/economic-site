@@ -78,11 +78,11 @@ test('fmtNumber: 천 단위·자릿수·빈 값·음의 0', () => {
   assert.equal(fmtNumber(NaN, 2), '—')
 })
 
-test('fmtChange: 화살표 한 벌, 반올림 0 은 보합', () => {
-  assert.equal(fmtChange(44.6, 0.65, 1), '▲ 44.6 (0.65%)')
-  assert.equal(fmtChange(-44.6, -0.65, 1), '▼ 44.6 (0.65%)')
+test('fmtChange: 부호 한 벌(+ · -), 반올림 0 은 보합', () => {
+  assert.equal(fmtChange(44.6, 0.65, 1), '+44.6 (0.65%)')
+  assert.equal(fmtChange(-44.6, -0.65, 1), '-44.6 (0.65%)')
   assert.equal(fmtChange(0.004, 0.01, 2), '0.00 (0.01%)')
-  assert.equal(fmtChange(1234.5, null, 1), '▲ 1,234.5')
+  assert.equal(fmtChange(1234.5, null, 1), '+1,234.5')
   assert.equal(fmtChange(undefined, 1), '—')
   assert.equal(changeDir(0.004, 2), 'flat')   // 글자 0.00 이면 색도 보합
   assert.equal(changeDir(-0.006, 2), 'down')
@@ -166,8 +166,8 @@ test('scaled: 화면 값 = 원본 ÷ scale', () => {
 })
 
 test('fmtPct · dayLabel · mdHm · shortDate: 표기 한 벌', () => {
-  assert.equal(fmtPct(3.04), '▲ 3.04%')
-  assert.equal(fmtPct(-0.254), '▼ 0.25%')
+  assert.equal(fmtPct(3.04), '+3.04%')
+  assert.equal(fmtPct(-0.254), '-0.25%')
   assert.equal(fmtPct(-0.001), '0.00%')
   assert.equal(fmtPct(null), '—')
   assert.equal(dayLabel('2026-10-01'), '10월 1일 (목)')

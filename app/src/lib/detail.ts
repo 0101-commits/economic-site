@@ -97,12 +97,12 @@ export function headChange(price: number | null, prev: number | null, pct: numbe
   return { chg: price - prev, pct: pct ?? own }
 }
 
-/** 등락 한 줄 「▲4,000원 (1.72%)」 — 등락폭이 없으면 「▲ 1.72%」(fmtPct), 둘 다 없으면 '—'. unit = 등락폭 뒤 말(국내 원 · 미국 달러). */
+/** 등락 한 줄 「+4,000원 (1.72%)」 — 등락폭이 없으면 「+1.72%」(fmtPct), 둘 다 없으면 '—'. unit = 등락폭 뒤 말(국내 원 · 미국 달러). */
 export function changeLine(chg: number | null, pct: number | null, decimals: number, unit: string): string {
   if (chg == null) return fmtPct(pct)
   const dir = changeDir(chg, decimals)
   const p = pct == null ? '' : ` (${fmtNumber(Math.abs(pct), 2)}%)`
-  return `${dir === 'up' ? '▲' : dir === 'down' ? '▼' : ''}${fmtNumber(Math.abs(chg), decimals)}${unit}${p}`
+  return `${dir === 'up' ? '+' : dir === 'down' ? '-' : ''}${fmtNumber(Math.abs(chg), decimals)}${unit}${p}`
 }
 
 /** 거래대금 순위 이웃 2 — 그 종목 앞뒤 하나씩, 맨 앞이면 뒤 둘 · 맨 끝이면 앞 둘. 목록에 없으면 없음. */

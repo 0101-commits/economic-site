@@ -1,10 +1,11 @@
 // 홈에서 나눈 조각(판 2 과제 2 — 홈 줄이기). 홈 · 관심 · 발견 · 시장이 같은 것을 쓴다.
-// 값 줄(ValueRows) · 분위기 5칸(MoodGrid) · 렌즈 오늘(LensToday) · 오늘 바뀐 것(ChangedList) · 다가오는 일정(SchedList).
-import { useState, type ReactNode } from 'react'
+// 값 줄(ValueRows) · 묻기 알약(AskBar) · 분위기 5칸(MoodGrid) · 렌즈 오늘(LensToday) · 오늘 바뀐 것(ChangedList) · 다가오는 일정(SchedList).
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Info } from 'lucide-react'
 import type { HomeLens, MoodItem, Sched, StripItem, Trigger } from '../../lib/bundle'
 import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, shortDate, staleHours } from '../../lib/format'
+import { isStockId } from '../../lib/detail'
 import { hhmm, type FeedRow } from '../../lib/alerts/v2'
 import { AsOfBadge, Pill } from '../ui'
 import { More, WatchStar } from '../panels'
@@ -14,10 +15,13 @@ import { glossOf } from '../../lib/glossary'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 
-/** 「더 보기」 줄 링크(회색 글 + 꺾쇠). */
+/** 「더 보기」 줄 링크(회색 글 13/500 + 꺾쇠 — 구역 머리 「더보기 ›」와 같은 모양, ui.tsx SeeMore). */
 export const MoreLink = ({ to, children, className = '' }: { to: string; children: ReactNode; className?: string }) => (
-  <Link to={to} className={`inline-flex items-center text-13 text-ink-2 no-underline hover:text-ink-1 ${className}`}>{children}<ChevronRight size={14} aria-hidden /></Link>
+  <Link to={to} className={`inline-flex items-center gap-0.5 text-13 font-medium text-ink-3 no-underline hover:text-ink-1 ${className}`}>{children}<ChevronRight size={16} aria-hidden /></Link>
 )
+
+/** 목록 셀 첫 글자 원에 쓸 글자: 로마자 이름은 앞 두 글자(대문자), 그 밖은 첫 글자. */
+const initialOf = (name: string) => (/^[A-Za-z]/.test(name) ? name.replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() : name.trim().charAt(0))
 
 /** 빈 칸 안내: 굵은 한 줄 + 회색 설명 + 길잡이 링크(토스 빈 화면). */
 export function EmptyNote({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
@@ -31,46 +35,77 @@ export function EmptyNote({ title, children, action }: { title: string; children
 }
 
 /**
- * 값 줄 목록(관심 · 최근 본): 별 | 이름(+ 기준 시각) | 값 · 등락. 줄을 누르면 상세. 토스 관심 목록처럼 이름 15 · 값 15 · 등락 13.
- * 값을 못 찾은 id 는 이름 자리에 id 를 둔다(지운 종목 · 아직 못 받은 값).
+ * 값 줄 목록 = 네이버 목록 셀(List cell, 관심 · 최근 본 · 순위): 줄 58. 순위(있을 때 16/700) + 첫 글자 원(32) + 이름 17/500,
+ * 그 아래 둘째 줄 13 ink-3(종목 = 코드 + 기준 시각, 지표 = 기준 시각 — sub 로 바꿀 수 있다) | 값 17/700 · 등락률 13 | 별(있을 때).
+ * 줄을 누르면 상세. 값을 못 찾은 id 는 이름 자리에 id 를 둔다(지운 종목 · 아직 못 받은 값).
  */
-export function ValueRows({ ids, items, watched, onWatch, note }: {
+export function ValueRows({ ids, items, watched, onWatch, note, rank, sub }: {
   ids: string[]
   items: Map<string, StripItem>
   watched?: (id: string) => boolean
   onWatch?: (id: string) => void
-  /** 이름 아래 회색 한 줄(관심 탭의 「왜 움직였나」) — 없으면 기준 시각만 */
+  /** 둘째 줄 아래 회색 한 줄(관심 탭의 「왜 움직였나」) */
   note?: (id: string) => string | null | undefined
+  /** 줄 앞 순위 숫자(1부터) */
+  rank?: boolean
+  /** 둘째 줄을 바꾼다(없으면 종목 코드 + 기준 시각) */
+  sub?: (id: string) => ReactNode
 }) {
   return (
     <ul className="m-0 p-0 list-none">
-      {ids.map(id => {
+      {ids.map((id, i) => {
         const it = items.get(id)
         const name = it?.short || it?.label || id
         const v = it ? scaled(it.value, it.scale) : null, chg = it ? scaled(it.change, it.scale) : null
         const stale = staleHours(it) != null   // 멈춘 시세 — 값 회색 · 등락 색 끔(결정 1)
         const dir = stale ? 'flat' : it?.changePct != null ? changeDir(it.changePct, 2) : changeDir(chg, it?.decimals ?? 2)
         const nt = note?.(id)
+        const second = sub ? sub(id) : (
+          <>
+            {isStockId(id) && <span className="num">{id}</span>}
+            {it?.asOf && <AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} srcAt={it.srcAt} live={it.liveBadge} size={13} />}
+          </>
+        )
         return (
           <li key={id} className="flex items-center gap-1">
-            {onWatch && <WatchStar on={watched?.(id) ?? true} onToggle={() => onWatch(id)} label={name} className="shrink-0" />}
-            <Link to={`/i/${encodeURIComponent(id)}`} className="min-w-0 flex-1 flex items-center gap-3 py-3 no-underline">
+            <Link to={`/i/${encodeURIComponent(id)}`} className="min-w-0 flex-1 flex items-center gap-3 min-h-(--h-row) py-2 no-underline">
+              {rank && <span className="w-5 shrink-0 num text-16 font-bold text-ink-1 text-center">{i + 1}</span>}
+              <span aria-hidden className="size-8 shrink-0 inline-flex items-center justify-center rounded-full bg-band text-12 font-bold text-ink-2">{initialOf(name)}</span>
               <span className="min-w-0 flex-1">
-                <span className="block text-15 font-bold text-ink-1 truncate">{name}</span>
-                {it?.asOf && <span className="block leading-tight"><AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} srcAt={it.srcAt} live={it.liveBadge} /></span>}
+                <span className="block text-17 font-medium leading-[22px] text-ink-1 ellipsis-ok">{name}</span>
+                <span className="flex flex-wrap items-center gap-x-1.5 text-13 leading-[18px] text-ink-3">{second}</span>
                 {nt && <span className="block mt-0.5 text-13 text-ink-3 line-clamp-1">{nt}</span>}
               </span>
               {v != null && (
                 <span className="shrink-0 text-right">
-                  <span className="block num text-15 font-bold ${stale ? 'text-ink-3' : 'text-ink-1'}">{fmtNumber(v, it!.decimals)}</span>
-                  <span className={`block num text-13 ${DIR_TEXT[dir]}`}>{it!.changePct != null ? fmtPct(it!.changePct) : fmtChange(chg, null, it!.decimals)}</span>
+                  <span className={`block num text-17 font-bold leading-[22px] ${stale ? 'text-ink-3' : 'text-ink-1'}`}>{fmtNumber(v, it!.decimals)}</span>
+                  <span className={`block num text-13 leading-[18px] ${DIR_TEXT[dir]}`}>{it!.changePct != null ? fmtPct(it!.changePct) : fmtChange(chg, null, it!.decimals)}</span>
                 </span>
               )}
             </Link>
+            {onWatch && <WatchStar on={watched?.(id) ?? true} onToggle={() => onWatch(id)} label={name} size={24} className="-mr-2" />}
           </li>
         )
       })}
     </ul>
+  )
+}
+
+/**
+ * 묻기 알약(m01 「오늘 시장에 대해 묻기」): 높이 46 · r23 · 1px 옅은 테두리, 오른쪽 초록 「묻기」 알약.
+ * 보내기는 부르는 쪽(onSubmit — 빈 글이면 부르지 않는다). busy 면 단추를 막는다.
+ */
+export function AskBar({ value, onChange, onSubmit, busy, placeholder = '오늘 시장에 대해 묻기', label = '묻기' }: {
+  value: string; onChange: (v: string) => void; onSubmit: (v: string) => void; busy?: boolean; placeholder?: string; label?: string
+}) {
+  const send = (e: FormEvent) => { e.preventDefault(); const q = value.trim(); if (q && !busy) onSubmit(q) }
+  return (
+    <form onSubmit={send} className="flex items-center gap-2 h-[46px] pl-4 pr-1.5 rounded-[23px] border border-ink-1/15 bg-card focus-within:border-accent">
+      <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} aria-label={placeholder}
+        className="min-w-0 flex-1 h-full p-0 border-0 bg-transparent text-16 text-ink-1 placeholder:text-ink-3 outline-none focus-visible:outline-none" />
+      <button type="submit" disabled={busy || !value.trim()}
+        className="shrink-0 h-[34px] px-4 rounded-chip border-0 bg-accent text-on-accent text-13 font-bold cursor-pointer disabled:opacity-50 disabled:cursor-default">{label}</button>
+    </form>
   )
 }
 

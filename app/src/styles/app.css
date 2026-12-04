@@ -9,8 +9,9 @@
   --drop-shadow-*: initial;
   --text-*: initial;
   --radius-*: initial;
-  --breakpoint-pc: 61.25rem;   /* 980px. pc: 접두사 = PC 배치(상단 네비). rem 으로 적어야 sm·md 와 순서가 맞는다 */
+  --breakpoint-pc: 61.25rem;   /* 980px. pc: 접두사 = PC 배치(머리 + 메뉴 줄). rem 으로 적어야 sm·md 와 순서가 맞는다 */
 }
+/* 자리 토큰(--h-* · --pad-x 등)과 아래 탭 그림자는 이름 칸이 없다 — 클래스에서 h-(--h-appbar) · shadow-(--shadow-nav) 꼴로 직접 읽는다. */
 @theme inline {
   --color-bg: var(--c-bg);
   --color-band: var(--c-band);
@@ -19,11 +20,18 @@
   --color-ink-1: var(--c-ink-1);
   --color-ink-2: var(--c-ink-2);
   --color-ink-3: var(--c-ink-3);
+  --color-off: var(--c-off);
   --color-faint: var(--c-faint);
   --color-line: var(--c-line);
   --color-accent: var(--c-accent);
   --color-accent-soft: var(--c-accent-soft);
   --color-on-accent: var(--c-on-accent);
+  --color-chip-on: var(--c-chip-on);
+  --color-on-chip: var(--c-on-chip);
+  --color-period-on: var(--c-period-on);
+  --color-seg: var(--c-seg);
+  --color-flat: var(--c-flat);
+  --color-scrim: var(--c-scrim);
   --color-up: var(--c-up);
   --color-up-fill: var(--c-up-fill);
   --color-down: var(--c-down);
@@ -40,18 +48,26 @@
   --color-ma120: var(--c-ma120);
   --color-transparent: transparent;
 
-  --radius-card: var(--r-card);
-  --radius-inner: var(--r-inner);
+  --radius-badge: var(--r-badge);
+  --radius-tab: var(--r-tab);
   --radius-btn: var(--r-btn);
+  --radius-inner: var(--r-inner);
   --radius-chip: var(--r-chip);
+  --radius-card: var(--r-card);
 
   --text-10: var(--fs-10);
+  --text-11: var(--fs-11);
   --text-12: var(--fs-12);
   --text-13: var(--fs-13);
+  --text-14: var(--fs-14);
   --text-15: var(--fs-15);
+  --text-16: var(--fs-16);
   --text-17: var(--fs-17);
+  --text-18: var(--fs-18);
+  --text-20: var(--fs-20);
   --text-22: var(--fs-22);
-  --text-28: var(--fs-28);
+  --text-26: var(--fs-26);
+  --text-38: var(--fs-38);
 
   --font-sans: var(--font-body);
 }
@@ -61,11 +77,18 @@
   /* 폰 = 흰 바탕(구역은 위 띠로 갈림, ui.tsx Card) · PC = 띠 색 바탕 위 흰 구역 */
   html, body { background: var(--c-bg); color: var(--c-ink-1); }
   @media (min-width: 61.25rem) { html, body { background: var(--c-band); } }
+  /* 화면 위에 붙은 머리 높이(--sticky-top): 폰 앱 바 56 + 위 탭 40, PC 머리 65 + 메뉴 52.
+     화면 안에서 sticky 로 붙이는 것(목차 줄 · PC 왼쪽 칸)은 top-(--sticky-top) 아래에 붙인다 — 머리 밑으로 숨지 않게. 앵커 · scrollIntoView 도 같은 값. */
+  :root { --sticky-top: calc(var(--h-appbar) + var(--h-toptab)); }
+  @media (min-width: 61.25rem) { :root { --sticky-top: calc(var(--h-pc-head) + var(--h-pc-gnb)); } }
+  html { scroll-padding-top: var(--sticky-top); }
   body {
     margin: 0;
     font-family: var(--font-body);
-    font-size: var(--fs-15);
-    line-height: 1.5;
+    font-size: var(--fs-14);
+    font-weight: 500;
+    line-height: 1.43;
+    letter-spacing: -0.3px;
     word-break: keep-all;          /* 한글은 낱말 단위로 줄바꿈 */
     overflow-wrap: break-word;     /* 너무 긴 낱말만 예외로 끊는다 */
     -webkit-text-size-adjust: 100%;
@@ -81,7 +104,7 @@
   .grid > * { min-width: 0; }
   /* 표는 이 상자 안에서만 가로로 밀린다 — 화면 전체가 밀리면 안 된다 */
   .table-box { max-width: 100%; overflow-x: auto; }
-  /* 구역 안 채움 상자(판 2): 폰 · PC 구역 안 = 채움 회색, PC 띠 바탕 위에 홀로 놓이면 흰 상자(띠 색과 채움 색이 거의 같아서). */
+  /* 구역 안 채움 상자: 폰 · PC 구역 안 = 채움 회색, PC 띠 바탕 위에 홀로 놓이면 흰 상자(띠 색과 채움 색이 거의 같아서). */
   .fill-box { background: var(--c-fill); border-radius: var(--r-inner); }
   @media (min-width: 61.25rem) {
     .fill-box { background: var(--c-card); }
@@ -89,6 +112,9 @@
   }
   /* 말줄임은 이 클래스를 붙인 곳에서만 허용한다(그 밖에서 truncate 금지) */
   .ellipsis-ok { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* 가로로 미는 줄(위 탭 · 칩 줄 · 작은 지수 카드 띠): 스크롤 막대를 숨긴다(밀어 보면 된다) */
+  .scroll-x { overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .scroll-x::-webkit-scrollbar { display: none; }
   /* 바뀐 값 1초 옅은 바탕(panels.tsx StripCard — 다시 읽기로 값이 바뀐 칸만). 움직임 줄이기 설정이면 칠하지 않는다. */
   @media (prefers-reduced-motion: no-preference) {
     .flash-up { animation: flash-up 1s ease-out; }

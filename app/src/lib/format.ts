@@ -24,14 +24,14 @@ export function changeDir(chg: number | null | undefined, decimals?: number): Di
   return v > 0 ? 'up' : v < 0 ? 'down' : 'flat'
 }
 
-/** 등락 한 벌: ▲ 44.6 (0.65%) / ▼ 44.6 (0.65%) / 0.0 (0.00%). 부호는 화살표로만 나타낸다. */
+/** 등락 한 벌(네이버식): +44.6 (0.65%) / -44.6 (0.65%) / 0.0 (0.00%). 부호는 등락폭 앞에만, 괄호 안 등락률은 크기만. */
 export function fmtChange(chg: number | null | undefined, pct: number | null | undefined, decimals = 2): string {
   if (chg == null || !Number.isFinite(chg)) return '—'
-  // 표시 자릿수로 반올림해 0 이 되면 보합으로 본다(▲ 0.00 같은 표기를 막는다)
+  // 표시 자릿수로 반올림해 0 이 되면 보합으로 본다(+0.00 같은 표기를 막는다)
   const dir = changeDir(chg, decimals)
-  const arrow = dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : ''
+  const sign = dir === 'up' ? '+' : dir === 'down' ? '-' : ''
   const p = pct == null || !Number.isFinite(pct) ? '' : ` (${fmtNumber(Math.abs(pct), 2)}%)`
-  return `${arrow}${fmtNumber(Math.abs(chg), decimals)}${p}`
+  return `${sign}${fmtNumber(Math.abs(chg), decimals)}${p}`
 }
 
 /** 묶음의 scale 적용: 화면 값 = 원본 ÷ scale (예: 수출 scale 1e8 → 억달러, 엔/원 scale 0.01 → 100엔당 원). change 도 같은 수로 나눈다. */
@@ -275,7 +275,7 @@ export function fmtShares(v: number | null | undefined): string {
   return a < 1e4 ? `${fmtNumber(v)}주` : `${fmtNumber(v / 1e4, a < 1e5 ? 1 : 0)}만주`
 }
 
-/** 등락률 한 벌: ▲ 3.04% / ▼ 0.25% / 0.00%. 값이 없으면 '—'. */
+/** 등락률 한 벌: +3.04% / -0.25% / 0.00%. 값이 없으면 '—'. */
 export function fmtPct(pct: number | null | undefined, decimals = 2): string {
   if (pct == null || !Number.isFinite(pct)) return '—'
   return `${fmtChange(pct, null, decimals)}%`

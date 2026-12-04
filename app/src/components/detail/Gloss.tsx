@@ -3,7 +3,7 @@
 // 보조지표 시트: 「가격 위에 겹치는 지표」(이동평균선 · 볼린저밴드) / 「아래 칸 지표」(거래량 · RSI · MACD), 이름을 누르면 설명 시트, 「적용」으로 차트에 반영.
 import { useEffect, useState } from 'react'
 import { glossGroup, glossOf } from '../../lib/glossary'
-import { BottomSheet } from '../ui'
+import { BottomSheet, CHIP, CHIP_OFF } from '../ui'
 import { BTN } from '../personal/bits'
 import type { ChartOpts, Lower } from './CandleChart'
 
@@ -33,7 +33,7 @@ export function GlossSheet({ id, onClose, now }: { id: string | null; onClose: (
               <h3 className="m-0 mb-1.5 text-13 font-bold text-ink-2">함께 볼 지표</h3>
               <ul className="m-0 p-0 list-none flex flex-wrap gap-1.5">
                 {g.see.map(s => glossOf(s) && (
-                  <li key={s}><button type="button" onClick={() => setCur(s)} className="h-8 px-3 rounded-chip border-0 bg-ink-1/6 text-13 text-ink-2 hover:text-ink-1 cursor-pointer">{glossOf(s)!.name}</button></li>
+                  <li key={s}><button type="button" onClick={() => setCur(s)} className={`${CHIP} ${CHIP_OFF}`}>{glossOf(s)!.name}</button></li>
                 ))}
               </ul>
             </div>
