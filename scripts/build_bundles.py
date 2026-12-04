@@ -166,6 +166,7 @@ SHORT = {
     "building_permits_us": ("미국 건축허가", "미 건축허가"),
     "cpi_jp": ("일본 소비자물가", "일본 CPI"),
     "cpi_core_jp": ("일본 근원 물가", "일본 근원"),
+    "cpi_tokyo_jp": ("도쿄 소비자물가", "도쿄 CPI"),
     "t10y2y_us": ("장단기 금리차", "장단기차"),
     "tga_us": ("재무부 일반계정", "TGA"),
     "broad_dollar": ("브로드 달러", "브로드 달러"),
@@ -1450,6 +1451,8 @@ def build_all(data, mer, now, toss=None, listed=None):
         "flows": investors_block(data, H, 20, clock),
         "breadth": {k: (data.get("marketBreadth") or {}).get(k) for k in ("kospi", "kosdaq")}
                    | {"state": block_state(H, "marketBreadth.kospi", (data.get("marketBreadth") or {}).get("kospi"))},
+        # 장중 등락 종목 수(네이버, 비공식 · 점검 판 3 8단계) — 거래소 확정 전까지만. 화면은 「장중」 꼬리표, 알림 판정은 읽지 않는다(규칙 6)
+        "breadthIntraday": {k: v for k, v in (data.get("marketBreadthIntraday") or {}).items() if k in ("kospi", "kosdaq")},
         "halts": {"active": halts.get("active") or [], "recent": (halts.get("history") or [])[:10],
                   "asOf": halts.get("asOf"), "state": block_state(H, "marketHalts", halts)},
         # KRX 보기 확장(기획 v4 9장 후보 2) — 시장별 20행. 화면 버튼은 후속(지금은 묶음 필드만)
