@@ -61,3 +61,12 @@ def test_gold_krw_is_won_not_dollar():
     assert rows["goldkrw"]["label"] == "금 현물 (KRX)"
     assert rows["goldkrw"]["unit"] == "원" and rows["goldkrw"]["decimals"] == 0
     assert rows["gold"]["unit"] == "$"                                   # 달러 금값은 그대로
+
+
+def test_generated_registry_is_current():
+    """js/app0.js 가 생성기 결과와 같아야 한다(병합 전 시험에 `build_indicators --check` 를 넣는다, 2026-12-04)."""
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    r = subprocess.run([sys.executable, os.path.join(here, "..", "build_indicators.py"), "--check"],
+                       capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, r.stdout + r.stderr
