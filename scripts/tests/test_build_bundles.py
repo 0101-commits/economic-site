@@ -252,7 +252,8 @@ def test_yoy_guard_cross_check_pass():
     assert not any(i["path"] == "economicIndicators.kr.exports_kr" for i in b["_issues"])
     m = bb.meta(data, MER, {}, NOW, b)
     assert any("대조 통과: 지수 전년비 55.0%" in i["note"] for i in m["health"]["checks"])
-    assert not any(i["path"] == "economicIndicators.kr.exports_kr" for i in m["health"]["issues"])
+    # 저장소의 실제 data.json 을 읽으므로 같은 잎이 「두 기간 섞임」(mixed — 공식 읽는 값이 더 새 달)일 수 있다. 이 시험이 지키는 것은 전년비 가드(suspect)다.
+    assert not any(i["path"] == "economicIndicators.kr.exports_kr" and i.get("state") == "suspect" for i in m["health"]["issues"])
 
 
 def test_yoy_guard_cross_check_fail():
