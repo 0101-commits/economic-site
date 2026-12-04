@@ -566,6 +566,7 @@ Deployed from `cloudflare-worker/`. Acts as:
 - **POST /ai** — proxies AI API calls with rate limiting
 - **POST /sync-key** — verifies or changes the sync key (KV `auth:syncKeyHash`). 검사만 = 헤더 `X-Sync-Key-Hash`, 본문에 `newKey` 없음 · 바꾸기 = 본문 `{currentKey, newKey}` 원문(`SHA-256(currentKey.trim())` 비교, 새 키 12자 이상 · 지금 키와 다름, 아니면 400 `weak_new_key`) · 옛 `newKeyHash` = 400 `use_new_key`(해시만으로 못 바꾸게). 키 바꾸기는 새 화면 설정 › 기기 연결에서만 — 옛 화면(`js/app2.js`)은 안내만 한다(보유를 새 열쇠로 다시 잠가야 해서)
 - **GET /quotes?codes=** — 종목 시세 묶음(최대 30, 국내 `.KS`→`.KQ` 거래소 검사 · 미국 점→줄표, 코드별 60초 보관, `PROXY_LIMITER`). 새 화면 관심 칸 · 오른쪽 패널 · 검색 · 내 자산이 묶음에 없는 종목 값을 한 번에 받는다. 관심 목록은 저장하지 않는다
+- **GET /flows?code=** — 종목별 투자자 매매동향(볼 때 조회, 종목 상세 「수급」 탭이 열릴 때만). 원천 = 네이버 증권 모바일 JSON `m.stock.naver.com/api/stock/{code}/trend`(무키 · 비공식 — 화면에 「비공식」 꼬리표, 단위 주, 60거래일, 장중 값 없음 — 12-04 19:15 실측 최신 = 전 거래일). 코드별 모듈 Map 보관(장중 10분 · 마지막 행이 마지막으로 닫힌 장이면 다음 개장까지 · 뒤처졌으면 30분, 원천 실패면 지난 보관본 `stale`). 앱 `lib/stockFlows.ts` 가 묶음 종목 칸(토스, 같은 날짜는 이것이 이김)과 합친다. 표시 전용 — 알림 D5 · 발견 「외국인, 기관 함께 산」은 묶음 종목만. 검사 `node cloudflare-worker/test_flows.mjs`
 - **Cron triggers** → `repository_dispatch(kakao-send)` to GitHub, which fires `kakao-daily.yml`
 - **KR 휴장일은 `worker.js` `KR_HOLIDAYS`(KST 날짜)** — 이 날 KR 장중 창(UTC 00~06시)엔 alerts·fetch 를 매분 깨우지 않는다(2026-10-05 대체공휴일에 300런이 「휴장 추정」만 찍었다). 음력 명절·대체공휴일은 해마다 다음 해 목록을 미리 넣는다. 검사 `node cloudflare-worker/test_offhours_tick.mjs`.
 

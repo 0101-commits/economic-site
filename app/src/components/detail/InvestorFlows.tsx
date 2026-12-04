@@ -76,8 +76,8 @@ function useWidth<T extends HTMLElement>() {
   return [ref, w] as const
 }
 
-/** 일별 막대: 위 +(빨강) · 아래 −(파랑), 왼쪽 눈금은 억원, 0 선. 누르거나 가져가면 그날 값을 위 줄에 보인다. */
-function Bars({ rows, who, unit }: { rows: FlowRow[]; who: Who; unit: string }) {
+/** 일별 막대: 위 +(빨강) · 아래 −(파랑), 왼쪽 눈금(기본 억원 정수 · 종목 수급은 tick 으로 주 수를 줄여 적는다), 0 선. 누르거나 가져가면 그날 값을 위 줄에 보인다. */
+export function Bars({ rows, who, unit, tick = plain }: { rows: FlowRow[]; who: Who; unit: string; tick?: (v: number) => string }) {
   const [ref, w] = useWidth<HTMLDivElement>()
   const [hot, setHot] = useState<number | null>(null)
   const H = 232, L = 56, R = 8, T = 20, B = 22
@@ -110,7 +110,7 @@ function Bars({ rows, who, unit }: { rows: FlowRow[]; who: Who; unit: string }) 
             {ticks.map(t => (
               <g key={t}>
                 <line x1={L} x2={w - R} y1={y(t)} y2={y(t)} stroke={t === 0 ? 'var(--c-ink-3)' : 'var(--c-line)'} strokeWidth={t === 0 ? 1.5 : 1} />
-                <text x={L - 6} y={y(t) + 4} textAnchor="end" className="text-12 num" fill="var(--c-ink-3)">{plain(t)}</text>
+                <text x={L - 6} y={y(t) + 4} textAnchor="end" className="text-12 num" fill="var(--c-ink-3)">{tick(t)}</text>
               </g>
             ))}
             {rows.map((r, i) => {

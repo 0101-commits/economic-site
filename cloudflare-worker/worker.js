@@ -378,6 +378,89 @@ async function handleQuotes(request) {
   await Promise.all(Array.from({ length: Math.min(QUOTES_PARALLEL, codes.length) }, pool));
   return jsonResponse({ asOf: new Date().toISOString(), items });
 }
+
+// 📊 종목별 투자자 매매동향 — GET /flows?code=005930 (종목 상세 「수급」 탭이 열릴 때만 부른다, 볼 때 조회)
+//   원천 = 네이버 증권 모바일 JSON `m.stock.naver.com/api/stock/{code}/trend`(무키 · 비공식 — 약관 · 모양 변경 위험).
+//   행 = 날짜 · 개인 · 외국인 · 기관 순매수(주) · 외국인 보유율(%), 최근 60거래일. 2026-12-04 19:15 KST 실측: 그날 행이 아직 없다
+//   (최신 = 전 거래일) — 장중 값도 없다고 보고 화면은 「M/D 마감」만 쓴다. 없는 코드는 200 빈 배열이다.
+//   보관: 코드별 모듈 Map(/quotes 와 같은 까닭 — Cache API 는 workers.dev 에서 안 된다. isolate 가 바뀌면 비고 다시 받는다).
+//   보관 시간(flowsUntil) = 장중 10분 · 마지막 행이 「마지막으로 닫힌 장」 날짜면 다음 개장(09:00 KST)까지 · 뒤처졌으면 30분.
+//   원천 실패면 지난 보관본을 stale 로 돌려준다. 공개 자료라 인증 없이 GET_CORS(*) · PROXY_LIMITER(fail-open). 코드는 저장하지 않는다.
+const FLOWS_ROWS = 60;
+const FLOWS_KEEP_MAX = 300;
+const _flowsKeep = new Map();   // 코드 → {until, body}
+const _kstDay = ms => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+const _krOpenDay = ms => { const wd = new Date(ms + 9 * 3600e3).getUTCDay(); return wd >= 1 && wd <= 5 && !isKrHoliday(new Date(ms)); };
+const _kstMin = ms => { const k = new Date(ms + 9 * 3600e3); return k.getUTCHours() * 60 + k.getUTCMinutes(); };
+function _flowsNum(s) {
+  if (typeof s === 'number') return Number.isFinite(s) ? s : null;
+  const t = String(s == null ? '' : s).replace(/[,\s%+]/g, '');
+  return /^-?\d+(\.\d+)?$/.test(t) ? Number(t) : null;
+}
+/** 네이버 trend 응답 → [{d, retail, foreign, inst, fhold}] 날짜 오름차순. 배열이 아니면 null. 다른 코드 행 · 날짜 없는 행 · 세 값이 다 빈 행은 버린다. */
+export function flowsParse(j, code) {
+  if (!Array.isArray(j)) return null;
+  const by = new Map();
+  for (const r of j) {
+    const b = String((r && r.bizdate) || '');
+    if (!r || r.itemCode !== code || !/^\d{8}$/.test(b)) continue;
+    const fh = _flowsNum(r.foreignerHoldRatio);
+    const row = { d: `${b.slice(0, 4)}-${b.slice(4, 6)}-${b.slice(6)}`, retail: _flowsNum(r.individualPureBuyQuant),
+      foreign: _flowsNum(r.foreignerPureBuyQuant), inst: _flowsNum(r.organPureBuyQuant), fhold: fh != null && fh >= 0 && fh <= 100 ? fh : null };
+    if (row.retail == null && row.foreign == null && row.inst == null) continue;
+    by.set(row.d, row);
+  }
+  return [...by.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+}
+/** 마지막으로 닫힌 국내 장 날짜(KST): 오늘이 거래일이고 15:30 이 지났으면 오늘, 아니면 그 전 거래일. */
+export function flowsLastClosed(now) {
+  let t = _krOpenDay(now) && _kstMin(now) >= 930 ? now : now - 86400e3;
+  for (let i = 0; i < 20 && !_krOpenDay(t); i++) t -= 86400e3;
+  return _kstDay(t);
+}
+/** 다음 개장 시각(ms) — 09:00 KST = 그날 UTC 0시. */
+export function flowsNextOpen(now) {
+  let day = Date.parse(_kstDay(now) + 'T00:00:00Z');
+  if (!_krOpenDay(now) || _kstMin(now) >= 540) day += 86400e3;
+  for (let i = 0; i < 20 && !_krOpenDay(day); i++) day += 86400e3;
+  return day;
+}
+/** 보관 끝 시각(ms). last = 받은 마지막 행 날짜(없으면 null). */
+export function flowsUntil(last, now) {
+  const m = _kstMin(now);
+  if (_krOpenDay(now) && m >= 540 && m < 930) return now + 10 * 60e3;
+  if (last && last >= flowsLastClosed(now)) return flowsNextOpen(now);
+  return now + 30 * 60e3;
+}
+function _flowsReply(body, until, now, stale) {
+  const r = jsonResponse({ ...body, until: new Date(until).toISOString(), ...(stale ? { stale: true } : {}) });
+  r.headers.set('Cache-Control', `public, max-age=${Math.max(0, Math.min(600, Math.floor((until - now) / 1000)))}`);
+  return r;
+}
+async function handleFlows(request) {
+  const code = (new URL(request.url).searchParams.get('code') || '').trim().toUpperCase();
+  if (!_quotesIsKr(code)) return jsonResponse({ error: 'bad_code', message: '국내 종목 코드 6자리를 보내세요.' }, 400);
+  const now = Date.now();
+  const hit = _flowsKeep.get(code);
+  if (hit && now < hit.until) return _flowsReply(hit.body, hit.until, now);
+  let rows = null;
+  try {
+    const r = await fetch(`https://m.stock.naver.com/api/stock/${code}/trend?pageSize=${FLOWS_ROWS}`,
+      { headers: originHeaders('m.stock.naver.com'), signal: AbortSignal.timeout(8000) });
+    if (r.ok) rows = flowsParse(await r.json(), code);
+  } catch (e) { rows = null; }
+  if (rows == null) {
+    if (hit) return _flowsReply(hit.body, now + 5 * 60e3, now, true);
+    return jsonResponse({ error: 'upstream_failed', message: '원천에서 수급 자료를 받지 못했습니다.' }, 502);
+  }
+  const last = rows.length ? rows[rows.length - 1].d : null;
+  const until = flowsUntil(last, now);
+  const body = { code, source: '네이버 증권', unofficial: true, unit: '주', asOf: last, fetchedAt: new Date(now).toISOString(), rows };
+  _flowsKeep.delete(code);
+  if (_flowsKeep.size >= FLOWS_KEEP_MAX) _flowsKeep.delete(_flowsKeep.keys().next().value);
+  _flowsKeep.set(code, { until, body });
+  return _flowsReply(body, until, now);
+}
 async function handleMerBlog(request) {
   const u = new URL(request.url);
   // ids= 모드: logNo 목록의 원문을 직접 조회(검색어 불필요). 다운로드 시 누락 원문 일괄 확보용.
@@ -2624,6 +2707,12 @@ export default {
       const rl = await _rateLimited(env, 'PROXY_LIMITER', request, false);
       if (rl) return rl;
       return handleQuotes(request);
+    }
+    // 📊 종목별 투자자 매매동향(GET /flows?code=) — 공개 자료, /quotes 와 같은 GET_CORS(*) · PROXY_LIMITER(fail-open)
+    if (reqUrl.pathname === '/flows') {
+      const rl = await _rateLimited(env, 'PROXY_LIMITER', request, false);
+      if (rl) return rl;
+      return handleFlows(request);
     }
     // 📡 근실시간 값(GET /live?k= · /live/health) — LiveHub DO 가 원천 시각이 붙은 마지막 값을 든다(cloudflare-worker/live.js).
     //   공개 시세라 GET_CORS(*), /quotes 와 같은 PROXY_LIMITER(fail-open), Cache-Control: no-store.

@@ -8,7 +8,7 @@
 // 묶음을 다시 읽으면(rev) 묶음 쪽 값만 다시 찾는다(일봉은 그대로).
 // 투자 지표 = 수집기 fundamentals.json(lib/fundamentals.ts — PER · PBR · 배당수익률 · 시가총액은 지금 값으로 계산). 이름을 누르면 용어 설명 시트(lib/glossary.ts).
 // (옛 D14 「캔들 · 보조지표 · 펀더멘털은 두지 않는다」는 판 2 사용자 결정으로 바뀌었다 — 2026-12-03)
-import { Fragment, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { BellPlus, ChevronRight } from 'lucide-react'
 import { useIsPc } from '../../lib/useIsPc'
 import { loadBundle, loadHome, loadIndicator, loadRegistry, loadStocks, useBundleRev, type MarketState, type NewsBundle, type RegRow, type StripItem } from '../../lib/bundle'
@@ -23,7 +23,7 @@ import { watchArticles } from '../../lib/newsView'
 import { useViewParam } from '../../lib/useViewParam'
 import { range52Ohlc } from '../../lib/ta'
 import { AiBox, AsOfBadge, Card, KeyValueGrid, LiveDot, NumBlock, TopTabs } from '../ui'
-import { DivergingBars, Range52 } from '../charts'
+import { Range52 } from '../charts'
 import { Panel, WatchStar } from '../panels'
 import { BellPanel, Related } from './parts'
 import { BTN2 } from '../personal/bits'
@@ -31,6 +31,7 @@ import { BellSheet } from '../personal/BellSheet'
 import { StockAlertSheet } from '../personal/StockAlertSheet'
 import { NewsFeed } from '../news/NewsFeed'
 import StockChartPanel from './StockChartPanel'
+import StockFlows from './StockFlows'
 import PcSplit from '../shell/PcSplit'
 import { GlossSheet } from './Gloss'
 
@@ -42,7 +43,6 @@ type StockFlow = {
 }
 type FlowsBundle = { views?: { stocks?: { state?: string; columns?: string[]; items?: Record<string, StockFlow> } } }
 type Extra = 'shortVol' | 'lending' | 'program'
-const EXTRA: { key: Extra; label: string }[] = [{ key: 'shortVol', label: '공매도' }, { key: 'lending', label: '대차' }, { key: 'program', label: '프로그램' }]
 const MARKET_KO: Record<string, string> = { KOSPI: '코스피', KOSDAQ: '코스닥' }
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 /** 공시(market-domestic views.corpEvents — 시장 › 국내 「배당·실적 일정」과 같은 원천). rcpNo = OpenDART 접수번호. */
@@ -153,8 +153,6 @@ export default function StockDetail({ id }: { id: string }) {
 
   const f = info.flow
   const col = (k: string) => (info.columns ?? ['date', 'foreign', 'inst', 'retail', 'fholdRate']).indexOf(k)
-  const sum = (k: string) => (f?.investor ?? []).reduce((a, r) => a + ((r[col(k)] as number | null) ?? 0), 0)
-  const flowLast = f?.investor[f.investor.length - 1]?.[col('date')] as string | undefined
 
   const r52 = range52Ohlc(chart?.ohlc) ?? range52(chart?.pts)   // 캔들이 있으면 장중 고가 · 저가(차트 「최고 · 최저」와 같은 잣대)
   const fRow = fundaRow(funda, id, kr)
@@ -234,26 +232,6 @@ export default function StockDetail({ id }: { id: string }) {
     </Panel>
   )
 
-  const flowEl = (flush?: boolean) => f && f.investor.length > 0 && (
-    <Panel flush={flush} title="수급" unit={`주 · 최근 ${f.investor.length}거래일 합`} asOf={flowLast} state={info.flowState}>
-      <DivergingBars label={`${name} 투자자 순매수`} bars={[{ key: 'f', label: '외국인', value: sum('foreign') }, { key: 'i', label: '기관', value: sum('inst') }, { key: 'r', label: '개인', value: sum('retail') }]} />
-      <dl className="m-0 mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-13">
-        {EXTRA.map(({ key, label }) => {
-          const d = f.flowDates?.[key]
-          return (
-            <Fragment key={key}>
-              <dt className="text-ink-3">{label}</dt>
-              <dd className="m-0 text-right num text-ink-1">
-                {f[key] == null ? '—' : `${key === 'program' && f[key]! > 0 ? '+' : ''}${fmtNumber(f[key])}주`}
-                {d && <span className="ml-1 text-12 text-ink-3">{shortDate(d)}</span>}
-              </dd>
-            </Fragment>
-          )
-        })}
-      </dl>
-    </Panel>
-  )
-
   const merEl = (flush?: boolean) => (
     <Panel flush={flush} title="메르 언급" source="메르 블로그 최근 글">
       {!posts ? (
@@ -277,7 +255,7 @@ export default function StockDetail({ id }: { id: string }) {
 
   /* 뉴스 — 수집기가 이 종목 이름을 단 기사(종목별 기사 + 칩이 이 종목인 주제 기사). 종합은 3건, 뉴스 탭은 전부 */
   const newsAll = watchArticles(news, [id])
-  const flowPanel = flowEl(), merPanel = merEl()
+  const merPanel = merEl()
   const newsEl = (limit: number, flush?: boolean) => (
     <Panel flush={flush} title="뉴스">
       {newsAll.length ? <NewsFeed items={newsAll.slice(0, limit)} names={news?.names} name={`${name} 뉴스`} more={false} />
@@ -315,7 +293,7 @@ export default function StockDetail({ id }: { id: string }) {
       </>
     ) : sub === 'news' ? newsEl(30, true)
       : sub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : nothing('이 종목은 모아 둔 공시가 아직 없어요'))
-        : sub === 'flow' ? (flowPanel ? flowEl(true) : nothing('이 종목은 수급을 모으지 않아요'))
+        : sub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} state={info.flowState} flush />
           : merEl(true)
     const up = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
     return (
@@ -359,7 +337,7 @@ export default function StockDetail({ id }: { id: string }) {
   const pcBody = pcSub === 'chart' ? <StockChartPanel id={id} name={name} kr={kr} decimals={decimals} chart={chart} pc />
     : pcSub === 'news' ? newsEl(30, true)
       : pcSub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : pcNothing('이 종목은 모아 둔 공시가 아직 없어요'))
-        : pcSub === 'flow' ? (flowPanel ? flowEl(true) : pcNothing('이 종목은 수급을 모으지 않아요'))
+        : pcSub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} state={info.flowState} flush />
           : merEl(true)
   const pcUp = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
   const prev = headPrev(row, fromRow, chart)
