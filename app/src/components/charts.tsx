@@ -187,7 +187,8 @@ export function Sparkline({ values, dir, w = 44, h = 16, area, fluid }: { values
 }
 
 /** 52주 위치 바: 최저·최고 라벨 + 현재 점. 셋 중 하나라도 없거나 최고 ≤ 최저면 그리지 않는다(값은 format.ts range52). */
-export function Range52({ low, high, value, decimals = 2, unit, fmt }: { low?: number | null; high?: number | null; value?: number | null; decimals?: number; unit?: string; fmt?: (v: number) => string }) {
+/** stack = 글 2단(m11 지표 상세: 이름 12 ink-3 위, 값 14/500 아래, 양끝 정렬). 기본은 한 줄. */
+export function Range52({ low, high, value, decimals = 2, unit, fmt, stack }: { low?: number | null; high?: number | null; value?: number | null; decimals?: number; unit?: string; fmt?: (v: number) => string; stack?: boolean }) {
   const f = (v: number) => `${fmt ? fmt(v) : fmtNumber(v, decimals)}${unit ?? ''}`
   if (low == null || high == null || value == null || !(high > low)) return null
   const pos = Math.max(0, Math.min(1, (value - low) / (high - low))) * 100
@@ -198,10 +199,17 @@ export function Range52({ low, high, value, decimals = 2, unit, fmt }: { low?: n
         <div className="absolute inset-x-1.5 top-1/2 h-1 -translate-y-1/2 rounded-chip bg-line" />
         <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-1" style={{ left: `calc(5px + ${pos / 100} * (100% - 10px))` }} />
       </div>
-      <div className="flex justify-between gap-2 text-12 text-ink-3">
-        <span>52주 최저 <span className="num text-ink-2">{f(low)}</span></span>
-        <span>최고 <span className="num text-ink-2">{f(high)}</span></span>
-      </div>
+      {stack ? (
+        <div className="flex justify-between gap-2 mt-1 text-12 text-ink-3">
+          <span>52주 최저<span className="block num text-14 font-medium text-ink-1">{f(low)}</span></span>
+          <span className="text-right">52주 최고<span className="block num text-14 font-medium text-ink-1">{f(high)}</span></span>
+        </div>
+      ) : (
+        <div className="flex justify-between gap-2 text-12 text-ink-3">
+          <span>52주 최저 <span className="num text-ink-2">{f(low)}</span></span>
+          <span>최고 <span className="num text-ink-2">{f(high)}</span></span>
+        </div>
+      )}
     </div>
   )
 }

@@ -49,7 +49,7 @@ export default function PhoneIndicator({ id, name, reg, item, v, c, decimals, un
           </div>
           <button type="button" onClick={() => setBellOpen(true)} aria-label={`${name} 알림 조건 추가`}
             className="size-10 shrink-0 inline-flex items-center justify-center rounded-full border-0 bg-transparent text-ink-1 cursor-pointer"><BellPlus size={24} aria-hidden /></button>
-          <WatchStar on={watched} onToggle={onWatch} label={name} />
+          <WatchStar on={watched} onToggle={onWatch} label={name} size={24} />
         </div>
         <div className="num mt-1 text-38 font-bold leading-10 text-ink-1">{fmtNumber(v, decimals)}{unit && <span className="ml-1 text-20 font-normal">{unit}</span>}</div>
         {item?.change !== undefined && <div className={`num mt-1 text-14 font-medium ${DIR_TEXT[dir]}`}>{fmtChange(c, item?.changePct, decimals)}</div>}
@@ -72,7 +72,7 @@ export default function PhoneIndicator({ id, name, reg, item, v, c, decimals, un
           ) : (
             <LineChart label={name} periods={periods} period={p} onPeriod={setP} decimals={decimals} base={base} limit={limit} empty={pts ? undefined : '불러오는 중'} />
           )}
-          {r52 && <div className="mt-4"><Range52 low={r52.low} high={r52.high} value={v} decimals={decimals} unit={unit} /></div>}
+          {r52 && <div className="mt-4"><Range52 low={r52.low} high={r52.high} value={v} decimals={decimals} unit={unit} stack /></div>}
         </div>
       </Card>
 

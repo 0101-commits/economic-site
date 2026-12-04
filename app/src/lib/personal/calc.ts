@@ -207,13 +207,13 @@ export function fmtMoney(v: number | null | undefined, unit: Unit = 'man'): stri
 export const moneyDir = (v: number | null | undefined, unit: Unit = 'man') =>
   v == null ? 'flat' : changeDir(unit === 'won' ? v : v / 1e4, unit === 'won' ? 0 : 1)
 
-/** 금액 등락: 「▲ 12만원 (1.23%)」. 부호는 화살표로만(format.ts fmtChange 와 같은 규칙). */
+/** 금액 등락: 「+12만원 (1.23%)」. 부호는 금액 앞에만(format.ts fmtChange 와 같은 규칙). */
 export function fmtMoneyChange(v: number | null | undefined, pct: number | null | undefined, unit: Unit = 'man'): string {
   if (v == null || !Number.isFinite(v)) return '—'
   const dir = moneyDir(v, unit)
-  const arrow = dir === 'up' ? '▲ ' : dir === 'down' ? '▼ ' : ''
+  const sign = dir === 'up' ? '+' : dir === 'down' ? '-' : ''
   const p = pct == null || !Number.isFinite(pct) ? '' : ` (${fmtNumber(Math.abs(pct), 2)}%)`
-  return `${arrow}${fmtMoney(Math.abs(v), unit)}${p}`
+  return `${sign}${fmtMoney(Math.abs(v), unit)}${p}`
 }
 
 const KST = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' })

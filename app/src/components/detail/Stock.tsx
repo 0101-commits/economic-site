@@ -9,7 +9,7 @@
 // 투자 지표 = 수집기 fundamentals.json(lib/fundamentals.ts — PER · PBR · 배당수익률 · 시가총액은 지금 값으로 계산). 이름을 누르면 용어 설명 시트(lib/glossary.ts).
 // (옛 D14 「캔들 · 보조지표 · 펀더멘털은 두지 않는다」는 판 2 사용자 결정으로 바뀌었다 — 2026-12-03)
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { BellPlus, ChevronRight, Star } from 'lucide-react'
+import { BellPlus, ChevronRight } from 'lucide-react'
 import { useIsPc } from '../../lib/useIsPc'
 import { loadBundle, loadHome, loadIndicator, loadRegistry, loadStocks, useBundleRev, type MarketState, type NewsBundle, type RegRow, type StripItem } from '../../lib/bundle'
 import { changeLine, headChange, headPrev, headVolume, isKrStock, merMentions, merNames, rankNeighbors, reasonOf, type Post, type Reason, type StockRow } from '../../lib/detail'
@@ -225,7 +225,7 @@ export default function StockDetail({ id }: { id: string }) {
 
   /* 투자 지표 — 이름을 누르면 뜻 · 쉬운 풀이 · 지금 값 시트. 행이 없으면 「아직 모으지 않은 종목」 한 줄 */
   const fundPanel = (
-    <Panel title="투자 지표" source={fundaBasis(fRow, kr) ?? undefined}>
+    <Panel id="stock-invest" title="투자 지표" source={fundaBasis(fRow, kr) ?? undefined} className="scroll-mt-[calc(var(--sticky-top)+46px)]">
       {metrics.length ? (
         <KeyValueGrid label="투자 지표" rows={metrics.map(m => ({
           key: m.id,
@@ -269,15 +269,15 @@ export default function StockDetail({ id }: { id: string }) {
         ))}
       </ul>
   )
-  const eventsEl = (limit?: number) => (
-    <Panel title="이 종목 공시" source="OpenDART" asOf={info.eventsAt?.asOf} state={info.eventsAt?.state}>
+  const eventsEl = (limit?: number, flush?: boolean) => (
+    <Panel flush={flush} title="이 종목 공시" source="OpenDART" asOf={info.eventsAt?.asOf} state={info.eventsAt?.state}>
       {eventsListOf(limit)}
     </Panel>
   )
   const eventsPanel = eventsAll && eventsEl()
 
-  const flowPanel = f && f.investor.length > 0 && (
-    <Panel title="수급" unit={`주 · 최근 ${f.investor.length}거래일 합`} asOf={flowLast} state={info.flowState}>
+  const flowEl = (flush?: boolean) => f && f.investor.length > 0 && (
+    <Panel flush={flush} title="수급" unit={`주 · 최근 ${f.investor.length}거래일 합`} asOf={flowLast} state={info.flowState}>
       <DivergingBars label={`${name} 투자자 순매수`} bars={[{ key: 'f', label: '외국인', value: sum('foreign') }, { key: 'i', label: '기관', value: sum('inst') }, { key: 'r', label: '개인', value: sum('retail') }]} />
       <dl className="m-0 mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-13">
         {EXTRA.map(({ key, label }) => {
@@ -296,8 +296,8 @@ export default function StockDetail({ id }: { id: string }) {
     </Panel>
   )
 
-  const merPanel = (
-    <Panel title="메르 언급" source="메르 블로그 최근 글">
+  const merEl = (flush?: boolean) => (
+    <Panel flush={flush} title="메르 언급" source="메르 블로그 최근 글">
       {!posts ? (
         mer === 'fail' ? <p className="m-0 text-13 text-ink-3">메르 글을 받지 못했습니다.</p>
           : mer === 'want' ? <p className="m-0 text-13 text-ink-3">메르 글 찾는 중</p>
@@ -319,8 +319,9 @@ export default function StockDetail({ id }: { id: string }) {
 
   /* 뉴스 — 수집기가 이 종목 이름을 단 기사(종목별 기사 + 칩이 이 종목인 주제 기사). 종합은 3건, 뉴스 탭은 전부 */
   const newsAll = watchArticles(news, [id])
-  const newsEl = (limit: number) => (
-    <Panel title="뉴스">
+  const flowPanel = flowEl(), merPanel = merEl()
+  const newsEl = (limit: number, flush?: boolean) => (
+    <Panel flush={flush} title="뉴스">
       {newsAll.length ? <NewsFeed items={newsAll.slice(0, limit)} names={news?.names} name={`${name} 뉴스`} more={false} />
         : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없어요' : '뉴스를 불러오는 중이에요'}</p>}
     </Panel>
@@ -339,12 +340,12 @@ export default function StockDetail({ id }: { id: string }) {
         {label}<ChevronRight size={18} aria-hidden className="text-ink-3" />
       </button>
     )
-    const nothing = (text: string) => <Panel title="안내" className="max-pc:border-t-0"><p className="m-0 text-13 text-ink-3">{text}</p></Panel>
+    const nothing = (text: string) => <Panel title="안내" flush><p className="m-0 text-13 text-ink-3">{text}</p></Panel>
     const sub: Tab = tab === 'info' ? 'chart' : tab
     const body = sub === 'chart' ? (
       <>
         {whyBox}{noData}{priceInfo}
-        <div id="stock-invest" className="scroll-mt-[calc(var(--sticky-top)+46px)]">{fundPanel}</div>
+        {fundPanel}
         {bell}
         {eventsAll && <Panel title="이 종목 공시" source="OpenDART" asOf={info.eventsAt?.asOf} state={info.eventsAt?.state}>
           {eventsListOf(3)}{more('disc', '공시 더보기')}
@@ -356,10 +357,10 @@ export default function StockDetail({ id }: { id: string }) {
         </Panel>
         {related}
       </>
-    ) : sub === 'news' ? <div className="max-pc:[&>section]:border-t-0">{newsEl(30)}</div>
-      : sub === 'disc' ? (eventsAll ? <div className="max-pc:[&>section]:border-t-0">{eventsEl()}</div> : nothing('이 종목은 모아 둔 공시가 아직 없어요'))
-        : sub === 'flow' ? (flowPanel ? <div className="max-pc:[&>section]:border-t-0">{flowPanel}</div> : nothing('이 종목은 수급을 모으지 않아요'))
-          : <div className="max-pc:[&>section]:border-t-0">{merPanel}</div>
+    ) : sub === 'news' ? newsEl(30, true)
+      : sub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : nothing('이 종목은 모아 둔 공시가 아직 없어요'))
+        : sub === 'flow' ? (flowPanel ? flowEl(true) : nothing('이 종목은 수급을 모으지 않아요'))
+          : merEl(true)
     const up = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
     return (
       <div className="flex flex-col">
@@ -372,8 +373,7 @@ export default function StockDetail({ id }: { id: string }) {
               </div>
               <button type="button" onClick={() => setSheet('stock')} aria-label={`${name} 알림 설정`} title="알림 설정"
                 className="size-10 -mt-1 shrink-0 inline-flex items-center justify-center border-0 bg-transparent text-ink-1 cursor-pointer"><BellPlus size={24} aria-hidden /></button>
-              <button type="button" onClick={() => watch.toggle(id)} aria-pressed={watch.has(id)} aria-label={`${name} 관심 ${watch.has(id) ? '빼기' : '담기'}`}
-                className="size-10 -mt-1 -mr-2 shrink-0 inline-flex items-center justify-center border-0 bg-transparent text-ink-1 cursor-pointer"><Star size={24} aria-hidden fill={watch.has(id) ? 'currentColor' : 'none'} /></button>
+              <WatchStar on={watch.has(id)} onToggle={() => watch.toggle(id)} label={name} size={24} className="-mt-1 -mr-2" />
             </div>
             <div className="mt-1"><NumBlock value={price} decimals={decimals} size="L" unit={kr ? '원' : undefined} /></div>
             {price != null && <p className={`m-0 mt-0.5 num text-16 font-medium leading-[22px] ${up}`}>{changeLine(chg, pct, decimals, kr ? '원' : '달러')}</p>}

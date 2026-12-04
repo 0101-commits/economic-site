@@ -9,7 +9,7 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Trash2 } from 'lucide-react'
-import { Card, SegBar } from '../components/ui'
+import { Card, KeyValueGrid, SegBar } from '../components/ui'
 import { Panel } from '../components/panels'
 import { BTN, BTN2, Field, INPUT, LevelPill, LV, Row, Switch } from '../components/personal/bits'
 import { loadRegistry, ROOT, unitWord, type RegRow } from '../lib/bundle'
@@ -684,14 +684,7 @@ function Channels({ prefs, setS, member }: { prefs: Prefs; setS: (k: Partial<Set
       <p className="m-0 mt-3 mb-3 text-13 text-ink-2">앱키와 받는 기기는 <Link to="/settings" className="text-ink-1">설정 › 내 계정</Link>에서 바꿉니다</p>
       <div className="grid grid-cols-1 pc:grid-cols-2 max-pc:gap-0 pc:gap-4 items-start">
         <Panel title="받는 곳">
-          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4">
-            {routes.map(([k, v]) => (
-              <Fragment key={k}>
-                <dt className="flex items-center min-h-[42px] text-14 text-ink-3">{k}</dt>
-                <dd className="m-0 flex items-center justify-end min-h-[42px] text-right text-15 font-medium text-ink-1">{v}</dd>
-              </Fragment>
-            ))}
-          </dl>
+          <KeyValueGrid label="받는 곳" cols={1} rows={routes.map(([k, v]) => ({ key: k, label: k, value: v }))} />
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="text-14 text-ink-3">하루 최대</span>
             <SegBar label="하루 최대 폰 알림" options={CAP_OPTS} value={String(s.dailyCap) as '10'} onChange={v => setS({ dailyCap: Number(v) })} />

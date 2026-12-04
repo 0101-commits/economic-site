@@ -22,7 +22,11 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
  * 접기는 브라우저 기본 details 다(data-panel-fold = 첫 그림 접힘 0 게이트 tests/ui/foldzero.mjs 의 표식).
  * 본문은 칸막이(ui.tsx Boundary) 안에 있다 — 본문이 그리다 오류를 내도 머리와 다른 패널은 남는다(과제 10).
  */
-export function Panel({ title, icon: Icon, unit, source, asOf, state, liveUntil, srcAt, tools, fold, className = '', children }: {
+/** id = 앵커(scrollIntoView 대상), top · flush = Card 와 같다(첫 구역 · 위 띠 없음). */
+export function Panel({ id: anchor, top, flush, title, icon: Icon, unit, source, asOf, state, liveUntil, srcAt, tools, fold, className = '', children }: {
+  id?: string
+  top?: boolean
+  flush?: boolean
   title: ReactNode
   icon?: LucideIcon
   unit?: string
@@ -54,9 +58,9 @@ export function Panel({ title, icon: Icon, unit, source, asOf, state, liveUntil,
       {fold && <ChevronDown size={16} aria-hidden className={`${tools ? '' : 'ml-auto'} text-ink-3 ${open ? 'rotate-180' : ''}`} />}
     </div>
   )
-  if (!fold) return <Card className={className}>{head}{body}</Card>
+  if (!fold) return <Card id={anchor} top={top} flush={flush} className={className}>{head}{body}</Card>
   return (
-    <Card className={className}>
+    <Card id={anchor} top={top} flush={flush} className={className}>
       <details data-panel-fold open={open} onToggle={e => { const o = e.currentTarget.open; if (o !== open) { setOpen(o); setFolded(id, !o); countFold(id, o) } }}>
         <summary className="list-none cursor-pointer [&::-webkit-details-marker]:hidden">{head}</summary>
         {body}
@@ -180,12 +184,13 @@ export function StripCard({ item: given, selected, onSelect, to, watched, onWatc
 }
 
 /** 관심 별(토글). 담김 = 검정 채움. 띠 카드·표 행이 같이 쓴다. */
-export function WatchStar({ on, onToggle, label, className = '' }: { on: boolean; onToggle: () => void; label: string; className?: string }) {
+/** size = 별 크기(기본 15). 24 = 종목 · 지표 머리와 검색 · 목록 셀 오른쪽(m05 · m08 — 선 1.7, 꺼져도 ink-1). */
+export function WatchStar({ on, onToggle, label, size = 15, className = '' }: { on: boolean; onToggle: () => void; label: string; size?: 15 | 24; className?: string }) {
   return (
     <button type="button" onClick={e => { e.stopPropagation(); onToggle() }} aria-pressed={on} aria-label={`${label} 관심 ${on ? '빼기' : '담기'}`}
       title={on ? '관심에서 빼기' : '관심에 담기'}
-      className={`size-8 shrink-0 inline-flex items-center justify-center rounded-btn border-0 bg-transparent cursor-pointer ${on ? 'text-ink-1' : 'text-ink-3 hover:text-ink-1'} ${className}`}>
-      <Star size={15} aria-hidden fill={on ? 'currentColor' : 'none'} />
+      className={`${size === 24 ? 'size-10' : 'size-8'} shrink-0 inline-flex items-center justify-center rounded-btn border-0 bg-transparent cursor-pointer ${on || size === 24 ? 'text-ink-1' : 'text-ink-3 hover:text-ink-1'} ${className}`}>
+      <Star size={size} strokeWidth={size === 24 ? 1.7 : 2} aria-hidden fill={on ? 'currentColor' : 'none'} />
     </button>
   )
 }

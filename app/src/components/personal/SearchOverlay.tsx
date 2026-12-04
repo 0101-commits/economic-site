@@ -254,7 +254,7 @@ function HitList({ hits, onPick, label, vals, act, start = 0, watch }: { hits: H
               ? <a href={h.href} target="_blank" rel="noopener noreferrer" className={cls} onClick={() => onPick(h)}>{body}</a>
               : h.to ? <button type="button" className={cls} onClick={() => onPick(h)}>{body}</button>
                 : <div className="w-full flex items-center gap-3 px-0 py-2.5">{body}</div>}
-            {watch && h.star && <WatchStar on={watch.has(h.star)} onToggle={() => watch.toggle(h.star!)} label={h.label} className="-mr-1.5" />}
+            {watch && h.star && <WatchStar on={watch.has(h.star)} onToggle={() => watch.toggle(h.star!)} label={h.label} size={24} className="-mr-2" />}
           </li>
         )
       })}

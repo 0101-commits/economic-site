@@ -5,11 +5,11 @@
 // 폰에서 새 목록 셀로 옮기지 못한 칸(업종, 시장 폭, 수익률 곡선 …)은 「더 보기」 상자 안에 그대로 둔다.
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { loadBundle, loadHome, shownUnit, useBundleRev, type HomeBundle, type StripItem } from '../../lib/bundle'
-import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, staleHours } from '../../lib/format'
+import { loadBundle, loadHome, useBundleRev, type HomeBundle, type StripItem } from '../../lib/bundle'
+import { changeDir, fmtNumber } from '../../lib/format'
 import { briefFacts } from '../../lib/signals'
 import { useViewParam } from '../../lib/useViewParam'
-import { AiBox, AsOfBadge, Card, IndicatorRow, TopTabs } from '../ui'
+import { AiBox, Card, GridCells, IndicatorRow, TopTabs } from '../ui'
 import { More, StripCard } from '../panels'
 import type { BodyProps, MarketBundle } from './parts'
 import Domestic, { type DomesticBundle } from './Domestic'
@@ -46,41 +46,6 @@ type IndTab = typeof IND_TABS[number]['key']
 const MAIN_IDS = ['usdkrw', 'eurkrw', 'wti', 'gold', 'us10y', 'kr10y']   // 「주요」 6칸(홈 묶음 + 환율 묶음의 띠 — 새 자료 없음)
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
-
-/** 3열 그리드 카드(m03). ui.tsx GridCells 와 같은 모양에 「상승/하락」 종목 수 칸(breadth)을 더했다. onSelect = 고르기, to = 링크. */
-function Cells({ items, selected, onSelect, label }: { items: StripItem[]; selected?: string; onSelect?: (id: string) => void; label: string }) {
-  return (
-    <ul aria-label={label} className="m-0 p-0 list-none grid grid-cols-3 gap-x-2 gap-y-3.5">
-      {items.map(it => {
-        const breadth = it.up != null && it.down != null
-        const v = scaled(it.value, it.scale), chg = scaled(it.change, it.scale)
-        const stale = staleHours(it) != null
-        const dir = stale ? 'flat' : it.changePct != null ? changeDir(it.changePct, 2) : changeDir(chg, it.decimals)
-        const unit = shownUnit(it)
-        const on = selected === it.id
-        const body = (
-          <>
-            <span className="block text-13 font-medium text-ink-1 [overflow-wrap:anywhere]">{it.shortM || it.short || it.label}</span>
-            <span className={`block num text-17 font-bold leading-[23px] ${stale ? 'text-ink-3' : 'text-ink-1'}`}>
-              {breadth ? `${it.up}/${it.down}` : fmtNumber(v, it.decimals)}{unit && <span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span>}
-            </span>
-            <span className={`block num text-13 font-medium ${DIR_TEXT[dir]} ${breadth ? '!text-ink-2' : ''}`}>
-              {breadth ? `보합 ${it.flat ?? '—'}` : chg != null ? fmtChange(chg, it.changePct, it.decimals) : it.changePct != null ? fmtPct(it.changePct) : ' '}
-            </span>
-            <span className="block leading-4"><AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} srcAt={it.srcAt} live={it.liveBadge} size={10} /></span>
-          </>
-        )
-        return (
-          <li key={it.id} className="min-w-0">
-            {onSelect
-              ? <button type="button" onClick={() => onSelect(it.id)} aria-pressed={on} className={`block w-full p-0 text-left rounded-btn border-0 cursor-pointer text-ink-1 ${on ? 'bg-fill' : 'bg-transparent'}`}>{body}</button>
-              : <div>{body}</div>}
-          </li>
-        )
-      })}
-    </ul>
-  )
-}
 
 /** 투자자 동향 막대(m03): 외국인 · 기관 · 개인 세 기둥. 길이 = 크기, 색 = 순매수(상승색) · 순매도(하락색), 값은 기둥 위에. */
 function InvestorBars({ today, unit }: { today: { foreign: number | null; inst: number | null; retail: number | null }; unit: string }) {
@@ -184,7 +149,7 @@ export default function MarketPhone() {
           <>
             <Card top>
               <div className="flex flex-col gap-4">
-                <Cells label="국내 시세" items={ok!.strip} />
+                <GridCells label="국내 시세" items={ok!.strip} />
                 {home && facts.length > 0 && <AiBox label="오늘 시황 한 장" onClick={() => setOpenToday(o => !o)}>{facts.slice(0, 2).join(', ')}</AiBox>}
               </div>
               {home && openToday && <div className="mt-3 -mx-5"><TodayCard home={home} /></div>}
@@ -210,7 +175,7 @@ export default function MarketPhone() {
         {wait ?? (
           <Card top>
             <div className="flex flex-col gap-4">
-              <Cells label="수급" items={ok!.strip} selected={selId} onSelect={setS} />
+              <GridCells label="수급" items={ok!.strip} selected={selId} onSelect={it => setS(it.id)} />
               {lineBox}
               {body}
             </div>
@@ -225,7 +190,7 @@ export default function MarketPhone() {
     return wait ?? (
       <Card top>
         <div className="flex flex-col gap-4">
-          <Cells label="해외 지수" items={ok!.strip} selected={selId} onSelect={setS} />
+          <GridCells label="해외 지수" items={ok!.strip} selected={selId} onSelect={it => setS(it.id)} />
           {lineBox}
           {body}
         </div>
@@ -249,7 +214,7 @@ export default function MarketPhone() {
           <>
             <Card top>
               <div className="flex flex-col gap-4">
-                <Cells label="주요 지표" items={main} />
+                <GridCells label="주요 지표" items={main} />
                 {(fxLine?.mobile || fxLine?.pc) && <AiBox label="오늘 한 줄">{fxLine?.mobile || fxLine?.pc}</AiBox>}
               </div>
             </Card>
