@@ -74,6 +74,14 @@ def pytest_collection_modifyitems(config, items):
 
 
 @pytest.fixture(autouse=True)
+def _no_light_env(monkeypatch):
+    """경량 수집 런(fetch-data.yml)은 잡 전체에 FETCH_LIGHT=1 을 건 채 시험 관문을 돈다. merge_newer.merge 등은 이 값으로
+    「경량 런」 몫을 고르므로, 그대로 두면 같은 시험이 PR 시험(값 없음)에선 통과하고 경량 런에선 떨어진다(12-04 02:53,
+    test_origin_newer_wins). 시험은 환경과 무관하게 — 경량 런을 보는 시험은 monkeypatch.setenv 로 직접 켠다."""
+    monkeypatch.delenv("FETCH_LIGHT", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _kakao_off(monkeypatch):
     """알림 v2 의 카톡 세션은 런당 한 번 만드는 모듈 전역(deliver._KAKAO_SESSION)이다. 기본은 「꺼짐」({})으로 두고
     테스트가 끝나면 되돌린다 — test_check_halts 가 수집 시점에 심는 가짜 키 · 가짜 send_kakao_digest 로 메모 세션이

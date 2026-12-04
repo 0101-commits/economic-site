@@ -10,7 +10,7 @@
  *   merLens    mer_signals.json 의 같은 지표 id
  *   onScreen   false = 수집은 되는데 아직 어느 화면에도 없다(처리 대상)
  *
- * 생성 시각 기준 지표 132 · 데이터셋 19 · 미노출 6.
+ * 생성 시각 기준 지표 133 · 데이터셋 19 · 미노출 7.
  */
 (function () {
   var ROWS = [
@@ -78,6 +78,7 @@
     {"id": "cpi_de", "label": "소비자물가지수", "unit": "지수 (2015=100)", "asset": "macro", "topic": "price", "cat": "물가", "country": "de", "data": "economicIndicators.de.cpi_de", "onScreen": true, "tier": 3, "canonical": "macro", "decimals": 1},
     {"id": "cpi_eu", "label": "HICP 물가지수", "unit": "지수 (2015=100)", "asset": "macro", "topic": "price", "cat": "물가", "country": "eu", "data": "economicIndicators.eu.cpi_eu", "onScreen": true, "tier": 3, "canonical": "macro", "decimals": 1},
     {"id": "cpi_jp", "label": "일본 소비자물가(전년 대비)", "unit": "% (전년 대비)", "asset": "macro", "topic": "price", "cat": "물가", "country": "jp", "data": "economicIndicators.jp.cpi_jp", "onScreen": true, "tier": 3, "canonical": "macro", "decimals": 1},
+    {"id": "cpi_tokyo_jp", "label": "도쿄 23구 CPI 상승률 (전년 대비 %, 전국보다 3주 먼저 나오는 참고 값)", "unit": null, "asset": "macro", "topic": "growth", "cat": null, "country": "jp", "data": "economicIndicators.jp.cpi_tokyo_jp", "onScreen": false, "tier": 3, "canonical": "macro", "decimals": 1, "aliases": ["도쿄 23구 CPI 상승률 (전년동월비 %, 전국보다 3주 먼저 나오는 참고 값)"]},
     {"id": "cpi_uk", "label": "소비자물가지수", "unit": "% (전년 대비)", "asset": "macro", "topic": "price", "cat": "물가", "country": "uk", "data": "economicIndicators.uk.cpi_uk", "onScreen": true, "tier": 3, "canonical": "macro", "decimals": 1},
     {"id": "current_account_kr", "label": "경상수지", "unit": "백만달러", "asset": "macro", "topic": "trade", "cat": "무역", "country": "kr", "data": "economicIndicators.kr.current_account_kr", "onScreen": true, "tier": 3, "canonical": "macro", "decimals": 1, "merLens": "current_account_kr"},
     {"id": "dxy_idx", "label": "달러 인덱스 (DXY)", "unit": "지수 (1973=100, ICE 발표)", "asset": "macro", "topic": "trade", "cat": "외환", "country": "us", "data": "economicIndicators.us.dxy_idx", "onScreen": true, "tier": 3, "canonical": "market#fx", "decimals": 1, "merLens": "dxy"},
