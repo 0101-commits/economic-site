@@ -73,7 +73,7 @@ def _macro(period, ref=None, hist=None):
 
 
 def test_probe_states_behind_mixed_reverted_and_share():
-    data = {"economicIndicators": {"kr": {"fx_reserves_kr": _macro("2026-09-01"),
+    data = {"economicIndicators": {"kr": {"fx_reserves_kr": _macro("2026-10-01"),
                                           "exports_kr": _macro("2026-10-01", ref="2026-11"),
                                           "cpi_kr": _macro("2026-10-01")},
                                    "eu": {"cpi_eu": _macro("2026-10-01")}}}
@@ -119,3 +119,20 @@ def test_release_schedule_estimate_and_wake_offline():
     tbl = release_schedule.leaf_table(d, _at(2026, 12, 4, 10), fred_key="", use_network=False)
     assert tbl["economicIndicators.us.unemployment"]["confidence"] == "estimated"
     assert release_schedule.leaf_wake_times(d, _at(2026, 12, 4, 10)) == [] or True   # 네트워크 없이 확실한 일정은 없다
+
+
+def test_provisional_leaves_excluded_from_alert_math():
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+    from scripts.alerts_v2.context import provisional
+    for k in ("속보", "잠정", "1~20일 잠정", "장중"):
+        assert provisional({"kind": k, "value": 1})
+    assert provisional({"unofficial": True}) and provisional({"official": False})
+    assert not provisional({"kind": "확정", "value": 1}) and not provisional({"value": 1})
+
+
+def test_monthly_sla_tightened_fx_reserves_two_months_late_is_stale():
+    assert data_sla.CADENCE_SLA["monthly"] == 50
+    d = {"economicIndicators": {"kr": {"fx_reserves_kr": {"period": "2026-09-01", "history": {
+        "2026-06-01": 1, "2026-07-01": 1, "2026-08-01": 1, "2026-09-01": 1}}}}}
+    h = data_sla.build_health(d, today=dt.date(2026, 12, 4), probe={}, prev_items={})
+    assert {i["path"]: i for i in h["items"]}["economicIndicators.kr.fx_reserves_kr"]["state"] == "stale"
