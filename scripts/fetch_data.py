@@ -175,7 +175,7 @@ RONE_NATIONWIDE_CLS = "500001"
 # 통계설명(getMeta)·자료등록(userStatsId 필수) 전용이라 자료 조회에 쓰면 안 된다(2026-10-01).
 KOSIS_BASE   = "https://kosis.kr/openapi/statisticsData.do"
 KOSIS_PARAM_BASE = "https://kosis.kr/openapi/Param/statisticsParameterData.do"
-DATA_GO_KR_BASE = "http://apis.data.go.kr"
+DATA_GO_KR_BASE = "https://apis.data.go.kr"
 # 수출입은행 OpenAPI 는 oapi 하위 도메인으로 이전했다 — 옛 www 주소는 2026-04-30 종료.
 EXIM_BASE       = "https://oapi.koreaexim.go.kr/site/program/financial/exchangeJSON"
 BOE_IADB_BASE     = "https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp"

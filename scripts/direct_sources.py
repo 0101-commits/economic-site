@@ -18,7 +18,7 @@ TGA_URL = ("https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v1/a
            "?filter=account_type:eq:Treasury%20General%20Account%20(TGA)%20Closing%20Balance"
            "&sort=-record_date&page%5Bsize%5D=3&fields=record_date,open_today_bal")
 TREASURY_CURVE = "https://home.treasury.gov/api/rates/daily_treasury_yield_curve/current.json"
-CUSTOMS_URL = "http://apis.data.go.kr/1220000/prlstMmUtPrviExpAcrs/getPrlstMmUtPrviExpAcrs"
+CUSTOMS_URL = "https://apis.data.go.kr/1220000/prlstMmUtPrviExpAcrs/getPrlstMmUtPrviExpAcrs"
 
 FLASH = "속보"
 YC_TERMS = ["1M", "3M", "6M", "1Y", "2Y", "5Y", "7Y", "10Y", "20Y", "30Y"]
