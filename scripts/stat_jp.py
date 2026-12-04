@@ -20,6 +20,7 @@ CPI_URLS = [  # 오래된 기준 먼저 — 겹치는 달은 뒤(새 기준)가 
     "https://www.stat.go.jp/data/cpi/2020/csv/zmi2020aa.csv",
     "https://www.stat.go.jp/data/cpi/2025/csv/zmi2025aa.csv",
 ]
+TOKYO_CPI_URL = "https://www.stat.go.jp/data/cpi/2025/csv/tmi2025aa.csv"   # 도쿄 23구, 2025 기준 — 전국보다 약 3주 먼저
 CODE_ALL, CODE_CORE = "0001", "0161"
 LFS_LIST_URL = "https://www.e-stat.go.jp/stat-search/files?tclass=000001226526&cycle=0"
 LFS_DL_URL = "https://www.e-stat.go.jp/stat-search/file-download?statInfId={}&fileKind=0"
@@ -72,6 +73,27 @@ def build_cpi_nodes(texts):
             hist.update(yoy_from_index(parse_cpi_csv(t, code)))
         res[key] = _node(hist, desc, SRC_CPI)
     return res
+
+
+def build_tokyo_node(text):
+    """도쿄 23구 CPI CSV → 참고 줄 노드(전년동월비). 2025 기준 파일이 2025-01 부터라 전년동월비는 2026-01 부터 생긴다."""
+    hist = yoy_from_index(parse_cpi_csv(text, CODE_ALL))
+    node = _node(hist, "도쿄 23구 CPI 상승률 (전년동월비 %, 전국보다 3주 먼저 나오는 참고 값)", "일본 총무성 통계국 소비자물가지수(도쿄 23구)")
+    if node:
+        node["kind"] = "참고"
+        node["official"] = False   # 참고 줄 — 알림 문턱에 쓰지 않는다(alerts_v2.context.provisional)
+    return node
+
+
+def fetch_cpi_tokyo(log=print):
+    try:
+        node = build_tokyo_node(_get(TOKYO_CPI_URL).content.decode("cp932"))
+        if node:
+            log(f"[stat.go.jp] cpi_tokyo_jp: {node['value']}% ({node['period']})")
+        return node
+    except Exception as e:
+        log(f"[stat.go.jp] cpi_tokyo_jp 실패: {e}")
+        return None
 
 
 def find_lfs_stat_inf_id(html):
