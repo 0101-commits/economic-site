@@ -37,7 +37,7 @@ export default function NewsTab() {
             </div>
           )}
       </Card>
-      <Card className="max-pc:hidden pc:col-span-4 pc:self-start pc:sticky pc:top-4" title="묶음 고르기">
+      <Card className="max-pc:hidden pc:col-span-4 pc:self-start pc:sticky pc:top-[calc(var(--sticky-top)+16px)]" title="묶음 고르기">
         <ul className="m-0 p-0 list-none flex flex-col gap-1">
           {groups.map(g => (
             <li key={g.key}>

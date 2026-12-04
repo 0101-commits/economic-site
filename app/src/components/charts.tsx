@@ -125,6 +125,10 @@ export function LineChart({ periods, period, onPeriod, name, compare = [], decim
                 <text x={2} y={Y(limit.value) + (showBase ? 12 : -4)} className="fill-warn text-12 num">{limit.label} {fmtNumber(limit.value, decimals)}</text>
               </g>
             )}
+            {/* 한 줄 차트는 선 아래를 옅게 채운다(네이버 기본 — 비교 모드는 선만) */}
+            {!cmp && main.length >= 2 && (
+              <path d={`${d(main)}L${X(main.length - 1, main.length).toFixed(1)},${(padT + ih).toFixed(1)}L0,${(padT + ih).toFixed(1)}Z`} className={FILL[dir]} opacity={0.1} />
+            )}
             {lines.map((l, j) => l.length >= 2 && (
               <g key={j}>
                 {tailDash && !j ? (
@@ -152,23 +156,32 @@ export function LineChart({ periods, period, onPeriod, name, compare = [], decim
           </div>
         )}
       </div>
-      {cur && <div className="mt-2"><SegBar label="기간" options={avail} value={cur} onChange={pick} /></div>}
+      {cur && <div className="mt-2"><SegBar kind="period" label="기간" options={avail} value={cur} onChange={pick} /></div>}
     </div>
   )
 }
 
-/** 띠 카드용 작은 선 44×16 + 끝점. dir 를 주면 그 색(카드 등락과 맞출 때), 없으면 처음→끝 방향. */
-export function Sparkline({ values, dir }: { values?: number[] | null; dir?: Dir }) {
+/**
+ * 작은 선 차트. 기본 44×16 + 끝점(표 · PC 띠 카드). dir 를 주면 그 색(카드 등락과 맞출 때), 없으면 처음→끝 방향.
+ * area = 네이버 폰 지수 카드 모양(110×34): 선 아래 옅은 채움 + 첫 값 높이 점선(기준), 끝점 없음.
+ * fluid = 부모 폭을 다 쓴다(w 는 최대 폭, 높이는 h 고정 — 선 굵기는 늘지 않는다).
+ */
+export function Sparkline({ values, dir, w = 44, h = 16, area, fluid }: { values?: number[] | null; dir?: Dir; w?: number; h?: number; area?: boolean; fluid?: boolean }) {
   if (!values || values.length < 2) return null
-  const W = 44, H = 16
+  const W = w, H = h
   const lo = Math.min(...values), span = Math.max(...values) - lo || 1
-  const pts = values.map((v, i) => [1 + (i / (values.length - 1)) * (W - 4), H - 2 - ((v - lo) / span) * (H - 4)])
+  const Y = (v: number) => H - 2 - ((v - lo) / span) * (H - 4)
+  const pts = values.map((v, i) => [1 + (i / (values.length - 1)) * (W - 4), Y(v)])
   const c = dir ?? changeDir(values[values.length - 1] - values[0])
   const [ex, ey] = pts[pts.length - 1]
+  const line = pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' ')
   return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden className="block shrink-0">
-      <polyline points={pts.map(p => p.join(',')).join(' ')} fill="none" className={STROKE[c]} strokeWidth={1.25} strokeLinejoin="round" />
-      <circle cx={ex} cy={ey} r={1.75} className={FILL[c]} />
+    <svg width={fluid ? '100%' : W} height={H} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio={fluid ? 'none' : undefined} aria-hidden
+      className="block shrink-0" style={fluid ? { maxWidth: W } : undefined}>
+      {area && <polygon points={`${pts[0][0].toFixed(1)},${H} ${line} ${ex.toFixed(1)},${H}`} className={FILL[c]} opacity={0.12} />}
+      {area && <line x1={0} x2={W} y1={Y(values[0])} y2={Y(values[0])} className="stroke-ink-3" strokeWidth={1} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />}
+      <polyline points={line} fill="none" className={STROKE[c]} strokeWidth={area ? 1.5 : 1.25} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      {!area && <circle cx={ex} cy={ey} r={1.75} className={FILL[c]} />}
     </svg>
   )
 }

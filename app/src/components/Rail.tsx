@@ -1,12 +1,13 @@
-// 오른쪽 패널(C6 · 과제 7) — 관심 · 최근 본 · 알림 · 일정. PC(980 이상)에만 있다.
-// 1440 이상: 펼친 칸(300px)이 화면 오른쪽에 붙고 본문은 그만큼 좁아진다(App 이 useRail().open 으로 오른쪽 여백을 둔다 — 가로 넘침 0).
-//   접으면 아이콘 줄(48px). 980~1439: 아이콘 줄만 두고, 누르면 덮개(바깥 누르기 · Esc · 화면 이동에 닫힘).
+// 오른쪽 레일(네이버 짜임, 기획 판 1 2-4) — PC(980 이상)에만 있다. 늘 보이는 56px 줄 = 아이콘 20 + 이름 10 일곱 칸:
+// 최근 본 · 관심 · 내 자산 · 알림 · 일정 · 렌즈 · 설정. 최근 본 · 관심 · 알림 · 일정은 패널(300px)을 열고, 내 자산 · 렌즈 · 설정은 그 화면으로 간다.
+// 1440 이상: 펼친 패널이 레일 왼쪽에 붙고 본문은 그만큼 좁아진다(App 이 useRail().open 으로 오른쪽 여백을 둔다 — 가로 넘침 0). 지금 탭을 다시 누르면 접는다.
+//   980~1439: 누르면 덮개(바깥 누르기 · Esc · 화면 이동에 닫힘).
 // 펼침 · 고른 탭은 이 기기에(localStorage, 못 쓰면 이번 화면만). 보유(금액)는 싣지 않는다 — 내 자산은 PIN 뒤다.
 // 값: useItems 하나(지표 = 지표 사전 · 묶음, 종목 = 묶음 행 → /quotes) — 홈 관심 칸 · 검색 행도 같은 것을 쓴다.
 // 알림 = 원장 최신판(events/latest.json — 알림 화면이 읽는 것과 같은 자료), 일정 = 홈 묶음 schedule.
 import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { Bell, CalendarDays, ChevronRight, History, PanelRightClose, Star, type LucideIcon } from 'lucide-react'
+import { Bell, CalendarDays, ChevronRight, Heart, History, PanelRightClose, Settings as Gear, Wallet, ZoomIn, type LucideIcon } from 'lucide-react'
 import { loadBundle, loadHome, loadIndicator, loadStocks, useBundleRev, type HomeBundle, type Sched, type StripItem } from '../lib/bundle'
 import { isStockId, listedRows, type ListedBundle, type StockRow } from '../lib/detail'
 import { changeDir, fmtChange, fmtNumber, fmtPct, mdHm, safeHref, scaled, shortDate, staleHours } from '../lib/format'
@@ -88,8 +89,18 @@ export function ValueCell({ item }: { item?: StripItem }) {
 
 // ── 펼침 · 탭(이 기기) ──────────────────────────────────
 const TABS: readonly { key: string; label: string; icon: LucideIcon }[] = [
-  { key: 'watch', label: '관심', icon: Star }, { key: 'recent', label: '최근 본', icon: History },
+  { key: 'watch', label: '관심', icon: Heart }, { key: 'recent', label: '최근 본', icon: History },
   { key: 'alerts', label: '알림', icon: Bell }, { key: 'sched', label: '일정', icon: CalendarDays },
+]
+// 레일 일곱 칸(위에서 아래로). panel = 패널 탭 열기, to = 그 화면으로
+const RAIL: readonly ({ label: string; icon: LucideIcon } & ({ panel: string } | { to: string; dot?: 'settings' }))[] = [
+  { label: '최근 본', icon: History, panel: 'recent' },
+  { label: '관심', icon: Heart, panel: 'watch' },
+  { label: '내 자산', icon: Wallet, to: '/my' },
+  { label: '알림', icon: Bell, panel: 'alerts' },
+  { label: '일정', icon: CalendarDays, panel: 'sched' },
+  { label: '렌즈', icon: ZoomIn, to: '/lens' },
+  { label: '설정', icon: Gear, to: '/settings', dot: 'settings' },
 ]
 type RailState = { open: boolean; tab: string }
 function readRail(): RailState {
@@ -114,7 +125,8 @@ const WIDE_MQ = '(min-width: 90rem)'   // 1440px — App 의 min-[90rem]: 과 �
 const onWide = (f: () => void) => { const m = matchMedia(WIDE_MQ); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }
 const isWide = () => matchMedia(WIDE_MQ).matches
 
-export default function Rail() {
+/** dots = 레일 칸 점의 뜻(알림 = 안 읽은 알림, 설정 = 자료 실패) — 있으면 점을 찍고 이름 뒤에 쉼표로 붙인다. */
+export default function Rail({ dots = {} }: { dots?: { alerts?: string; settings?: string } }) {
   const { open, tab } = useRail()
   const wide = useSyncExternalStore(onWide, isWide)
   const [peek, setPeek] = useState(false)   // 1440 미만의 덮개
@@ -126,51 +138,65 @@ export default function Rail() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [peek])
-  // 아이콘: 1440 이상이면 그 탭으로 펼치고, 아래면 덮개를 연다(같은 탭을 다시 누르면 닫는다)
+  const shown = wide ? open : peek   // 패널이 지금 보이는가
+  // 칸: 1440 이상이면 그 탭으로 펼치고(지금 탭을 다시 누르면 접는다), 아래면 덮개를 연다(같은 탭을 다시 누르면 닫는다)
   const choose = (t: string) => {
-    if (wide) { setRail({ open: true, tab: t }); return }
+    if (wide) { setRail(open && tab === t ? { open: false } : { open: true, tab: t }); return }
     setPeek(!(peek && tab === t))
     setRail({ tab: t })
   }
-  const panel = (onClose: () => void, closeLabel: string, at: string) => (
-    <aside aria-label="오른쪽 패널" className={`hidden pc:flex fixed inset-y-0 ${at} z-30 w-75 flex-col bg-card border-l border-line`}>
+  const panel = (onClose: () => void, closeLabel: string) => (
+    <aside aria-label="오른쪽 패널" className="hidden pc:flex fixed inset-y-0 right-(--w-rail) z-30 w-75 flex-col bg-card border-l border-ink-1/6">
       <div className="shrink-0 flex items-stretch border-b border-line">
         <div role="tablist" aria-label="오른쪽 패널" className="flex-1 grid grid-cols-4">
           {TABS.map(({ key, label }) => {
             const on = key === tab
             return (
               <button key={key} type="button" role="tab" aria-selected={on} onClick={() => setRail({ tab: key })}
-                className={`h-14 px-1 border-0 border-b-2 bg-transparent cursor-pointer text-13 whitespace-nowrap ${on ? 'border-ink-1 text-ink-1 font-bold' : 'border-transparent text-ink-2 hover:text-ink-1'}`}>{label}</button>
+                className={`h-14 px-1 border-0 border-b-2 bg-transparent cursor-pointer text-14 whitespace-nowrap ${on ? 'border-ink-1 text-ink-1 font-bold' : 'border-transparent text-ink-3 font-medium hover:text-ink-1'}`}>{label}</button>
             )
           })}
         </div>
         <button type="button" onClick={onClose} aria-label={closeLabel} title={closeLabel}
           className="w-10 inline-flex items-center justify-center border-0 bg-transparent cursor-pointer text-ink-3 hover:text-ink-1"><PanelRightClose size={18} aria-hidden /></button>
       </div>
-      <div role="tabpanel" aria-label={TABS.find(t => t.key === tab)?.label} className="flex-1 min-h-0 overflow-y-auto p-3">
+      <div role="tabpanel" aria-label={TABS.find(t => t.key === tab)?.label} className="flex-1 min-h-0 overflow-y-auto p-4">
         {tab === 'recent' ? <RecentTab /> : tab === 'alerts' ? <AlertsTab /> : tab === 'sched' ? <SchedTab /> : <WatchTab />}
       </div>
     </aside>
   )
-
-  if (wide && open) return panel(() => setRail({ open: false }), '오른쪽 패널 접기', 'right-0')
+  const cell = 'relative w-full flex flex-col items-center gap-[3px] py-1 border-0 bg-transparent no-underline cursor-pointer text-10 font-medium'
   return (
     <>
-      <nav aria-label="오른쪽 패널" className="hidden pc:flex fixed inset-y-0 right-0 z-30 w-12 flex-col items-center gap-1 pt-2.5 bg-card border-l border-line">
-        {TABS.map(({ key, label, icon: Icon }) => {
-          const on = peek && key === tab
+      <nav aria-label="오른쪽 레일" className="hidden pc:flex fixed inset-y-0 right-0 z-30 w-(--w-rail) flex-col items-center gap-3.5 pt-[77px] bg-fill border-l border-ink-1/6">
+        {RAIL.map(r => {
+          const Icon = r.icon
+          const dot = 'panel' in r ? (r.panel === 'alerts' ? dots.alerts : undefined) : r.dot ? dots.settings : undefined
+          const name = dot ? `${r.label}, ${dot}` : r.label
+          const mark = dot && <span aria-hidden className="absolute top-0.5 right-3 size-1.5 rounded-full bg-warn" />
+          if ('panel' in r) {
+            const on = shown && tab === r.panel
+            return (
+              <button key={r.label} type="button" onClick={() => choose(r.panel)} aria-pressed={on} aria-label={name} title={name}
+                className={`${cell} ${on ? 'text-ink-1 font-bold' : 'text-ink-2 hover:text-ink-1'}`}>
+                <Icon size={20} strokeWidth={on ? 2 : 1.7} aria-hidden />{r.label}{mark}
+              </button>
+            )
+          }
+          const on = pathname === r.to || (r.to === '/settings' && pathname === '/members')
           return (
-            <button key={key} type="button" onClick={() => choose(key)} aria-pressed={on} aria-label={label} title={label}
-              className={`size-9 inline-flex items-center justify-center rounded-btn border-0 cursor-pointer ${on ? 'bg-ink-1 text-card' : 'bg-transparent text-ink-2 hover:text-ink-1'}`}>
-              <Icon size={18} aria-hidden />
-            </button>
+            <Link key={r.label} to={r.to} aria-current={on ? 'page' : undefined} aria-label={name} title={name}
+              className={`${cell} ${on ? 'text-ink-1 font-bold' : 'text-ink-2 hover:text-ink-1'}`}>
+              <Icon size={20} strokeWidth={on ? 2 : 1.7} aria-hidden />{r.label}{mark}
+            </Link>
           )
         })}
       </nav>
+      {wide && open && panel(() => setRail({ open: false }), '오른쪽 패널 접기')}
       {peek && !wide && (
         <>
-          <div aria-hidden className="hidden pc:block fixed inset-0 z-20 bg-ink-1/20" onClick={() => setPeek(false)} />
-          {panel(() => setPeek(false), '닫기 (Esc)', 'right-12')}
+          <div aria-hidden className="hidden pc:block fixed inset-0 z-20 bg-scrim/40" onClick={() => setPeek(false)} />
+          {panel(() => setPeek(false), '닫기 (Esc)')}
         </>
       )}
     </>
@@ -179,7 +205,7 @@ export default function Rail() {
 
 const Empty = ({ children }: { children: ReactNode }) => <p className="m-0 text-13 text-ink-3">{children}</p>
 const MoreLink = ({ to, children }: { to: string; children: ReactNode }) => (
-  <Link to={to} className="inline-flex items-center mt-2 text-13 text-ink-2 no-underline hover:text-ink-1">{children}<ChevronRight size={14} aria-hidden /></Link>
+  <Link to={to} className="inline-flex items-center gap-0.5 mt-2 text-13 font-medium text-ink-3 no-underline hover:text-ink-1">{children}<ChevronRight size={16} aria-hidden /></Link>
 )
 
 /** 값 줄 목록: 이름(+ 기준 시각) | 값 · 등락. 누르면 그 상세(바깥 글은 새 탭). */
@@ -231,7 +257,7 @@ function RecentTab() {
   )
 }
 
-/** 받은 알림 최근 20 — 알림 화면과 같은 원장 · 같은 줄 모양(fromLedger). */
+/** 알림 기록 최근 20 — 알림 화면과 같은 원장 · 같은 줄 모양(fromLedger). */
 function AlertsTab() {
   // 멤버: 공개 원장의 사람(마스터) 행은 빼고 내 울림(GET /fired)을 더한다 — 알림 화면과 같은 memberView
   const member = useMe()?.role === 'member'

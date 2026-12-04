@@ -19,15 +19,17 @@ export function Field({ label, children, className = '' }: { label: string; chil
   )
 }
 
-/** 켜고 끄는 스위치(브라우저 기본 checkbox 에 role=switch). */
+/** 켜고 끄는 스위치(브라우저 기본 checkbox 에 role=switch). 48×28 ON/OFF(기획 판 1 2-4). */
 export function Switch({ on, onChange, label, disabled, wide }: { on: boolean; onChange?: (v: boolean) => void; label: ReactNode; disabled?: boolean; wide?: boolean }) {
   // 켬 · 끔 한 벌(판 2 — 토스 짜임 손잡이). 진짜 체크박스(role=switch)는 그대로 두고 눈에만 숨긴다 — 키보드 · 읽기 도구는 그것을 쓴다.
   // wide = 줄 전체(글 왼쪽 · 손잡이 오른쪽 — 종목 알림 시트). 화면 차례만 뒤집고 DOM 차례(체크박스 → 손잡이)는 그대로다(peer).
   return (
     <label className={`${wide ? 'flex w-full flex-row-reverse justify-between gap-3' : 'inline-flex gap-2'} items-center text-13 ${disabled ? 'text-ink-3' : 'text-ink-1 cursor-pointer'}`}>
       <input type="checkbox" role="switch" checked={on} disabled={disabled} onChange={e => onChange?.(e.target.checked)} className="peer sr-only" />
-      <span aria-hidden className={`relative inline-block w-8 h-5 shrink-0 rounded-full transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${on ? 'bg-ink-1' : 'bg-ink-1/15'} ${disabled ? 'opacity-50' : ''}`}>
-        <span className={`absolute top-0.5 size-4 rounded-full bg-card transition-[left] ${on ? 'left-3.5' : 'left-0.5'}`} />
+      {/* 네이버 짜임: 48×28, 켬 = 초록 바탕 + 흰 「ON」, 끔 = 회색 바탕 + 「OFF」, 손잡이 22. 글자는 장식(상태는 role=switch 가 말한다) */}
+      <span aria-hidden className={`relative inline-flex items-center w-12 h-7 shrink-0 rounded-full transition-colors text-10 font-bold tracking-[-0.2px] text-on-fill peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${on ? 'bg-accent justify-start pl-[6px]' : 'bg-ink-1/15 justify-end pr-[4px]'} ${disabled ? 'opacity-50' : ''}`}>
+        {on ? 'ON' : 'OFF'}
+        <span className={`absolute top-[3px] size-[22px] rounded-full bg-on-fill transition-[left] ${on ? 'left-[23px]' : 'left-[3px]'}`} />
       </span>
       {label}
     </label>
@@ -53,7 +55,7 @@ export const LV = Object.fromEntries(dictJson.levels.map(l => [l.id, l.name])) a
 
 /** 등급 알약: 경보만 검정 채움, 알림은 진한 테두리, 안내 · 시황은 옅은 테두리. 글자는 사전 이름(시황 = 브리핑). */
 export function LevelPill({ level }: { level: Level | 'brief' }) {
-  const tone = level === 'alarm' ? 'bg-accent text-on-accent border-accent' : level === 'alert' ? 'border-ink-1 text-ink-1' : 'border-line text-ink-3'
+  const tone = level === 'alarm' ? 'bg-chip-on text-on-chip border-chip-on' : level === 'alert' ? 'border-ink-1 text-ink-1' : 'border-line text-ink-3'
   return <span className={`inline-flex shrink-0 items-center h-5 px-2 rounded-chip border text-12 whitespace-nowrap ${tone}`}>{level === 'brief' ? '브리핑' : LV[level]}</span>
 }
 

@@ -1,9 +1,9 @@
-// 기사 목록(판 2 과제 5) — 제목 · 출처, 그 아래 제목에 든 종목 · 지표 칩(누르면 상세, 오늘 등락률).
+// 기사 목록(판 2 과제 5, 네이버 짜임) — 제목 16/700 두 줄 · 출처와 시각 13 ink-3, 줄 사이 1px 선. 그 아래 제목에 든 종목 · 지표 칩(누르면 상세, 오늘 등락률).
 // 칩은 수집기(scripts/news_tags.py)가 단 tags 그대로다. 값은 useItems 한 번(지표 = 묶음, 종목 = 묶음 행 → 없으면 시세 묶음 조회).
 // 이름을 아직 모르는 칩은 그리지 않는다 — 코드 숫자를 이름 자리에 두지 않게.
 import { Link } from 'react-router-dom'
 import type { NewsItem } from '../../lib/bundle'
-import { changeDir, fmtPct, safeHref } from '../../lib/format'
+import { changeDir, fmtPct, mdHm, safeHref } from '../../lib/format'
 import { useItems } from '../Rail'
 import { More } from '../panels'
 
@@ -20,10 +20,10 @@ export function NewsFeed({ items, names, name, more = true }: {
         const href = safeHref(x.url)
         const chips = (x.tags ?? []).map(id => ({ id, nm: nameOf(id), it: vals.get(id) })).filter(c => c.nm)
         return (
-          <li key={x.url} className="py-2.5 border-b border-line last:border-b-0">
-            {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-15 text-ink-1 no-underline hover:underline [overflow-wrap:anywhere]">{x.title}</a>
-              : <span className="text-15 text-ink-1 [overflow-wrap:anywhere]">{x.title}</span>}
-            {x.source && <span className="block mt-0.5 text-12 text-ink-3">{x.source}</span>}
+          <li key={x.url} className="py-3.5 border-b border-line last:border-b-0">
+            {href ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-16 font-bold leading-[22px] text-ink-1 no-underline hover:underline line-clamp-2 [overflow-wrap:anywhere]">{x.title}</a>
+              : <span className="text-16 font-bold leading-[22px] text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>}
+            {(x.source || x.at) && <span className="block mt-1 text-13 text-ink-3">{[x.source, x.at ? mdHm(x.at) : ''].filter(Boolean).join(', ')}</span>}
             {chips.length > 0 && (
               <span className="mt-1.5 flex flex-wrap gap-1">
                 {chips.map(c => (

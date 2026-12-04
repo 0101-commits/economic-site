@@ -147,7 +147,7 @@ function IndicatorDetail({ id }: { id: string }) {
             base={v != null && c != null ? { value: v - c, label: '전일' } : null} limit={monthAvgRef(item) ?? limit} cmp={cmpGot} onCmpOff={() => setCmp('')} />
         )}
 
-        <div className="pc:col-span-4 pc:sticky pc:top-4 pc:max-h-[calc(100dvh-2rem)] pc:overflow-y-auto flex flex-col gap-4">
+        <div className="pc:col-span-4 pc:sticky pc:top-[calc(var(--sticky-top)+16px)] pc:max-h-[calc(100dvh-var(--sticky-top)-var(--h-ticker)-2rem)] pc:overflow-y-auto flex flex-col gap-4">
           {rd ? <BellPanel id={id} name={name} what={rd.main.short ? `이 지표(${rd.main.short})가` : '이 지표가'} cur={rd.main.value} unit={`${rd.main.unit}${rd.main.short ? ` (${rd.main.short})` : ''}`} basis="read" />
             : <BellPanel id={id} name={name} what="이 지표가" cur={v} unit={unitWord(id, item?.unit ?? reg?.unit)} />}
 

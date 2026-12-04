@@ -42,7 +42,7 @@ export function Panel({ title, icon: Icon, unit, source, asOf, state, liveUntil,
   const body = <Boundary where={id} resetKey={String(rev)}>{children}</Boundary>
   const head = (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${open ? 'mb-3' : ''}`}>
-      <h2 className="m-0 inline-flex items-center gap-1.5 text-17 font-bold text-ink-1">{Icon && <Icon size={16} aria-hidden />}{title}</h2>
+      <h2 className="m-0 inline-flex items-center gap-1.5 text-20 leading-[26px] tracking-[-0.5px] font-bold text-ink-1 pc:text-18 pc:leading-6">{Icon && <Icon size={18} aria-hidden />}{title}</h2>
       {(unit || source || asOf || state) && (
         <span className="flex flex-wrap items-center gap-x-2 text-12 text-ink-3">
           {unit && <span>{unit}</span>}
@@ -70,6 +70,7 @@ const isPc = () => matchMedia(PC_MQ).matches
 
 /**
  * 더 보기: 긴 표 · 목록은 모바일(<980) 5행 · PC 10행까지, 끝에 「N행 더 보기」 — 누르면 그 자리에서 전부. children 이 보일 행으로 그린다.
+ * 단추 = 폭 꽉 참 52 · r8 · band 바탕 · 17/500(네이버 「더보기」). 그 자리에서 펼치므로 화살표는 아래(›가 아니라 ∨).
  * name = 사용 기록(lib/usage.ts)에 남는 목록 이름, unit = 단추의 셈 단위(카드 격자는 「개」).
  */
 export function More<R>({ rows, children, name = '목록', unit = '행' }: { rows: R[]; children: (shown: R[]) => ReactNode; name?: string; unit?: string }) {
@@ -82,8 +83,8 @@ export function More<R>({ rows, children, name = '목록', unit = '행' }: { row
       {children(rest ? rows.slice(0, rows.length - rest) : rows)}
       {rest > 0 && (
         <button type="button" onClick={() => { setAll(true); countUse('more', foldId(pathname, name)) }}
-          className="inline-flex items-center gap-1 h-8 mt-1 px-0 border-0 bg-transparent cursor-pointer text-13 text-ink-2 hover:text-ink-1">
-          <span className="num">{rest}</span>{unit} 더 보기<ChevronDown size={14} aria-hidden />
+          className="w-full inline-flex items-center justify-center gap-1 h-(--h-more) mt-2 px-4 border-0 rounded-btn bg-band cursor-pointer text-17 font-medium text-ink-1 hover:bg-line pc:h-11 pc:text-15">
+          <span className="num">{rest}</span>{unit} 더 보기<ChevronDown size={18} aria-hidden className="text-ink-3" />
         </button>
       )}
     </>
@@ -96,6 +97,8 @@ export function More<R>({ rows, children, name = '목록', unit = '행' }: { row
  * tag = 이름 옆 알약(홈 띠의 「관심」 칸). 알약이 붙은 이름은 PC 에서도 줄을 바꾼다(카드 폭을 넘지 않게).
  * 파생 칸: up·down 이 있으면 값 자리에 「상승/하락」 종목 수를 적는다.
  * 기준 시각은 칸 시각(AsOfBadge cell) — 장 상태 줄과 같은 말을 하는 값은 숨긴다(과제 4).
+ * 모양(네이버): 폰 = 테두리 · 바탕 없음, 이름 13 → 값 17/700 → 등락 13 → 작은 선 110×34(옅은 채움 + 기준 점선) → 시각 10, 고른 것 = 옅은 채움.
+ * PC = 흰 칸 + 1px 옅은 테두리 r8, 고른 것 = 검정 테두리. 폭은 부모(가로 띠 · 격자)가 정한다.
  */
 export function StripCard({ item: given, selected, onSelect, to, watched, onWatch, tag }: {
   item: StripItem; selected?: boolean; onSelect?: () => void; to?: string; watched?: boolean; onWatch?: () => void; tag?: ReactNode
@@ -124,34 +127,37 @@ export function StripCard({ item: given, selected, onSelect, to, watched, onWatc
     if (item.value != null && was.value != null && rev > was.rev) { const up = item.value > was.value; setFlash(f => ({ dir: up ? 'up' : 'down', n: (f?.n ?? 0) + 1 })) }
     seen.current = { value: item.value, rev }
   }, [item.value, rev])
-  // 카드마다 같은 줄 구성: 이름 / 기준 시각 + 작은 차트 / 값 / 등락 / 이유. 좁은 PC 8열에서도 줄이 섞이지 않게 고정한다.
+  // 카드마다 같은 줄 구성: 이름 / 값 / 등락 / (폰) 작은 차트 / 기준 시각(+ PC 작은 차트) / 이유. 좁은 PC 8열에서도 줄이 섞이지 않게 고정한다.
   const body = (
     <>
       {/* PC 는 줄 고정(8열 정렬), 모바일 2열 격자(약 150px)에선 긴 이름을 자르지 않고 줄을 바꾼다(최장 데이터 게이트 360) */}
-      <span className={`block text-13 text-ink-2 ${tag ? '' : 'pc:whitespace-nowrap'} [overflow-wrap:anywhere] ${onWatch ? 'pr-7' : ''}`}>
+      <span className={`block text-13 font-medium text-ink-1 pc:text-ink-2 ${tag ? '' : 'pc:whitespace-nowrap'} [overflow-wrap:anywhere] ${onWatch ? 'pr-7' : ''}`}>
         <span className="hidden pc:inline">{name}</span>
         <span className="pc:hidden">{item.shortM || name}</span>
         {tag && <span className="ml-1 inline-flex align-middle">{tag}</span>}
       </span>
-      {/* 시각이 숨으면(칸 시각) 작은 차트는 오른쪽 자리에 그대로 */}
-      <span className="flex items-center justify-between gap-2 h-4 mt-0.5 mb-1 [&>svg]:ml-auto">
-        <AsOfBadge asOf={item.asOf} state={item.state} liveUntil={item.liveUntil} srcAt={item.srcAt} live={item.liveBadge} cell />
-        <Sparkline values={item.spark} dir={dir} />
-      </span>
-      <span key={flash?.n ?? 0} className={`block num text-17 font-bold leading-tight ${stale ? 'text-ink-3' : 'text-ink-1'} rounded-inner ${flash ? `flash-${flash.dir}` : ''}`}>
+      <span key={flash?.n ?? 0} className={`block num mt-0.5 text-17 font-bold leading-[23px] ${stale ? 'text-ink-3' : 'text-ink-1'} rounded-inner ${flash ? `flash-${flash.dir}` : ''}`}>
         {breadth ? `${item.up}/${item.down}` : rd ? fmtRead(rd.main) : fmtNumber(v, item.decimals)}
         {unit && <span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span>}
       </span>
       {rd ? (
-        <span className="block num text-13 mt-1 text-ink-3">
+        <span className="block num text-13 text-ink-3">
           {[kindTag(rd.kind), rd.main.short, rd.prev != null ? `${prevWord(rd.freq)} ${fmtRead(cellAt(rd.main, rd.prev))}` : ''].filter(Boolean).join(' · ') || ' '}
           {rd.main.src === 'calc' && <span className="ml-1 align-middle"><CalcTag /></span>}
         </span>
       ) : (
-        <span className={`block num text-13 mt-1 ${DIR_TEXT[dir]}`}>
+        <span className={`block num text-13 font-medium ${DIR_TEXT[dir]}`}>
           {chg != null ? fmtChange(chg, item.changePct, item.decimals) : pctOnly ? fmtPct(item.changePct) : breadth ? `보합 ${item.flat ?? '—'}` : ' '}
         </span>
       )}
+      {item.spark && item.spark.length >= 2 && (
+        <span className="block mt-1.5 pc:hidden"><Sparkline values={item.spark} dir={dir} w={110} h={34} area fluid /></span>
+      )}
+      {/* 시각이 숨으면(칸 시각) PC 작은 차트는 오른쪽 자리에 그대로 */}
+      <span className="flex items-center justify-between gap-2 min-h-4 mt-1">
+        <AsOfBadge asOf={item.asOf} state={item.state} liveUntil={item.liveUntil} srcAt={item.srcAt} live={item.liveBadge} cell size={10} />
+        <span className="hidden pc:block ml-auto"><Sparkline values={item.spark} dir={dir} /></span>
+      </span>
       {/* 이유는 한 줄이 목표지만 PC 8열 카드(약 115px)엔 안 들어간다 — 자르지 않고 줄을 바꾼다 */}
       {(item.reason || item.reasonShort) && (
         <span className="block mt-1 text-12 leading-snug text-ink-3">
@@ -163,7 +169,7 @@ export function StripCard({ item: given, selected, onSelect, to, watched, onWatc
   )
   const pad = 'flex flex-col justify-start w-full h-full p-3 text-left'   // 버튼은 내용을 세로 가운데에 두므로 위로 붙인다
   return (
-    <div className={`relative h-full min-w-0 fill-box ${selected ? 'bg-accent-soft ring-[1.5px] ring-inset ring-accent' : ''}`}>
+    <div className={`relative h-full min-w-0 rounded-inner pc:rounded-btn pc:bg-card pc:border ${selected ? 'max-pc:bg-fill pc:border-ink-1' : 'pc:border-ink-1/8'}`}>
       {onSelect
         ? <button type="button" onClick={onSelect} aria-pressed={!!selected} className={`${pad} bg-transparent border-0 rounded-inner text-ink-1 cursor-pointer`}>{body}</button>
         : to ? <Link to={to} className={`${pad} no-underline text-ink-1 rounded-inner`}>{body}</Link>
@@ -206,7 +212,7 @@ function cmp(a: unknown, b: unknown): number | null {
 }
 
 /**
- * 순위 표: 머리 32px, 숫자 열 오른쪽 정렬·고정폭, 빈칸 「—」, 머리 누르면 정렬(⇅ → ▼ → ▲ → 원래 순서).
+ * 순위 표: 머리 28px(12/400 ink-3) · 줄 37(14/500) · 선 ink-1 10%, 숫자 열 오른쪽 정렬·고정폭, 빈칸 「—」, 머리 누르면 정렬(⇅ → ▼ → ▲ → 원래 순서).
  * lead = 행 앞 칸(관심 별 등 버튼 자리). 모바일은 2열로 접고 행을 누르면 BottomSheet 에 나머지 열.
  * onPick 을 주면 행 누르기 = 그 행 고르기(selectedKey 와 rowKey 가 같은 행이 옅은 바탕). 모바일도 시트 대신 onPick 이다.
  * 행이 많으면 More(모바일 5 · PC 10행 + 「N행 더 보기」) — 정렬은 전체 행에 먼저 건다.
@@ -243,19 +249,19 @@ export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selected
   return <More rows={shown} name={label}>{vis => (
     <div className="min-w-0">
       <div className="table-box hidden md:block">
-        <table className="w-full border-collapse text-13">
+        <table className="w-full border-collapse text-14 font-medium">
           <caption className="sr-only">{label}</caption>
           <thead>
-            <tr className="h-8 border-b border-line">
+            <tr className="h-(--h-tbl-head) border-b border-ink-1/10">
               {lead && <th scope="col" className="w-8 p-0"><span className="sr-only">관심</span></th>}
               {cols.map(c => {
                 const on = sort?.key === c.key
                 return (
                   <th key={c.key} scope="col" aria-sort={on ? (sort!.dir === 1 ? 'ascending' : 'descending') : 'none'}
-                    className={`px-2 py-0 font-normal text-13 text-ink-3 whitespace-nowrap ${c.num ? 'text-right' : 'text-left'}`}>
+                    className={`px-2 py-0 font-normal text-12 text-ink-3 whitespace-nowrap ${c.num ? 'text-right' : 'text-left'}`}>
                     <button type="button" onClick={() => cycle(c.key)}
-                      className={`h-8 inline-flex items-center gap-1 p-0 border-0 bg-transparent cursor-pointer text-13 ${on ? 'text-ink-1 font-bold' : 'text-ink-3 hover:text-ink-1'}`}>
-                      {c.label}<span aria-hidden className="text-12">{on ? (sort!.dir === 1 ? '▲' : '▼') : '⇅'}</span>
+                      className={`h-(--h-tbl-head) inline-flex items-center gap-1 p-0 border-0 bg-transparent cursor-pointer text-12 ${on ? 'text-ink-1 font-bold' : 'font-normal text-ink-3 hover:text-ink-1'}`}>
+                      {c.label}<span aria-hidden className="text-10">{on ? (sort!.dir === 1 ? '▲' : '▼') : '⇅'}</span>
                     </button>
                   </th>
                 )
@@ -270,7 +276,7 @@ export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selected
               return (
                 <Fragment key={rowKey(r)}>
                   <tr onClick={onPick && (() => onPick(r))}
-                    className={`h-10 border-b border-line ${nt ? 'md:border-b-0' : 'last:border-b-0'} ${pick}`}>
+                    className={`h-(--h-tbl-row) border-b border-ink-1/10 ${nt ? 'md:border-b-0' : 'last:border-b-0'} ${pick}`}>
                     {lead && <td className="w-8 p-0">{lead(r)}</td>}
                     {cols.map(c => (
                       <td key={c.key} className={`px-2 py-1 ${c.num ? 'text-right num' : ''}`}>
@@ -281,7 +287,7 @@ export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selected
                     ))}
                   </tr>
                   {nt && (
-                    <tr onClick={onPick && (() => onPick(r))} className={`hidden md:table-row border-b border-line last:border-b-0 ${pick}`}>
+                    <tr onClick={onPick && (() => onPick(r))} className={`hidden md:table-row border-b border-ink-1/10 last:border-b-0 ${pick}`}>
                       {lead && <td className="p-0" />}
                       <td colSpan={cols.length} className="px-2 pt-0 pb-2 text-12 leading-snug text-ink-3 [overflow-wrap:anywhere]">{nt}</td>
                     </tr>
@@ -299,17 +305,17 @@ export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selected
           const inner = (
             <>
               <span className="min-w-0">
-                <span className="block text-15 font-bold text-ink-1">{text(nameC, r)}</span>
+                <span className="block text-17 font-medium leading-[22px] text-ink-1 [overflow-wrap:anywhere]">{text(nameC, r)}</span>
                 {subC && <span className="block num text-13 text-ink-3">{cell(subC, r)}</span>}
                 {nt && <span className="block mt-0.5 text-12 leading-snug text-ink-3 line-clamp-2 [overflow-wrap:anywhere]">{nt}</span>}
               </span>
               <span className="shrink-0 self-start text-right">
-                {valueC && <span className="block num text-15 text-ink-1">{cell(valueC, r)}</span>}
+                {valueC && <span className="block num text-17 font-bold leading-[22px] text-ink-1">{cell(valueC, r)}</span>}
                 {changeC && <span className="block num text-13">{cell(changeC, r)}</span>}
               </span>
             </>
           )
-          const row = 'flex-1 min-w-0 flex items-center justify-between gap-3 py-2.5 text-left'
+          const row = 'flex-1 min-w-0 flex items-center justify-between gap-3 min-h-(--h-row) py-2 text-left'
           const on = isOn(r)
           return (
             <li key={rowKey(r)} className={`flex items-center gap-1 border-b border-line last:border-b-0 ${on ? 'bg-ink-3/10' : ''}`}>
@@ -324,7 +330,7 @@ export function RankTable<R>({ cols, rows, rowKey, lead, label, onPick, selected
       </ul>
       <BottomSheet open={sheet != null} onClose={() => setSheet(null)} title={sheet != null ? String(text(nameC, sheet)) : label}>
         {sheet != null && (
-          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-13">
+          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3 text-15">
             {rest.map(c => (
               <Fragment key={c.key}>
                 <dt className="text-ink-3">{c.label}</dt>

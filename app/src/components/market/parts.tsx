@@ -250,7 +250,7 @@ export function Toc<K extends string>({ where, items, onPick, on }: {
     if (el && b && el.scrollWidth > el.clientWidth) el.scrollTo({ left: b.offsetLeft - 8 })
   }, [first])
   return (
-    <nav ref={bar} aria-label="목차" className="sticky top-[env(safe-area-inset-top,0px)] z-10 py-2 -my-2 bg-bg flex flex-nowrap gap-1 overflow-x-auto [scrollbar-width:thin]">
+    <nav ref={bar} aria-label="목차" className="sticky top-(--sticky-top) z-10 py-2 -my-2 bg-bg flex flex-nowrap gap-1 overflow-x-auto [scrollbar-width:thin]">
       {items.map(o => {
         const m = marked(o.key)
         return (

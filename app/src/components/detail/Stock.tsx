@@ -313,7 +313,7 @@ export default function StockDetail({ id }: { id: string }) {
   const lowCur = lows.find(l => l.key === lower) ?? lows[0]
   return (
     <div className="grid grid-cols-[340px_minmax(0,1fr)] gap-4 items-start">
-      <div className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto flex flex-col gap-4">
+      <div className="sticky top-[calc(var(--sticky-top)+16px)] max-h-[calc(100dvh-var(--sticky-top)-var(--h-ticker)-2rem)] overflow-y-auto flex flex-col gap-4">
         <div className="ecom-card bg-card rounded-card p-5">{head}</div>
         {whyPanel}{noData}{fundPanel}{bell}
       </div>
