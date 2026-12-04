@@ -1289,6 +1289,13 @@ def _krx_a19(data, prev):
             for key, lst in (("kosdaqGainers", g), ("kosdaqLosers", l)):
                 if (data["stockMovers"].get(key) or [{}])[0].get("as_of") == _kr_session_date()                         and str(data["sources"].get(f"stockMovers.{key}", "")).startswith(_TOSS_SRC):
                     continue    # 토스 스냅샷(오늘 거래일)이 이미 채움 — KRX 전일 확정치로 덮지 않는다
+                # 더 옛 거래일 목록으로 되돌아가지 않는다(점검 판 3 1단계, 12-04 00:13 코스닥 12/2 되돌아감) — 이번 런이 더 새 목록을
+                # 이미 실었으면 그대로, 직전 빌드가 더 새 목록이면 아래 직전 값 보존으로
+                _krx_day = str((lst or [{}])[0].get("as_of") or "")
+                if lst and str((data["stockMovers"].get(key) or [{}])[0].get("as_of") or "") > _krx_day:
+                    continue
+                if lst and str(((prev.get("stockMovers") or {}).get(key) or [{}])[0].get("as_of") or "") > _krx_day:
+                    lst = None
                 # 판정표가 이 목록을 코스피 목록의 소스 라벨·FAILED 로 읽지 않게 경로별 소스를 단다
                 if _is_valid_mover_list(lst, allow_extreme=True):   # 공식 등락률 — 상한가 과반인 날이 실제로 있다
                     data["stockMovers"][key] = lst
@@ -2696,19 +2703,21 @@ def _kr_session_date(now=None):
     왜: 스냅샷 가드가 '오늘 자'만 받으면 휴장일엔 정확히 날짜가 적힌 직전 거래일
     목록까지 버리고, 반대로 수집일을 as_of 로 적던 시절엔 전일 목록이 오늘로 통과했다.
     기준을 '오늘'이 아니라 '최근 거래일'로 두면 둘 다 맞는다.
+    09:00 전은 아직 오늘 장이 안 열렸으니 직전 거래일이다(점검 판 3 1단계) — 종전엔 자정이 넘으면 오늘을 돌려
+    토스 12/3 코스닥 등락 목록이 「오늘이 아님」으로 버려지고 KRX 12/2 확정치로 되돌아갔다(2026-12-04 00:13 실측),
+    토스 상태 문구도 「마지막 거래일 2026-12-04」라고 했다.
     """
+    import market_dates
     now = now or datetime.now(KST)
     today = now.strftime("%Y-%m-%d")
+    pre_open = now.astimezone(KST).hour < 9
     cal = (_toss_snapshot() or {}).get("marketCalendarKr") or {}
     t = cal.get("today") or {}
     if t.get("date") == today:
-        if t.get("open") is False:
-            return (cal.get("previousBusinessDay") or {}).get("date") or today
+        if t.get("open") is False or pre_open:
+            return (cal.get("previousBusinessDay") or {}).get("date") or market_dates.session_date("KR", now)
         return today
-    d = now
-    while d.weekday() >= 5:
-        d -= timedelta(days=1)
-    return d.strftime("%Y-%m-%d")
+    return market_dates.session_date("KR", now)
 
 
 def _kr_last_traded_day(now=None):
@@ -6178,6 +6187,49 @@ def fetch_cnn_fear_greed():
 # ============================================================
 # 환율 (open.er-api.com + yfinance 보강)
 # ============================================================
+def _fx_cross(fxd, eurkrw_q=None):
+    """교차 환율(EURKRW · JPYKRW)의 값과 원천 시각(srcAt)을 함께 맞춘다(점검 판 3 6단계, 풀 런 · 경량 런 공통).
+    EURKRW 는 야후 EURKRW=X 라이브가 있고 교차값과 5% 안이면 그 값 · 시각 — 유로·달러 다리가 er-api 일 1회라
+    교차값은 최대 하루 늦다. 아니면 USDKRW × EURUSD, JPYKRW = USDKRW ÷ USDJPY 이고 시각은 두 다리 중 옛 쪽
+    (값은 늦은 다리만큼만 새롭다). 다리 시각을 모르면 시각을 싣지 않는다."""
+    import market_dates
+
+    def _leg_at(*keys):
+        ts = [(fxd.get(k) or {}).get("srcAt") for k in keys]
+        if not all(market_dates.parse_ts(t) for t in ts):
+            return None
+        return min(ts, key=market_dates.parse_ts)
+
+    def _put(node, rate, at):
+        node["rate"] = rate
+        if at:
+            node["srcAt"] = at
+        else:
+            node.pop("srcAt", None)
+
+    usdkrw = (fxd.get("USDKRW") or {}).get("rate")
+    eurusd = (fxd.get("EURUSD") or {}).get("rate")
+    usdjpy = (fxd.get("USDJPY") or {}).get("rate")
+    if usdkrw and eurusd and isinstance(fxd.get("EURKRW"), dict):
+        cross = round(usdkrw * eurusd, 2)
+        q = eurkrw_q or {}
+        try:
+            live = bool(q.get("price")) and abs(float(q["price"]) / cross - 1) < 0.05
+        except (TypeError, ValueError, ZeroDivisionError):
+            live = False
+        if live:
+            _put(fxd["EURKRW"], round(float(q["price"]), 2), q.get("srcAt"))
+            if q.get("change") is not None:
+                fxd["EURKRW"]["change"] = q["change"]
+        else:
+            _put(fxd["EURKRW"], cross, _leg_at("USDKRW", "EURUSD"))
+    if usdkrw and usdjpy and isinstance(fxd.get("JPYKRW"), dict):
+        _put(fxd["JPYKRW"], round(usdkrw / usdjpy, 4), _leg_at("USDKRW", "USDJPY"))
+
+
+_ERAPI_AT = [None]   # er-api 가 값을 매긴 시각(time_last_update_unix → KST ISO) — 일 1회 갱신이라 이 값으로 지은 잎의 원천 시각
+
+
 def fetch_fx_spot():
     try:
         r = requests.get("https://open.er-api.com/v6/latest/USD", timeout=15)
@@ -6185,6 +6237,10 @@ def fetch_fx_spot():
         data = r.json()
         if data.get("result") != "success":
             return None
+        try:
+            _ERAPI_AT[0] = datetime.fromtimestamp(int(data["time_last_update_unix"]), tz=timezone.utc).astimezone(KST).isoformat(timespec="seconds")
+        except (KeyError, TypeError, ValueError):
+            _ERAPI_AT[0] = None
         rates = data["rates"]
         krw = rates["KRW"]
         eur = rates["EUR"]
@@ -7360,63 +7416,27 @@ def _yield_curve_compare_points(data):
             yc[k] = v if any(x is not None for x in v) else None
 
 
-def _reconcile_history_with_spot(data, now):
+def _reconcile_history_with_spot(data, now, prev=None):
     """차트 끝점을 실시간 spot 값과 일치시킨다 (공통 보정).
 
     문제: 카드 헤더의 큰 숫자(spot)와 그 아래/상세 모달의 차트 마지막 점(history close)이
     서로 다른 소스에서 와서 어긋난다. 예) KOSPI spot=8047(KRX 당일)인데 history 마지막은
     7847(yfinance, 며칠 전). 사용자는 "차트와 수치가 맞지 않는다"고 인식한다.
 
-    해결: indices/fx/commodities 모든 시계열의 마지막 점을 최신 영업일 기준으로 spot 과
-    동기화. 마지막 점이 오늘이면 값 갱신, 더 과거이고 값이 유의미하게 다르면 오늘 점 추가.
-    주말은 직전 영업일로 롤백(공휴일은 eps 가드로 중복 방지). 모든 카드/상세 차트가
-    data.history 를 공유하므로 이 한 번의 보정이 전 차트에 일괄 적용된다.
+    해결: indices/fx/commodities 모든 시계열의 마지막 점을 그 시장의 거래일 기준으로 spot 과
+    동기화. 마지막 점이 그 거래일이면 값 갱신, 더 과거이고 값이 유의미하게 다르면 그 거래일 점 추가.
+    칸 이름 = 그 시장의 「마지막으로 열린 장」 날짜(market_dates.session_date, 점검 판 3 1단계 · 결정 2).
+    종전엔 한국 날짜(주말만 거름)라 자정~09시에 장 열리기 전 칸이 생겼다(코스피 12-04 칸 = 12/2 종가,
+    S&P 12-04 칸 7,373.88 이 뉴욕 12/3 장 두 번째 칸, 닛케이 12/3 종가가 「12-04」 — 2026-12-04 실측).
+    - 칸 날짜는 현재가의 원천 시각(srcAt)이 속한 장 — 자정 넘어 받은 전 거래일 값이 새 칸이 되지 않는다.
+    - 거래소 지수는 그 시장 거래일보다 뒤 날짜 칸(장 열리기 전 칸)을 지우고, 원천 일봉이 빠뜨린 칸은 직전 빌드에서 잇는다.
+      환율 · 원자재는 원천마다 경계가 달라 지우지 않는다. 규칙 본체는 market_dates.reconcile_history(merge_newer 와 공유).
+    모든 카드/상세 차트가 data.history 를 공유하므로 이 한 번의 보정이 전 차트에 일괄 적용된다.
     """
-    hist = data.get("history") or {}
-    specs = [
-        ("indices",     data.get("indices", {}),     "price"),
-        ("fx",          data.get("fx", {}),          "rate"),
-        ("commodities", data.get("commodities", {}), "price"),
-    ]
-    tgt = now
-    while tgt.weekday() >= 5:  # 토(5)/일(6) → 직전 영업일
-        tgt -= timedelta(days=1)
-    target_date = tgt.strftime("%Y-%m-%d")
-    synced = 0
-    for cat, spot_map, field in specs:
-        series_map = hist.get(cat) or {}
-        for name, arr in series_map.items():
-            if not isinstance(arr, list) or not arr:
-                continue
-            spot_obj = spot_map.get(name) or {}
-            if spot_obj.get("stale"):
-                continue   # 직전 값 보존분을 '오늘 점'으로 붙이면 신선도 판정이 속는다
-            spot = spot_obj.get(field)
-            try:
-                spot = float(spot)
-            except (TypeError, ValueError):
-                continue
-            if spot <= 0:
-                continue
-            last = arr[-1]
-            last_date = last.get("date", "")
-            try:
-                last_close = float(last.get("close"))
-            except (TypeError, ValueError):
-                continue
-            if last_date == target_date:
-                if abs(spot - last_close) > 1e-9:
-                    last["close"] = round(spot, 4)
-                    synced += 1
-            elif last_date and last_date < target_date:
-                # 새 영업일 — 값이 유의미하게(>0.01%) 다를 때만 오늘 점 추가
-                rel = abs(spot - last_close) / (abs(last_close) or 1.0)
-                if rel > 1e-4:
-                    arr.append({"date": target_date, "close": round(spot, 4)})
-                    synced += 1
-            # last_date > target_date (미래) 는 건드리지 않음
-    if synced:
-        log(f"[reconcile] 차트 끝점 ↔ spot 동기화: {synced}개 시계열 (기준 {target_date})")
+    import market_dates
+    synced, pruned = market_dates.reconcile_history(data, now, prev)
+    if synced or pruned:
+        log(f"[reconcile] 차트 끝점 ↔ spot 동기화: {synced}개 시계열, 장 전 칸 {pruned}개 지움 (시장별 거래일)")
         data.setdefault("diagnostics", {})["historySpotSynced"] = synced
     return synced
 
@@ -7582,17 +7602,12 @@ def build_data():
             data["fx"][pair]["change"] = chg
             if q and q.get("srcAt") and q.get("price") and pair != "EURUSD" and data["fx"][pair].get("rate") == round(float(q["price"]), 2):
                 data["fx"][pair]["srcAt"] = q["srcAt"]   # 값을 Yahoo 로 바꾼 칸만 — er-api 값(EURUSD 는 change 만 갱신)이 남았으면 Yahoo 시각을 붙이지 않는다
+            elif _ERAPI_AT[0] and data["fx"][pair].get("rate") == spot.get(pair):
+                data["fx"][pair]["srcAt"] = _ERAPI_AT[0]   # er-api 값이 남은 칸 = er-api 시각(점검 판 3 6단계 — 원천 시각 없는 잎 해소)
             else:
                 data["fx"][pair].pop("srcAt", None)
             log(f"[FX] {pair}: {data['fx'][pair]['rate']} ({chg:+.2f}%)")
-        # 교차 환율(EURKRW/JPYKRW)도 라이브 USDKRW 기준으로 재계산해 일관성 유지
-        usdkrw = data["fx"].get("USDKRW", {}).get("rate")
-        eurusd = data["fx"].get("EURUSD", {}).get("rate")
-        usdjpy = data["fx"].get("USDJPY", {}).get("rate")
-        if usdkrw and eurusd:
-            data["fx"]["EURKRW"]["rate"] = round(usdkrw * eurusd, 2)
-        if usdkrw and usdjpy:
-            data["fx"]["JPYKRW"]["rate"] = round(usdkrw / usdjpy, 4)
+        # 교차 환율(EURKRW/JPYKRW)도 라이브 USDKRW 기준으로 재계산해 일관성 유지 — 값 · 시각은 아래 _fx_cross
         data["fx"]["EURKRW"]["change"] = round(
             data["fx"].get("EURUSD", {}).get("change", 0) +
             data["fx"].get("USDKRW", {}).get("change", 0), 2
@@ -7601,6 +7616,7 @@ def build_data():
             data["fx"].get("USDKRW", {}).get("change", 0) -
             data["fx"].get("USDJPY", {}).get("change", 0), 2
         )
+        _fx_cross(data["fx"], fetch_yf("EURKRW=X"))
     else:
         # 환율 소스 전멸 — 직전 값을 stale 로. 직전도 없으면 비워 두고 validate 가 커밋을 막는다.
         _fx_prev = {k: _prev_spot(prev, "fx", k) for k in ("USDKRW", "EURKRW", "JPYKRW", "EURUSD", "USDJPY")}
@@ -7662,7 +7678,7 @@ def build_data():
     # 등락률(change)의 기준가는 당일이라야 맞으므로 asOf==오늘 + 12시간 이내만 채택.
     if "KOSPI" not in data["indices"] or "KOSDAQ" not in data["indices"]:
         _snap_idx = (_toss_snapshot(max_age_hours=12) or {}).get("indices") or {}
-        _today = _kr_session_date()
+        _today = datetime.now(KST).strftime("%Y-%m-%d")   # 지수 스냅샷은 KST 오늘 것만 — 자정 넘어 직전 거래일 스냅샷(토스 등락 기준)이 공식 체인보다 먼저 서지 않게
         for _name in ("KOSPI", "KOSDAQ"):
             _e = _snap_idx.get(_name)
             if _name not in data["indices"] and _e and _e.get("asOf") == _today \
@@ -8072,6 +8088,8 @@ def build_data():
             data["commodities"]["GoldKRW"] = {
                 "price": gold["price"], "change": gold["change"], "as_of": gold.get("as_of")
             }
+            if gold.get("as_of"):       # 원천 시각 = KRX 금시장 마감(15:30) — 전일 확정치(점검 판 3 6단계, 원천 시각 없는 잎 해소)
+                data["commodities"]["GoldKRW"]["srcAt"] = f"{str(gold['as_of'])[:10]}T15:30:00+09:00"
             log(f"[KRX] Gold(KRW/g): {gold['price']} ({gold['change']:+.2f}%)")
         oil = krx_commodity("/gen/oil_bydd_trd", "휘발유")
         if oil:
@@ -8821,6 +8839,8 @@ def build_data():
                 data["sources"]["commodity_Dubai"] = "오피넷 국제유가 일별(비공식 페이지) + FRED POILDUBUSDM 월평균"
                 log(f"[오피넷] 두바이유 {_op['price']} ({_op['date']})")
             if dub:
+                if dub_hist:            # 기간(월) — 월평균이라 시각 대신 기간으로 잎을 비교한다(merge_newer · 점검 판 3 6단계)
+                    dub = {**dub, "as_of": dub_hist[-1]["date"]}
                 data.setdefault("commodities", {})["Dubai"] = dub
                 if dub_hist:
                     data.setdefault("history", {}).setdefault("commodities", {})["Dubai"] = dub_hist
@@ -9069,8 +9089,18 @@ def build_data():
     # ── 차트 끝점 ↔ 실시간 spot 동기화 (소스 불일치 보정) ──────────
     # 모든 카드/상세 모달 차트가 data.history 를 공유하므로 한 번의 보정으로
     # 헤더 숫자와 차트 끝점 불일치(예: KOSPI 차트가 며칠 전에서 멈추는 문제)를 일괄 해결.
+    # ── 시세 잎이 직전 빌드보다 옛 원천 시각으로 되돌아가지 않게(점검 판 3 1 · 6단계, 같은 기간이면 더 새 시각만 덮음) ──
+    # 코스피 원천 시각이 자정 넘어 23:58 20:15:00 → 00:01 20:05:40 으로 거꾸로 갔다(2026-12-04). 직전 빌드 잎(경량 런이
+    # 그사이 올린 것 포함)이 기간 · 원천 시각으로 더 새로우면 그 잎을 잇는다. 시각을 모르는 잎은 이 런 것 그대로.
     try:
-        _reconcile_history_with_spot(data, now)
+        import merge_newer
+        _back = merge_newer.keep_newer_leaves(data, prev or {}, "full", strict=True)
+        if _back:
+            log(f"[spot] 직전 빌드가 더 새 원천 시각 — 잎 {len(_back)}개 이음: {', '.join(f'{c}.{n}' for c, n in _back)}")
+    except Exception as e:
+        log(f"[spot] 잎 시각 비교 오류 (무시): {e}")
+    try:
+        _reconcile_history_with_spot(data, now, prev)
     except Exception as e:
         log(f"[reconcile] 오류 (무시): {e}")
     try:
@@ -10612,7 +10642,8 @@ def _calendar_block(cal_data, intl_events, prev_events, today=None):
 # 그대로 두고 야후 라이브 시세(지수·환율·원자재)와 서킷브레이커 감지만 ~1분에 덮어쓰는 경량
 # 경로를 분리한다 — 무거운 수집은 시간별/일일 풀 런 담당. 트리거: FETCH_LIGHT=1
 # (fetch-data.yml 이 Worker dispatch·장중 백업 스케줄에 설정).
-_LIGHT_INDICES = (("KOSPI", "^KS11"), ("KOSDAQ", "^KQ11"), ("SP500", "^GSPC"), ("NASDAQ", "^IXIC"))
+# 필라델피아 반도체(SOX)는 알림 판정 대상이라 5분 몫(점검 판 3 2단계) — 매시 몫이던 12-03 밤 화면 ▼2.58%(07:15 값) ↔ 알림 ▲3.3% 가 갈렸다.
+_LIGHT_INDICES = (("KOSPI", "^KS11"), ("KOSDAQ", "^KQ11"), ("SP500", "^GSPC"), ("NASDAQ", "^IXIC"), ("SOX", "^SOX"))
 _LIGHT_FX = (("USDKRW", "USDKRW=X"), ("EURUSD", "EURUSD=X"), ("USDJPY", "USDJPY=X"))
 _LIGHT_COMMODITIES = (("WTI", "CL=F"), ("Gold", "GC=F"), ("Silver", "SI=F"), ("Copper", "HG=F"),
                       ("NatGas", "NG=F"), ("Wheat", "ZW=F"), ("Corn", "ZC=F"), ("Soybean", "ZS=F"))
@@ -10699,6 +10730,13 @@ def _light_toss(data):
     return n
 
 
+def _src_goes_back(node, new_at):
+    """새 값의 원천 시각이 지금 잎의 원천 시각보다 옛 것이면 True — 그 값으로 덮지 않는다(점검 판 3 1단계 2-8)."""
+    import market_dates
+    old_t, new_t = market_dates.parse_ts((node or {}).get("srcAt")), market_dates.parse_ts(new_at)
+    return bool(old_t and new_t and new_t < old_t)
+
+
 def build_light_data():
     """직전 data.json 위에 라이브 시세만 갱신 → (data, 갱신 건수). prev 없으면 (None, 0).
 
@@ -10714,6 +10752,9 @@ def build_light_data():
     def _apply(node, field, sym, price_too=True):
         q = fetch_yf(sym)
         if not q or not q.get("price"):
+            return
+        if price_too and sym not in ("^KS11", "^KQ11") and _src_goes_back(node, q.get("srcAt")):   # 코스피 · 코스닥 시각은 원천이 섞여(토스 수집 시각 · 네이버 체결 시각) 비교 안 함
+            log(f"[light] {sym} 원천 시각 거꾸로({node.get('srcAt')} → {q.get('srcAt')}) — 유지")
             return
         old = node.get(field)
         try:
@@ -10738,15 +10779,8 @@ def build_light_data():
     for key, sym in _LIGHT_FX:
         # EURUSD 는 fetch_yf 가 소수 2자리 반올림이라 rate 정밀도가 부족 — change 만 갱신(build_data 와 동일).
         _apply(data.setdefault("fx", {}).setdefault(key, {}), "rate", sym, price_too=(key != "EURUSD"))
-    # 교차 환율(EURKRW/JPYKRW) 재계산 — build_data 와 동일 규칙(값 일관성 유지)
-    fxd = data.get("fx") or {}
-    usdkrw = (fxd.get("USDKRW") or {}).get("rate")
-    eurusd = (fxd.get("EURUSD") or {}).get("rate")
-    usdjpy = (fxd.get("USDJPY") or {}).get("rate")
-    if usdkrw and eurusd and isinstance(fxd.get("EURKRW"), dict):
-        fxd["EURKRW"]["rate"] = round(usdkrw * eurusd, 2)
-    if usdkrw and usdjpy and isinstance(fxd.get("JPYKRW"), dict):
-        fxd["JPYKRW"]["rate"] = round(usdkrw / usdjpy, 4)
+    # 교차 환율(EURKRW/JPYKRW) 재계산 — build_data 와 동일 규칙(값 · 원천 시각 일관성 유지)
+    _fx_cross(data.get("fx") or {}, fetch_yf("EURKRW=X"))
     for key, sym in _LIGHT_COMMODITIES:
         _apply(data.setdefault("commodities", {}).setdefault(key, {}), "price", sym)
     quotes = updated[0]

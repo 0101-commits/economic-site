@@ -1,19 +1,24 @@
 """push 재시도 시 origin 의 더 새로운 시세를 되돌리지 않도록 data.json 을 병합한다.
 
 사용: python scripts/merge_newer.py <run.json> <origin.json> <out.json>
-규칙: run.json 이 기준. origin.lastUpdated 가 더 새로우면(=그 사이 경량 런이 푸시)
-  - indices/fx/commodities: 심볼별로 origin 잎(leaf)을 채택(origin 에 없거나 stale 이면 run 유지)
-  - history: origin 의 마지막 점이 run 보다 새 날짜면 그 점을 덧붙이고, 같은 날이면 origin 종가 채택
+규칙: run.json 이 기준. 시세 잎(indices/fx/commodities)은 잎마다 (기간 as_of, 원천 시각 srcAt) 로 비교한다(점검 판 3 6단계).
+  - 둘 다 기간이 있고 다르면 새 기간, 아니면 둘 다 원천 시각이 있으면 새 시각 쪽(같으면 run). origin 이 stale 이면 run 유지.
+  - 시각을 모르는 잎은 주인 표(LIGHT_OWNED)로 — 이 런이 그 잎의 주인이면 run, 아니면 origin.lastUpdated 가 더 새로울 때 origin.
+    종전엔 origin.lastUpdated 가 새로우면 stale 아닌 잎을 통째 origin 것으로 바꿔, 매시 런만 받는 시세 11종(브렌트 등)의
+    새 값이 경량 런이 실어 나른 옛 값으로 되돌아갔다(12-03 21:30~12-04 07:12 멈춤, 메모리 시험 새 브렌트 90.5 → 91.33).
+  - history: 끝 칸 종가는 시세 잎을 이긴 쪽을 따른다. origin 의 더 뒤 날짜 칸은 그 시장 거래일(market_dates) 이하만 잇는다 —
+    장 열리기 전 칸(S&P 「12-04」 7,373.88 이 00:10~06:10 고정)을 다시 늘리지 않는다. 거래소 지수는 run 의 장 전 칸도 지운다.
   - lastUpdated = 둘 중 큰 값, data_meta.json(out 옆)도 맞춰 다시 쓴다
 토스 스냅샷 블록은 잎 단위가 아니라 자기 타임스탬프가 더 큰 쪽을 채택한다.
 어떤 예외에도 run.json 을 그대로 out 에 쓰고 exit 0 (푸시가 막히면 안 된다).
-ponytail: 잎에 개별 타임스탬프가 없어 lastUpdated 로 통째 비교 — 잎별 as_of 가 생기면 심볼 단위로 세분.
 """
 import json
 import os
 import shutil
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+
+import market_dates
 
 SPOT = ("indices", "fx", "commodities")
 HIST_SPOT = ("indices", "fx", "commodities")
@@ -25,6 +30,65 @@ SNAP = {"stockFlows": "generatedAt", "rankingsKr": "as_of",
         "aiBriefing": "generatedAt"}
 # rankingsKr 안의 KRX 4목록(2026-10) — 토스 칸과 원천·날짜가 달라 맨 위 as_of(토스 거래일)로 같이 고르면 안 된다
 KRX_RANK = ("marketCap", "volume", "high52", "low52")
+# 잎 주인 표(점검 판 3 6단계) — 시세 잎마다 주인 수집 하나 + 보조 하나. 경량 런(5분)이 주인인 잎 = 아래(fetch_data._LIGHT_* 와
+# 교차 환율), 보조 = 매시 풀 런. 나머지 시세 잎은 매시 풀 런이 주인이고 보조가 없다 — 경량 런은 직전 data.json 의 그 잎을
+# 실어 나를 뿐 쓰지 않는다(재시도 병합에서 주인 아닌 쪽 값이 이기면 안 된다). test_merge_newer 가 fetch_data 와 같은지 본다.
+LIGHT_OWNED = {
+    "indices": ("KOSPI", "KOSDAQ", "SP500", "NASDAQ", "SOX"),
+    "fx": ("USDKRW", "EURUSD", "USDJPY", "EURKRW", "JPYKRW"),
+    "commodities": ("WTI", "Gold", "Silver", "Copper", "NatGas", "Wheat", "Corn", "Soybean"),
+}
+
+
+# 맨 위 칸 주인 표(점검 판 3 6단계) — 경량 런(fetch_data.build_light_data · _light_toss · run_light_build)이 실제로 쓰는 칸.
+# 시세 3블록(SPOT) · 토스 블록(SNAP) · lastUpdated 밖에서 경량 런이 쓰는 칸은 이것뿐이다(test_p3a_sync 가 경량 빌드를 돌려 확인).
+# 나머지 맨 위 칸(economicIndicators · yieldCurve · marketBreadthIntraday · 뉴스 …)의 주인은 풀 · 일일 런 — 경량 런 재시도는
+# 그 칸을 origin 에서 받는다. 종전엔 run 을 바탕으로 해, 일일 런(11:35:54)이 넣은 일본 도쿄 물가 · 장중 시장 폭이 그 뒤 경량 런
+# (옛 data.json 으로 시작, lastUpdated 11:38:47)의 재시도 병합으로 지워졌다(2026-12-04 72b7e7b1e → c8e34c2d8).
+LIGHT_TOP = frozenset({"stockMovers", "etfMovers", "marketHalts"})
+# 나눠 쓰는 사전 — 경량 런 몫 항목만 run, 나머지는 origin
+LIGHT_SOURCES = ("stockMovers", "etfMovers", "rankingsKr", "stockFlows", "indices_kr_live")   # 이름 그대로 또는 「이름.」 으로 시작
+LIGHT_DIAG = frozenset({"toss", "stockMoversSource", "etfMoversSource", "krxLoggedIn", "krxLoginTrace", "kindRead"})
+SHARED = {"sources": lambda k: any(k == p or k.startswith(p + ".") for p in LIGHT_SOURCES),
+          "diagnostics": lambda k: k in LIGHT_DIAG}
+
+
+def take_full_owned(run, origin):
+    """경량 런 재시도 — 주인이 풀 · 일일 런인 맨 위 칸을 origin 것으로(origin 에만 있는 칸은 더하고, origin 이 뺀 칸은 뺀다).
+    origin 은 이 런이 시작할 때 받은 data.json 위에 그 뒤 푸시가 쌓인 것이라 경량 런이 쓰지 않는 칸은 늘 origin 이 같거나 새롭다
+    (lastUpdated 로 가르지 않는다 — 경량 런의 시세 시각이 일일 런보다 늦어도 일일 런 칸은 일일 런 것이 맞다). → 바꾼 칸 목록."""
+    keep = set(SPOT) | set(SNAP) | LIGHT_TOP | set(SHARED) | {"history", "lastUpdated", "historyVersion"}
+    changed = []
+    for k in set(run) | set(origin):
+        if k in keep:
+            continue
+        if k in origin:
+            if run.get(k) != origin[k]:
+                run[k] = origin[k]
+                changed.append(k)
+        elif k in run:
+            run.pop(k)
+            changed.append(k)
+    for k, light_owned in SHARED.items():
+        r, o = run.get(k), origin.get(k)
+        if not isinstance(o, dict):
+            continue
+        r = r if isinstance(r, dict) else {}
+        merged = {e: v for e, v in o.items() if not light_owned(e)}
+        merged.update({e: v for e, v in r.items() if light_owned(e)})
+        if merged != r:
+            changed.append(k)
+        run[k] = merged
+    oh = origin.get("history")
+    if isinstance(oh, dict) and run.get("history") != oh:
+        run["history"] = json.loads(json.dumps(oh))          # 이력도 경량 런은 쓰지 않는다 — 끝 칸은 아래 reconcile 이 시세로 맞춘다
+        changed.append("history")
+    return sorted(changed)
+
+
+def owner(cat, sym):
+    """시세 잎의 (주인, 보조) 수집."""
+    return ("light", "full") if sym in LIGHT_OWNED.get(cat, ()) else ("full", None)
 
 
 def _ts(v):
@@ -44,26 +108,91 @@ def _newer(a, b):
     return ta is not None and (tb is None or ta > tb)
 
 
-def merge(run, origin):
-    if _newer(origin.get("lastUpdated"), run.get("lastUpdated")):
-        for k in SPOT:
-            r, o = run.get(k), origin.get(k)
-            if isinstance(r, dict) and isinstance(o, dict):
-                for sym, leaf in o.items():
-                    if isinstance(leaf, dict) and sym in r and not leaf.get("stale"):
-                        r[sym] = leaf
-        rh, oh = run.get("history"), origin.get("history")
-        if isinstance(rh, dict) and isinstance(oh, dict):
-            for k in HIST_SPOT:
-                for sym, oarr in (oh.get(k) or {}).items():
-                    rarr = (rh.get(k) or {}).get(sym)
-                    if not (isinstance(rarr, list) and rarr and isinstance(oarr, list) and oarr):
-                        continue
-                    ol, rl = oarr[-1], rarr[-1]
-                    if ol.get("date", "") == rl.get("date", ""):
-                        rl["close"] = ol.get("close", rl.get("close"))
-                    elif ol.get("date", "") > rl.get("date", ""):
-                        rarr.extend(p for p in oarr if p.get("date", "") > rl.get("date", ""))
+def _leaf_key(leaf):
+    """잎 비교 열쇠 (기간, 원천 시각 epoch). 모르면 None."""
+    t = market_dates.parse_ts(leaf.get("srcAt"))
+    return (str(leaf["as_of"])[:10] if leaf.get("as_of") else None), (t.timestamp() if t else None)
+
+
+# 원천 시각이 원천마다 뜻이 달라(토스 스냅샷 = 수집 시각, 네이버 · 야후 = 체결 시각) 시각끼리 비교하면 안 되는 잎.
+# 2026-12-04 코스피 23:58 「20:15:00 · +3.17%」(토스 수집 시각) → 00:01 「20:05:40 · +3.45%」(네이버, 공식 전날 종가 기준)는
+# 시각만 보면 거꾸로지만 값은 뒤의 것이 맞았다 — 이 잎은 주인 표로만 고른다(원천 순서는 수집기가 네이버 > 토스로 정한다).
+MIXED_SRC = {("indices", "KOSPI"), ("indices", "KOSDAQ")}
+
+
+def origin_leaf_wins(r, o, origin_newer, this_run, cat, sym, strict=False):
+    """시세 잎 하나 — origin 잎을 채택할지. 기간 → 원천 시각 → 주인 표 순(점검 판 3 2 · 6단계).
+    strict = 기간 · 원천 시각으로 확실히 더 새로울 때만(주인 표 폴백 없음) — 풀 런이 직전 data.json 과 비교할 때."""
+    if not isinstance(o, dict) or o.get("stale"):
+        return False
+    if not isinstance(r, dict):
+        return origin_newer and not strict
+    (rp, rt), (op, ot) = _leaf_key(r), _leaf_key(o)
+    if rp and op and rp != op:
+        return op > rp
+    if rt is not None and ot is not None and (cat, sym) not in MIXED_SRC:
+        return ot > rt
+    if strict:
+        return False
+    own, backup = owner(cat, sym)
+    if this_run == own:
+        return False                  # 주인 런의 값 — 이 런이 막 받은 것
+    if this_run == backup:
+        return origin_newer           # 보조 런 — 그사이 주인 런이 올린 값이면 그것
+    return True                       # 주인도 보조도 아님 — 직전 data.json 을 실어 나른 것이라 origin(주인이 올린 값)이 옳다
+
+
+def keep_newer_leaves(run, origin, this_run="full", strict=False):
+    """시세 잎만 잎 단위로 고른다 → origin 에서 가져온 (갈래, 이름) 목록. 풀 런이 직전 data.json 과 비교할 때도 쓴다
+    (strict — 같은 원천 시각으로 더 새로운 직전 잎만 잇는다)."""
+    origin_newer = _newer(origin.get("lastUpdated"), run.get("lastUpdated"))
+    took = []
+    for k in SPOT:
+        r, o = run.get(k), origin.get(k)
+        if isinstance(r, dict) and isinstance(o, dict):
+            for sym, leaf in o.items():
+                if sym in r and origin_leaf_wins(r[sym], leaf, origin_newer, this_run, k, sym, strict):
+                    r[sym] = leaf
+                    took.append((k, sym))
+    return took
+
+
+def _merge_history(run, origin, origin_newer, now, took=()):
+    """이력 — origin 의 더 뒤 날짜 칸은 그 시장 거래일 이하만 잇고, 끝 칸 종가는 병합된 시세 잎으로 다시 맞춘다
+    (market_dates.reconcile_history — 풀 런과 같은 규칙). origin 이력 끝 종가를 그대로 옮기면 경량 런은 이력을 안 고치므로
+    옛 종가가 매 재시도마다 되살아났다(S&P 끝 칸 7,373.88 이 00:10~06:10 고정, 현재가 7,408)."""
+    rh, oh = run.get("history"), origin.get("history")
+    if not (isinstance(rh, dict) and isinstance(oh, dict)):
+        return
+    for k in HIST_SPOT:
+        for sym, oarr in (oh.get(k) or {}).items():
+            rarr = (rh.get(k) or {}).get(sym)
+            if not (isinstance(rarr, list) and rarr and isinstance(oarr, list) and oarr):
+                continue
+            mk = market_dates.market_of(k, sym)
+            cap = market_dates.session_date(mk, now) if market_dates.prunes_future(mk) else "9999"
+            ol, rl = oarr[-1], rarr[-1]
+            if ol.get("date", "") == rl.get("date", ""):
+                leaf = (run.get(k) or {}).get(sym)
+                val = leaf.get("rate" if k == "fx" else "price") if isinstance(leaf, dict) else None
+                if (k, sym) in took and isinstance(val, (int, float)) and val > 0:
+                    rl["close"] = round(float(val), 4)             # 같은 날 끝 칸 = origin 에서 가져온 현재가(시각 몰라도)
+                elif origin_newer and not isinstance(leaf, dict):
+                    rl["close"] = ol.get("close", rl.get("close"))  # 시세 잎이 없는 계열만 종전 규칙
+            elif ol.get("date", "") > rl.get("date", "") and origin_newer:
+                rarr.extend(p for p in oarr if rl.get("date", "") < p.get("date", "") <= cap)
+    market_dates.reconcile_history(run, now)
+
+
+def merge(run, origin, this_run=None, now=None):
+    this_run = this_run or ("light" if os.environ.get("FETCH_LIGHT", "").strip() in ("1", "true", "yes") else "full")
+    now = now or datetime.now(timezone(timedelta(hours=9)))
+    origin_newer = _newer(origin.get("lastUpdated"), run.get("lastUpdated"))
+    took = set(keep_newer_leaves(run, origin, this_run))
+    if this_run == "light":
+        take_full_owned(run, origin)
+    _merge_history(run, origin, origin_newer, now, took)
+    if origin_newer:
         run["lastUpdated"] = origin["lastUpdated"]
     # historyVersion 은 history.json(일일 런이 다시 쓴다)의 짝 — 둘 중 새 쪽을 남긴다. 종전엔 run 것만 남아,
     # 일일 런 푸시 18초 뒤 경량 런(옛 data.json 으로 시작)이 재시도 병합으로 옛 버전을 다시 올려 validate 가

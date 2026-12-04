@@ -17,7 +17,7 @@
 //     가져오지 않는다 — 가져오면 고리가 생긴다).
 //   • 원천마다 따로 try/catch · 연속 실패 수. 네이버가 3번 내리 실패하면 그 칸들은 Yahoo(^KS11 · ^KQ11 · ^GSPC · ^IXIC ·
 //     ^DJI · ^SOX · 코드.KS/.KQ)로 받고, 5분마다 네이버를 다시 시도해 되면 돌아간다.
-//   • 한 번 갱신의 하위 요청은 45개 상한(무료 요금제 50). 보통 12개 안쪽.
+//   • 한 번 갱신의 하위 요청은 45개 상한(무료 요금제 50). 보통 19개 안쪽.
 //   • 저장(DO storage)은 1분에 한 번 이하 · 키 하나(행 하나). 시장 칸 · 원천 상태 · 그날 셈만 — 종목 코드와 종목 값은
 //     저장하지 않는다(누군가의 관심 · 보유 목록이 드러난다). 코드는 메모리에만 10분, 60개까지.
 //   • /live 응답에는 시장 칸 + 그 요청이 물은 코드만 싣는다(다른 사람이 물은 코드는 안 보인다). /live/health 는 셈 · 원천 상태만.
@@ -90,6 +90,14 @@ export const YAHOO_MACRO = [
   { key: 'dxy_idx', sym: 'DX-Y.NYB', delayMin: 10 },
   { key: 'us10y', sym: '^TNX', rate: true },   // 금리 — 등락률 없이 변화(%p)만(묶음 us10y 와 같다)
   { key: 'btc', sym: 'BTC-USD' },              // 앱 BTC 칸은 달러
+  // 알림 대상 지수 · 원자재(점검 판 3 6단계) — 화면 · 요약 · 알림이 같은 실시간 값을 읽게. 필라델피아 반도체는 위 미국 지수 줄에 있다.
+  { key: 'nikkei', sym: '^N225' },
+  { key: 'shanghai', sym: '000001.SS' },
+  { key: 'hsi', sym: '^HSI' },
+  { key: 'silver', sym: 'SI=F', delayMin: 10 },
+  { key: 'copper', sym: 'HG=F', delayMin: 10 },
+  { key: 'natgas', sym: 'NG=F', delayMin: 10 },
+  { key: 'brent', sym: 'BZ=F' },
 ];
 
 const num = v => {
