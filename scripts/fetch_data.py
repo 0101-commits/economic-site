@@ -31,6 +31,7 @@ import climate_impact
 import data_sla
 import intl_sources
 import direct_sources
+import flash_lifecycle
 import opinet_dubai
 import stat_jp
 import toss_api
@@ -8277,6 +8278,9 @@ def build_data():
         if _sj:
             _cpi_jp = _sj["all"]
             data["economicIndicators"].setdefault("jp", {})["cpi_core_jp"] = _sj["core"]
+            _tk = stat_jp.fetch_cpi_tokyo(log=log)
+            if _tk:
+                data["economicIndicators"].setdefault("jp", {})["cpi_tokyo_jp"] = _tk
         else:
             _cpi_jp = fetch_dbnomics_cpi_jp()
         try:
@@ -8971,6 +8975,9 @@ def build_data():
             log(f"[history-acc] 한 점짜리 history {_acc}개 지표를 직전 빌드와 합침")
     except Exception as e:
         log(f"[history-acc] 오류 (무시): {e}")
+
+    # ── 8단계: 장중 시장 폭 · 속보→확정 교체 기록 · 수정치 · 한 카드 두 기간 표식 ──
+    flash_lifecycle.apply_all(data, prev, now=now, log=log)
 
     # ── 단종/초장기 지연 PMI 정리 (preserve 부활 차단) ─────────────────
     # fetch_pmi_indicators 가 단종 시리즈(일본/중국 CLI 등, 400일+ 지연)를 폐기해도,
