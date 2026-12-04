@@ -23,7 +23,7 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
  * 본문은 칸막이(ui.tsx Boundary) 안에 있다 — 본문이 그리다 오류를 내도 머리와 다른 패널은 남는다(과제 10).
  */
 /** id = 앵커(scrollIntoView 대상), top · flush = Card 와 같다(첫 구역 · 위 띠 없음). */
-export function Panel({ id: anchor, top, flush, title, icon: Icon, unit, source, asOf, state, liveUntil, srcAt, tools, fold, className = '', children }: {
+export function Panel({ id: anchor, top, flush, title, icon: Icon, unit, source, sourceBelow, asOf, state, liveUntil, srcAt, tools, fold, className = '', children }: {
   id?: string
   top?: boolean
   flush?: boolean
@@ -31,6 +31,8 @@ export function Panel({ id: anchor, top, flush, title, icon: Icon, unit, source,
   icon?: LucideIcon
   unit?: string
   source?: ReactNode
+  /** 폰에서 출처를 제목 줄 대신 구역 아래에 */
+  sourceBelow?: boolean
   asOf?: string | null
   state?: string
   liveUntil?: string | null
@@ -45,9 +47,9 @@ export function Panel({ id: anchor, top, flush, title, icon: Icon, unit, source,
   const rev = useBundleRev()   // 새 묶음이 오면 오류 칸도 다시 그려 본다
 
   // 머리 = Card 제목 줄과 같은 값: 제목 20/700(PC 18/700) 왼쪽, 단위 · 출처 · 기준 시각은 오른쪽 끝 13/500 ink-3(Card 「더보기 ›」 자리), 접기 화살표는 그 뒤
-  // 폰: 제목 줄은 제목 + 기준 시각 한 줄(58)로 두고 출처는 구역 아래 13 ink-3 한 줄로 — 오른쪽에 다 넣으면 제목 줄이 두 줄로 넘었다
+  // sourceBelow = 폰에서 출처를 구역 아래 13 ink-3 한 줄로(긴 제목 + 긴 출처가 제목 줄을 두 줄로 넘기는 칸만 — 체결 상위 20 · 52주)
   const meta = !!(unit || source || asOf || state)
-  const foot = source ? <p className="pc:hidden m-0 mt-3 text-13 text-ink-3">{source}</p> : null
+  const foot = source && sourceBelow ? <p className="pc:hidden m-0 mt-3 text-13 text-ink-3">{source}</p> : null
   const body = <Boundary where={id} resetKey={String(rev)}>{children}{foot}</Boundary>
   const head = (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${open ? 'mb-3' : ''}`}>
@@ -55,7 +57,7 @@ export function Panel({ id: anchor, top, flush, title, icon: Icon, unit, source,
       {meta && (
         <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 text-13 font-medium leading-[19px] text-ink-3">
           {unit && <span>{unit}</span>}
-          {source && <span className="max-pc:hidden">{source}</span>}
+          {source && <span className={sourceBelow ? 'max-pc:hidden' : undefined}>{source}</span>}
           <AsOfBadge asOf={asOf} state={state} liveUntil={liveUntil} srcAt={srcAt} size={13} />
         </span>
       )}

@@ -165,7 +165,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
         : cnt != null ? `오늘 ${title} 종목이 없습니다.`
           : krxOn ? '52주 최고·최저를 모으는 중(약 3일 뒤 표시)' : 'KRX 자료 수집 대기 · 들어온 뒤 약 3일이면 52주 목록이 실립니다.'
     return (
-      <Panel className={cls} title={`${title} · ${scopeName}`} source={cnt != null ? `해당 ${fmtNumber(cnt)}종목` : undefined}
+      <Panel className={cls} title={`${title} · ${scopeName}`} source={cnt != null ? `해당 ${fmtNumber(cnt)}종목` : undefined} sourceBelow
         asOf={r?.asOf} state={r?.state} fold={!primary}>
         {rows.length ? <RankTable label={`${title} 종목`} cols={cols} rows={rows.slice(0, primary ? 20 : 10)} rowKey={x => x.code} onPick={toStock} rank={!is52} />
           : <Empty>{empty}</Empty>}
@@ -215,7 +215,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
       const t = vw?.tossAmount
       const rows = lev((t?.items ?? []).filter(x => (m === 'etf' ? x.isEtf : !MARKET[m] || x.market === MARKET[m])))
       return (
-        <Panel className={cls} title={`체결 상위 20 · ${scopeName}`} source="토스증권 체결 기준" asOf={t?.asOf} state={t?.state} liveUntil={t?.liveUntil} fold={!primary}>
+        <Panel className={cls} title={`체결 상위 20 · ${scopeName}`} source="토스증권 체결 기준" sourceBelow asOf={t?.asOf} state={t?.state} liveUntil={t?.liveUntil} fold={!primary}>
           {rows.length ? <RankTable label="토스 체결 상위 종목" cols={tossCols} rows={rows} rowKey={r => r.code} onPick={toStock} rank />
             : <Empty>{t?.items.length ? '이 범위의 종목이 체결 상위 20에 없습니다.' : '체결 상위 자료가 없습니다.'}</Empty>}
         </Panel>
@@ -280,7 +280,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
       const h = vw?.halts
       return (
         <Panel className={cls} title="매매중단" asOf={h?.asOf} state={h?.state} fold={!primary}>
-          <p className="m-0 mb-1 text-15 font-medium text-ink-1">{h?.active?.length ? `지금 발동 ${h.active.length}건` : '지금 발동 중인 매매중단은 없습니다.'}</p>
+          <p className="m-0 mb-1 text-15 font-medium text-ink-1 pc:text-14">{h?.active?.length ? `지금 발동 ${h.active.length}건` : '지금 발동 중인 매매중단은 없습니다.'}</p>
           {/* 목록 셀 값(ui.tsx CELL): 시장 · 종류 17/500 → 사유 13 ink-3, 발동 시각은 오른쪽 13 */}
           {[...(h?.active ?? []), ...(h?.recent ?? [])].length ? (
             <ul className="m-0 p-0 list-none">
@@ -288,9 +288,9 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
                 <li key={`${x.id}-${i}`} className={`${CELL} ${CELL_LINE}`}>
                   <span className="min-w-0 flex-1">
                     <span className={CELL_NAME}>{x.market} {HALT_TYPE[x.type] ?? x.type}{x.stage ? ` ${x.stage}단계` : ''}</span>
-                    {x.reason && <span className={`${CELL_SUB} truncate`} title={x.reason}>{x.reason}</span>}
+                    {x.reason && <span className={`${CELL_SUB} [overflow-wrap:anywhere]`}>{x.reason}</span>}
                   </span>
-                  <span className="shrink-0 self-start num text-13 leading-[22px] text-ink-3">{x.triggeredAt ? mdHm(x.triggeredAt) : '—'}</span>
+                  <span className="shrink-0 self-start num text-13 leading-[22px] pc:leading-5 text-ink-3">{x.triggeredAt ? mdHm(x.triggeredAt) : '—'}</span>
                 </li>
               ))}
             </ul>

@@ -448,12 +448,13 @@ export const initialOf = (name: string) => (/^[A-Za-z]/.test(name) ? name.replac
  * CELL_NAME = 첫 줄 17/500, CELL_SUB = 둘째 줄 13 ink-3, CELL_VALUE = 오른쪽 값 17/700, CELL_CHG = 오른쪽 둘째 줄 13.
  * CELL_LINE = 글 목록(일정 · 공시처럼 이름 → 설명이 이어지는 줄)의 줄 사이 1px 선(지표 목록 줄 IndicatorRow · 뉴스 목록과 같은 선).
  */
-export const CELL = 'flex items-center gap-3 min-h-(--h-row) py-2'
-export const CELL_AVATAR = 'size-8 shrink-0 inline-flex items-center justify-center rounded-full bg-band text-12 font-bold text-ink-2'
-export const CELL_RANK = 'w-5 shrink-0 num text-16 font-bold text-ink-1 text-center'
-export const CELL_NAME = 'block text-17 font-medium leading-[22px] text-ink-1'
-export const CELL_SUB = 'block text-13 leading-[18px] text-ink-3'
-export const CELL_VALUE = 'block num text-17 font-bold leading-[22px] text-ink-1'
+// PC(980 이상)는 같은 칸의 표 줄 값(RankTable PC 표 · 순위 — 줄 37 · 14/500, 둘째 줄 12, 첫 글자 원 없음)으로 줄인다 — 표 카드 옆에서 17px 목록이 커 보이지 않게.
+export const CELL = 'flex items-center gap-3 min-h-(--h-row) py-2 pc:min-h-(--h-tbl-row) pc:py-1.5'
+export const CELL_AVATAR = 'size-8 shrink-0 inline-flex items-center justify-center rounded-full bg-band text-12 font-bold text-ink-2 pc:hidden'
+export const CELL_RANK = 'w-5 shrink-0 num text-16 font-bold text-ink-1 text-center pc:text-14'
+export const CELL_NAME = 'block text-17 font-medium leading-[22px] text-ink-1 pc:text-14 pc:leading-5'
+export const CELL_SUB = 'block text-13 leading-[18px] text-ink-3 pc:text-12 pc:leading-[17px]'
+export const CELL_VALUE = 'block num text-17 font-bold leading-[22px] text-ink-1 pc:text-14 pc:font-medium pc:leading-5'
 export const CELL_CHG = 'block num text-13 leading-[18px]'
 export const CELL_LINE = 'border-b border-line last:border-b-0'
 

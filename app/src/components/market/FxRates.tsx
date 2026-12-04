@@ -74,7 +74,7 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
           <ul className="m-0 p-0 list-none">
             {vw.centralBanks.map(x => (
               // 목록 셀 값(ui.tsx CELL): 이름 17/500 · 값 17/700 → 변경 · 기준 · 다음 회의 13 ink-3
-              <li key={x.id} className={`flex flex-wrap items-center justify-between gap-x-3 min-h-(--h-row) py-2 ${CELL_LINE}`}>
+              <li key={x.id} className={`flex flex-wrap items-center justify-between gap-x-3 min-h-(--h-row) py-2 pc:min-h-(--h-tbl-row) pc:py-1.5 ${CELL_LINE}`}>
                 <span className={CELL_NAME}>{x.short || x.label}</span>
                 <span className={CELL_VALUE}>{fmtNumber(x.value, 2)}%</span>
                 <span className="basis-full flex flex-wrap gap-x-3 text-13 leading-[18px] text-ink-3">

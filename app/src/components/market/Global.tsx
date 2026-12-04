@@ -79,7 +79,7 @@ export default function Global({ b, selId, setS }: BodyProps<GlobalBundle>) {
                   className={`w-full ${CELL} justify-between border-0 text-left cursor-pointer ${sel?.id === it.id ? 'bg-ink-3/10' : 'bg-transparent'}`}>
                   <span className={`${CELL_NAME} min-w-0`}>{it.short || it.label}</span>
                   <span className="shrink-0 text-right">
-                    <span className="num text-17 font-bold leading-[22px] text-ink-1">{fmtNumber(it.value, it.decimals)}</span>
+                    <span className="num text-17 font-bold leading-[22px] text-ink-1 pc:text-14 pc:font-medium pc:leading-5">{fmtNumber(it.value, it.decimals)}</span>
                     {it.rating && <span className="ml-2 text-13 text-ink-2">{RATING[it.rating.replace('_', ' ')] ?? it.rating}</span>}
                     <span className="block leading-[18px]">
                       {it.change == null && moodOf.has(it.id)

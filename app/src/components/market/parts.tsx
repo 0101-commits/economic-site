@@ -291,7 +291,7 @@ export function EventList({ events, today, tag }: { events: Ev[]; today?: string
                 </span>
               )}
             </span>
-            {!!e.stars && <span className="shrink-0 self-start text-13 leading-[22px] text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
+            {!!e.stars && <span className="shrink-0 self-start text-13 leading-[22px] pc:leading-5 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
           </li>
         )
       })}
