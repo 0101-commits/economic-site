@@ -91,7 +91,7 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
 
   return (
     <>
-      <Toc where="환율금리" items={VIEWS} onPick={setV} />
+      <Toc where="환율 · 금리" items={VIEWS} onPick={setV} />
       <MarketGrid blocks={[['big', cls => <BigChart className={cls} item={sel} />], ...VIEWS.map((o): [string, Block] => [o.key, panels[o.key]])]} />
     </>
   )

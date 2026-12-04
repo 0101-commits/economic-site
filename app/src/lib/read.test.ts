@@ -1,7 +1,7 @@
 // 읽는 값 표기(lib/read.ts) — 부호 · 단위 · 범위 · 기준 기간 말 · 컨센서스 대비 말 · 칸 바꾸기.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asRead, consText, fmtRead, pendingRelease, refDate, refLabel, releasedLabel, type Read } from './read.ts'
+import { asRead, consText, fmtRead, kindTag, pendingRelease, refDate, refLabel, releasedLabel, type Read } from './read.ts'
 import type { StripItem } from './bundle.ts'
 
 const cell = (o: Partial<Read['main']>): Read['main'] => ({ b: 'mom', word: '전월 대비', short: '전월비', value: 0.4, unit: '%', dec: 1, sign: true, src: 'official', ...o })
@@ -55,7 +55,7 @@ test('asRead: 큰 숫자 = 읽는 값, 이름 = 나라 + 읽는 이름, 시계�
 test('pendingRelease: 일정에 더 새 기간의 실제 값이 있으면 칩 글, 아니면 null', () => {
   const it = { country: 'us', read: { name: '소비자물가', ref: '2026-10', freq: 'M', main: cell({}), subs: [] } as Read }
   const ev = (o: object) => ({ cc: 'US', name: '미국 CPI (전월비)', act: '+0.3%', ref: '2026-11', ...o })
-  assert.deepEqual(pendingRelease(it, [ev({})]), { ref: '2026-11', label: '11월 발표됨, 원천 반영 전' })
+  assert.deepEqual(pendingRelease(it, [ev({})]), { ref: '2026-11', label: '11월 발표됐지만 아직 자료에 들어오지 않음' })
   assert.equal(pendingRelease(it, [ev({ act: null })]), null)               // 아직 발표 전
   assert.equal(pendingRelease(it, [ev({ ref: '2026-10' })]), null)          // 같은 기간
   assert.equal(pendingRelease(it, [ev({ cc: 'KR' })]), null)                // 다른 나라
@@ -63,5 +63,15 @@ test('pendingRelease: 일정에 더 새 기간의 실제 값이 있으면 칩 �
   assert.equal(pendingRelease(it, [ev({ ref: '2026-Q4' })]), null)          // 주기가 다름
   assert.equal(pendingRelease({ country: 'us' }, [ev({})]), null)           // 읽는 값 없음
   const q = { country: 'us', read: { name: 'GDP 성장률', ref: '2026-Q2', freq: 'Q', main: cell({}), subs: [] } as Read }
-  assert.equal(pendingRelease(q, [ev({ name: 'GDP', ref: '2026-Q3' })])?.label, '3분기 발표됨, 원천 반영 전')
+  assert.equal(pendingRelease(q, [ev({ name: 'GDP', ref: '2026-Q3' })])?.label, '3분기 발표됐지만 아직 자료에 들어오지 않음')
+})
+
+test('kindTag: 자료 종류 꼬리표 — 영어 열쇠와 우리말 모두, 확정값 · 모르는 종류는 null', () => {
+  assert.equal(kindTag('flash'), '속보')
+  assert.equal(kindTag('prelim20'), '1~20일 잠정')
+  assert.equal(kindTag('월평균'), '월평균')
+  assert.equal(kindTag('revised'), '수정')
+  assert.equal(kindTag('1~10일 잠정'), '1~10일 잠정')
+  assert.equal(kindTag('final'), null)
+  assert.equal(kindTag(undefined), null)
 })

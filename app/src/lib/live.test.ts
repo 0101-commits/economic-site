@@ -47,11 +47,11 @@ test('liveWins: 원천 시각이 묶음 시각보다 새로울 때만 — 실제
   assert.equal(liveWins(lv({ t: 'x' }), null, 2500), false)
 })
 
-test('liveBadge: 90초 안 「실시간 HH:MM:SS」(한국 시각) · 5분 안 「HH:MM:SS 값」 · 그 밖 「N분 지연」 · 장 닫힌 값은 배지 없음', () => {
+test('liveBadge: 90초 안 「실시간 HH:MM:SS」(한국 시각) · 5분 안도 「실시간 HH:MM:SS」 · 그 밖 「N분 지연」 · 장 닫힌 값은 배지 없음', () => {
   const t = '2026-12-03T01:06:30.000Z'   // 한국 10:06:30
   assert.equal(liveBadge(lv({ t }), at('2026-12-03T01:06:50.000Z')), '실시간 10:06:30')
   assert.equal(liveBadge(lv({ t }), at('2026-12-03T01:07:59.000Z')), '실시간 10:06:30')
-  assert.equal(liveBadge(lv({ t }), at('2026-12-03T01:08:00.000Z')), '10:06:30 값')
+  assert.equal(liveBadge(lv({ t }), at('2026-12-03T01:08:00.000Z')), '실시간 10:06:30')
   assert.equal(liveBadge(lv({ t }), at('2026-12-03T01:11:30.000Z')), '5분 지연')
   assert.equal(liveBadge(lv({ t: '2026-12-03T00:56:00.000Z', delayMin: 10 }), at('2026-12-03T01:06:10.000Z')), '10분 지연')
   assert.equal(liveBadge(lv({ t: '2026-12-02T15:00:00.000Z' }), at('2026-12-02T15:00:01.000Z')), '실시간 00:00:00')

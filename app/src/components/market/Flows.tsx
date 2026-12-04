@@ -26,7 +26,7 @@ export type FlowsBundle = {
 
 const VIEWS = [
   { key: 'daily', label: '일별' }, { key: 'weekly', label: '주별' }, { key: 'monthly', label: '월별' },
-  { key: 'stocks', label: '종목별' }, { key: 'nps', label: '국민연금' }, { key: 'fx', label: 'vs 환율' },
+  { key: 'stocks', label: '종목별' }, { key: 'nps', label: '국민연금' }, { key: 'fx', label: '환율 비교' },
 ] as const
 type View = typeof VIEWS[number]['key']
 type Grain = 'daily' | 'weekly' | 'monthly'
@@ -188,7 +188,7 @@ export default function Flows({ b, selId }: BodyProps<FlowsBundle>) {
   )
 }
 
-/** 외국인 누적 순매수(기간 시작 = 0) 와 달러/원을 같은 기간으로 위아래에. 두 값은 단위가 달라 한 축에 겹치지 않는다. */
+/** 외국인 누적 순매수(기간 시작 = 0) 와 원·달러을 같은 기간으로 위아래에. 두 값은 단위가 달라 한 축에 겹치지 않는다. */
 function FxPanel({ foreign, unit, className }: { foreign: Pt[]; unit?: string; className: string }) {
   const [p, setP] = useViewParam<PeriodKey>('p', '3m', PERIODS.map(o => o.key))
   const [usd, setUsd] = useState<Pt[] | null>(null)
@@ -196,15 +196,15 @@ function FxPanel({ foreign, unit, className }: { foreign: Pt[]; unit?: string; c
   useEffect(() => { loadIndicator('usdkrw').then(r => setUsd(r.series ?? []), () => setUsd(u => u ?? [])) }, [rev])
   const fPeriods = useMemo(() => Object.fromEntries(Object.entries(slicePeriods(foreign)).map(([k, s]) => [k, cumsum(s!)])), [foreign])
   return (
-    <Panel className={className} title="외국인 vs 환율" source="같은 기간">
+    <Panel className={className} title="외국인 · 환율 비교" source="같은 기간">
       <div className="flex flex-col gap-4">
         <div>
           <p className="m-0 mb-1 text-13 text-ink-2">외국인 누적 순매수({unit ?? '억원'}, 기간 시작 = 0)</p>
           <LineChart label="외국인 누적 순매수" periods={fPeriods} period={p} onPeriod={setP} decimals={0} />
         </div>
         <div>
-          <p className="m-0 mb-1 text-13 text-ink-2">달러/원</p>
-          <LineChart label="달러/원" periods={slicePeriods(usd)} period={p} onPeriod={setP} decimals={1} empty={usd === null ? '불러오는 중' : '시계열 준비 중'} />
+          <p className="m-0 mb-1 text-13 text-ink-2">원·달러</p>
+          <LineChart label="원·달러" periods={slicePeriods(usd)} period={p} onPeriod={setP} decimals={1} empty={usd === null ? '불러오는 중' : '흐름 자료를 준비하고 있어요'} />
         </div>
       </div>
     </Panel>

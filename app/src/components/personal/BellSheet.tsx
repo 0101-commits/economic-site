@@ -79,7 +79,7 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-3" aria-label="알림 조건 만들기">
-      <Row label="사건"><SegBar label="사건" options={evs.map(e => ({ key: e.id, label: e.name }))} value={ev.id} onChange={k => { setEvent(k); setLevel(''); setErr('') }} /></Row>
+      <Row label="알림"><SegBar label="알림" options={evs.map(e => ({ key: e.id, label: e.name }))} value={ev.id} onChange={k => { setEvent(k); setLevel(''); setErr('') }} /></Row>
       {ev.id === 'U1' && (
         <div className="grid grid-cols-2 gap-2">
           <Field label="방향"><select className={INPUT} value={dir} onChange={e => setDir(e.target.value as 'up' | 'down')}><option value="up">위로 넘으면</option><option value="down">아래로 내려가면</option></select></Field>
@@ -115,7 +115,7 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
         <p className="m-0 mt-1 text-13 text-ink-3">{repeatNote(ev.id, repeat)}{repeat === 'once' ? ' 알림 화면에서 「다시 켜기」로 다시 켭니다.' : ''}</p>
       </Row>
       <Switch on={ring} onChange={setRing} label="폰 알림으로 받기(끄면 알림 기록에만 남음)" />
-      {had && <p className="m-0 text-13 text-ink-3">이 사건의 조건이 이미 있어 저장하면 그것을 바꿉니다.</p>}
+      {had && <p className="m-0 text-13 text-ink-3">이 알림의 조건이 이미 있어 저장하면 그것을 바꿉니다.</p>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <button type="submit" className={BTN}>조건 저장</button>
         <span role="alert" className="text-13 text-warn">{err}</span>

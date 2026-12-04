@@ -100,8 +100,22 @@ export function liveSrcLabel(srcAt: string | null | undefined, now: Date = new D
   if (Number.isNaN(t)) return null
   const age = now.getTime() - t
   if (age < LIVE_SRC_MS) return { text: '실시간', late: false }
-  if (age < SRC_DELAY_MS) return { text: `${KST_HM.format(new Date(t))} 값`, late: false }
+  if (age < SRC_DELAY_MS) return { text: '실시간', late: false }   // 묶음 길 나이 — 원천 지연이 아니다
   return { text: `${Math.max(1, Math.round(age / 60_000))}분 지연`, late: true }
+}
+
+/**
+ * 멈춘 시세(결정 1): 장이 열려 있는데(state live · stale) 원천 시각(srcAt, 없으면 시각 있는 asOf)이 2시간 넘게 그대로면
+ * 「n시간 전 값」 — 값은 회색, 등락 색은 끈다. 닫힌 장(prev)은 해당 없음(「M/D 마감」). 아니면 null.
+ */
+export const STALE_SRC_MS = 2 * 3_600_000
+export function staleHours(it: { state?: string; srcAt?: string | null; asOf?: string | null } | null | undefined, now: Date = new Date()): number | null {
+  if (!it || (it.state !== 'live' && it.state !== 'stale')) return null
+  const at = it.srcAt || (it.asOf && !/^\d{4}-\d{2}-\d{2}$/.test(it.asOf) ? it.asOf : null)
+  const t = at ? parseAsOf(at).getTime() : NaN
+  if (Number.isNaN(t)) return null
+  const age = now.getTime() - t
+  return age >= STALE_SRC_MS ? Math.floor(age / 3_600_000) : null
 }
 
 /**
@@ -166,11 +180,11 @@ export function asOfLabel(kind: AsOfKind, asOf: string | number | Date, now: Dat
     // 「전일」은 바로 앞 평일 값만 — 10/13 에 FRED 10/8 금리가 「전일 10/8」로 나왔다(2026-10-13 장중 점검). 더 앞선 값은 날짜만.
     // 달력상 어제도 전일 — 24시간 자산(BTC)의 주말 값이 월요일에 「전일 10/11」.
     const prevDay = ctx ? ctx.sessions.includes(day) : day === lastWeekday(now)
-    if (day !== KST_DAY.format(now)) return prevDay || day === KST_DAY.format(new Date(now.getTime() - 86_400_000)) ? `전일 ${md}` : md
-    if (!dateOnly) return (ctx ? closeHms(ctx) : CLOSE_HM).has(hm) ? `종가 ${hm}` : `${hm} 기준`
-    return openDay === day ? `오늘 ${md}` : `종가 ${md}`
+    if (day !== KST_DAY.format(now)) return prevDay ? `${md} 마감` : `${md} 기준`
+    if (!dateOnly) return (ctx ? closeHms(ctx) : CLOSE_HM).has(hm) ? `${md} 마감` : `${hm} 기준`
+    return openDay === day ? `오늘 ${md}` : `${md} 마감`
   }
-  return kind === 'delayed' ? `지연 ${dateOnly ? md : hm}` : hm
+  return kind === 'delayed' ? `${dateOnly ? md : hm} 기준` : hm
 }
 
 /** 날짜가 아닌 기간 표기(월간 · 분기 · 연간 · 그 밖)의 꼬리표. 날짜(YYYY-MM-DD…)면 null. */
@@ -203,10 +217,10 @@ export function cellLabel(kind: AsOfKind, asOf: string, now: Date, ctx: MarketCt
   const t = parseAsOf(asOf)
   if (Number.isNaN(t.getTime())) return { text: String(asOf), late: false }
   const day = KST_DAY.format(t), md = KST_MD.format(t).replace(/\.\s?/g, '/').replace(/\/$/, '')
-  if (day !== KST_DAY.format(now)) return ctx.sessions.includes(day) ? { text: `${md} 종가`, late: false } : { text: `${md} 값`, late: true }
+  if (day !== KST_DAY.format(now)) return ctx.sessions.includes(day) ? { text: `${md} 마감`, late: false } : { text: `${md} 기준`, late: true }
   if (/^\d{4}-\d{2}-\d{2}$/.test(asOf)) return { text: '', late: false }
   const closed = ctx.closes.some(c => { const x = Date.parse(c); return KST_DAY.format(x) === day && t.getTime() >= x && now.getTime() >= x })
-  return closed || closeHms(ctx).has(KST_HM.format(t)) ? { text: '', late: false } : { text: `${KST_HM.format(t)} 값`, late: true }
+  return closed || closeHms(ctx).has(KST_HM.format(t)) ? { text: '', late: false } : { text: `${KST_HM.format(t)} 기준`, late: true }
 }
 
 /** 「오늘 09:00」 · 「내일 22:30」 · 그 밖은 「10/19 09:00」(한국 시각). */

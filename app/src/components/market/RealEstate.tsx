@@ -1,6 +1,6 @@
 // 시장 › 부동산 — 범위(v) 전국·수도권·시도 17·시군구·미국. 전국에서만 지표 묶음(m) 매매·전세·공급·거래량으로 카드를 거른다.
 // 수도권·시도 17 에서는 같은 m 이 매매/전세 전환이 된다(수도권 겹침 차트 · 고른 시도 차트).
-// 지역 값: 시군구 = 「아파트 매매가격지수 전월비」뿐, 시도 17 = 그것 + 아파트 매매·전세 지수 월별 시계열(series.apt·jns, 없으면 안 온다).
+// 지역 값: 시군구 = 「아파트 매매가격지수 전월 대비」뿐, 시도 17 = 그것 + 아파트 매매·전세 지수 월별 시계열(series.apt·jns, 없으면 안 온다).
 import { useState, type ReactNode } from 'react'
 import type { StripItem } from '../../lib/bundle'
 import { fmtChange, fmtNumber, scaled, shortDate, slicePeriods, type PeriodKey, type Pt } from '../../lib/format'
@@ -40,10 +40,10 @@ const METRIC_IDS: Record<Exclude<Metric, 'all'>, string[]> = {
 }
 const CAPITAL = [{ key: '11', label: '서울' }, { key: '41', label: '경기' }, { key: '28', label: '인천' }] as const
 type CapKey = typeof CAPITAL[number]['key']
-const REGION_NOTE = '아파트 매매가격지수 전월비(%)'
+const REGION_NOTE = '아파트 매매가격지수 전월 대비(%)'
 // 수도권·시도 차트의 매매/전세 — m 과 같은 주소 칸을 쓴다(전국의 「매매」「전세」와 이어진다)
 const KINDS = [{ key: 'sale', label: '매매' }, { key: 'jeonse', label: '전세' }] as const
-const SERIES_WAIT = '시도 시계열 수집 대기'
+const SERIES_WAIT = '시도 흐름 자료를 모으는 중'
 
 /** 기간마다 첫 점 = 100 으로 다시 맞춘 기간별 시계열(비교 차트용). 날짜를 먼저 맞춘 시계열끼리라 기간 칩이 같다. */
 const rebasedPeriods = (pts: Pt[]) => Object.fromEntries(Object.entries(slicePeriods(pts)).map(([k, v]) => [k, rebase(v ?? [])])) as Partial<Record<PeriodKey, Pt[]>>
@@ -51,14 +51,14 @@ const rebasedPeriods = (pts: Pt[]) => Object.fromEntries(Object.entries(slicePer
 type SubRow = Sub & { gap: number | null }
 const subCols: Col<SubRow>[] = [
   { key: 'name', label: '지역', get: r => r.name, role: 'name' },
-  { key: 'pct', label: '전월비', get: r => r.chgPct, num: true, role: 'value', render: r => <ChangeText pct={r.chgPct} /> },
+  { key: 'pct', label: '전월 대비', get: r => r.chgPct, num: true, role: 'value', render: r => <ChangeText pct={r.chgPct} /> },
   { key: 'gap', label: '전국 대비', get: r => r.gap, num: true, role: 'change', render: r => (r.gap == null ? null : `${fmtChange(r.gap, null, 2)}%p`) },
 ]
 type StateRow = { st: string; value: number | null; chgPct: number | null; period?: string }
 const stateCols: Col<StateRow>[] = [
   { key: 'st', label: '주', get: r => r.st, role: 'name' },
   { key: 'value', label: '지수', get: r => r.value, num: true, decimals: 1, role: 'value' },
-  { key: 'pct', label: '전기비', get: r => r.chgPct, num: true, role: 'change', render: r => <ChangeText pct={r.chgPct} /> },
+  { key: 'pct', label: '전기 대비', get: r => r.chgPct, num: true, role: 'change', render: r => <ChangeText pct={r.chgPct} /> },
   { key: 'period', label: '기준', get: r => r.period, role: 'sub', render: r => (r.period ? shortDate(r.period) : null) },
 ]
 
@@ -134,7 +134,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
         return (
           <Panel className={cls} title={`${CAPITAL.find(o => o.key === cap)!.label} 구별`} source={REGION_NOTE} asOf={area?.period} state={vw?.regionSub?.state}>
             <div className="mb-3"><SegBar label="수도권 시도" options={CAPITAL} value={cap} onChange={setCap} /></div>
-            {area?.subs.length ? <RankTable label={`${area.name ?? ''} 구별 매매가격지수 전월비`} cols={subCols} rows={gapRows(area.subs)} rowKey={r => r.name} /> : <Empty>구별 자료가 없습니다.</Empty>}
+            {area?.subs.length ? <RankTable label={`${area.name ?? ''} 구별 매매가격지수 전월 대비`} cols={subCols} rows={gapRows(area.subs)} rowKey={r => r.name} /> : <Empty>구별 자료가 없습니다.</Empty>}
           </Panel>
         )
       },
@@ -142,11 +142,11 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
         const reg = new Map((vw?.regions?.items ?? []).map(x => [x.code, x.chgPct]))
         return (
           <Panel className={cls} title="전국 대비" source={REGION_NOTE} state={vw?.regions?.state}>
-            <DivergingBars decimals={2} label="전국과 수도권 시도 매매가격지수 전월비(%)" bars={[
+            <DivergingBars decimals={2} label="전국과 수도권 시도 매매가격지수 전월 대비(%)" bars={[
               { key: 'nat', label: '전국', value: nat },
               ...CAPITAL.map(c => ({ key: c.key, label: c.label, value: reg.get(c.key) ?? null })),
             ]} />
-            <p className="m-0 mt-2 text-12 text-ink-3">전국 = 아파트 매매지수 전월비, 시도 = 지역별 표</p>
+            <p className="m-0 mt-2 text-12 text-ink-3">전국 = 아파트 매매지수 전월 대비, 시도 = 지역별 표</p>
           </Panel>
         )
       },
@@ -158,7 +158,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
           <Panel className={cls} title="시도 17" source={REGION_NOTE} asOf={regions[0]?.period} state={vw?.regions?.state}>
             {regions.length ? (
               <>
-                <Heatmap label="시도별 매매가격지수 전월비" minCell={72} cells={regions.map(x => ({ key: x.code, name: x.name ?? x.code, value: x.chgPct }))}
+                <Heatmap label="시도별 매매가격지수 전월 대비" minCell={72} cells={regions.map(x => ({ key: x.code, name: x.name ?? x.code, value: x.chgPct }))}
                   onPick={c => setPick(c.key)} />
                 <p className="m-0 mt-2 text-12 text-ink-3">시도를 누르면 그 지역의 지수 흐름이 차트에 나옵니다.</p>
                 {vw?.regionSub?.items[pick] && (
@@ -196,7 +196,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
                 {subKeys.map(k => <option key={k} value={k}>{vw!.regionSub!.items[k].name ?? k}</option>)}
               </select>
             </label>
-            {area?.subs.length ? <RankTable label={`${area.name ?? ''} 시군구 매매가격지수 전월비`} cols={subCols} rows={gapRows(area.subs)} rowKey={r => r.name} /> : <Empty>시군구 자료가 없습니다.</Empty>}
+            {area?.subs.length ? <RankTable label={`${area.name ?? ''} 시군구 매매가격지수 전월 대비`} cols={subCols} rows={gapRows(area.subs)} rowKey={r => r.name} /> : <Empty>시군구 자료가 없습니다.</Empty>}
           </Panel>
         )
       },
@@ -214,10 +214,10 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
         return (
           <Panel className={cls} title="한·미 나란히" source="최신 달">
             <div className="flex flex-col gap-4">
-              {pair('price', '집값 전월비(%)', nat, us('case_shiller_national_us')?.changePct)}
+              {pair('price', '집값 전월 대비(%)', nat, us('case_shiller_national_us')?.changePct)}
               {/* 한국 주담대 금리는 부동산 묶음에 없다(거시 묶음 mortgage_rate_kr) — 빈칸 「—」 */}
               {pair('rate', '주담대 금리(%)', kr('mortgage_rate_kr')?.value, us('mortgage_30y_us')?.value)}
-              {pair('start', '착공 전월비(%)', kr('housing_start_kr')?.changePct, us('housing_starts_us')?.changePct)}
+              {pair('start', '착공 전월 대비(%)', kr('housing_start_kr')?.changePct, us('housing_starts_us')?.changePct)}
             </div>
           </Panel>
         )

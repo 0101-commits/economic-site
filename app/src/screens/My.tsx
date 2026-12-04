@@ -233,7 +233,7 @@ function Holdings() {
             <ShareBar label="국민연금" pct={npsShare} tone="ink-3" />
           </ul>
           <p className="mt-2 mb-0 text-13 text-ink-3">
-            주식 가운데 국내 비중입니다. 국민연금은 국내주식 ÷ (국내주식 + 해외주식)으로 셌고{npsShare == null ? ' 자료가 없습니다' : ''}, 나는 상장 시장 기준입니다.
+            주식 가운데 국내 비중입니다. 국민연금은 국내주식 ÷ (국내주식 + 해외주식)으로 계산했고{npsShare == null ? ' 자료가 없습니다' : ''}, 나는 상장 시장 기준입니다.
           </p>
         </Panel>
 
@@ -316,7 +316,7 @@ function HoldingForm({ edit, onSave, onDelete, onCancel }: {
     e.preventDefault()
     const sym = symbol.trim().toUpperCase()
     const okSym = ccy === 'KRW' ? /^[0-9A-Z]{6}$/.test(sym) : /^[A-Z][A-Z0-9.-]{0,9}$/.test(sym)
-    if (!okSym) { setErr(ccy === 'KRW' ? '국내 종목 코드는 6자리입니다(예: 005930).' : '미국 종목은 티커를 넣으세요(예: AAPL).'); return }
+    if (!okSym) { setErr(ccy === 'KRW' ? '국내 종목 코드는 6자리입니다(예: 005930).' : '미국 종목은 종목 코드를 넣으세요(예: AAPL).'); return }
     const q = num(qty), a = num(avg)
     if ([q, a].some(x => x != null && !(Number.isFinite(x) && x >= 0))) { setErr('수량·평단가에는 0 이상의 숫자만 넣을 수 있습니다.'); return }
     const r = onSave({ symbol: sym, name: name.trim().slice(0, 40), qty: q || null, avg: a || null, ccy }, edit?.id)
@@ -348,7 +348,7 @@ function HoldingForm({ edit, onSave, onDelete, onCancel }: {
         )}
         <span role="alert" className="text-13 text-warn">{err}</span>
       </div>
-      <p className="mt-2 mb-0 text-13 text-ink-3">달러 종목은 평단가를 넣는 순간의 달러원을 매입 환율로 적어 두고, 환차를 그 값으로 가릅니다.</p>
+      <p className="mt-2 mb-0 text-13 text-ink-3">달러 종목은 평단가를 넣는 순간의 원·달러를 매입 환율로 적어 두고, 환차를 그 값으로 가릅니다.</p>
     </form>
   )
 }
@@ -380,7 +380,7 @@ function RiskPanel({ rk, snaps, unit }: { rk: ReturnType<typeof risk>; snaps: Sn
               <div><dt className="text-13 text-ink-2">하루 변동성</dt><dd className="m-0 num text-17 font-bold text-ink-1">{`${fmtNumber(rk.sd! * 100, 2)}%`}</dd></div>
               <div><dt className="text-13 text-ink-2">최대 낙폭</dt><dd className="m-0 num text-17 font-bold text-down">{`${fmtNumber(rk.mdd, 1)}%`}</dd></div>
               <div><dt className="text-13 text-ink-2" title="1년 기준으로 환산한 값입니다. 클수록 흔들린 것에 비해 많이 번 것입니다.">위험 대비 수익(샤프)</dt><dd className="m-0 num text-17 font-bold text-ink-1">{ratio(rk.sharpe)}</dd></div>
-              <div><dt className="text-13 text-ink-2" title="1년 기준으로 환산한 값입니다. 손실 난 날의 흔들림만 위험으로 보고 견줍니다.">손실 대비 수익(소르티노)</dt><dd className="m-0 num text-17 font-bold text-ink-1">{ratio(rk.sortino)}</dd></div>
+              <div><dt className="text-13 text-ink-2" title="1년 기준으로 환산한 값입니다. 손실 난 날의 흔들림만 위험으로 보고 비교합니다.">손실 대비 수익(소르티노)</dt><dd className="m-0 num text-17 font-bold text-ink-1">{ratio(rk.sortino)}</dd></div>
             </dl>
             <p className="mt-2 mb-0 text-13 text-ink-3">하루 수익률 {rk.n}건 기준 · 평가액 × 하루 변동성 × 1.645 · 정규분포를 가정한 추정이며 최악을 보증하지 않습니다.</p>
             <p className="mt-1 mb-0 text-13 text-ink-3">하루 수익률은 그날 산 돈 · 판 돈을 뺀 값입니다. 위험 대비 수익(샤프) · 손실 대비 수익(소르티노)은 예금 같은 안전 수익을 0 으로 두고 하루 평균 수익률 ÷ 하루 변동성(소르티노는 손실 난 날만) × √252(1년 환산)로 셌습니다.</p>
@@ -501,15 +501,15 @@ function SchedulePanel({ items, today, all, className }: { items: Sched[]; today
 function FxWhatIf({ value, usdValue, usdMissing, fxNow, unit }: { value: number; usdValue: number; usdMissing: number; fxNow: number | null; unit: Unit }) {
   const [p, setP] = useState(0)
   if (!(usdValue > 0)) {
-    return <p className="m-0 text-13 text-ink-3">{usdMissing ? `달러 종목 ${usdMissing}개의 시세가 없어 셈할 수 없습니다.` : '달러 자산이 없어 환율이 움직여도 총평가는 같습니다.'}</p>
+    return <p className="m-0 text-13 text-ink-3">{usdMissing ? `달러 종목 ${usdMissing}개의 시세가 없어 계산할 수 없습니다.` : '달러 자산이 없어 환율이 움직여도 총평가는 같습니다.'}</p>
   }
   const r = fxWhatIf(value, usdValue, p)
   return (
     <div className="flex flex-col gap-2">
       <label className="flex flex-col gap-1">
-        <span className="text-13 text-ink-2">달러원 <span className="num text-ink-1">{`${p > 0 ? '+' : ''}${p}%`}</span>
+        <span className="text-13 text-ink-2">원·달러 <span className="num text-ink-1">{`${p > 0 ? '+' : ''}${p}%`}</span>
           {fxNow != null && <> · <span className="num">{`${fmtNumber(fxNow * (1 + p / 100), 1)}원`}</span></>}</span>
-        <input type="range" min={-10} max={10} step={1} value={p} onChange={e => setP(Number(e.target.value))} className="w-full accent-accent" aria-label="달러원 변화율" />
+        <input type="range" min={-10} max={10} step={1} value={p} onChange={e => setP(Number(e.target.value))} className="w-full accent-accent" aria-label="원·달러 변화율" />
       </label>
       <p className="m-0 text-13 text-ink-2">
         총평가 <span className="num font-bold text-ink-1">{fmtMoney(r.total, unit)}</span>{' '}

@@ -1,6 +1,6 @@
 // 관심 탭(판 2 과제 3, 기획서 XX2jjMrMJLggiJ9zgGUGCn). 머리 → 「왜 움직였나」 한 줄 돌림 → 그룹 칩 → 정렬 · 목록|표 → 줄 → 관심 종목 뉴스.
-// 그룹 칩 = 최근 본 · 기본(관심 전부) · 내 그룹(최대 10, lib/watch.ts useWatchGroups — /prefs 로 기기 사이 맞춤) · 시스템 그룹(거래대금 상위 · 상승 상위,
-// 편집에서 보이기 · 숨기기) · 「+」. 고른 그룹 · 보기는 주소(?g= · ?v=table), 정렬 · 숨긴 시스템 그룹은 이 기기(econWatchView_v1).
+// 그룹 칩 = 최근 본 · 기본(관심 전부) · 내 그룹(최대 10, lib/watch.ts useWatchGroups — /prefs 로 기기 사이 맞춤) · 자동 그룹(거래대금 상위 · 상승 상위,
+// 편집에서 보이기 · 숨기기) · 「+」. 고른 그룹 · 보기는 주소(?g= · ?v=table), 정렬 · 숨긴 자동 그룹은 이 기기(econWatchView_v1).
 // 이유 한 줄 · 표 칸은 묶음에 값이 있는 종목만 — 없으면 비운다. 별을 끈 줄은 이 화면을 떠날 때까지 「기본」 자리에 남는다(잘못 눌러도 다시 켜면 된다).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
@@ -240,7 +240,7 @@ export default function Watch() {
       <BottomSheet open={sheet === 'edit'} onClose={close} title="그룹 편집">
         <EditGroups names={wg.groups.map(x => x.name)} onRename={(a, b) => { wg.rename(a, b); if (g === `u:${a}`) setParam('g', `u:${b.trim()}`) }}
           onRemove={name => { wg.remove(name); if (g === `u:${name}`) setParam('g', null) }} />
-        <h3 className="m-0 mt-5 mb-1 text-15 font-bold text-ink-1">시스템 그룹</h3>
+        <h3 className="m-0 mt-5 mb-1 text-15 font-bold text-ink-1">자동 그룹</h3>
         <p className="m-0 mb-2 text-13 text-ink-3">앱이 채우는 그룹이에요. 보이거나 숨길 수 있어요.</p>
         <ul className="m-0 p-0 list-none">
           {SYS.map(s => {
@@ -304,7 +304,7 @@ function NameForm({ groups, submit, onSubmit, init = '', old }: { groups: string
 
 function EditGroups({ names, onRename, onRemove }: { names: string[]; onRename: (old: string, name: string) => void; onRemove: (name: string) => void }) {
   const [editing, setEditing] = useState<string | null>(null)
-  if (!names.length) return <p className="m-0 text-13 text-ink-3">내 그룹이 아직 없어요. 그룹 칩 끝의 「+」로 만들어요(최대 {GROUP_MAX}개).</p>
+  if (!names.length) return <p className="m-0 text-13 text-ink-3">내 그룹이 아직 없어요. 그룹 줄 끝의 「+」로 만들어요(최대 {GROUP_MAX}개).</p>
   return (
     <>
       <h3 className="m-0 mb-1 text-15 font-bold text-ink-1">내 그룹 <span className="num text-ink-3">{names.length}/{GROUP_MAX}</span></h3>

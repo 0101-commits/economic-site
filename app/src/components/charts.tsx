@@ -41,7 +41,7 @@ type Periods = Partial<Record<PeriodKey, Pt[] | null>>
  * base = 전일선(1일·1주에서만 그린다), limit = 임계선(주황). period/onPeriod 를 주면 바깥(주소)이 기간을 쥔다.
  * 높이 PC 150 / 모바일 110. 누르거나 마우스를 올리면 세로선 + 값 풍선.
  */
-export function LineChart({ periods, period, onPeriod, name, compare = [], decimals = 2, base, limit, label, empty = '시계열 준비 중' }: {
+export function LineChart({ periods, period, onPeriod, name, compare = [], decimals = 2, base, limit, label, tailDash, empty = '흐름 자료를 준비하고 있어요' }: {
   periods: Periods
   period?: PeriodKey
   onPeriod?: (p: PeriodKey) => void
@@ -51,6 +51,8 @@ export function LineChart({ periods, period, onPeriod, name, compare = [], decim
   base?: Ref | null
   limit?: Ref | null
   label: string
+  /** 큰 숫자의 기간과 차트 끝 기간이 다를 때(속보 · 잠정) 마지막 칸을 점선으로 */
+  tailDash?: boolean
   empty?: string
 }) {
   const avail = PERIODS.filter(o => (periods[o.key]?.length ?? 0) >= 2)
@@ -79,6 +81,8 @@ export function LineChart({ periods, period, onPeriod, name, compare = [], decim
   const iw = Math.max(1, w - padR), ih = Math.max(1, h - padT - padB)
   const X = (i: number, n: number) => (n <= 1 ? iw : (i / (n - 1)) * iw)
   const Y = (v: number) => padT + (1 - (v - lo) / (hi - lo)) * ih
+  // 앞 칸 자리는 그대로 두고 [from, to) 만 잇는다(끝 칸만 점선으로 그릴 때)
+  const dRange = (l: Pt[], from: number, to: number) => l.slice(from, to).map((p, i) => `${i ? 'L' : 'M'}${X(from + i, l.length).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('')
   const d = (l: Pt[]) => l.map((p, i) => `${i ? 'L' : 'M'}${X(i, l.length).toFixed(1)},${Y(p[1]).toFixed(1)}`).join('')
   const dir: Dir = main.length >= 2 ? changeDir(main[main.length - 1][1] - main[0][1], decimals) : 'flat'
   const style = (j: number) => (cmp ? CMP[j] : { s: STROKE[dir], f: FILL[dir], dash: undefined })
@@ -123,7 +127,12 @@ export function LineChart({ periods, period, onPeriod, name, compare = [], decim
             )}
             {lines.map((l, j) => l.length >= 2 && (
               <g key={j}>
-                <path d={d(l)} fill="none" className={style(j).s} strokeWidth={j ? 1.5 : 2} strokeDasharray={style(j).dash} strokeLinejoin="round" />
+                {tailDash && !j ? (
+                  <>
+                    <path d={dRange(l, 0, l.length - 1)} fill="none" className={style(j).s} strokeWidth={2} strokeDasharray={style(j).dash} strokeLinejoin="round" />
+                    <path d={dRange(l, l.length - 2, l.length)} fill="none" className={style(j).s} strokeWidth={2} strokeDasharray="3 3" strokeLinejoin="round" />
+                  </>
+                ) : <path d={d(l)} fill="none" className={style(j).s} strokeWidth={j ? 1.5 : 2} strokeDasharray={style(j).dash} strokeLinejoin="round" />}
                 <circle cx={X(l.length - 1, l.length)} cy={Y(l[l.length - 1][1])} r={3} className={style(j).f} />
                 {cmp && <text x={iw + 6} y={ends[j]} className={`${style(j).f} text-12`}>{names[j]}</text>}
               </g>

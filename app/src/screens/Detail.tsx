@@ -9,7 +9,7 @@ import { Link, useParams } from 'react-router-dom'
 import { ChevronRight } from 'lucide-react'
 import { loadBundle, loadIndicator, loadRegistry, shownUnit, unitWord, useBundleRev, type RegRow, type StripItem, type Trigger } from '../lib/bundle'
 import { isStockId } from '../lib/detail'
-import { scaled, scaledPts, type Pt } from '../lib/format'
+import { scaled, scaledPts, staleHours, type Pt } from '../lib/format'
 import { useWatch } from '../lib/watch'
 import { AsOfBadge, NumBlock } from '../components/ui'
 import { Panel, WatchStar } from '../components/panels'
@@ -20,7 +20,7 @@ import { BellPanel, FlowPanel, Related, useCmp } from '../components/detail/part
 import { FlowsHeader, FlowsPanels, useFlowsView } from '../components/detail/InvestorFlows'
 import StockDetail from '../components/detail/Stock'
 import { ReadBig, ReadLines, ReleasesChart } from '../components/market/read'
-import { readName, readPts, refLabel, releasedLabel } from '../lib/read'
+import { readName, readPts, kindTag, refLabel, releasedLabel } from '../lib/read'
 import { noteRecent } from '../lib/personal/store'
 import { glossOf, INDEX_GUIDE } from '../lib/glossary'
 import { isLiveKey, overlayItem } from '../lib/live'
@@ -89,7 +89,7 @@ function IndicatorDetail({ id }: { id: string }) {
 
   // 읽는 값(lib/read.ts) — 지수 대신 전년비 · 전월비 · 증감이 머리 · 흐름의 주인공, 지수는 아래 「원자료」
   const rd = item?.read && item.read.main.value != null ? item.read : undefined
-  const name = rd ? readName({ label: reg?.label ?? item!.label, short: reg?.short, country: item?.country, read: rd }) : reg?.label ?? item!.label
+  const name = rd ? readName({ label: reg?.label ?? item!.label, short: reg?.short, country: item?.country, read: rd }) : reg?.short || reg?.label || item!.label
   const decimals = reg?.decimals ?? item?.decimals ?? 2
   const scale = item?.scale ?? reg?.scale
   const unitRaw = item?.unit ?? reg?.unit
@@ -116,14 +116,14 @@ function IndicatorDetail({ id }: { id: string }) {
         </div>
         {fv ? <FlowsHeader fv={fv} /> : rd ? (
           <div className="flex flex-col gap-1">
-            <span className="text-13 text-ink-2"><b className="num text-ink-1">{refLabel(rd.ref)}</b>{rd.released && <span className="ml-2 num text-ink-3">{releasedLabel(rd.released)}</span>}</span>
+            <span className="text-13 text-ink-2"><b className="num text-ink-1">{refLabel(rd.ref)}</b>{kindTag(rd.kind) && <span className="ml-1.5 inline-flex items-center h-5 px-1.5 rounded-chip bg-ink-1/6 text-12 text-ink-2">{kindTag(rd.kind)}</span>}{rd.released && <span className="ml-2 num text-ink-3">{releasedLabel(rd.released)}</span>}</span>
             <ReadBig r={rd} size="L" />
             <ReadLines r={rd} />
           </div>
         ) : (
           <>
             <div className="flex flex-wrap items-end gap-x-3 gap-y-1">
-              <NumBlock value={v} decimals={decimals} chg={item?.change !== undefined ? c : undefined} pct={item?.changePct} size="L" unit={unitShown} />
+              <NumBlock value={v} decimals={decimals} chg={item?.change !== undefined ? c : undefined} pct={item?.changePct} size="L" unit={unitShown} muted={staleHours(item) != null} />
               <AsOfBadge asOf={item?.asOf} state={item?.state} liveUntil={item?.liveUntil} srcAt={item?.srcAt} live={item?.liveBadge} />
             </div>
             {reg?.unit && !unitShown && <p className="m-0 text-13 text-ink-3">단위 {reg.unit}</p>}
@@ -134,7 +134,7 @@ function IndicatorDetail({ id }: { id: string }) {
       <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
         {fv ? <FlowsPanels fv={fv} className="pc:col-span-8" /> : rd ? (
           <div className="pc:col-span-8 flex flex-col gap-4">
-            <FlowPanel name={name} short={name} pts={readPts(rd)} decimals={rd.main.dec} value={rd.main.value}
+            <FlowPanel name={name} short={name} pts={readPts(rd)} tailDash={!!rd.series?.length && rd.series[rd.series.length - 1][0] !== rd.ref} decimals={rd.main.dec} value={rd.main.value}
               title={`흐름 · ${rd.main.short || name}`} noRange limit={limit} cmp={null} onCmpOff={() => setCmp('')} />
             {(rd.rel ?? []).some(x => x[2] != null) && <Panel title="발표값과 컨센서스"><ReleasesChart r={rd} /></Panel>}
             <FlowPanel name={`${name} 원자료`} short={reg?.short} pts={pts ?? []} decimals={decimals} value={v} noRange

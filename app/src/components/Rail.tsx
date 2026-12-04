@@ -9,7 +9,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Bell, CalendarDays, ChevronRight, History, PanelRightClose, Star, type LucideIcon } from 'lucide-react'
 import { loadBundle, loadHome, loadIndicator, loadStocks, useBundleRev, type HomeBundle, type Sched, type StripItem } from '../lib/bundle'
 import { isStockId, listedRows, type ListedBundle, type StockRow } from '../lib/detail'
-import { changeDir, fmtChange, fmtNumber, fmtPct, mdHm, safeHref, scaled, shortDate } from '../lib/format'
+import { changeDir, fmtChange, fmtNumber, fmtPct, mdHm, safeHref, scaled, shortDate, staleHours } from '../lib/format'
 import { hhmm, railFeed, type FeedRow } from '../lib/alerts/v2'
 import { firedGet } from '../lib/personal/remote'
 import { getKeyHash } from '../lib/personal/sync'
@@ -76,10 +76,11 @@ export function useItems(ids: string[], names?: Record<string, string>, withLive
 export function ValueCell({ item }: { item?: StripItem }) {
   if (!item || item.value == null) return null
   const v = scaled(item.value, item.scale), chg = scaled(item.change, item.scale)
-  const dir = item.changePct != null ? changeDir(item.changePct, 2) : changeDir(chg, item.decimals)
+  const stale = staleHours(item) != null
+  const dir = stale ? 'flat' : item.changePct != null ? changeDir(item.changePct, 2) : changeDir(chg, item.decimals)
   return (
     <span className="shrink-0 text-right">
-      <span className="block num text-13 text-ink-1">{fmtNumber(v, item.decimals)}</span>
+      <span className={`block num text-13 ${stale ? 'text-ink-3' : 'text-ink-1'}`}>{fmtNumber(v, item.decimals)}</span>
       <span className={`block num text-12 ${DIR_TEXT[dir]}`}>{item.changePct != null ? fmtPct(item.changePct) : fmtChange(chg, null, item.decimals)}</span>
     </span>
   )

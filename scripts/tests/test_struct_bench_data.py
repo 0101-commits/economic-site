@@ -156,7 +156,7 @@ def test_check_drops_bad_sentences(monkeypatch):
     n = {s.get("_key") or s["kind"]: s["n"] for s in src}
     lines = [f"코스피가 6,078로 1.2% 올랐습니다 [{n['KOSPI']}]",                                  # 반올림 차 허용
              f"외국인이 4거래일 연속 순매도했습니다 [{n['foreign']}]",
-             f"원/달러는 1,335원대에서 0.3% 내렸습니다 [{n['USDKRW']}]",
+             f"원·달러는 1,335원대에서 0.3% 내렸습니다 [{n['USDKRW']}]",
              f"코스피가 6,100로 올랐습니다 [{n['KOSPI']}]",                                         # 숫자 불일치
              f"외국인이 12일 연속 팔았습니다 [{n['foreign']}]",                                     # 근거는 4일
              f"오늘은 예정된 주요 지표 발표가 없어 수급이 관건입니다 [{n['foreign']}]",              # 오늘 일정이 근거에 있다

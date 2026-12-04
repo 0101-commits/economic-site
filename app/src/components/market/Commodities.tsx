@@ -79,7 +79,7 @@ export default function Commodities({ b, selId, setS }: BodyProps<CommoditiesBun
     </Panel>
   )
   const premium = (cls: string) => (
-    <Panel className={cls} title="금 김치프리미엄" state={gp?.state} fold>
+    <Panel className={cls} title="금 국내외 가격차" state={gp?.state} fold>
       {gp?.pct != null ? (
         <div className="flex flex-col gap-2">
           <div className="flex items-baseline gap-2">
@@ -89,7 +89,7 @@ export default function Commodities({ b, selId, setS }: BodyProps<CommoditiesBun
           <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-13">
             <dt className="text-ink-3">국내 금</dt><dd className="m-0 num text-ink-1">{fmtNumber(gp.krwPerG)}원/g</dd>
             <dt className="text-ink-3">국제 금</dt><dd className="m-0 num text-ink-1">{fmtNumber(gp.usdPerOz, 1)}$/oz</dd>
-            <dt className="text-ink-3">달러/원</dt><dd className="m-0 num text-ink-1">{fmtNumber(gp.usdkrw, 2)}</dd>
+            <dt className="text-ink-3">원·달러</dt><dd className="m-0 num text-ink-1">{fmtNumber(gp.usdkrw, 2)}</dd>
             <dt className="text-ink-3">기준</dt><dd className="m-0 text-ink-2">{BASIS[gp.basis ?? ''] ?? gp.basis ?? '—'}</dd>
           </dl>
           {gp.formula && <p className="m-0 text-12 text-ink-3">{gp.formula}</p>}

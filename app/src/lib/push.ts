@@ -49,11 +49,11 @@ const sameKey = (a: ArrayBuffer | null | undefined, b: Uint8Array) =>
 
 /** 이 기기를 구독해 서버에 저장한다. 실패하면 화면에 그대로 적을 우리말 메시지로 던진다. */
 export async function subscribePush(getKeyHash: GetKeyHash): Promise<void> {
-  if (!pushSupported()) throw new Error('이 브라우저는 폰 알림을 지원하지 않습니다.')
+  if (!pushSupported()) throw new Error('이 브라우저는 폰 알림을 받을 수 없습니다.')
   const hash = await getKeyHash()
   if (!hash) throw new Error('앱키로 먼저 들어와 주세요.')
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('알림이 막혀 있습니다. 브라우저 사이트 설정에서 허락하세요.')
-  if (!(await registerSW())) throw new Error('서비스 워커를 등록하지 못했습니다.')
+  if (!(await registerSW())) throw new Error('폰 알림을 켜지 못했습니다. 새로고침한 뒤 다시 켜 주세요.')
   const reg = await navigator.serviceWorker.ready
   const { vapidPublicKey } = await call('GET', '/push/key', null)
   const key = b64uToBytes(String(vapidPublicKey || ''))

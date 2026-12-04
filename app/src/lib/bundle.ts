@@ -377,7 +377,7 @@ export function homeFromData(d: DataJson): HomeBundle {
   const s10 = d.yieldCurve?.us?.series?.find(s => s.tenor === '10Y')?.data || []
   const last = s10[s10.length - 1], prev = s10[s10.length - 2]
   const us10: StripItem = {
-    id: 'us10y', label: '미 10년', decimals: 2, asOf: last?.date || at,
+    id: 'us10y', label: '미국 국채 10년', decimals: 2, asOf: last?.date || at,
     value: last?.value ?? null,
     change: last && prev ? last.value - prev.value : null,
     changePct: null,   // 금리는 등락률을 쓰지 않는다(묶음과 같다)
@@ -391,7 +391,7 @@ export function homeFromData(d: DataJson): HomeBundle {
       q('kosdaq', '코스닥', d.indices?.KOSDAQ, 2),
       q('sp500', 'S&P 500', d.indices?.SP500, 2),
       q('nasdaq', '나스닥', d.indices?.NASDAQ, 2),
-      q('usdkrw', '달러원', d.fx?.USDKRW, 1),
+      q('usdkrw', '원·달러', d.fx?.USDKRW, 1),
       us10,
       q('wti', 'WTI', d.commodities?.WTI, 2),
       q('gold', '금', d.commodities?.Gold, 1),

@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Info } from 'lucide-react'
 import type { HomeLens, MoodItem, Sched, StripItem, Trigger } from '../../lib/bundle'
-import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, shortDate } from '../../lib/format'
+import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, shortDate, staleHours } from '../../lib/format'
 import { hhmm, type FeedRow } from '../../lib/alerts/v2'
 import { AsOfBadge, Pill } from '../ui'
 import { More, WatchStar } from '../panels'
@@ -48,7 +48,8 @@ export function ValueRows({ ids, items, watched, onWatch, note }: {
         const it = items.get(id)
         const name = it?.short || it?.label || id
         const v = it ? scaled(it.value, it.scale) : null, chg = it ? scaled(it.change, it.scale) : null
-        const dir = it?.changePct != null ? changeDir(it.changePct, 2) : changeDir(chg, it?.decimals ?? 2)
+        const stale = staleHours(it) != null   // 멈춘 시세 — 값 회색 · 등락 색 끔(결정 1)
+        const dir = stale ? 'flat' : it?.changePct != null ? changeDir(it.changePct, 2) : changeDir(chg, it?.decimals ?? 2)
         const nt = note?.(id)
         return (
           <li key={id} className="flex items-center gap-1">
@@ -61,7 +62,7 @@ export function ValueRows({ ids, items, watched, onWatch, note }: {
               </span>
               {v != null && (
                 <span className="shrink-0 text-right">
-                  <span className="block num text-15 font-bold text-ink-1">{fmtNumber(v, it!.decimals)}</span>
+                  <span className="block num text-15 font-bold ${stale ? 'text-ink-3' : 'text-ink-1'}">{fmtNumber(v, it!.decimals)}</span>
                   <span className={`block num text-13 ${DIR_TEXT[dir]}`}>{it!.changePct != null ? fmtPct(it!.changePct) : fmtChange(chg, null, it!.decimals)}</span>
                 </span>
               )}

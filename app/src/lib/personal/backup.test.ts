@@ -65,13 +65,13 @@ test('비밀이 파일에 없음: 칸은 정해진 열 개뿐, 키 해시 · 보
 test('깨진 파일 거절', async () => {
   const ok = JSON.parse(await makeFile(data(), AT))
   const bad = async (t: string, re: RegExp) => assert.rejects(readFile(t), re)
-  await bad('{ 깨짐', /깨졌습니다/)
-  await bad('[1,2]', /깨졌습니다/)
+  await bad('{ 깨짐', /손상됐습니다/)
+  await bad('[1,2]', /손상됐습니다/)
   await bad(JSON.stringify({ ...ok, extra: 1 }), /모르는 항목.*extra/)
   await bad(JSON.stringify({ ...ok, version: 2 }), /모르는 판/)
   await bad(JSON.stringify({ ...ok, format: 'other' }), /내려받은 파일이 아닙니다/)
   await bad(JSON.stringify({ hello: 1 }), /내려받은 파일이 아닙니다/)
-  await bad(JSON.stringify({ ...ok, portfolio: { items: 'x' } }), /portfolio/)
+  await bad(JSON.stringify({ ...ok, portfolio: { items: 'x' } }), /보유/)
   await bad(JSON.stringify({ ...ok, snapshots: {} }), /snapshots/)
   await bad(JSON.stringify({ ...ok, note: 'x'.repeat(MAX_BYTES) }), /너무 큽니다/)
   // 잠근 파일의 표지에 모르는 칸

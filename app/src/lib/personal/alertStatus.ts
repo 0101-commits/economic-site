@@ -84,7 +84,7 @@ export function armU1(a: AlertCond, cur: number | null | undefined, rows: Ledger
 export function repeatNote(event: string, repeat: 'each' | 'once'): string {
   if (event === 'U1') {
     return (repeat === 'each'
-      ? '임계를 넘는 순간 폰 알림을 보냅니다 · 되돌아갔다 다시 넘으면 또(하루 한 번까지).'
+      ? '기준을 넘는 순간 폰 알림을 보냅니다 · 되돌아갔다 다시 넘으면 또(하루 한 번까지).'
       : '처음 넘는 순간 한 번 보내고 멈춥니다.') + ' 저장할 때 이미 넘어 있으면 되돌아갔다 다시 넘을 때부터 봅니다.'
   }
   return repeat === 'each' ? '방향마다 하루 한 번까지 보냅니다.' : '한 번 보내면 멈춥니다.'
