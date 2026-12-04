@@ -15,6 +15,7 @@ import { BTN, BTN2, Field, INPUT, LevelPill, LV, Row, Switch } from '../componen
 import { loadRegistry, ROOT, unitWord, type RegRow } from '../lib/bundle'
 import { fmtNumber, fmtPct, mdHm, scaled, shortDate } from '../lib/format'
 import { useViewParam } from '../lib/useViewParam'
+import { useIsPc } from '../lib/useIsPc'
 import { kstDay } from '../lib/personal/calc'
 import { loadMarketData, loadRootJson, type MarketData } from '../lib/personal/data'
 import { readHk, storeKey, readPrefs, writeHk, writePrefs, type AlertCond, type Level, type Pkg, type Prefs, type Settings, type Strength } from '../lib/personal/store'
@@ -128,6 +129,7 @@ export default function Alerts() {
   const [prefs, setPrefs] = useState<Prefs>(readPrefs)
   const [hk, setHk] = useState<Hk>(readHk)
   const [demoted, setDemoted] = useState(0)
+  const pc = useIsPc()
   const sync = useSyncStatus()
   const [pushOn, setPushOn] = useState(false)
   const [msg, setMsg] = useState('')
@@ -184,18 +186,24 @@ export default function Alerts() {
   const save = (p: Prefs) => { setPrefs(p); setMsg(writePrefs(p) ? '' : SAVE_FAIL) }
   const setS = (k: Partial<Settings>) => save({ ...prefs, settings: { ...prefs.settings, ...k } })
 
+  // 머리: 「알림」 22/700 + 오른쪽 「알림 기록 | 설정」 세그먼트, 아래 한 줄 요약(폰은 흰 구역 맨 위, 위 탭은 없다)
+  const header = (
+    <>
+      <div className="flex items-center gap-3">
+        <h1 className="m-0 min-w-0 flex-1 text-22 leading-7 tracking-[-0.5px] font-bold text-ink-1">알림</h1>
+        <SegBar label="알림 보기" kind="seg" options={TABS} value={tab === 'chan' ? 'cond' : tab} onChange={setTab} />
+      </div>
+      <p className="m-0 mt-1 text-14 text-ink-3">
+        오늘 폰 알림 <span className="num">{todays.filter(x => x.level !== 'notice' && x.level !== 'brief').length}</span>, 안내 <span className="num">{todays.filter(x => x.level === 'notice').length}</span>
+      </p>
+    </>
+  )
+
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="m-0 text-22 font-bold text-ink-1">알림</h1>
-        <span className="text-13 text-ink-2">
-          오늘 폰 알림 <span className="num">{todays.filter(x => x.level !== 'notice' && x.level !== 'brief').length}</span> · 안내 <span className="num">{todays.filter(x => x.level === 'notice').length}</span>
-          {' · '}알림 양 {PKG_OPTS.find(o => o.key === prefs.settings.package)?.label} · {scopeText(sync.on, pushOn)}
-        </span>
-      </header>
+    <div className="flex flex-col max-pc:gap-0 pc:gap-4">
+      {pc ? <header>{header}</header> : <Card top className="max-pc:pb-5">{header}</Card>}
       {demoted > 0 && <p role="status" className="m-0 text-13 text-ink-1">90일 동안 어느 기기에서도 앱을 열지 않아 알림 양을 「{PKG_OPTS[0].label}」로 내렸습니다({mdHm(new Date(demoted))}). 설정 탭에서 바꿀 수 있고, 저절로 내리지 않게 하려면 설정 › 고급에서 끕니다.</p>}
 
-      <SegBar label="알림 보기" options={TABS} value={tab === 'chan' ? 'cond' : tab} onChange={setTab} />
       {msg && <p role="alert" className="m-0 text-13 text-warn">{msg}</p>}
 
       {tab === 'inbox' && <Inbox feed={feed} ledger={ledger} state={state} today={today} yesterday={yesterday} />}
@@ -219,7 +227,7 @@ function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; led
   const sum: [string, number][] = [['오늘 폰 알림', rang(td)], ['오늘 안내', td.filter(x => x.level === 'notice').length], ['어제 폰 알림', rang(yd)], ['지난 7일 전체', feed.length]]
   // PC: 목록 8칸 + 오른쪽 4칸 요약(같은 높이) — 한 칸 목록이 1300px 폭으로 늘어져 오른쪽이 비지 않게. 폰은 목록만.
   return (
-    <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
+    <div className="grid grid-cols-1 pc:grid-cols-12 max-pc:gap-0 pc:gap-4 items-stretch">
     <Panel className="pc:col-span-8" title="지난 7일" source={ledger ? '알림 기록 · 생길 때마다 갱신' : '옛 발송 기록'}>
       {ledger === null && <p className="m-0 mb-2 text-13 text-ink-3">알림 기록이 아직 없습니다. 옛 발송 기록으로 보여 줍니다.</p>}
       {ledger === null && state === null && <p className="m-0 mb-2 text-13 text-warn">알림 기록도 불러오지 못했습니다.</p>}
@@ -261,7 +269,7 @@ function DayGroup({ head, items, f, showDay }: { head: string; items: FeedRow[];
   const rang = items.filter(x => x.level !== 'notice').length
   return (
     <section>
-      <h3 className="m-0 mb-1 text-13 font-bold text-ink-2">
+      <h3 className="m-0 mb-1 text-14 font-bold text-ink-2">
         {head}{!showDay && <span className="font-normal text-ink-3"> · 폰 알림 <span className="num">{rang}</span> · 안내 <span className="num">{items.length - rang}</span></span>}
       </h3>
       <FeedList items={open ? [...main, ...notes].sort((a, b) => b.at - a.at) : main} showDay={showDay} />
@@ -286,9 +294,9 @@ function FeedList({ items, showDay }: { items: FeedRow[]; showDay?: boolean }) {
         const sub = [x.why, x.next].filter(Boolean).join(' · ')
         const body = (
           <>
-            <span className={`${showDay ? 'w-[4.5rem]' : 'w-10'} shrink-0 num text-13 text-ink-3`}>{when}</span>
+            <span className={`${showDay ? 'w-[4.5rem]' : 'w-11'} shrink-0 pt-0.5 num text-13 text-ink-3`}>{when}</span>
             <span className="flex-1 min-w-0">
-              <span className="block text-13 text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>
+              <span className="block text-16 font-medium leading-[22px] text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>
               <span className="mt-0.5 flex items-start gap-2">
                 <LevelPill level={x.level} />
                 {sub && <span className="min-w-0 flex-1 text-13 text-ink-3 line-clamp-2 [overflow-wrap:anywhere]">{sub}</span>}
@@ -297,7 +305,7 @@ function FeedList({ items, showDay }: { items: FeedRow[]; showDay?: boolean }) {
             {x.to && <ChevronRight size={14} aria-hidden className="shrink-0 mt-0.5 text-ink-3" />}
           </>
         )
-        const row = 'flex items-start gap-3 py-2'
+        const row = 'flex items-start gap-3 py-3'
         return (
           <li key={x.key} className="border-b border-line last:border-b-0">
             {x.to ? <Link to={x.to} className={`${row} no-underline`} aria-label={`${x.title} 화면으로`}>{body}</Link> : <div className={row}>{body}</div>}
@@ -331,7 +339,7 @@ function StoryItem({ card }: { card: StoryCard }) {
       <span className="mt-1 flex items-center gap-2"><LevelPill level={card.level} /><span className="text-12 text-ink-3">채운 점 = 폰 알림으로 보낸 때</span></span>
     </span>
   )
-  const row = 'flex items-start gap-3 py-2'
+  const row = 'flex items-start gap-3 py-3'
   return (
     <li className="border-b border-line last:border-b-0">
       {card.to ? <Link to={card.to} className={`${row} no-underline`}>{body}</Link> : <div className={row}>{body}</div>}
@@ -374,7 +382,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
   const next = want ? PACKAGE_PRESET[want] : null
   return (
     <>
-      <Panel title="알림 양">
+      <Panel title="알림 양" source={scopeText(sync.on, pushOn)}>
         <SegBar label="알림 양" options={PKG_OPTS} value={want ?? pkg} onChange={k => setWant(k === pkg ? null : k)} />
         <p className="mt-2 mb-0 text-13 text-ink-2">{PKG_NOTE[want ?? pkg]}{' '}{statsLine(stats, want ?? pkg, next ? next.cap : prefs.settings.dailyCap, !!prefs.settings.quiet)}</p>
         {want && next ? (
@@ -388,8 +396,8 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
 
       {channels}
 
-      <h2 className="m-0 mt-2 text-16 font-bold text-ink-1">알림 종류</h2>
-      <div className="grid grid-cols-1 pc:grid-cols-2 gap-4 items-stretch">
+      <h2 className="m-0 mt-5 mb-3 text-18 font-bold text-ink-1 pc:mt-2 pc:mb-0">알림 종류</h2>
+      <div className="grid grid-cols-1 pc:grid-cols-2 max-pc:gap-0 pc:gap-4 items-stretch">
       <Panel title="알림 분류" source="종류를 누르면 알림마다 세기 · 등급">
         <ul className="m-0 p-0 list-none">
           {dict.families.map(f => <FamilyRow key={f.id} fam={f} prefs={prefs} save={save} adjust={adjust} />)}
@@ -667,34 +675,41 @@ function Channels({ prefs, setS, member }: { prefs: Prefs; setS: (k: Partial<Set
   const quiet = s.quiet
   const setQuiet = (q: Settings['quiet']) => setS({ quiet: q })
   const routes: [string, string][] = [
-    ['폰 알림', `${LV.alarm} · ${s.package === 'quiet' ? '' : `${LV.alert} · `}${s.package === 'many' ? `${LV.notice} · ` : ''}내 조건 · 브리핑(아침 · 점심 · 마감)`],
+    ['폰 알림', [LV.alarm, ...(s.package === 'quiet' ? [] : [LV.alert]), ...(s.package === 'many' ? [LV.notice] : []), '내 조건', '브리핑'].join(', ')],
     ['알림 기록', '모든 알림'],
-    ...(member ? [] : [['카톡', '브리핑만. 「나와의 채팅」에 소리 없이'] as [string, string]]),
+    ...(member ? [] : [['카톡', '브리핑만'] as [string, string]]),
   ]
   return (
     <>
-      <p className="m-0 text-13 text-ink-2">앱키 · 받는 기기는 <Link to="/settings" className="text-ink-1">설정 › 내 계정</Link>에서</p>
-      <div className="grid grid-cols-1 pc:grid-cols-2 gap-4 items-start">
-        <Panel title="받는 곳 · 하루 최대">
-          <dl className="m-0 mb-3 grid grid-cols-[5rem_1fr] gap-x-2 gap-y-1 text-13">
-            {routes.map(([k, v]) => <Fragment key={k}><dt className="font-bold text-ink-1">{k}</dt><dd className="m-0 text-ink-2">{v}</dd></Fragment>)}
+      <p className="m-0 mt-3 mb-3 text-13 text-ink-2">앱키와 받는 기기는 <Link to="/settings" className="text-ink-1">설정 › 내 계정</Link>에서 바꿉니다</p>
+      <div className="grid grid-cols-1 pc:grid-cols-2 max-pc:gap-0 pc:gap-4 items-start">
+        <Panel title="받는 곳">
+          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4">
+            {routes.map(([k, v]) => (
+              <Fragment key={k}>
+                <dt className="flex items-center min-h-[42px] text-14 text-ink-3">{k}</dt>
+                <dd className="m-0 flex items-center justify-end min-h-[42px] text-right text-15 font-medium text-ink-1">{v}</dd>
+              </Fragment>
+            ))}
           </dl>
-          <div className="flex flex-wrap items-end gap-2">
+          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+            <span className="text-14 text-ink-3">하루 최대</span>
             <SegBar label="하루 최대 폰 알림" options={CAP_OPTS} value={String(s.dailyCap) as '10'} onChange={v => setS({ dailyCap: Number(v) })} />
             <Field label="직접" className="w-20"><input type="number" min={1} max={50} className={INPUT} value={s.dailyCap}
               onChange={e => { const n = Math.round(Number(e.target.value)); if (n >= 1 && n <= 50) setS({ dailyCap: n }) }} /></Field>
           </div>
-          <p className="mt-1 mb-0 text-13 text-ink-3">{LV.alarm} · 브리핑은 세지 않습니다. 넘으면 남은 알림을 한 통으로 묶습니다.</p>
+          <p className="mt-2 mb-0 text-13 text-ink-3">{LV.alarm}과 브리핑은 세지 않습니다. 넘으면 남은 알림을 한 통으로 묶습니다.</p>
         </Panel>
         <Panel title="조용한 시간">
-          <Switch on={!!quiet} onChange={on => setQuiet(on ? { from: '23:00', to: '07:00' } : null)} label="조용한 시간 쓰기" />
+          <Switch wide on={!!quiet} onChange={on => setQuiet(on ? { from: '23:00', to: '07:00' } : null)}
+            label={<span className="num text-17 font-medium text-ink-1">{quiet ? `${quiet.from} ~ ${quiet.to}` : '조용한 시간 쓰기'}</span>} />
           {quiet && (
             <div className="mt-3 grid grid-cols-2 gap-2">
               <Field label="부터"><input type="time" className={INPUT} value={quiet.from} onChange={e => e.target.value && setQuiet({ ...quiet, from: e.target.value })} /></Field>
               <Field label="까지"><input type="time" className={INPUT} value={quiet.to} onChange={e => e.target.value && setQuiet({ ...quiet, to: e.target.value })} /></Field>
             </div>
           )}
-          <div className="mt-3"><Switch on={s.quietAlarm} onChange={v => setS({ quietAlarm: v })} label={`${LV.alarm}는 조용한 시간에도 받기`} /></div>
+          <div className="mt-3"><Switch wide on={s.quietAlarm} onChange={v => setS({ quietAlarm: v })} label={<span className="text-14 text-ink-1">{LV.alarm}는 조용한 시간에도 받기</span>} /></div>
           <p className="mt-2 mb-0 text-13 text-ink-3">한국 시각 기준입니다. 이 시간에 생긴 알림은 아침 07:30 브리핑에 넣습니다.</p>
         </Panel>
         {member ? (

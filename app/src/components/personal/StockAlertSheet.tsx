@@ -1,18 +1,18 @@
-// 종목 알림 시트(판 2 과제 10 — 카카오페이 「받고 싶은 알림」 켬 · 끔, 네이버페이 「어제보다 ± n%」 단계, 토스 현재가 대비 칩).
+// 종목 알림 시트(판 2 과제 10 — 받고 싶은 알림 켬 · 끔, 「어제보다 ± n%」 단계, 현재가 대비 칩. 네이버식 시트: 줄마다 이름 17/700 · 설명 14 · 스위치, 아래 폭 꽉 찬 초록 저장 단추).
 // 저장은 지금 「내 조건」 그대로(lib/personal/stockAlerts — 벨 시트와 같은 함수). 세부 조건은 「직접 입력」 = 지금 벨 시트.
 // 줄은 판정이 실제로 도는 것만 낸다: 가격 변동(U2 · U1 — 모든 종목), 국내 종목 실적 · 배당 공시(F1) · 뉴스(F4 — 그날 첫 기사),
 // 수급(D5) · 거래소 지정(F2)은 수급을 모으는 종목(market-flows views.stocks)일 때만.
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, Minus, Plus } from 'lucide-react'
+import { Minus, Plus } from 'lucide-react'
 import { loadBundle } from '../../lib/bundle'
 import { fmtNumber } from '../../lib/format'
 import { savedNote, type Dict } from '../../lib/alerts/v2'
 import { applyStockForm, chipLevels, readStockForm, type Kind, type Level1, type StockForm } from '../../lib/personal/stockAlerts'
 import { readPrefs, storeKey, writePrefs } from '../../lib/personal/store'
 import { useSyncStatus } from '../../lib/personal/sync'
-import { BottomSheet } from '../ui'
-import { BTN, Switch } from './bits'
+import { BottomSheet, CHIP, CHIP_OFF, CHIP_ON } from '../ui'
+import { Switch } from './bits'
 import dictJson from '../../lib/alerts/dict.json'
 
 const dict = dictJson as unknown as Dict
@@ -67,7 +67,7 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
   const key = (l: Level1) => `${l.dir}:${l.value}`
   const picked = new Set(form.levels.map(key))
   const sugg = chipLevels(cur, n, kr)
-  const chips = [...sugg.map(l => ({ l, label: `${l.dir === 'up' ? '+' : '−'}${n}% ${fmtNumber(l.value, kr ? 0 : 2)}` })),
+  const chips = [...sugg.map(l => ({ l, label: `${l.dir === 'up' ? '+' : '-'}${n}% ${fmtNumber(l.value, kr ? 0 : 2)}` })),
     ...form.levels.filter(l => !sugg.some(x => key(x) === key(l))).map(l => ({ l, label: `${fmtNumber(l.value, kr ? 0 : 2)} ${l.dir === 'up' ? '위로' : '아래로'}` }))]
   const toggle = (l: Level1) => setForm(f => ({ ...f, levels: picked.has(key(l)) ? f.levels.filter(x => key(x) !== key(l)) : [...f.levels, l] }))
 
@@ -83,58 +83,59 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
   const pkgName = dict.packages.find(p => p.id === 'quiet')?.name ?? ''
 
   return (
-    <div className="flex flex-col gap-4" aria-label="종목 알림">
-      <p className="m-0 text-15 text-ink-2">받고 싶은 알림을 켜요</p>
-
+    <div className="flex flex-col" aria-label="종목 알림">
       <section className="flex flex-col gap-3 pb-4 border-b border-line">
         <Switch wide on={form.pct.on} onChange={on => setForm(f => ({ ...f, pct: { ...f.pct, on } }))}
           label={<Label title="가격 변동" desc={`하루에 ${n}% 넘게 오르거나 내리면`} />} />
-        <div className="flex items-center gap-2 text-13 text-ink-2">
-          <span>어제보다 ±</span>
-          <button type="button" onClick={() => step(-1)} disabled={n <= PCT_MIN} aria-label="1%p 줄이기" className={STEP}><Minus size={16} aria-hidden /></button>
-          <span className="num w-10 text-center text-15 font-bold text-ink-1" aria-live="polite">{n}%</span>
-          <button type="button" onClick={() => step(1)} disabled={n >= PCT_MAX} aria-label="1%p 늘리기" className={STEP}><Plus size={16} aria-hidden /></button>
+        <div className="flex items-center gap-2 h-14 px-4 rounded-inner bg-fill text-14 text-ink-1">
+          <span className="flex-1">어제보다 ±</span>
+          <button type="button" onClick={() => step(-1)} disabled={n <= PCT_MIN} aria-label="1%p 줄이기" className={STEP}><Minus size={18} aria-hidden /></button>
+          <span className="num w-14 text-center text-20 font-bold text-ink-1" aria-live="polite">{n}%</span>
+          <button type="button" onClick={() => step(1)} disabled={n >= PCT_MAX} aria-label="1%p 늘리기" className={STEP}><Plus size={18} aria-hidden /></button>
         </div>
         {chips.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <p className="m-0 text-13 text-ink-3">이 가격을 넘으면{cur != null ? ` · 지금 ${fmtNumber(cur, kr ? 0 : 2)}` : ''}</p>
-            <div className="flex flex-wrap gap-2">
+            {cur != null && <p className="m-0 text-13 text-ink-3">이 가격을 넘으면, 지금 <span className="num">{fmtNumber(cur, kr ? 0 : 2)}</span></p>}
+            <div className="flex flex-wrap items-center gap-1.5">
               {chips.map(({ l, label }) => {
                 const on = picked.has(key(l))
                 return (
                   <button key={key(l)} type="button" aria-pressed={on} onClick={() => toggle(l)}
-                    className={`num h-8 px-3 rounded-full border-0 text-13 cursor-pointer ${on ? 'bg-ink-1 text-card font-bold' : 'bg-ink-1/6 text-ink-1 hover:bg-ink-1/10'}`}>
+                    className={`num ${CHIP} ${on ? CHIP_ON : CHIP_OFF}`}>
                     {label}
                   </button>
                 )
               })}
+              <button type="button" onClick={onRaw} className="h-(--h-chip) px-2 border-0 bg-transparent text-15 font-bold text-accent cursor-pointer">+ 직접 입력</button>
             </div>
           </div>
         )}
-        <button type="button" onClick={onRaw} className="self-start inline-flex items-center gap-0.5 p-0 border-0 bg-transparent text-13 text-ink-2 hover:text-ink-1 cursor-pointer">
-          직접 입력<ChevronRight size={14} aria-hidden />
-        </button>
+        {chips.length === 0 && (
+          <button type="button" onClick={onRaw} className="self-start h-(--h-chip) px-0 border-0 bg-transparent text-15 font-bold text-accent cursor-pointer">+ 직접 입력</button>
+        )}
       </section>
 
       {kinds.map(k => (
-        <Switch key={k} wide on={form.kinds[k]} onChange={on => setForm(f => ({ ...f, kinds: { ...f.kinds, [k]: on } }))}
-          label={<Label title={KIND_TEXT[k].title} desc={KIND_TEXT[k].desc} />} />
+        <div key={k} className="py-4 border-b border-line">
+          <Switch wide on={form.kinds[k]} onChange={on => setForm(f => ({ ...f, kinds: { ...f.kinds, [k]: on } }))}
+            label={<Label title={KIND_TEXT[k].title} desc={KIND_TEXT[k].desc} />} />
+        </div>
       ))}
       {kr && (
-        <div className="flex flex-col gap-1 text-12 text-ink-3">
-          {!etf && <p className="m-0">공시 · 뉴스는 거래대금 상위 등 30개 종목만 봐요(ETF 제외).</p>}
-          {tracked != null && !mine && <p className="m-0">수급 · 거래소 지정 알림은 수급을 모으는 {tracked}개 종목만 돼요.</p>}
+        <div className="flex flex-col gap-1 mt-3 text-12 text-ink-3">
+          {!etf && <p className="m-0">공시, 뉴스는 거래대금 상위 등 30개 종목만 봐요(ETF 제외).</p>}
+          {tracked != null && !mine && <p className="m-0">수급, 거래소 지정 알림은 수급을 모으는 {tracked}개 종목만 돼요.</p>}
         </div>
       )}
       {(quiet || offFam) && kinds.length > 0 && (
-        <p className="m-0 text-13 text-warn">
-          {quiet ? `알림 양이 「${pkgName}」이라 공시 · 뉴스 · 수급 · 거래소 지정은 기록에만 남아요. ` : '꺼 둔 알림 종류가 있어 일부 줄은 기록에만 남아요. '}
+        <p className="m-0 mt-3 text-13 text-warn">
+          {quiet ? `알림 양이 「${pkgName}」이라 공시, 뉴스, 수급, 거래소 지정은 기록에만 남아요. ` : '꺼 둔 알림 종류가 있어 일부 줄은 기록에만 남아요. '}
           <Link to="/alerts?v=cond" className="text-ink-2 hover:text-ink-1">알림 설정</Link>
         </p>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button type="button" onClick={save} className={BTN}>저장</button>
+      <div className="mt-4 flex flex-col gap-2">
+        <button type="button" onClick={save} className="w-full h-(--h-more) rounded-btn border-0 bg-accent text-on-accent text-17 font-bold cursor-pointer">저장</button>
         <span role="alert" className="text-13 text-warn">{err}</span>
         {!err && note && <span role="status" className="text-13 text-ink-2">{note}</span>}
       </div>
@@ -142,13 +143,13 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
   )
 }
 
-const STEP = 'size-8 inline-flex items-center justify-center rounded-full border-0 bg-ink-1/6 text-ink-1 hover:bg-ink-1/10 cursor-pointer disabled:opacity-40 disabled:cursor-default'
+const STEP = 'size-7 inline-flex items-center justify-center rounded-full border-0 bg-card text-ink-1 cursor-pointer disabled:opacity-40 disabled:cursor-default'
 
 function Label({ title, desc }: { title: string; desc: string }) {
   return (
     <span className="min-w-0 flex flex-col">
-      <span className="text-15 font-bold text-ink-1">{title}</span>
-      <span className="text-13 text-ink-3">{desc}</span>
+      <span className="text-17 font-bold leading-[23px] text-ink-1">{title}</span>
+      <span className="text-14 leading-5 text-ink-3">{desc}</span>
     </span>
   )
 }

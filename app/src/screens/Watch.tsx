@@ -1,10 +1,11 @@
-// 관심 탭(판 2 과제 3, 기획서 XX2jjMrMJLggiJ9zgGUGCn). 머리 → 「왜 움직였나」 한 줄 돌림 → 그룹 칩 → 정렬 · 목록|표 → 줄 → 관심 종목 뉴스.
+// 관심 탭(판 2 과제 3, 기획서 XX2jjMrMJLggiJ9zgGUGCn). 「왜 움직였나」 AI 상자(1/2 넘김) → 그룹 칩 → 정렬 · 목록|표 · 편집 연필 → 목록 셀 → 관심 종목 뉴스.
+// 화면 이름 「관심」은 위 탭이 대신한다(h1 없음, 네이버식).
 // 그룹 칩 = 최근 본 · 기본(관심 전부) · 내 그룹(최대 10, lib/watch.ts useWatchGroups — /prefs 로 기기 사이 맞춤) · 자동 그룹(거래대금 상위 · 상승 상위,
 // 편집에서 보이기 · 숨기기) · 「+」. 고른 그룹 · 보기는 주소(?g= · ?v=table), 정렬 · 숨긴 자동 그룹은 이 기기(econWatchView_v1).
 // 이유 한 줄 · 표 칸은 묶음에 값이 있는 종목만 — 없으면 비운다. 별을 끈 줄은 이 화면을 떠날 때까지 「기본」 자리에 남는다(잘못 눌러도 다시 켜면 된다).
 import { useEffect, useMemo, useState } from 'react'
-import { Link, useLocation, useSearchParams } from 'react-router-dom'
-import { ChevronDown, Plus } from 'lucide-react'
+import { useLocation, useSearchParams } from 'react-router-dom'
+import { ChevronDown, Pencil, Plus } from 'lucide-react'
 import { useWatch, useWatchGroups } from '../lib/watch'
 import { nameProblem, GROUP_MAX } from '../lib/watchGroups'
 import { loadBundle, loadHome, loadNews, loadStocks, useBundleRev, type HomeBundle, type NewsBundle, type Stock } from '../lib/bundle'
@@ -12,7 +13,7 @@ import { isStockId, reasonOf, type StockRow } from '../lib/detail'
 import { KEYS, readRecent, type Recent } from '../lib/personal/store'
 import { kstDay } from '../lib/personal/calc'
 import { openSearch } from '../lib/search'
-import { BottomSheet, Card, CHIP_OFF, CHIP_ON, SegBar } from '../components/ui'
+import { AiBox, BottomSheet, Card, CHIP, CHIP_OFF, CHIP_ON, SegBar } from '../components/ui'
 import { useItems } from '../components/Rail'
 import { useIsPc } from '../lib/useIsPc'
 import { EmptyNote, ValueRows } from '../components/home/parts'
@@ -131,20 +132,14 @@ export default function Watch() {
   const [sheet, setSheet] = useState<'' | 'sort' | 'edit' | 'new' | 'pick'>('')
   const close = () => setSheet('')
 
+  const whyBox = ticks.length > 0 && <WhyTicker rows={ticks} />
   return (
-    <div className="flex flex-col gap-4">
-      <header className="flex items-center gap-2">
-        <h1 className="m-0 text-22 font-bold text-ink-1">관심</h1>
-        {watch.ids.length > 0 && <span className="num text-15 text-ink-3">{watch.ids.length}</span>}
-        <button type="button" onClick={() => setSheet('edit')} className="ml-auto h-8 px-3 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-2 hover:text-ink-1 cursor-pointer">편집</button>
-      </header>
-
-      <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
-        <Card className="pc:col-span-8">
-          {ticks.length > 0 && <WhyTicker rows={ticks} />}
-
+    <div className="flex flex-col max-pc:gap-0 pc:gap-4">
+      <div className="grid grid-cols-1 pc:grid-cols-12 max-pc:gap-0 pc:gap-4 items-stretch">
+        {whyBox && <Card top className="pc:col-span-12 pc:p-4">{whyBox}</Card>}
+        <Card top={!whyBox} className="pc:col-span-8">
           {/* 그룹 칩 — 가로로 밀리는 한 줄 */}
-          <div role="group" aria-label="관심 그룹" className="flex gap-2 overflow-x-auto py-3 -mx-1 px-1 [scrollbar-width:none]">
+          <div role="group" aria-label="관심 그룹" className="flex gap-1.5 overflow-x-auto pb-3 -mx-1 px-1 [scrollbar-width:none]">
             <Chip on={g === 'recent'} onClick={() => setParam('g', 'recent')}>최근 본</Chip>
             <Chip on={g === 'all'} onClick={() => setParam('g', null)}>기본 <span className="num">{watch.ids.length}</span></Chip>
             {wg.groups.map(x => (
@@ -153,35 +148,37 @@ export default function Watch() {
             {shownSys.map(s => <Chip key={s.key} on={g === `sys:${s.key}`} onClick={() => setParam('g', `sys:${s.key}`)}>{s.label}</Chip>)}
             {wg.groups.length < GROUP_MAX && (
               <button type="button" onClick={() => setSheet('new')} aria-label="그룹 만들기" title="그룹 만들기"
-                className={`shrink-0 size-8 inline-flex items-center justify-center rounded-chip border-0 cursor-pointer ${CHIP_OFF}`}><Plus size={16} aria-hidden /></button>
+                className={`shrink-0 size-(--h-chip) pc:size-8 inline-flex items-center justify-center rounded-chip cursor-pointer ${CHIP_OFF}`}><Plus size={16} aria-hidden /></button>
             )}
           </div>
 
-          {/* 정렬 · 보기 */}
+          {/* 정렬 · 보기 · 편집 */}
           <div className="flex items-center gap-2 pb-1">
             {!g.startsWith('sys:') && (
               <button type="button" onClick={() => setSheet('sort')} aria-haspopup="dialog"
-                className="h-8 px-1 inline-flex items-center gap-0.5 border-0 bg-transparent text-13 text-ink-2 hover:text-ink-1 cursor-pointer">
-                {SORTS.find(s => s.key === view.sort)?.label}<ChevronDown size={14} aria-hidden />
+                className="h-9 px-0 inline-flex items-center gap-0.5 border-0 bg-transparent text-14 text-ink-3 hover:text-ink-1 cursor-pointer">
+                {SORTS.find(s => s.key === view.sort)?.label}<ChevronDown size={16} aria-hidden />
               </button>
             )}
-            {group && <button type="button" onClick={() => setSheet('pick')} className="h-8 px-1 border-0 bg-transparent text-13 text-ink-2 hover:text-ink-1 cursor-pointer">종목 고르기</button>}
-            <div className="ml-auto">
-              <SegBar label="보기" value={table ? 'table' : 'list'} onChange={k => setParam('v', k === 'table' ? 'table' : null)}
+            {group && <button type="button" onClick={() => setSheet('pick')} className="h-9 px-1 border-0 bg-transparent text-14 text-ink-3 hover:text-ink-1 cursor-pointer">종목 고르기</button>}
+            <div className="ml-auto flex items-center gap-1">
+              <SegBar label="보기" kind="seg" value={table ? 'table' : 'list'} onChange={k => setParam('v', k === 'table' ? 'table' : null)}
                 options={[{ key: 'list', label: '목록' }, { key: 'table', label: '표' }] as const} />
+              <button type="button" onClick={() => setSheet('edit')} aria-label="그룹 편집" title="그룹 편집"
+                className="size-10 -mr-2 inline-flex items-center justify-center border-0 bg-transparent text-ink-1 cursor-pointer"><Pencil size={22} aria-hidden /></button>
             </div>
           </div>
 
           {shown.length ? (
             table ? <WatchTable ids={shown} items={items} extra={extra} />
-              : <ValueRows ids={shown} items={items} watched={watch.has} onWatch={watch.toggle} note={why} />
+              : <ValueRows ids={shown} items={items} watched={watch.has} onWatch={watch.toggle} />
           ) : g === 'recent' ? (
             <p className="m-0 py-6 text-13 text-ink-3 text-center">상세를 연 지표 · 종목이 여기에 남아요(이 기기에만).</p>
           ) : (
             <>
               <EmptyNote title="아직 담은 종목이 없어요"
                 action={<button type="button" onClick={() => (group ? setSheet('pick') : openSearch())}
-                  className="h-9 px-4 rounded-btn border-0 bg-accent text-on-accent text-13 font-bold cursor-pointer">종목 추가</button>}>
+                  className="h-11 px-5 rounded-btn border-0 bg-accent text-on-accent text-15 font-bold cursor-pointer">종목 추가</button>}>
                 {group ? `관심 종목 가운데 「${group.name}」에 넣을 것을 고르거나 새로 찾아 담아요` : '지표 · 종목 옆 별을 누르면 여기에 모여요'}
               </EmptyNote>
               {sugg.length > 0 && (
@@ -263,7 +260,7 @@ export default function Watch() {
 function Chip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={`shrink-0 h-8 px-3 rounded-chip border-0 text-13 whitespace-nowrap cursor-pointer ${on ? CHIP_ON : CHIP_OFF}`}>{children}</button>
+      className={`shrink-0 ${CHIP} ${on ? CHIP_ON : CHIP_OFF}`}>{children}</button>
   )
 }
 
@@ -277,11 +274,9 @@ function WhyTicker({ rows }: { rows: { id: string; name: string; line: string }[
   }, [rows.length])
   const r = rows[i % rows.length]
   return (
-    <Link to={`/i/${encodeURIComponent(r.id)}`} className="fill-box flex items-center gap-2 px-3 py-2.5 no-underline" aria-label={`${r.name}: ${r.line}`}>
-      <span className="shrink-0 text-13 font-bold text-ink-1">{r.name}</span>
-      <span className="min-w-0 flex-1 truncate text-13 text-ink-2">{r.line}</span>
-      {rows.length > 1 && <span className="shrink-0 num text-12 text-ink-3">{(i % rows.length) + 1}/{rows.length}</span>}
-    </Link>
+    <AiBox label="왜 움직였나" time={rows.length > 1 ? `${(i % rows.length) + 1}/${rows.length}` : undefined} to={`/i/${encodeURIComponent(r.id)}`}>
+      {r.name} {r.line}
+    </AiBox>
   )
 }
 
