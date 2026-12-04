@@ -372,7 +372,8 @@ def test_bundle_usage_gate_excuses_new_keys():
 def test_fetch_data_carries_blocks_between_runs():
     with open(os.path.join(HERE, "..", "fetch_data.py"), encoding="utf-8") as f:
         src = f.read()
-    assert 'for _k in ("stockNews", "stockReasons"):' in src and "data[_k] = prev[_k]" in src
+    # 잇되 이어 씀 표식(preserved_reason)을 단다 — 판정표가 「이어 씀(n시간)」으로 보인다(점검 판 3 후속 B)
+    assert 'for _k in ("stockNews", "stockReasons"):' in src and 'data[_k] = dict(prev[_k], preserved_reason="carry")' in src
 
 
 def test_data_sla_treats_blocks_as_one_item():

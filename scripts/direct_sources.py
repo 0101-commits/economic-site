@@ -257,17 +257,34 @@ def merge_customs_exports(node, c):
 
 
 # ── 한 번에 얹기 (fetch_data.main 이 거시 수집 뒤 한 번 부른다) ──────────────
+def fred_alt(base, cc, name, against, family="price", scale="index"):
+    """덮기 전 FRED 노드 → 두 원천 대조(flash_lifecycle.cross_check, 규칙 4)가 견줄 다른 원천 한 줄. 이번 런에 FRED 가 실제로
+    준 노드(원천 이름 FRED:…)만 — 직전 빌드에서 되살린 값은 이 시점엔 아직 없다(보존 단계는 이 뒤). 아니면 None."""
+    if not isinstance(base, dict) or not str(base.get("source") or "").startswith("FRED:") or not base.get("history"):
+        return None
+    return {"cc": cc, "name": name, "against": against, "source": base["source"], "family": family, "scale": scale,
+            "kind": "확정", "history": dict(base["history"])}
+
+
 def apply_all(data, prev, macro, log=print, service_key="", get=requests.get):
     """data(수집 결과)에 직접 원천을 얹는다. 각 원천은 독립이고 실패하면 건너뛴다(기존 값 유지).
-    macro = 이번 런 거시 묶음 집합 — intl 이 아니면 외부 호출을 하지 않는다."""
+    macro = 이번 런 거시 묶음 집합 — intl 이 아니면 외부 호출을 하지 않는다.
+    → 덮어쓴 다른 원천 목록(규칙 4 두 원천 대조용, 같은 런에 둘 다 받은 것만). 같은 정의 · 같은 종류인 쌍은 HICP 지수
+    (FRED Eurostat 중계 vs Eurostat 직접) 둘뿐이다 — 외환보유액(FRED 금 제외 vs 한은 합계)과 수출(관세청 잠정 vs 통관 확정)은
+    종류가 달라 넣지 않는다."""
     ei = data.setdefault("economicIndicators", {})
     pei = (prev or {}).get("economicIndicators") or {}
+    alts = []
     if "intl" in macro:
         hicp = fetch_eurostat_hicp(get)
         for cc, geo, name in (("eu", "EA", "cpi_eu"), ("de", "DE", "cpi_de")):
-            node = merge_hicp_node(ei.get(cc, {}).get(name), (hicp or {}).get(geo), (pei.get(cc) or {}).get(name),
+            base = ei.get(cc, {}).get(name)
+            node = merge_hicp_node(base, (hicp or {}).get(geo), (pei.get(cc) or {}).get(name),
                                    {"eu": "유로존 HICP (전체, Eurostat)", "de": "독일 HICP (전체, Eurostat)"}[cc])
             if node:
+                alt = fred_alt(base, cc, name, node["source"])
+                if alt:
+                    alts.append(alt)
                 ei.setdefault(cc, {})[name] = node
                 log(f"[Eurostat] {name}: {node['value']} ({node['period']}) {node.get('kind', '확정')}")
         yc = (data.get("yieldCurve") or {}).get("us")
@@ -308,3 +325,4 @@ def apply_all(data, prev, macro, log=print, service_key="", get=requests.get):
             if merged is not node:
                 ei["kr"]["exports_kr"] = merged
                 log(f"[관세청] 수출 {merged['kind']} {merged['value'] / 1e8:.1f}억달러 ({merged['period']})")
+    return alts
