@@ -92,7 +92,7 @@ function CalendarPanel({ className, events, today }: { className: string; events
   const dates = events.map(e => e.date).sort()
   const lo = dates[0]?.slice(0, 7) ?? '', hi = dates[dates.length - 1]?.slice(0, 7) ?? ''
   const [ym, setYm] = useState(() => { const t = (today ?? '').slice(0, 7); return t >= lo && t <= hi ? t : lo })
-  if (!events.length) return <Panel className={className} title="경제 일정"><Empty>일정 자료가 없습니다.</Empty></Panel>
+  if (!events.length) return <Panel className={className} title="경제 일정"><Empty>일정 자료가 없어요.</Empty></Panel>
 
   const nations = [{ key: 'all', label: '전체' }, ...COUNTRIES.filter(([k]) => events.some(e => e.cc?.toLowerCase() === k)).map(([key, label]) => ({ key, label }))]
   const shown = events.filter(e => cc === 'all' || e.cc?.toLowerCase() === cc)
@@ -143,7 +143,7 @@ function CalendarPanel({ className, events, today }: { className: string; events
           {day && <button type="button" onClick={() => setDay(null)} className="h-8 px-0 border-0 bg-transparent cursor-pointer text-13 text-ink-2 hover:text-ink-1 underline">이 달 전체</button>}
         </div>
         {rows.length ? <RankTable key={`${ym}-${day}-${cc}`} label="경제 일정" cols={calCols(today ?? '')} rows={rows} rowKey={e => `${e.date}-${e.time}-${e.full}`} />
-          : <Empty>이 달에 실린 일정이 없습니다.</Empty>}
+          : <Empty>이 달에 실린 일정이 없어요.</Empty>}
       </div>
     </Panel>
   )

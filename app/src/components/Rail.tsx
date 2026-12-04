@@ -211,7 +211,7 @@ function ItemList({ rows }: { rows: { key: string; label: string; to?: string; h
 function WatchTab() {
   const watch = useWatch()
   const items = useItems(watch.ids, undefined, true)
-  if (!watch.ids.length) return <Empty>별을 누른 지표 · 종목이 여기에 모입니다.</Empty>
+  if (!watch.ids.length) return <Empty>별을 누른 지표 · 종목이 여기에 모여요.</Empty>
   return <ItemList rows={watch.ids.map(id => ({ key: id, to: `/i/${id}`, label: items.get(id)?.short || items.get(id)?.label || id, item: items.get(id) }))} />
 }
 
@@ -280,7 +280,7 @@ function SchedTab() {
   if (home === undefined) return <Empty>불러오는 중</Empty>
   const today = home?.market?.today ?? kstDay()
   const rows = (home?.schedule ?? []) as (Sched & { kind?: string | null })[]
-  if (!rows.length) return <Empty>다가오는 일정이 없습니다.</Empty>
+  if (!rows.length) return <Empty>다가오는 일정이 없어요.</Empty>
   return (
     <ul className="m-0 p-0 list-none">
       {rows.map((e, i) => (

@@ -84,7 +84,7 @@ export function BigChart({ item: raw, className = '' }: { item?: StripItem; clas
   const item = raw && rd ? asRead(raw) : raw
   const series = useSeries(item)
   const periods = useMemo(() => (item ? periodsOf(item, series) : {}), [item, series])
-  if (!item) return <Panel className={className} title="차트"><Empty>고를 지표가 없습니다.</Empty></Panel>
+  if (!item) return <Panel className={className} title="차트"><Empty>고를 지표가 없어요.</Empty></Panel>
   const v = scaled(item.value, item.scale), c = scaled(item.change, item.scale)
   const r52 = series?.length && !rd ? range52(scaledPts(series, item.scale)) : null
   return (
@@ -268,7 +268,7 @@ export function Toc<K extends string>({ where, items, onPick, on }: {
 type Ev = Sched & { prev?: unknown; fore?: unknown; act?: unknown }
 /** 경제 일정 목록(홈 일정과 같은 모양). 이전·예측·실제가 있으면 오른쪽에 붙인다. 길면 「더 보기」. tag = 이름 앞 꼬리표(거시의 나라). */
 export function EventList({ events, today, tag }: { events: Ev[]; today?: string; tag?: (e: Ev) => ReactNode }) {
-  if (!events.length) return <Empty>다가오는 일정이 없습니다.</Empty>
+  if (!events.length) return <Empty>다가오는 일정이 없어요.</Empty>
   const s = (x: unknown) => (x == null || x === '' ? null : String(x))
   return <More rows={events} name="일정">{shown => (
     <ul className="m-0 p-0 list-none">

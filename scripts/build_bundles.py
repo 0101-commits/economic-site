@@ -60,6 +60,7 @@ LIVE_MIN, STALE_OPEN_MIN, STALE_CLOSED_MIN, STALE_OFFDAY_MIN = 15, 120, 240, 720
 # 판정표(data_sla.build_health) 상태 → 묶음 상태
 HEALTH_STATE = {"ok": "prev", "suspect": "prev", "stale": "stale", "failed": "stale",
                 "unknown": "stale", "preserved": "kept", "missing": "missing"}
+HEALTH_FLAG = {"behind": "원천보다 늦음", "mixed": "두 기간 섞임", "reverted": "되돌아감"}
 STATES = ("live", "prev", "stale", "kept", "missing")
 STATE_LABEL = {"live": "실시간", "prev": "직전 종가", "stale": "지연", "kept": "직전 값", "missing": "자료 없음"}
 
@@ -694,6 +695,23 @@ class Quotes:
             out["read"] = leaf["read"]               # 읽는 값(scripts/read_values.py) — 화면은 이 값을 큰 숫자로 쓴다
             if row.get("country"):
                 out["country"] = row["country"]
+        # 판정표 꼬리표(점검 판 3 · 7단계): 이어 씀 시간 · 원천보다 늦음 · 두 기간 섞임 · 되돌아감 — 화면이 값 옆에 적는다
+        hi = self.health.item((row.get("data") or "").split(":")[0]) if row.get("data") else None
+        if isinstance(hi, dict):
+            if hi.get("carryLabel"):
+                out["carry"] = hi["carryLabel"]
+            if hi.get("state") in HEALTH_FLAG:
+                out["flag"] = HEALTH_FLAG[hi["state"]]
+        if isinstance(leaf, dict):
+            if leaf.get("unofficial") is True:
+                out["unofficial"] = True                 # 공식 값이 아닌 원천(오피넷 두바이유 등) — 「비공식」 꼬리표
+            ma = leaf.get("monthly_avg")
+            if isinstance(ma, dict) and _num(ma.get("value")) is not None:
+                out["monthlyAvg"] = {"value": ma["value"], "period": ma.get("period")}   # 큰 숫자는 일별 끝 값, 월평균은 차트 보조 줄
+            if leaf.get("kind"):
+                out["kind"] = leaf["kind"]
+            if isinstance(leaf.get("revised_from"), dict):
+                out["revisedFrom"] = leaf["revised_from"]
         if spark:
             out["spark"] = [p[1] for p in q["_series"][-spark:]] or None
         if tail:

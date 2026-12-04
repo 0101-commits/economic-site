@@ -234,7 +234,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
               </p>
             )}
           </>
-        ) : <Empty>업종 자료가 없습니다.</Empty>}
+        ) : <Empty>업종 자료가 없어요.</Empty>}
       </Panel>
     ),
     flows: (cls, primary) => (
@@ -257,7 +257,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
               </div>
             )}
           </div>
-        ) : <Empty>수급 자료가 없습니다.</Empty>}
+        ) : <Empty>수급 자료가 없어요.</Empty>}
       </Panel>
     ),
     breadth: (cls, primary) => {
@@ -334,7 +334,7 @@ function MoverPanel({ cls, primary, all, title, rows, at }: { cls: string; prima
         <span key={name} className="inline-flex items-center gap-1">{i > 0 && <span aria-hidden className="ml-1">·</span>}{name} <AsOfBadge asOf={x.asOf} state={x.state} liveUntil={x.liveUntil} /></span>
       ))}</> : undefined}>
       {rows.length ? <RankTable label={title} cols={moverCols(all)} rows={rows.slice(0, 10)} rowKey={r => r.code} onPick={toStock} />
-        : <Empty>이 범위의 종목이 목록에 없습니다.</Empty>}
+        : <Empty>이 범위의 종목이 목록에 없어요.</Empty>}
     </Panel>
   )
 }

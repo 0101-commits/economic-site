@@ -70,12 +70,12 @@ export default function Commodities({ b, selId, setS }: BodyProps<CommoditiesBun
     <Panel className={cls} title={`${group ? VIEWS.find(o => o.key === group)!.label : '원자재'} ${items.length}`} fold={!primary}>
       {items.length
         ? <Heatmap label="원자재 등락률" minCell={72} cells={items.map(x => ({ key: x.id, name: x.short || x.label, value: x.changePct }))} onPick={c => setS(c.key)} />
-        : <Empty>원자재 자료가 없습니다.</Empty>}
+        : <Empty>원자재 자료가 없어요.</Empty>}
     </Panel>
   )
   const freight = (cls: string, primary: boolean) => (
     <Panel className={cls} title="운임" state={vw?.freight?.state} fold={!primary}>
-      {vw?.freight?.items.length ? <RankTable label="해운 운임 지수" cols={freightCols} rows={vw.freight.items} rowKey={r => r.code} /> : <Empty>운임 자료가 없습니다.</Empty>}
+      {vw?.freight?.items.length ? <RankTable label="해운 운임 지수" cols={freightCols} rows={vw.freight.items} rowKey={r => r.code} /> : <Empty>운임 자료가 없어요.</Empty>}
     </Panel>
   )
   const premium = (cls: string) => (
@@ -94,19 +94,19 @@ export default function Commodities({ b, selId, setS }: BodyProps<CommoditiesBun
           </dl>
           {gp.formula && <p className="m-0 text-12 text-ink-3">{gp.formula}</p>}
         </div>
-      ) : <Empty>금 프리미엄 자료가 없습니다.</Empty>}
+      ) : <Empty>금 프리미엄 자료가 없어요.</Empty>}
     </Panel>
   )
   const enso = (cls: string) => (
     <Panel className={cls} title="엘니뇨" asOf={vw?.enso?.asOf} state={vw?.enso?.state} fold>
-      {vw?.enso?.line ? <p className="m-0 text-13 text-ink-2">{vw.enso.line}</p> : <Empty>엘니뇨 자료가 없습니다.</Empty>}
+      {vw?.enso?.line ? <p className="m-0 text-13 text-ink-2">{vw.enso.line}</p> : <Empty>엘니뇨 자료가 없어요.</Empty>}
     </Panel>
   )
 
   // PC 는 8칸 폭까지만(12열 격자 gap 1rem 기준 8열 = (전체 − 11rem) × 2/3 + 7rem) — 다섯 열이 12칸에 퍼지면 열 사이가 너무 멀다
   const lme = (cls: string, primary: boolean) => (
     <Panel className={`${cls} pc:max-w-[calc((100%-11rem)*2/3+7rem)]`} title="LME 재고" unit="톤" asOf={vw?.lme?.asOf} state={vw?.lme?.state} fold={!primary}>
-      {vw?.lme?.items.length ? <RankTable label="LME 창고 재고" cols={lmeCols} rows={vw.lme.items} rowKey={r => r.name} /> : <Empty>LME 재고 자료가 없습니다.</Empty>}
+      {vw?.lme?.items.length ? <RankTable label="LME 창고 재고" cols={lmeCols} rows={vw.lme.items} rowKey={r => r.name} /> : <Empty>LME 재고 자료가 없어요.</Empty>}
     </Panel>
   )
 
