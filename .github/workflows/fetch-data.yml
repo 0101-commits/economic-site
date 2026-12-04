@@ -401,6 +401,16 @@ jobs:
 
       # 🛡 데이터 무결성 게이트 — 스키마/핵심 시계열 검증 실패 시 여기서 중단되어
       # 커밋이 일어나지 않고 직전 정상 data.json 이 유지된다(fail-safe).
+      # 🔎 원천 탐침(하루 1회, 일일 런) — 잎마다 원 발표 기관에 최신 1행만 물어 source_probe.json 에 남긴다(점검 7단계).
+      #   data_sla.build_health 가 읽어 「원천보다 늦음」을 판정한다. ECOS 키가 없으면 그 원천만 건너뛴다. 실패해도 런은 계속.
+      - name: Source probe (일일 런)
+        if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily' || github.event_name == 'workflow_dispatch')
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+        run: python scripts/source_probe.py
+
       - name: Validate data.json (스키마·최소 길이)
         run: python scripts/validate_data.py
 
@@ -493,7 +503,7 @@ jobs:
           # ⚠ halts_state.json 은 여기서 커밋하지 않는다 — 소유권이 stock-alerts.yml 로 단일화됨
           #   (두 워크플로가 같은 상태 파일을 커밋하면 push 경쟁 + 서킷브레이커 중복 발송 위험).
           # briefs/ = AI 요약 회차(ai_briefing.py, 풀 런마다 그날 파일에 한 회차). events/ 처럼 함께 올린다.
-          WATCH="data.json data_meta.json history.json merblog.json mer_signals.json mer_series.json mer_extract_cache.jsonl releases_state.json bundles events briefs"
+          WATCH="data.json data_meta.json history.json merblog.json mer_signals.json mer_series.json mer_extract_cache.jsonl releases_state.json source_probe.json bundles events briefs"
           if git diff --quiet -- $WATCH && git diff --staged --quiet -- $WATCH; then
             echo "변경 사항 없음 — 커밋 건너뜀"; exit 0
           fi
@@ -511,7 +521,7 @@ jobs:
             echo "::error::$f 가 유효한 JSON 이 아니다 — 이번 커밋에서 제외한다"
             git checkout HEAD -- "$f" 2>/dev/null || true
           done
-          ARTIFACTS="data.json data_meta.json history.json merblog.json fundamentals.json mer_signals.json mer_series.json mer_extract_cache.jsonl releases_state.json bundles events briefs"
+          ARTIFACTS="data.json data_meta.json history.json merblog.json fundamentals.json mer_signals.json mer_series.json mer_extract_cache.jsonl releases_state.json source_probe.json bundles events briefs"
           # 왜: 이번 런이 실제로 바꾼 산출물만 백업·재적용한다 — 안 바뀐 파일까지 되돌려 쓰면
           #   재시도 때 다른 런(풀/경량)이 방금 올린 merblog·mer_series·fundamentals 가 옛것으로 돌아간다.
           CHANGED=$( (git diff --name-only -- $ARTIFACTS; git ls-files --others --exclude-standard -- $ARTIFACTS) | sort -u )

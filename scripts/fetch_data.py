@@ -106,6 +106,16 @@ class _HostBreaker:
     def status_snapshot(self):
         return {h: dict(st) for h, st in self.stats.items()}
 
+    def note(self, host, ok, err=None):
+        """이 모듈의 requests.* 를 거치지 않는 호출(yfinance 등)을 자료원 집계에 센다(2026-12-04 점검 2단계)."""
+        st = self.stats.setdefault(host, {"calls": 0, "fails": 0, "lastError": None, "lastOkAt": None})
+        st["calls"] += 1
+        if ok:
+            st["lastOkAt"] = datetime.now(KST).isoformat(timespec="seconds")
+        else:
+            st["fails"] += 1
+            st["lastError"] = _scrub_err(err) if err else "빈 응답"
+
     def get(self, url, *a, **kw):
         return self._call(_requests.get, url, *a, **kw)
 
@@ -6640,6 +6650,7 @@ def fetch_yf(symbol):
         if price is None:
             hist = ticker.history(period="5d", interval="1d")
             if hist.empty or len(hist) < 1:
+                requests.note("query1.finance.yahoo.com", False)
                 return None
             price = float(hist['Close'].iloc[-1])
             prev  = float(hist['Close'].iloc[-2]) if len(hist) >= 2 else price
@@ -6647,12 +6658,14 @@ def fetch_yf(symbol):
             change_pct = round((price - prev) / prev * 100, 2)
         else:
             change_pct = 0.0
+        requests.note("query1.finance.yahoo.com", True)
         out = {"price": round(float(price), 2), "change": change_pct}
         src_at = _yf_src_at(ticker)                    # 소스 시각(srcAt) — 번들이 「실시간」 판정에 쓴다. 모르면 칸을 싣지 않는다
         if src_at:
             out["srcAt"] = src_at
         return out
     except Exception as e:
+        requests.note("query1.finance.yahoo.com", False, e)
         log(f"[yfinance] {symbol} 오류: {e}")
         return None
 
@@ -10452,7 +10465,13 @@ def calendar_wake_times(data, now=None):
         from check_releases import wake_times
         from consensus import CONSENSUS_MAP
         evs = ((data or {}).get("economicCalendar") or {}).get("events") or []
-        return wake_times(evs, now or datetime.now(KST), set(CALENDAR_INDICATOR_MAP) | set(CONSENSUS_MAP))
+        base = wake_times(evs, now or datetime.now(KST), set(CALENDAR_INDICATOR_MAP) | set(CONSENSUS_MAP))
+        try:                                         # 잎별 확실한 일정(FRED · ONS · 연준) — 일정 이름 표 밖의 거시 잎도 깨운다
+            import release_schedule
+            base = sorted(set(base) | set(release_schedule.leaf_wake_times(data, now or datetime.now(KST))))[:48]
+        except Exception as e2:                      # noqa: BLE001
+            log(f"[meta] 잎별 발표 시각 실패: {type(e2).__name__}")
+        return base
     except Exception as e:                           # noqa: BLE001 — 메타 파일은 늘 쓴다
         log(f"[meta] 발표 시각 목록 실패: {type(e).__name__}")
         return []

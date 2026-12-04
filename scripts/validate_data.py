@@ -252,7 +252,7 @@ def main():
     health = None
     try:
         import data_sla
-        health = data_sla.build_health(d)
+        health = data_sla.build_health(d, prev_items=data_sla.load_prev_items())   # 직전 커밋 판정표 — 되돌아감 · 이어 씀 시간
         d["dataHealth"] = health
         with open("data.json", "w", encoding="utf-8") as f:
             json.dump(d, f, ensure_ascii=False, separators=(",", ":"))   # data.json 기록자 공통 압축 형식(test_history_split 이 고정)
