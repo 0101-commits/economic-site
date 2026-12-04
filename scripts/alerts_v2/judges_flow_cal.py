@@ -770,6 +770,8 @@ def monthly_new_value(ctx: Context, ev: dict) -> list[Hit]:
             hist = (leaf or {}).get("history") if isinstance(leaf, dict) else None
             if not isinstance(hist, dict) or len(hist) < 2 or leaf.get("period") is None:
                 continue
+            if leaf.get("kind") in ("속보", "잠정"):   # 규칙 6 — 확정 전 값은 새 값 알림 판정에 쓰지 않는다
+                continue
             ks = sorted((d, k) for k in hist if (d := _pdate(k)))
             if len(ks) < 2 or not 25 <= (ks[-1][0] - ks[-2][0]).days <= 100:
                 continue
