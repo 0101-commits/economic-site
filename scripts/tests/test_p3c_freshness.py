@@ -124,9 +124,10 @@ def test_release_schedule_estimate_and_wake_offline():
 def test_provisional_leaves_excluded_from_alert_math():
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
     from scripts.alerts_v2.context import provisional
-    for k in ("속보", "잠정", "1~20일 잠정", "장중"):
+    for k in ("1~20일 잠정", "장중", "참고"):
         assert provisional({"kind": k, "value": 1})
     assert provisional({"unofficial": True}) and provisional({"official": False})
+    assert not provisional({"kind": "속보", "value": 1}) and not provisional({"kind": "잠정", "value": 1})   # 규칙 6 — 공식 속보 · 월 전체 잠정은 알림에 쓴다
     assert not provisional({"kind": "확정", "value": 1}) and not provisional({"value": 1})
 
 
