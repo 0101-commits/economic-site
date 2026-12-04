@@ -30,6 +30,9 @@ import fetch_climate
 import climate_impact
 import data_sla
 import intl_sources
+import direct_sources
+import opinet_dubai
+import stat_jp
 import toss_api
 import twelvedata
 
@@ -102,6 +105,16 @@ class _HostBreaker:
 
     def status_snapshot(self):
         return {h: dict(st) for h, st in self.stats.items()}
+
+    def note(self, host, ok, err=None):
+        """이 모듈의 requests.* 를 거치지 않는 호출(yfinance 등)을 자료원 집계에 센다(2026-12-04 점검 2단계)."""
+        st = self.stats.setdefault(host, {"calls": 0, "fails": 0, "lastError": None, "lastOkAt": None})
+        st["calls"] += 1
+        if ok:
+            st["lastOkAt"] = datetime.now(KST).isoformat(timespec="seconds")
+        else:
+            st["fails"] += 1
+            st["lastError"] = _scrub_err(err) if err else "빈 응답"
 
     def get(self, url, *a, **kw):
         return self._call(_requests.get, url, *a, **kw)
@@ -4115,6 +4128,18 @@ def fetch_ecos_economic_indicators():
     else:
         log("[ECOS] 수출액(901Y118) 미수집 — 직전 값 유지")
 
+    # 외환보유액(금 제외 아님 — 합계 항목 99, 천달러) — 한은 732Y001 이 FRED(IMF IFS 중계)보다 2개월 빠르다(2026-12-04: 11월말분 발표일에 반영).
+    # 화면이 FRED 모양(백만USD · 'YYYY-MM-01')을 읽으므로 천달러 ÷ 1,000 으로 바꿔 싣는다. 실패하면 FRED 노드가 남는다.
+    r = _ecos_latest("732Y001", "99", "M", "한국 외환보유액 (한국은행 732Y001, 백만USD)", "732Y001/99")
+    if r and r.get("value"):
+        mk = lambda t: f"{str(t)[:4]}-{str(t)[4:6]}-01"
+        result["fx_reserves_kr"] = {"value": r["value"] / 1000, "period": mk(r["period"]), "desc": r["desc"],
+                                    "source": r["source"], "unit": "백만USD",
+                                    "history": {mk(t): v / 1000 for t, v in r["history"].items()}}
+        log(f"[ECOS] 외환보유액: {r['value'] / 1e5:.1f}억달러 ({r['period']})")
+    else:
+        log("[ECOS] 외환보유액(732Y001) 미수집 — FRED 값 유지")
+
     # ─── 부동산 (KR) ──────────────────────────────────────────
     # 주담대 평균금리 - 121Y006 (예금은행 가중평균금리), item: 종류별 코드
     r, used_stat, used_item = _ecos_try_multi(
@@ -6651,6 +6676,7 @@ def fetch_yf(symbol):
         if price is None:
             hist = ticker.history(period="5d", interval="1d")
             if hist.empty or len(hist) < 1:
+                requests.note("query1.finance.yahoo.com", False)
                 return None
             price = float(hist['Close'].iloc[-1])
             prev  = float(hist['Close'].iloc[-2]) if len(hist) >= 2 else price
@@ -6658,12 +6684,14 @@ def fetch_yf(symbol):
             change_pct = round((price - prev) / prev * 100, 2)
         else:
             change_pct = 0.0
+        requests.note("query1.finance.yahoo.com", True)
         out = {"price": round(float(price), 2), "change": change_pct}
         src_at = _yf_src_at(ticker)                    # 소스 시각(srcAt) — 번들이 「실시간」 판정에 쓴다. 모르면 칸을 싣지 않는다
         if src_at:
             out["srcAt"] = src_at
         return out
     except Exception as e:
+        requests.note("query1.finance.yahoo.com", False, e)
         log(f"[yfinance] {symbol} 오류: {e}")
         return None
 
@@ -8261,7 +8289,27 @@ def build_data():
         log("[FRED] API 키 없음 — 미국 지표 건너뜀")
 
     # 일본 CPI — 무인증 소스라 FRED 키 게이트 밖에 둔다. 실패하면 preserve-deep 이 직전 값을 되살린다.
-    _cpi_jp = fetch_dbnomics_cpi_jp() if "intl" in _macro else None
+    # 일본 물가·실업률 — 통계국 공식 파일(무키)이 1순위, 실패하면 DBnomics(총무성 2020 기준 계열 — 2025 기준 개편 전 값이라 0.2%p 높다).
+    _cpi_jp = None
+    if "intl" in _macro:
+        try:
+            _sj = stat_jp.fetch_cpi_jp(log=log)
+        except Exception as _e:
+            _sj = None
+            log(f"[stat_jp] 물가 실패: {_e}")
+        if _sj:
+            _cpi_jp = _sj["all"]
+            data["economicIndicators"].setdefault("jp", {})["cpi_core_jp"] = _sj["core"]
+        else:
+            _cpi_jp = fetch_dbnomics_cpi_jp()
+        try:
+            _ur = stat_jp.fetch_unemployment_jp(log=log)
+            if _ur:
+                _old = (data["economicIndicators"].get("jp") or {}).get("unemployment_jp") or {}
+                if str(_ur["period"]) >= str(_old.get("period") or ""):
+                    data["economicIndicators"].setdefault("jp", {})["unemployment_jp"] = _ur
+        except Exception as _e:
+            log(f"[stat_jp] 실업률 실패(DBnomics 값 유지): {_e}")
     if _cpi_jp:
         data["economicIndicators"].setdefault("jp", {})["cpi_jp"] = _cpi_jp
 
@@ -8387,6 +8435,13 @@ def build_data():
                 "cadence": "monthly",
             }
             log(f"[YC-jp] 일본 10Y={_jp_cur[_YC_TERMS.index('10Y')]} (월별 폴백)")
+
+    # ── 직접 원천(3·5단계): Eurostat HICP · 일별 금리 카드 · EFFR · TGA · 관세청 수출 ──
+    # ECOS 수출 노드(exports_kr)가 채워진 뒤에 얹어야 한다(관세청 잠정은 확정 노드 위에 얹힌다).
+    try:
+        direct_sources.apply_all(data, prev, _macro, log=log, service_key=DATA_GO_KR_API_KEY)
+    except Exception as _e:
+        log(f"[직접원천] 오류(기존 값 유지): {_e}")
 
     # ── R-ONE 부동산 지표 (한국부동산원) ─────────────────────
     # R-ONE 우선 → 실패/키없음이면 ECOS KB 시리즈로 폴백 (사용자 화면 비지 않도록)
@@ -8739,6 +8794,18 @@ def build_data():
     if FRED_API_KEY:
         try:
             dub, dub_hist = fetch_dubai_crude()
+            # 오피넷 일별(비공식 페이지, 키 없음) — 두바이-브렌트 15$ 가드를 통과한 값만. 월평균(FRED)은 차트 보조 줄로 남긴다.
+            try:
+                _op = opinet_dubai.fetch_opinet_dubai()
+            except Exception as _e:
+                _op = None
+                log(f"[오피넷] 두바이유 실패: {_e}")
+            if _op and dub and abs(_op["price"] - dub["price"]) <= dub["price"] * 0.5:   # 범위 가드: 월평균과 50% 넘게 벌어지면 거부
+                dub_hist = (dub_hist or []) + [h for h in _op["history"] if h["date"] > (dub_hist[-1]["date"] if dub_hist else "")]
+                dub = {"price": _op["price"], "change": _op["change"], "asof": _op["date"], "kind": "일별",
+                       "unofficial": True, "monthly_avg": dub["price"]}
+                data["sources"]["commodity_Dubai"] = "오피넷 국제유가 일별(비공식 페이지) + FRED POILDUBUSDM 월평균"
+                log(f"[오피넷] 두바이유 {_op['price']} ({_op['date']})")
             if dub:
                 data.setdefault("commodities", {})["Dubai"] = dub
                 if dub_hist:
@@ -10424,7 +10491,13 @@ def calendar_wake_times(data, now=None):
         from check_releases import wake_times
         from consensus import CONSENSUS_MAP
         evs = ((data or {}).get("economicCalendar") or {}).get("events") or []
-        return wake_times(evs, now or datetime.now(KST), set(CALENDAR_INDICATOR_MAP) | set(CONSENSUS_MAP))
+        base = wake_times(evs, now or datetime.now(KST), set(CALENDAR_INDICATOR_MAP) | set(CONSENSUS_MAP))
+        try:                                         # 잎별 확실한 일정(FRED · ONS · 연준) — 일정 이름 표 밖의 거시 잎도 깨운다
+            import release_schedule
+            base = sorted(set(base) | set(release_schedule.leaf_wake_times(data, now or datetime.now(KST))))[:48]
+        except Exception as e2:                      # noqa: BLE001
+            log(f"[meta] 잎별 발표 시각 실패: {type(e2).__name__}")
+        return base
     except Exception as e:                           # noqa: BLE001 — 메타 파일은 늘 쓴다
         log(f"[meta] 발표 시각 목록 실패: {type(e).__name__}")
         return []
