@@ -200,8 +200,10 @@ def parse_customs_exports(xml_text):
     best = None
     for it in root.iter("item"):
         y, m = (it.findtext("priodYear") or "").strip(), (it.findtext("priodMon") or "").strip()
-        m = re.sub(r"\D", "", m)
-        if not (y.isdigit() and m.isdigit()):
+        y, m = re.sub(r"\D", "", y), re.sub(r"\D", "", m)
+        if len(m) >= 6:        # 실응답은 priodMon 이 「202611」 꼴 — 끝 두 자리가 달이다(12-04 첫 런이 '2026-202611-01' 을 만들었다)
+            y, m = m[:4], m[-2:]
+        if not (len(y) == 4 and m and 1 <= int(m) <= 12):
             continue
         dt = it.findtext("priodDt") or ""
         days = [int(d) for d in re.findall(r"(?<!\d)(\d{1,2})(?!\d)", dt) if 1 <= int(d) <= 31]

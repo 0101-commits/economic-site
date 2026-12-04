@@ -65,3 +65,9 @@ def test_customs_partial_and_full():
 def test_customs_rejects_entities_and_no_key():
     assert ds.parse_customs_exports("<!DOCTYPE x [<!ENTITY a 'b'>]><r/>") is None
     assert ds.fetch_customs_exports("", "202611", "202611") is None
+
+
+def test_customs_month_as_yyyymm():
+    x = XML.replace("<priodMon>11</priodMon>", "<priodMon>202611</priodMon>").replace("<priodMon>10</priodMon>", "<priodMon>2026-10</priodMon>")
+    c = ds.parse_customs_exports(x)
+    assert (c["year"], c["month"]) == (2026, 11)
