@@ -3203,6 +3203,46 @@ def _merge_toss_yield_curve(kr_block, toss_kr):
     return base
 
 
+YC_CARRY_MAX_DAYS = 30   # 이 날수보다 오래 못 받은 만기는 더 잇지 않는다(없어진 만기가 좀비로 남지 않게)
+
+
+def _carry_curve_tenors(blk, prev_blk, now=None):
+    """만기 일부만 받은 곡선 — 못 받은 만기만 직전 빌드 값을 잇는다(제자리 수정, 이은 만기 목록 반환).
+
+    왜: 2026-12-04 13:10 KST 한 런에서 ECB 5Y·7Y·10Y·20Y 만 실패했는데 곡선을 통째로 덮어
+    yieldCurve.eu 에서 10Y 가 사라졌다(eu10y 「자료 없음」, 지표 레지스트리 시험 실패).
+    이은 만기 series 엔 preserved · preservedAt(처음 못 받은 시각 유지), 곡선 블록엔
+    preserved_reason "tenor" — 판정표가 「이어 씀(n시간)」으로 읽고, 곡선 기준일은 가장 오래된
+    만기 날짜라 오래 이으면 지연으로 드러난다. 이번 런에 받은 만기는 건드리지 않는다.
+    """
+    if not isinstance(blk, dict) or not isinstance(prev_blk, dict):
+        return []
+    now = now or datetime.now(KST)
+    got = {s.get("tenor") for s in (blk.get("series") or []) if isinstance(s, dict)}
+    carried = []
+    for ps in prev_blk.get("series") or []:
+        t = ps.get("tenor") if isinstance(ps, dict) else None
+        if t not in _YC_TERMS or t in got or not ps.get("data"):
+            continue
+        try:
+            last = datetime.strptime(str(ps["data"][-1]["date"])[:10], "%Y-%m-%d").date()
+        except (KeyError, TypeError, ValueError, IndexError):
+            continue
+        if (now.date() - last).days > YC_CARRY_MAX_DAYS:
+            continue
+        i = _YC_TERMS.index(t)
+        blk.setdefault("series", []).append(_mark_preserved(ps))
+        for k in ("current", "prev_month"):
+            cur, pv = blk.get(k), prev_blk.get(k)
+            if (isinstance(cur, list) and isinstance(pv, list) and len(cur) == len(pv) == len(_YC_TERMS)
+                    and cur[i] is None):
+                cur[i] = pv[i]
+        carried.append(t)
+    if carried:
+        blk["preserved_reason"] = "tenor"
+    return carried
+
+
 # 미국 주(State) 코드 — FHFA 주별 주택가격지수(FRED {XX}STHPI) 조회용. DC 포함 51개.
 _US_STATE_CODES = [
     "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
@@ -8468,6 +8508,14 @@ def build_data():
                 "cadence": "monthly",
             }
             log(f"[YC-jp] 일본 10Y={_jp_cur[_YC_TERMS.index('10Y')]} (월별 폴백)")
+
+    # 만기 일부만 받은 곡선은 못 받은 만기만 직전 값으로 잇는다(통째 덮기 금지 — _carry_curve_tenors).
+    # 일본은 mer_series.json 이 만기별로 쌓아 두는 파일이라 한 런 실패로 만기가 빠지지 않아 뺀다.
+    for _cc in ("us", "kr", "eu", "uk"):
+        _got = _carry_curve_tenors(data["yieldCurve"].get(_cc),
+                                   ((prev or {}).get("yieldCurve") or {}).get(_cc))
+        if _got:
+            log(f"[YC-{_cc}] 이번 런에 못 받은 만기 {_got} — 직전 값 이어 씀")
 
     # ── 직접 원천(3·5단계): Eurostat HICP · 일별 금리 카드 · EFFR · TGA · 관세청 수출 ──
     # ECOS 수출 노드(exports_kr)가 채워진 뒤에 얹어야 한다(관세청 잠정은 확정 노드 위에 얹힌다).
