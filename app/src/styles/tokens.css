@@ -5,7 +5,6 @@
    강조 = 초록 #006F3A(--c-accent) — 단추 · 스위치 켬 · 고른 메뉴 칸 · 초점선 · 링크만. 고른 칩은 --c-chip-on, 고른 기간 알약은 --c-period-on, 위 탭 · 밑줄 탭은 글 색 밑줄.
    등락 = 네이버 값 그대로(상승 #F73631 · 하락 #007EFF, 채움 도형은 #ED3738 · #097DF3). 바꿀 땐 이 네 이름만.
    글자 크기(px / 굵기 / 줄 높이 — 기획 판 1 2-2): 38 지표 큰 값 · 26 큰 가격 · 22 화면 이름 · 20 구역 제목 · 18 위 탭 · 17 값 · 16 밑줄 탭 · 15 칩 · 14 본문 · 13 보조 · 12 꼬리표 · 11 아래 탭 이름 · 10 시각.
-   28 은 옛 큰 가격(S4 에서 지운다 — 새 코드에 쓰지 말 것).
    보조 글 회색은 글자 대비 4.5:1 을 넘는 #767678(--c-ink-3). 꺼진 위 탭 글 #929294(--c-off)는 18px 굵은 글에만. 연회색 #BCBDBF(--c-faint)는 선 · 꺼진 상태에만.
    어둠 전환: 기기 설정(prefers-color-scheme)을 따르되 html[data-theme] 가 있으면 그것이 이긴다. 새 이름은 어두운 두 벌(미디어 쿼리 · data-theme)에 모두 넣는다. */
 :root {
@@ -87,7 +86,6 @@
   --fs-20: 20px;
   --fs-22: 22px;
   --fs-26: 26px;
-  --fs-28: 28px;            /* 옛 큰 가격 — S4 에서 지운다 */
   --fs-38: 38px;
 
   --font-body: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", Roboto, Helvetica, Arial, sans-serif;

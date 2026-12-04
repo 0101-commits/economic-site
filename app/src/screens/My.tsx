@@ -161,7 +161,7 @@ function Holdings() {
       {/* 첫 블록 */}
       <Card>
         <p className="m-0 text-13 text-ink-2">총평가</p>
-        <p className="m-0 num text-28 font-bold leading-tight text-ink-1">{has ? fmtMoney(t.value, unit) : '—'}</p>
+        <p className="m-0 num text-26 font-bold leading-tight text-ink-1">{has ? fmtMoney(t.value, unit) : '—'}</p>
         <p className={`mt-1 mb-0 num text-15 ${DIR_TEXT[moneyDir(t.today.total, unit)]}`}>
           <span className="text-13 text-ink-2">오늘 </span>{has ? fmtMoneyChange(t.today.total, t.today.pct, unit) : '—'}
         </p>
