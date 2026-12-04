@@ -71,10 +71,11 @@ function InvestorBars({ today, unit }: { today: { foreign: number | null; inst: 
 /** 「더 보기」 상자: 옛 자산군 본문(목차 · 격자 패널)을 접어 둔다. open 이면(주소에 v · m 이 있는 옛 딥링크) 처음부터 펼친다. */
 function OldBody({ title, hint, open: init, children }: { title: string; hint: string; open?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(!!init)
+  // 펼치면 옛 본문의 구역(Panel = Card)이 화면 끝까지 차는 구역으로 main 에 바로 놓인다 — 한 번 더 Card 로 감싸면 -mx-5 · 위 띠가 겹쳐 위쪽 구역과 간격 · 여백이 어긋났다.
+  if (open) return <div className="flex flex-col gap-4 -mb-4">{children}</div>
   return (
     <Card title={title}>
-      {!open && <button type="button" onClick={() => setOpen(true)} className="w-full inline-flex items-center justify-center h-(--h-more) px-4 border-0 rounded-btn bg-band cursor-pointer text-17 font-medium text-ink-1 hover:bg-line">{hint}</button>}
-      {open && <div className="flex flex-col gap-4 -mx-5 px-0">{children}</div>}
+      <button type="button" onClick={() => setOpen(true)} className="w-full inline-flex items-center justify-center h-(--h-more) px-4 border-0 rounded-btn bg-band cursor-pointer text-17 font-medium text-ink-1 hover:bg-line">{hint}</button>
     </Card>
   )
 }

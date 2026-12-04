@@ -140,7 +140,7 @@ export default function CandleChart({ cs, calc, from, opts, decimals, label, yea
             {/* 최고 · 최저 — 그 봉 위 · 아래에 값. 오른쪽 절반이면 글자를 왼쪽으로 */}
             {ext && ([['최고', ext.hi, true], ['최저', ext.lo, false]] as const).map(([t, p, top]) => {
               const x = X(p.i - from), y = top ? Y(p.v) - 4 : Y(p.v) + 12
-              return <text key={t} x={x} y={Math.max(11, Math.min(padT + H1 + 4, y))} textAnchor={x > iw / 2 ? 'end' : 'start'} className="fill-ink-2 text-12 num">{t} {fmtNumber(p.v, decimals)}</text>
+              return <text key={t} x={x} y={Math.max(11, Math.min(padT + H1 + 4, y))} textAnchor={x > iw / 2 ? 'end' : 'start'} className="fill-ink-2 stroke-card text-12 num" {...HALO}>{t} {fmtNumber(p.v, decimals)}</text>
             })}
 
             {lows.map((k, j) => <LowPane key={k} kind={k} top={paneTop(j)} h={H2} iw={iw} from={from} vis={vis} calc={calc} X={X} sw={sw} decimals={decimals} />)}
@@ -155,6 +155,9 @@ export default function CandleChart({ cs, calc, from, opts, decimals, label, yea
     </div>
   )
 }
+
+/** 글자 둘레 흰 테두리 — 캔들 · 막대 위에 얹힌 글자(최고 · 최저, 보조지표 이름)가 겹쳐 안 읽히지 않게 */
+const HALO = { paintOrder: 'stroke', strokeWidth: 3, strokeLinejoin: 'round' } as const
 
 function LowPane({ kind, top, h, iw, from, vis, calc, X, sw, decimals }: {
   kind: Lower; top: number; h: number; iw: number; from: number; vis: Candle[]; calc: Calc; X: (i: number) => number; sw: number; decimals: number
@@ -197,7 +200,7 @@ function LowPane({ kind, top, h, iw, from, vis, calc, X, sw, decimals }: {
   return (
     <g>
       <line x1={0} x2={iw} y1={top - 4} y2={top - 4} className="stroke-line" />
-      <text x={2} y={top + 9} className="fill-ink-3 text-12">{LOW_NAME[kind]}{now && <tspan className="num fill-ink-2"> {now}</tspan>}</text>
+      <text x={2} y={top + 9} className="fill-ink-3 stroke-card text-12" {...HALO}>{LOW_NAME[kind]}{now && <tspan className="num fill-ink-2"> {now}</tspan>}</text>
       {body}
     </g>
   )
