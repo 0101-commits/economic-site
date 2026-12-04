@@ -77,7 +77,7 @@ jobs:
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .pytest_ok
-          key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}
+          key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}-nolive
 
       - name: Run tests
         if: steps.tests-ok.outputs.cache-hit != 'true'
@@ -85,7 +85,7 @@ jobs:
           KO_FONT_PATH: ~/kofonts
         run: |
           pip install pytest PyYAML yfinance
-          python -m pytest scripts/tests -q -x
+          python -m pytest scripts/tests -q -x -m "not live_data"
           git status --short
           git checkout -- .
           touch .pytest_ok
@@ -95,7 +95,7 @@ jobs:
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .pytest_ok
-          key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}
+          key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}-nolive
 
       - name: Alerts v2 — 사건 추출 · 발송
         env:
