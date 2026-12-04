@@ -61,12 +61,8 @@ def test_alert_judge_skips_partial_month_and_reference():
     from alerts_v2.context import provisional
     assert provisional({"kind": "1~10일 잠정"}) and provisional({"kind": "속보"}) and provisional({"kind": "장중"})
     import stat_jp
-    assert provisional(stat_jp.build_tokyo_node("類・品目,総合
-Group/Item,All items
-code,0001
-202501,100
-202601,102.8
-"))
+    csv_text = chr(10).join(["類・品目,総合", "Group/Item,All items", "code,0001", "202501,100", "202601,102.8"])
+    assert provisional(stat_jp.build_tokyo_node(csv_text))
     assert not provisional({"kind": "일별", "value": 1})
 
 
