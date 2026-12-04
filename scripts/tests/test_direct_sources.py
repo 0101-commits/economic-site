@@ -67,17 +67,16 @@ def test_customs_rejects_entities_and_no_key():
     assert ds.fetch_customs_exports("", "202611", "202611") is None
 
 
-def test_parse_customs_exports_month_with_year_inside():
-    """priodMon 이 「2026.11」처럼 연도를 품고 오면 period 가 2026-202611-01 이 되던 사고(2026-12-04)."""
-    xml = ("<response><header><resultCode>00</resultCode></header><body><items><item>"
-           "<priodYear>2026</priodYear><priodMon>2026.11</priodMon><priodDt>2026.11.01 ~ 2026.11.30</priodDt>"
-           "<itemUsdAmt00>121638556</itemUsdAmt00></item></items></body></response>")
-    c = ds.parse_customs_exports(xml)
-    assert (c["year"], c["month"]) == (2026, 11)
-    assert ds.merge_customs_exports({"value": 1, "period": "2026-10-01"}, c)["period"] == "2026-11-01"
+def test_customs_month_with_year_prefix():
+    """실응답 priodMon 이 「2026.11」 꼴이어도 월 11 로 읽는다(202611 월 → history 키 「2026-202611-01」 오염 방지)."""
+    x = ("<response><header><resultCode>00</resultCode></header><body><items><item><priodYear>2026</priodYear>"
+         "<priodMon>2026.11</priodMon><priodDt>2026.11.01 ~ 2026.11.20</priodDt><itemUsdAmt00>1,000</itemUsdAmt00></item></items></body></response>")
+    c = ds.parse_customs_exports(x)
+    assert c["year"] == 2026 and c["month"] == 11 and c["day_to"] == 20
 
 
-def test_merge_customs_exports_recovers_from_broken_period():
-    c = {"year": 2026, "month": 11, "day_to": 30, "total": 100.0, "items": []}
-    node = {"value": 5, "period": "2026-202611-01", "final_period": "2026-10-01", "history": {}}
-    assert ds.merge_customs_exports(node, c)["period"] == "2026-11-01"
+def test_customs_repairs_polluted_node():
+    bad = {"value": 1, "period": "2026-202611-01", "kind": "잠정", "final_period": "2026-10-01",
+           "history": {"2026-09-01": 5, "2026-10-01": 6, "2026-202611-01": 7}}
+    out = ds.merge_customs_exports(bad, {"year": 2026, "month": 11, "day_to": 20, "total": 9})
+    assert out["period"] == "2026-11-01" and "2026-202611-01" not in out["history"]

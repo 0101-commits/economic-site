@@ -166,7 +166,7 @@ SHORT = {
     "housing_starts_us": ("미국 주택착공", "미 주택착공"),
     "building_permits_us": ("미국 건축허가", "미 건축허가"),
     "cpi_jp": ("일본 소비자물가", "일본 CPI"),
-    "cpi_core_jp": ("일본 근원 CPI", "일본 근원 CPI"),
+    "cpi_core_jp": ("일본 근원 물가", "일본 근원"),
     "t10y2y_us": ("장단기 금리차", "장단기차"),
     "tga_us": ("재무부 일반계정", "TGA"),
     "broad_dollar": ("브로드 달러", "브로드 달러"),

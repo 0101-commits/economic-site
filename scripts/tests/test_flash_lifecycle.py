@@ -59,7 +59,8 @@ def test_alert_judges_never_read_intraday():                         # 규칙 6
 
 def test_alert_judge_skips_partial_month_and_reference():
     from alerts_v2.context import provisional
-    assert provisional({"kind": "1~10일 잠정"}) and provisional({"kind": "속보"}) and provisional({"kind": "장중"})
+    assert provisional({"kind": "1~10일 잠정"}) and provisional({"kind": "장중"})
+    assert not provisional({"kind": "속보"}) and not provisional({"kind": "잠정"})   # 공식 속보 · 월 전체 잠정은 알림에 쓴다
     import stat_jp
     csv_text = chr(10).join(["類・品目,総合", "Group/Item,All items", "code,0001", "202501,100", "202601,102.8"])
     assert provisional(stat_jp.build_tokyo_node(csv_text))
