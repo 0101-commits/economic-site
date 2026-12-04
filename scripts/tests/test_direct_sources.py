@@ -65,3 +65,19 @@ def test_customs_partial_and_full():
 def test_customs_rejects_entities_and_no_key():
     assert ds.parse_customs_exports("<!DOCTYPE x [<!ENTITY a 'b'>]><r/>") is None
     assert ds.fetch_customs_exports("", "202611", "202611") is None
+
+
+def test_parse_customs_exports_month_with_year_inside():
+    """priodMon 이 「2026.11」처럼 연도를 품고 오면 period 가 2026-202611-01 이 되던 사고(2026-12-04)."""
+    xml = ("<response><header><resultCode>00</resultCode></header><body><items><item>"
+           "<priodYear>2026</priodYear><priodMon>2026.11</priodMon><priodDt>2026.11.01 ~ 2026.11.30</priodDt>"
+           "<itemUsdAmt00>121638556</itemUsdAmt00></item></items></body></response>")
+    c = ds.parse_customs_exports(xml)
+    assert (c["year"], c["month"]) == (2026, 11)
+    assert ds.merge_customs_exports({"value": 1, "period": "2026-10-01"}, c)["period"] == "2026-11-01"
+
+
+def test_merge_customs_exports_recovers_from_broken_period():
+    c = {"year": 2026, "month": 11, "day_to": 30, "total": 100.0, "items": []}
+    node = {"value": 5, "period": "2026-202611-01", "final_period": "2026-10-01", "history": {}}
+    assert ds.merge_customs_exports(node, c)["period"] == "2026-11-01"

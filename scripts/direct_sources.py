@@ -201,7 +201,9 @@ def parse_customs_exports(xml_text):
     for it in root.iter("item"):
         y, m = (it.findtext("priodYear") or "").strip(), (it.findtext("priodMon") or "").strip()
         m = re.sub(r"\D", "", m)
-        if not (y.isdigit() and m.isdigit()):
+        if len(m) == 6 and m[:4] == y:       # priodMon 이 「2026.11」처럼 연도를 품고 온다 → 달만(2026-202611-01 사고, 2026-12-04)
+            m = m[4:]
+        if not (y.isdigit() and m.isdigit() and 1 <= int(m) <= 12):
             continue
         dt = it.findtext("priodDt") or ""
         days = [int(d) for d in re.findall(r"(?<!\d)(\d{1,2})(?!\d)", dt) if 1 <= int(d) <= 31]
@@ -234,7 +236,10 @@ def merge_customs_exports(node, c):
     if not node or not c:
         return node
     period = f"{c['year']:04d}-{c['month']:02d}-01"
-    if period <= str(node.get("period") or ""):
+    cur = str(node.get("period") or "")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", cur):    # 깨진 기간(2026-202611-01)이 새 값을 영영 막지 않게 직전 확정 기간으로
+        cur = str(node.get("final_period") or "")
+    if period <= cur:
         return node
     day_to = c.get("day_to")
     full = day_to is not None and day_to >= 28
