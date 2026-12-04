@@ -8,6 +8,7 @@ import { CYCLES, firstAfter, MA_DAYS, resample, returnSince, SPANS, spanCut, typ
 import { changeDir, fmtNumber, fmtPct, fmtShares } from '../../lib/format'
 import { INDEX_NAME, indexSymbol, stockSeries, type StockChart } from '../../lib/personal/quotes'
 import { useViewParam } from '../../lib/useViewParam'
+import { Maximize2 } from 'lucide-react'
 import { SegBar } from '../ui'
 import { useBox } from '../charts'
 import { Panel } from '../panels'
@@ -33,8 +34,12 @@ const TOOL = 'h-8 px-3 rounded-chip border-0 bg-ink-1/6 text-13 text-ink-2 hover
 /** 종가만 있는 응답 → 선 그리기용 봉(시가 = 고가 = 저가 = 종가). */
 const fromPts = (c: StockChart | null | undefined): Candle[] => (c?.pts ?? []).map(([d, v]) => ({ d, o: v, h: v, l: v, c: v, v: null }))
 
-export default function StockChartPanel({ id, name, kr, decimals, chart, className }: {
-  id: string; name: string; kr: boolean; decimals: number; chart: StockChart | null | undefined; className?: string
+/** 기간 알약 글: 라이브러리 이름 「3달」을 네이버 글 「3개월」로 */
+const PERIODS = SPANS.map(s => ({ ...s, label: s.label.replace('3달', '3개월') }))
+
+/** bare = 폰 종목 머리 아래에 상자 없이 붙인다(제목 · 칸 없음, 기간 알약 + 전체 화면 아이콘 한 줄). 선 · 막대 바꾸기, 보조지표는 전체 화면에 있다. */
+export default function StockChartPanel({ id, name, kr, decimals, chart, className, bare }: {
+  id: string; name: string; kr: boolean; decimals: number; chart: StockChart | null | undefined; className?: string; bare?: boolean
 }) {
   const [span, setSpan] = useViewParam<Span>('p', '1y', SPANS.map(s => s.key))
   const [fs, setFs] = useViewParam<'' | '1'>('fs', '', ['', '1'])
@@ -109,19 +114,24 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, classNa
     ? <CandleChart cs={cs} calc={calc} from={from} opts={opts} decimals={decimals} label={`${name} ${spanLabel}`} years={span === '5y'} height={height} />
     : <p className="m-0 h-[200px] flex items-center justify-center text-13 text-ink-3">{chart === undefined ? '불러오는 중' : '시세 흐름을 받지 못했어요'}</p>
 
-  return (
-    <Panel className={className} title="차트">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-        <SegBar label="기간" options={SPANS} value={span} onChange={setSpan} />
-        {cs.length >= 2 && tools(false)}
-      </div>
+  const inner = (
+    <>
       {note && <p className="m-0 mb-1 text-12 text-ink-3">{note}</p>}
-      {chartEl()}
-      {legend}
+      {bare && chartEl()}
+      {bare && legend}
+      <div className={`flex flex-wrap items-center justify-between gap-2 ${bare ? 'mt-3' : 'mb-2'}`}>
+        <SegBar label="기간" options={PERIODS} value={span} onChange={setSpan} kind="period" />
+        {cs.length >= 2 && (bare
+          ? <button type="button" onClick={() => setFs('1')} aria-label={`${name} 차트 전체 화면`} title="전체 화면"
+            className="size-10 -mr-2 inline-flex items-center justify-center border-0 bg-transparent text-ink-1 cursor-pointer"><Maximize2 size={22} aria-hidden /></button>
+          : tools(false))}
+      </div>
+      {!bare && chartEl()}
+      {!bare && legend}
 
       {/* 기간 수익률 — 종목 vs 같은 시장 지수(카카오페이). 앞 기간 마지막 종가 기준, 한쪽이라도 없으면 그 줄은 「—」 */}
       {cs.length >= 2 && (
-        <div className="fill-box mt-4 p-3">
+        <div className="fill-box mt-4 p-4">
           <p className="m-0 mb-1.5 text-13 font-bold text-ink-2">{spanLabel} 수익률</p>
           <dl className="m-0 grid grid-cols-2 gap-2">
             {([[name, ret], [INDEX_NAME[idxSym] ?? '지수', iret]] as const).map(([n, r]) => (
@@ -138,7 +148,7 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, classNa
       <FullChart open={fs === '1'} onClose={() => setFs('')} title={`${name} 차트`} foot={legend}
         head={<>
           <div className="flex flex-col gap-2 mb-2">
-            <SegBar label="기간" options={SPANS} value={span} onChange={setSpan} />
+            <SegBar label="기간" options={PERIODS} value={span} onChange={setSpan} kind="period" />
             <div className="flex flex-wrap items-center justify-between gap-2">
               {span !== '1w' && <SegBar label="주기" options={CYCLES} value={cyc} onChange={k => setPrefs({ ...prefs, cyc: k })} />}
               {tools(true)}
@@ -149,8 +159,9 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, classNa
         {h => chartEl(fullH(h, opts.low.length))}
       </FullChart>
       <IndicatorSheet open={sheet} opts={opts} now={now} onClose={() => setSheet(false)} onApply={o => setPrefs({ ...prefs, ma: o.ma, bb: o.bb, low: o.low })} />
-    </Panel>
+    </>
   )
+  return bare ? <div className={className}>{inner}</div> : <Panel className={className} title="차트">{inner}</Panel>
 }
 
 /** 전체 화면 차트 가격 칸 높이 — 차트 자리 높이 h 를 가격 칸 1 : 아래 칸 0.3 씩으로 나눈다(읽기 줄 두 줄 44 · 위 여백 14 · 날짜 줄 18 · 칸 사이 8 을 빼고). */

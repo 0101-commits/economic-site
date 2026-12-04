@@ -1,13 +1,15 @@
 // 종목 상세 /i/<코드> (C9 · 구조 개편 과제 2 · 3 · 판 2 과제 8 · 9) — 국내 6자리 · 미국 티커.
 // 머리: 「005930 · 코스피 · 거래대금 2위」 / 이름 · 별 / 지금 값 / 「▲4,000원 (1.72%)」 / 「어제보다 · 기준 시각 · 장 상태」(기준 시각은 여기 한 곳) / 52주 막대.
-// 폰: 위 탭 「차트 | 종목정보」(주소 t=info). 차트 = 캔들 · 이동평균 · 거래량 · 기간 수익률(StockChartPanel) + 알림.
-//     종목정보 = 왜 움직였나 · 투자 지표 · 공시 · 수급 · 메르 언급 · 뉴스 3 · 함께 볼 것.
+// 폰(네이버 짜임): 머리(코드 · 시장 / 이름 / 가격 / 등락 / 시각 · 장 상태, 오른쪽 위에 알림 종 + 별) → 차트(캔들 · 기간 알약 · 전체 화면) →
+//     밑줄 하위 탭 종합 · 뉴스 · 공시 · 수급 · 메르(주소 t = news · disc · flow · mer, 옛 t=chart · t=info 는 종합 — info 는 투자 지표로 내려간다).
+//     종합 = 왜 움직였나(AI 상자) · 시세 · 투자 지표 · 알림 · 공시 3 · 뉴스 3 · 함께 볼 것. 아래 고정 줄은 없다.
 // PC(네이버페이 짜임): 왼쪽 머리 카드 고정(머리 · 왜 움직였나 · 투자 지표 · 알림) / 가운데 큰 차트 + 아래 탭(공시 · 수급 · 메르 · 뉴스) + 함께 볼 것.
 // 이름 · 값은 묶음 행(lib/bundle.ts loadStocks)이 먼저, 없거나 일봉보다 오래면 일봉 끝값. 등락폭은 전일 종가(묶음 행 → 같은 날 일봉, lib/detail.ts headPrev)로만.
 // 묶음을 다시 읽으면(rev) 묶음 쪽 값만 다시 찾는다(일봉은 그대로).
 // 투자 지표 = 수집기 fundamentals.json(lib/fundamentals.ts — PER · PBR · 배당수익률 · 시가총액은 지금 값으로 계산). 이름을 누르면 용어 설명 시트(lib/glossary.ts).
 // (옛 D14 「캔들 · 보조지표 · 펀더멘털은 두지 않는다」는 판 2 사용자 결정으로 바뀌었다 — 2026-12-03)
 import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { BellPlus, ChevronRight, Star } from 'lucide-react'
 import { useIsPc } from '../../lib/useIsPc'
 import { loadBundle, loadHome, loadIndicator, loadRegistry, loadStocks, useBundleRev, type MarketState, type NewsBundle, type RegRow, type StripItem } from '../../lib/bundle'
 import { changeLine, headChange, headPrev, headVolume, isKrStock, merMentions, merNames, rankNeighbors, reasonOf, type Post, type Reason, type StockRow } from '../../lib/detail'
@@ -20,11 +22,13 @@ import { fundaBasis, fundaRow, invMetrics, type Funda } from '../../lib/fundamen
 import { watchArticles } from '../../lib/newsView'
 import { useViewParam } from '../../lib/useViewParam'
 import { range52Ohlc } from '../../lib/ta'
-import { AsOfBadge, NumBlock, Pill, TopTabs, asOfText } from '../ui'
+import { AiBox, AsOfBadge, Card, KeyValueGrid, LiveDot, NumBlock, TopTabs, asOfText } from '../ui'
 import { DivergingBars, Range52 } from '../charts'
 import { Panel, WatchStar } from '../panels'
 import { BellPanel, Related } from './parts'
 import { BTN2 } from '../personal/bits'
+import { BellSheet } from '../personal/BellSheet'
+import { StockAlertSheet } from '../personal/StockAlertSheet'
 import { NewsFeed } from '../news/NewsFeed'
 import StockChartPanel from './StockChartPanel'
 import { GlossSheet } from './Gloss'
@@ -63,7 +67,8 @@ export default function StockDetail({ id }: { id: string }) {
   const [mer, setMer] = useState<'idle' | 'want' | 'fail'>('idle')
   const [funda, setFunda] = useState<Funda | null>(null)
   const [news, setNews] = useState<NewsBundle | null>(null)
-  const [tab, setTab] = useViewParam<'chart' | 'info'>('t', 'chart', ['chart', 'info'])
+  const [tab, setTab] = useViewParam<Tab>('t', 'chart', ['chart', 'info', 'news', 'disc', 'flow', 'mer'])
+  const [sheet, setSheet] = useState<'' | 'stock' | 'raw'>('')
   const [lower, setLower] = useState<Lower | ''>('')
   const [gloss, setGloss] = useState<string | null>(null)
   const pc = useIsPc()
@@ -120,6 +125,12 @@ export default function StockDetail({ id }: { id: string }) {
     return () => { live = false }
   }, [mer, posts])
 
+  // 옛 주소 t=info: 종합을 켠 채 투자 지표 구역으로 내린다(머리 밑으로 숨지 않게 scroll-mt)
+  const ready = !!info
+  useEffect(() => {
+    if (tab === 'info' && ready && !pc) requestAnimationFrame(() => document.getElementById('stock-invest')?.scrollIntoView({ block: 'start' }))
+  }, [tab, ready, pc])
+
   const row = info?.row
   const name = row?.name ?? (kr ? id : chart?.name ?? id)
   const mentions = useMemo(() => (posts ? merMentions(posts, merNames(kr, id, kr ? row?.name : row?.name ?? chart?.name, row?.short)) : []), [posts, kr, row, chart?.name, id])
@@ -153,7 +164,6 @@ export default function StockDetail({ id }: { id: string }) {
   const fhold = f?.investor.length && fi >= 0 ? (f.investor[f.investor.length - 1][fi] as number | null) : null
   const metrics = invMetrics(fRow, price, kr, fhold)
   const fNow = Object.fromEntries(metrics.map(m => [m.id, m.value]))
-  const arts = watchArticles(news, [id]).slice(0, 3)
 
   const head = (
     <header className="flex flex-col gap-1">
@@ -194,6 +204,20 @@ export default function StockDetail({ id }: { id: string }) {
       </ul>
     </Panel>
   )
+  /* 폰: 왜 움직였나 = AI 상자(근거 칩은 아래에 그대로) */
+  const whyBox = why && (
+    <div className="max-pc:-mx-5 max-pc:px-(--pad-x) pt-4 pb-4 bg-card">
+      <AiBox label="왜 움직였나" time={<>추정{why.hm && <> <span className="num">{why.hm}</span></>}</>}>{why.line}</AiBox>
+      {why.refs.length > 0 && (
+        <ul aria-label="근거" className="m-0 mt-2 p-0 list-none flex flex-wrap gap-1.5">
+          {why.refs.map((r, i) => {
+            const body = <>{r.kind && <span className="shrink-0 whitespace-nowrap text-ink-3">{r.kind}</span>}{r.label}</>
+            return <li key={i}>{r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer" className={`${CHIP} no-underline hover:text-ink-1`}>{body}</a> : <span className={CHIP}>{body}</span>}</li>
+          })}
+        </ul>
+      )}
+    </div>
+  )
   /* D7: 수급 · 왜 움직였나 자료가 둘 다 이 종목에 없으면 한 줄로 알린다(칸을 말없이 숨기지 않는다) */
   const noData = !why && !(f && f.investor.length > 0) && (
     <p className="m-0 text-13 text-ink-3">수집 대상이 아닌 종목입니다 — 시세 · 차트 · 알림은 그대로 됩니다</p>
@@ -203,41 +227,54 @@ export default function StockDetail({ id }: { id: string }) {
   const fundPanel = (
     <Panel title="투자 지표" source={fundaBasis(fRow, kr) ?? undefined}>
       {metrics.length ? (
-        <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2">
-          {metrics.map(m => (
-            <div key={m.id} className="min-w-0 flex items-baseline justify-between gap-2">
-              <dt><button type="button" onClick={() => setGloss(m.id)} className="p-0 border-0 bg-transparent cursor-pointer text-13 text-ink-3 underline decoration-faint underline-offset-4 hover:text-ink-1">{m.label}</button></dt>
-              <dd className="m-0 num text-15 text-ink-1 text-right">{m.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : <p className="m-0 text-13 text-ink-3">{funda === null ? '투자 지표를 불러오는 중이에요' : '아직 투자 지표를 모으지 않은 종목이에요. 시가총액 · 거래대금 상위 종목부터 모아요.'}</p>}
+        <KeyValueGrid label="투자 지표" rows={metrics.map(m => ({
+          key: m.id,
+          label: <button type="button" onClick={() => setGloss(m.id)} className="p-0 border-0 bg-transparent cursor-pointer text-14 text-ink-3 underline decoration-faint underline-offset-4 hover:text-ink-1">{m.label}</button>,
+          value: m.value,
+        }))} />
+      ) : <p className="m-0 text-13 text-ink-3">{funda === null ? '투자 지표를 불러오는 중이에요' : '아직 투자 지표를 모으지 않은 종목이에요. 시가총액, 거래대금 상위 종목부터 모아요.'}</p>}
+    </Panel>
+  )
+
+  /* 시세 — 머리 줄 꾸밈(거래대금 순위 · 거래대금 · 거래량)과 52주 고저를 2열 정보 칸으로 */
+  const priceRows = [
+    ...(info.rank != null ? [{ key: 'rank', label: '거래대금 순위', value: <><span className="num">{info.rank}</span>위</> }] : []),
+    { key: 'amt', label: '거래대금', value: amt != null ? (amt >= 1e12 ? `${fmtNumber(amt / 1e12, 2)}조` : `${fmtNumber(amt / 1e8, 0)}억`) : '—' },
+    { key: 'vol', label: '거래량', value: vol ? fmtShares(vol.value) : '—' },
+    ...(r52 ? [{ key: 'hi', label: '52주 최고', value: fmtNumber(r52.high, decimals) }, { key: 'lo', label: '52주 최저', value: fmtNumber(r52.low, decimals) }] : []),
+  ]
+  const priceInfo = (
+    <Panel title="시세">
+      <KeyValueGrid label="시세" rows={priceRows} />
+      {r52 && <div className="mt-3"><Range52 low={r52.low} high={r52.high} value={price} decimals={decimals} /></div>}
     </Panel>
   )
 
   const bell = <BellPanel id={id} name={name} what="이 종목이" cur={price} unit={kr ? '원' : '달러'} />
 
-  const eventsPanel = info.events.length > 0 && (
-    <Panel title="이 종목 공시" source="OpenDART" asOf={info.eventsAt?.asOf} state={info.eventsAt?.state}>
+  const eventsAll = info.events.length > 0
+  const eventsListOf = (limit?: number) => (
       <ul className="m-0 p-0 list-none">
-        {info.events.map((e, i) => (
-          <li key={`${e.rcpNo ?? e.date}-${i}`} className="py-1.5 border-b border-line last:border-b-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-13">
-              <Pill tone="o">{CORP_KIND[e.kind ?? ''] ?? '공시'}</Pill>
-              <span className="num text-13 text-ink-3">{shortDate(e.date)}</span>
-              {e.title && <span className="text-ink-1">{e.title}</span>}
-            </div>
-            {(e.detail || e.rcpNo) && (
+        {info.events.slice(0, limit).map((e, i) => (
+          <li key={`${e.rcpNo ?? e.date}-${i}`} className="flex items-start gap-3 py-3 border-b border-line last:border-b-0">
+            <span className="shrink-0 mt-0.5 inline-flex items-center h-6 px-2 rounded-badge bg-band text-12 font-semibold text-ink-2">{CORP_KIND[e.kind ?? ''] ?? '공시'}</span>
+            <div className="min-w-0 flex-1">
+              <p className="m-0 text-16 font-medium leading-[22px] text-ink-1 [overflow-wrap:anywhere]">{e.title ?? e.detail ?? '공시'}</p>
               <p className="m-0 mt-0.5 text-13 text-ink-3 [overflow-wrap:anywhere]">
-                {e.detail}{e.detail && e.rcpNo ? ' · ' : ''}
-                {e.rcpNo && <a href={dartUrl(e.rcpNo)} target="_blank" rel="noopener noreferrer" className="text-ink-2 hover:text-ink-1">원문</a>}
+                <span className="num">{shortDate(e.date)}</span>{e.title && e.detail ? `, ${e.detail}` : ''}
+                {e.rcpNo && <>{', '}<a href={dartUrl(e.rcpNo)} target="_blank" rel="noopener noreferrer" className="text-ink-2 hover:text-ink-1">원문</a></>}
               </p>
-            )}
+            </div>
           </li>
         ))}
       </ul>
+  )
+  const eventsEl = (limit?: number) => (
+    <Panel title="이 종목 공시" source="OpenDART" asOf={info.eventsAt?.asOf} state={info.eventsAt?.state}>
+      {eventsListOf(limit)}
     </Panel>
   )
+  const eventsPanel = eventsAll && eventsEl()
 
   const flowPanel = f && f.investor.length > 0 && (
     <Panel title="수급" unit={`주 · 최근 ${f.investor.length}거래일 합`} asOf={flowLast} state={info.flowState}>
@@ -280,25 +317,80 @@ export default function StockDetail({ id }: { id: string }) {
     </Panel>
   )
 
-  /* 뉴스 3 — 수집기가 이 종목 이름을 단 기사(종목별 기사 + 칩이 이 종목인 주제 기사) */
-  const newsPanel = (
+  /* 뉴스 — 수집기가 이 종목 이름을 단 기사(종목별 기사 + 칩이 이 종목인 주제 기사). 종합은 3건, 뉴스 탭은 전부 */
+  const newsAll = watchArticles(news, [id])
+  const newsEl = (limit: number) => (
     <Panel title="뉴스">
-      {arts.length ? <NewsFeed items={arts} names={news?.names} name={`${name} 뉴스`} more={false} />
+      {newsAll.length ? <NewsFeed items={newsAll.slice(0, limit)} names={news?.names} name={`${name} 뉴스`} more={false} />
         : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없어요' : '뉴스를 불러오는 중이에요'}</p>}
     </Panel>
   )
+  const newsPanel = newsEl(3)
 
   const related = <Related title="함께 볼 것" items={info.related} cmp="" onCmp={() => {}} canOverlay={false} />
+  const chartBare = <StockChartPanel id={id} name={name} kr={kr} decimals={decimals} chart={chart} bare />
   const chartPanel = <StockChartPanel id={id} name={name} kr={kr} decimals={decimals} chart={chart} />
   const glossSheet = <GlossSheet id={gloss} onClose={() => setGloss(null)} now={fNow} />
 
   if (!pc) {
+    const more = (to: Tab, label: string) => (
+      <button type="button" onClick={() => setTab(to)}
+        className="w-full inline-flex items-center justify-center gap-1 h-(--h-more) mt-2 px-4 border-0 rounded-btn bg-band cursor-pointer text-17 font-medium text-ink-1 hover:bg-line">
+        {label}<ChevronRight size={18} aria-hidden className="text-ink-3" />
+      </button>
+    )
+    const nothing = (text: string) => <Panel title="안내" className="max-pc:border-t-0"><p className="m-0 text-13 text-ink-3">{text}</p></Panel>
+    const sub: Tab = tab === 'info' ? 'chart' : tab
+    const body = sub === 'chart' ? (
+      <>
+        {whyBox}{noData}{priceInfo}
+        <div id="stock-invest" className="scroll-mt-[calc(var(--sticky-top)+46px)]">{fundPanel}</div>
+        {bell}
+        {eventsAll && <Panel title="이 종목 공시" source="OpenDART" asOf={info.eventsAt?.asOf} state={info.eventsAt?.state}>
+          {eventsListOf(3)}{more('disc', '공시 더보기')}
+        </Panel>}
+        <Panel title="뉴스">
+          {newsAll.length ? <NewsFeed items={newsAll.slice(0, 3)} names={news?.names} name={`${name} 뉴스`} more={false} />
+            : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없어요' : '뉴스를 불러오는 중이에요'}</p>}
+          {newsAll.length > 3 && more('news', '뉴스 더보기')}
+        </Panel>
+        {related}
+      </>
+    ) : sub === 'news' ? <div className="max-pc:[&>section]:border-t-0">{newsEl(30)}</div>
+      : sub === 'disc' ? (eventsAll ? <div className="max-pc:[&>section]:border-t-0">{eventsEl()}</div> : nothing('이 종목은 모아 둔 공시가 아직 없어요'))
+        : sub === 'flow' ? (flowPanel ? <div className="max-pc:[&>section]:border-t-0">{flowPanel}</div> : nothing('이 종목은 수급을 모으지 않아요'))
+          : <div className="max-pc:[&>section]:border-t-0">{merPanel}</div>
+    const up = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
     return (
-      <div className="flex flex-col gap-4">
-        {head}
-        <TopTabs label="종목 화면" options={TABS} value={tab} onChange={setTab} />
-        {tab === 'chart' ? <>{chartPanel}{bell}</> : <>{whyPanel}{noData}{fundPanel}{eventsPanel}{flowPanel}{merPanel}{newsPanel}{related}</>}
+      <div className="flex flex-col">
+        <Card top className="max-pc:pt-4">
+          <header>
+            <div className="flex items-start gap-2">
+              <div className="min-w-0 flex-1">
+                <p className="m-0 text-12 leading-[18px] text-ink-2"><span className="num">{id}</span> {market}</p>
+                <h1 className="m-0 mt-0.5 text-20 leading-[26px] tracking-[-0.5px] font-bold text-ink-1 [overflow-wrap:anywhere]">{name}</h1>
+              </div>
+              <button type="button" onClick={() => setSheet('stock')} aria-label={`${name} 알림 설정`} title="알림 설정"
+                className="size-10 -mt-1 shrink-0 inline-flex items-center justify-center border-0 bg-transparent text-ink-1 cursor-pointer"><BellPlus size={24} aria-hidden /></button>
+              <button type="button" onClick={() => watch.toggle(id)} aria-pressed={watch.has(id)} aria-label={`${name} 관심 ${watch.has(id) ? '빼기' : '담기'}`}
+                className="size-10 -mt-1 -mr-2 shrink-0 inline-flex items-center justify-center border-0 bg-transparent text-ink-1 cursor-pointer"><Star size={24} aria-hidden fill={watch.has(id) ? 'currentColor' : 'none'} /></button>
+            </div>
+            <div className="mt-1"><NumBlock value={price} decimals={decimals} size="L" unit={kr ? '원' : undefined} /></div>
+            {price != null && <p className={`m-0 mt-0.5 num text-16 font-medium leading-[22px] ${up}`}>{changeLine(chg, pct, decimals, kr ? '원' : '달러')}</p>}
+            <p className="m-0 mt-2 flex flex-wrap items-center gap-x-1.5 text-12 leading-[18px] text-ink-3">
+              {basis?.asOf && <AsOfBadge {...basis} size={12} />}
+              {info.mkLabel && <span className="inline-flex items-center gap-1"><LiveDot on={info.mkLabel.includes('중') || info.mkLabel.includes('정규')} />{info.mkLabel}</span>}
+            </p>
+          </header>
+          <div className="mt-4">{chartBare}</div>
+        </Card>
+        <div className="sticky top-(--sticky-top) z-10 bg-card max-pc:-mx-5 max-pc:px-(--pad-x)">
+          <TopTabs label="종목 화면" options={SUBTABS} value={sub} onChange={setTab} />
+        </div>
+        {body}
         {glossSheet}
+        <StockAlertSheet open={sheet === 'stock'} onClose={() => setSheet(o => (o === 'stock' ? '' : o))} onRaw={() => setSheet('raw')} id={id} name={name} cur={price} kr={kr} />
+        <BellSheet open={sheet === 'raw'} onClose={() => setSheet(o => (o === 'raw' ? '' : o))} id={id} label={name} cur={price} unit={kr ? '원' : '달러'} />
       </div>
     )
   }
@@ -330,5 +422,6 @@ export default function StockDetail({ id }: { id: string }) {
   )
 }
 
-const TABS = [{ key: 'chart', label: '차트' }, { key: 'info', label: '종목정보' }] as const
+type Tab = 'chart' | 'info' | 'news' | 'disc' | 'flow' | 'mer'
+const SUBTABS: readonly { key: Tab; label: string }[] = [{ key: 'chart', label: '종합' }, { key: 'news', label: '뉴스' }, { key: 'disc', label: '공시' }, { key: 'flow', label: '수급' }, { key: 'mer', label: '메르' }]
 type Lower = 'events' | 'flows' | 'mer' | 'news'

@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { loadBundle } from '../../lib/bundle'
 import { BottomSheet, SegBar } from '../ui'
-import { BTN, Field, INPUT, LV, Row, Switch } from './bits'
+import { Field, INPUT, LV, Row, Switch } from './bits'
 import { levelChoices, savedNote, sheetEvents, tierCounts, tiersFor, yearCounts, type Dict } from '../../lib/alerts/v2'
 import { loadDaily } from '../../lib/alerts/daily'
 import { repeatNote } from '../../lib/personal/alertStatus'
@@ -116,8 +116,8 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
       </Row>
       <Switch on={ring} onChange={setRing} label="폰 알림으로 받기(끄면 알림 기록에만 남음)" />
       {had && <p className="m-0 text-13 text-ink-3">이 알림의 조건이 이미 있어 저장하면 그것을 바꿉니다.</p>}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <button type="submit" className={BTN}>조건 저장</button>
+      <div className="flex flex-col gap-2">
+        <button type="submit" className="w-full h-(--h-more) rounded-btn border-0 bg-accent text-on-accent text-17 font-bold cursor-pointer">조건 저장</button>
         <span role="alert" className="text-13 text-warn">{err}</span>
         {!err && note && <span role="status" className="text-13 text-ink-2">{note}</span>}
       </div>
