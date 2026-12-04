@@ -177,7 +177,7 @@ export default function StockDetail({ id }: { id: string }) {
   )
   /* D7: 수급 · 왜 움직였나 자료가 둘 다 이 종목에 없으면 한 줄로 알린다(칸을 말없이 숨기지 않는다) */
   const noData = !why && !(f && f.investor.length > 0) && (
-    <p className="m-0 text-13 text-ink-3">수집 대상이 아닌 종목입니다 — 시세 · 차트 · 알림은 그대로 됩니다</p>
+    <p className="m-0 text-13 text-ink-3">「왜 움직였나」를 아직 모으지 않은 종목이에요. 시세, 차트, 수급, 알림은 그대로 돼요</p>
   )
 
   /* 투자 지표 — 이름을 누르면 뜻 · 쉬운 풀이 · 지금 값 시트. 행이 없으면 「아직 모으지 않은 종목」 한 줄 */
