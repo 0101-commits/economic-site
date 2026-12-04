@@ -30,6 +30,10 @@ import fetch_climate
 import climate_impact
 import data_sla
 import intl_sources
+import direct_sources
+import flash_lifecycle
+import opinet_dubai
+import stat_jp
 import toss_api
 import twelvedata
 
@@ -103,6 +107,16 @@ class _HostBreaker:
     def status_snapshot(self):
         return {h: dict(st) for h, st in self.stats.items()}
 
+    def note(self, host, ok, err=None):
+        """이 모듈의 requests.* 를 거치지 않는 호출(yfinance 등)을 자료원 집계에 센다(2026-12-04 점검 2단계)."""
+        st = self.stats.setdefault(host, {"calls": 0, "fails": 0, "lastError": None, "lastOkAt": None})
+        st["calls"] += 1
+        if ok:
+            st["lastOkAt"] = datetime.now(KST).isoformat(timespec="seconds")
+        else:
+            st["fails"] += 1
+            st["lastError"] = _scrub_err(err) if err else "빈 응답"
+
     def get(self, url, *a, **kw):
         return self._call(_requests.get, url, *a, **kw)
 
@@ -162,7 +176,7 @@ RONE_NATIONWIDE_CLS = "500001"
 # 통계설명(getMeta)·자료등록(userStatsId 필수) 전용이라 자료 조회에 쓰면 안 된다(2026-10-01).
 KOSIS_BASE   = "https://kosis.kr/openapi/statisticsData.do"
 KOSIS_PARAM_BASE = "https://kosis.kr/openapi/Param/statisticsParameterData.do"
-DATA_GO_KR_BASE = "http://apis.data.go.kr"
+DATA_GO_KR_BASE = "https://apis.data.go.kr"
 # 수출입은행 OpenAPI 는 oapi 하위 도메인으로 이전했다 — 옛 www 주소는 2026-04-30 종료.
 EXIM_BASE       = "https://oapi.koreaexim.go.kr/site/program/financial/exchangeJSON"
 BOE_IADB_BASE     = "https://www.bankofengland.co.uk/boeapps/database/_iadb-fromshowcolumns.asp"
@@ -2166,7 +2180,7 @@ def fetch_fred_economic_indicators():
         # 미국 GDP '성장률' — BEA 헤드라인(실질, 전기비 연율 SAAR). 캘린더용.
         # gdp_us(명목 수준)의 단순 전기비%는 발표치(예: +1.6%)와 다르므로 별도 시리즈 사용.
         "gdp_growth_us":("A191RL1Q225SBEA", "미국 실질GDP 성장률 (전기비 연율, BEA)"),
-        "hy_spread":   ("BAMLH0A0HYM2",    "HY 크레딧 스프레드"),
+        "hy_spread":   ("BAMLH0A0HYM2",    "하이일드 스프레드"),
         "us10y":       ("GS10",            "미국 10년 국채"),
         "us2y":        ("GS2",             "미국 2년 국채"),
         # ⚠ DXY 는 FRED 에 없음. 아래는 Broad Dollar Index (참고용, 1월 2006=100 베이스).
@@ -2699,6 +2713,32 @@ def _kr_session_date(now=None):
     return market_dates.session_date("KR", now)
 
 
+def _kr_last_traded_day(now=None):
+    """화면 문구용 「마지막 거래일」(YYYY-MM-DD) — 한국 장이 아직 안 열린 영업일 09:00 전이면 오늘이 아니라 직전 영업일
+    (결정 2: 그 시장의 거래일). 가드용 _kr_session_date 는 건드리지 않는다."""
+    now = now or datetime.now(KST)
+    day = _kr_session_date(now)
+    if day == now.strftime("%Y-%m-%d") and now.hour < 9:
+        cal = (_toss_snapshot() or {}).get("marketCalendarKr") or {}
+        prev = (cal.get("previousBusinessDay") or {}).get("date") if (cal.get("today") or {}).get("date") == day else None
+        if prev and prev < day:
+            return prev
+        d = now - timedelta(days=1)
+        while d.weekday() >= 5:
+            d -= timedelta(days=1)
+        return d.strftime("%Y-%m-%d")
+    return day
+
+
+def _md_ko(iso):
+    """'2026-12-03' → '12/3'. 못 읽으면 그대로."""
+    try:
+        d = datetime.strptime(str(iso)[:10], "%Y-%m-%d")
+    except ValueError:
+        return str(iso)
+    return f"{d.month}/{d.day}"
+
+
 # 스냅샷 신선도가 곧 토스 연결상태다 — 수집기 PC 가 꺼져 있으면 파일이 늙는다.
 # LIVE 2시간은 수집기 스케줄(평일 09~20시 매시)보다 한 텀 넉넉하게 잡은 값이고,
 # STALE 96시간은 국고채 가드(_toss_snapshot(max_age_hours=96))와 맞춘 것이다.
@@ -2763,7 +2803,7 @@ def toss_connection_status(sources=None, now=None):
         # 휴장일·장외에는 PC 가 멀쩡히 돌아도 스냅샷이 늙는다 — 이것을 'PC 미가동'으로
         # 부르던 것이 2026-09-24 추석 오진이다(수집기 로그는 15분마다 exit 0).
         state = "IDLE"
-        reason = f"휴장·장외 — 마지막 거래일 {_kr_session_date(now)} 기준 값 유지"
+        reason = f"휴장·장외 — 마지막 거래일 {_md_ko(_kr_last_traded_day(now))} 기준 값 유지"
     elif age_min <= _TOSS_STALE_MAX_H * 60:
         state, reason = "STALE", "수집기 PC 미가동 — 신선도 가드를 통과한 항목만 사용"
     else:
@@ -3636,6 +3676,8 @@ def fetch_real_pmi_scrape():
         if age > 45:
             continue
         out[cc] = {
+            **({"preserved_reason": "cache", "cachedAt": ent["scrapedAt"]}
+               if _hours_since(ent.get("scrapedAt") or "") >= 20.0 else {}),   # 캐시 이어 씀(최대 45일) 표식
             "value":   ent["value"],
             "period":  ent.get("period"),
             "desc":    "제조업 PMI (S&P Global / au Jibun Bank)",
@@ -4097,6 +4139,18 @@ def fetch_ecos_economic_indicators():
         log(f"[ECOS] 수출액(통관): {node['value'] / 1e8:.1f}억달러 ({node['period']}) +{len(node['history'])}점")
     else:
         log("[ECOS] 수출액(901Y118) 미수집 — 직전 값 유지")
+
+    # 외환보유액(금 제외 아님 — 합계 항목 99, 천달러) — 한은 732Y001 이 FRED(IMF IFS 중계)보다 2개월 빠르다(2026-12-04: 11월말분 발표일에 반영).
+    # 화면이 FRED 모양(백만USD · 'YYYY-MM-01')을 읽으므로 천달러 ÷ 1,000 으로 바꿔 싣는다. 실패하면 FRED 노드가 남는다.
+    r = _ecos_latest("732Y001", "99", "M", "한국 외환보유액 (한국은행 732Y001, 백만USD)", "732Y001/99")
+    if r and r.get("value"):
+        mk = lambda t: f"{str(t)[:4]}-{str(t)[4:6]}-01"
+        result["fx_reserves_kr"] = {"value": r["value"] / 1000, "period": mk(r["period"]), "desc": r["desc"],
+                                    "source": r["source"], "unit": "백만USD",
+                                    "history": {mk(t): v / 1000 for t, v in r["history"].items()}}
+        log(f"[ECOS] 외환보유액: {r['value'] / 1e5:.1f}억달러 ({r['period']})")
+    else:
+        log("[ECOS] 외환보유액(732Y001) 미수집 — FRED 값 유지")
 
     # ─── 부동산 (KR) ──────────────────────────────────────────
     # 주담대 평균금리 - 121Y006 (예금은행 가중평균금리), item: 종류별 코드
@@ -6681,6 +6735,7 @@ def fetch_yf(symbol):
         if price is None:
             hist = ticker.history(period="5d", interval="1d")
             if hist.empty or len(hist) < 1:
+                requests.note("query1.finance.yahoo.com", False)
                 return None
             price = float(hist['Close'].iloc[-1])
             prev  = float(hist['Close'].iloc[-2]) if len(hist) >= 2 else price
@@ -6688,12 +6743,14 @@ def fetch_yf(symbol):
             change_pct = round((price - prev) / prev * 100, 2)
         else:
             change_pct = 0.0
+        requests.note("query1.finance.yahoo.com", True)
         out = {"price": round(float(price), 2), "change": change_pct}
         src_at = _yf_src_at(ticker)                    # 소스 시각(srcAt) — 번들이 「실시간」 판정에 쓴다. 모르면 칸을 싣지 않는다
         if src_at:
             out["srcAt"] = src_at
         return out
     except Exception as e:
+        requests.note("query1.finance.yahoo.com", False, e)
         log(f"[yfinance] {symbol} 오류: {e}")
         return None
 
@@ -7896,7 +7953,7 @@ def build_data():
         else:
             prev_fr = (prev.get("freight") or {}) if isinstance(prev, dict) else {}
             if prev_fr.get("items"):
-                data["freight"] = prev_fr
+                data["freight"] = _mark_preserved(prev_fr)     # 이어 씀 표식(점검 7단계) — 판정표가 「이어 씀(n시간)」으로 보인다
                 log(f"[운임] 신규 수집 실패 — 직전 빌드 보존({len(prev_fr['items'])}건)")
             else:
                 log("[운임] 미수집 — freight 비움 (프론트 '수집 중' + 네이버 링크)")
@@ -7914,7 +7971,7 @@ def build_data():
         else:
             prev_lme = (prev.get("lmeInventory") or {}) if isinstance(prev, dict) else {}
             if prev_lme.get("data"):
-                data["lmeInventory"] = prev_lme
+                data["lmeInventory"] = _mark_preserved(prev_lme)
                 log("[LME] 신규 수집 실패 — 직전 빌드 보존")
             else:
                 log("[LME] 미수집 — 프론트는 정적 스냅샷 표시")
@@ -8095,7 +8152,8 @@ def build_data():
                 data["economicIndicators"]["us"]["dxy_idx"] = {
                     "value":  round(dxy_quote["price"], 2),
                     "change": dxy_quote.get("change", 0),
-                    "period": datetime.now(KST).strftime("%Y-%m-%d"),
+                    # 기간 = 시계열 마지막 날(없을 때만 수집일) — 수집일로 적으면 야후가 멈춰도 판정표가 늘 신선했다
+                    "period": (max(history_map) if history_map else datetime.now(KST).strftime("%Y-%m-%d")),
                     "desc":   "달러 인덱스 (DXY, ICE 1973=100)",
                     "source": "yfinance DX-Y.NYB",
                     "history": history_map,
@@ -8253,7 +8311,30 @@ def build_data():
         log("[FRED] API 키 없음 — 미국 지표 건너뜀")
 
     # 일본 CPI — 무인증 소스라 FRED 키 게이트 밖에 둔다. 실패하면 preserve-deep 이 직전 값을 되살린다.
-    _cpi_jp = fetch_dbnomics_cpi_jp() if "intl" in _macro else None
+    # 일본 물가·실업률 — 통계국 공식 파일(무키)이 1순위, 실패하면 DBnomics(총무성 2020 기준 계열 — 2025 기준 개편 전 값이라 0.2%p 높다).
+    _cpi_jp = None
+    if "intl" in _macro:
+        try:
+            _sj = stat_jp.fetch_cpi_jp(log=log)
+        except Exception as _e:
+            _sj = None
+            log(f"[stat_jp] 물가 실패: {_e}")
+        if _sj:
+            _cpi_jp = _sj["all"]
+            data["economicIndicators"].setdefault("jp", {})["cpi_core_jp"] = _sj["core"]
+            _tk = stat_jp.fetch_cpi_tokyo(log=log)
+            if _tk:
+                data["economicIndicators"].setdefault("jp", {})["cpi_tokyo_jp"] = _tk
+        else:
+            _cpi_jp = fetch_dbnomics_cpi_jp()
+        try:
+            _ur = stat_jp.fetch_unemployment_jp(log=log)
+            if _ur:
+                _old = (data["economicIndicators"].get("jp") or {}).get("unemployment_jp") or {}
+                if str(_ur["period"]) >= str(_old.get("period") or ""):
+                    data["economicIndicators"].setdefault("jp", {})["unemployment_jp"] = _ur
+        except Exception as _e:
+            log(f"[stat_jp] 실업률 실패(DBnomics 값 유지): {_e}")
     if _cpi_jp:
         data["economicIndicators"].setdefault("jp", {})["cpi_jp"] = _cpi_jp
 
@@ -8379,6 +8460,13 @@ def build_data():
                 "cadence": "monthly",
             }
             log(f"[YC-jp] 일본 10Y={_jp_cur[_YC_TERMS.index('10Y')]} (월별 폴백)")
+
+    # ── 직접 원천(3·5단계): Eurostat HICP · 일별 금리 카드 · EFFR · TGA · 관세청 수출 ──
+    # ECOS 수출 노드(exports_kr)가 채워진 뒤에 얹어야 한다(관세청 잠정은 확정 노드 위에 얹힌다).
+    try:
+        direct_sources.apply_all(data, prev, _macro, log=log, service_key=DATA_GO_KR_API_KEY)
+    except Exception as _e:
+        log(f"[직접원천] 오류(기존 값 유지): {_e}")
 
     # ── R-ONE 부동산 지표 (한국부동산원) ─────────────────────
     # R-ONE 우선 → 실패/키없음이면 ECOS KB 시리즈로 폴백 (사용자 화면 비지 않도록)
@@ -8731,6 +8819,18 @@ def build_data():
     if FRED_API_KEY:
         try:
             dub, dub_hist = fetch_dubai_crude()
+            # 오피넷 일별(비공식 페이지, 키 없음) — 두바이-브렌트 15$ 가드를 통과한 값만. 월평균(FRED)은 차트 보조 줄로 남긴다.
+            try:
+                _op = opinet_dubai.fetch_opinet_dubai()
+            except Exception as _e:
+                _op = None
+                log(f"[오피넷] 두바이유 실패: {_e}")
+            if _op and dub and abs(_op["price"] - dub["price"]) <= dub["price"] * 0.5:   # 범위 가드: 월평균과 50% 넘게 벌어지면 거부
+                dub_hist = (dub_hist or []) + [h for h in _op["history"] if h["date"] > (dub_hist[-1]["date"] if dub_hist else "")]
+                dub = {"price": _op["price"], "change": _op["change"], "asof": _op["date"], "kind": "일별",
+                       "unofficial": True, "monthly_avg": dub["price"]}
+                data["sources"]["commodity_Dubai"] = "오피넷 국제유가 일별(비공식 페이지) + FRED POILDUBUSDM 월평균"
+                log(f"[오피넷] 두바이유 {_op['price']} ({_op['date']})")
             if dub:
                 if dub_hist:            # 기간(월) — 월평균이라 시각 대신 기간으로 잎을 비교한다(merge_newer · 점검 판 3 6단계)
                     dub = {**dub, "as_of": dub_hist[-1]["date"]}
@@ -8921,6 +9021,9 @@ def build_data():
             log(f"[history-acc] 한 점짜리 history {_acc}개 지표를 직전 빌드와 합침")
     except Exception as e:
         log(f"[history-acc] 오류 (무시): {e}")
+
+    # ── 8단계: 장중 시장 폭 · 속보→확정 교체 기록 · 수정치 · 한 카드 두 기간 표식 ──
+    flash_lifecycle.apply_all(data, prev, now=now, log=log)
 
     # ── 단종/초장기 지연 PMI 정리 (preserve 부활 차단) ─────────────────
     # fetch_pmi_indicators 가 단종 시리즈(일본/중국 CLI 등, 400일+ 지연)를 폐기해도,
@@ -10428,7 +10531,13 @@ def calendar_wake_times(data, now=None):
         from check_releases import wake_times
         from consensus import CONSENSUS_MAP
         evs = ((data or {}).get("economicCalendar") or {}).get("events") or []
-        return wake_times(evs, now or datetime.now(KST), set(CALENDAR_INDICATOR_MAP) | set(CONSENSUS_MAP))
+        base = wake_times(evs, now or datetime.now(KST), set(CALENDAR_INDICATOR_MAP) | set(CONSENSUS_MAP))
+        try:                                         # 잎별 확실한 일정(FRED · ONS · 연준) — 일정 이름 표 밖의 거시 잎도 깨운다
+            import release_schedule
+            base = sorted(set(base) | set(release_schedule.leaf_wake_times(data, now or datetime.now(KST))))[:48]
+        except Exception as e2:                      # noqa: BLE001
+            log(f"[meta] 잎별 발표 시각 실패: {type(e2).__name__}")
+        return base
     except Exception as e:                           # noqa: BLE001 — 메타 파일은 늘 쓴다
         log(f"[meta] 발표 시각 목록 실패: {type(e).__name__}")
         return []
@@ -10822,6 +10931,8 @@ if __name__ == "__main__":
                     _prev = json.load(_f)
                 if isinstance(_prev.get("climate"), dict):
                     d["climate"] = _prev["climate"]
+                    if isinstance(d["climate"].get("enso"), dict):      # 통째 복사 — 이어 씀 표식(판정표 climate.enso)
+                        d["climate"] = dict(d["climate"], enso=_mark_preserved(d["climate"]["enso"]))
             except (OSError, ValueError):
                 pass
         # 🌊 기후→경제 영향 매핑(IMF WP/15/89, 2015) — 실측 enso 국면에서 파생.

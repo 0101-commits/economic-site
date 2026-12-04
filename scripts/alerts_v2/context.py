@@ -63,6 +63,18 @@ def _tenor_row(node, tenor: str):
     return None
 
 
+PROVISIONAL_KINDS = ("속보", "잠정", "장중")
+
+
+def provisional(leaf) -> bool:
+    """확정 전 · 비공식 잎 — kind 「속보」 「잠정」 「1~N일 잠정」 「장중」, 또는 비공식 표식. 알림 문턱 계산에 쓰지 않는다(점검 규칙 6)."""
+    if not isinstance(leaf, dict):
+        return False
+    k = str(leaf.get("kind") or "")
+    return (k in PROVISIONAL_KINDS or (k.startswith("1~") and k.endswith("잠정"))
+            or leaf.get("unofficial") is True or leaf.get("official") is False)
+
+
 def _get(obj, path: str):
     """점 경로 + `a.b:10Y`(만기) 지원. 없으면 None."""
     cur = obj
@@ -358,6 +370,8 @@ class Context:
         row = self.row(target)
         if row and row.get("dataPath"):
             v = _get(self.data, row["dataPath"])
+            if provisional(v):
+                return None
             if isinstance(v, dict):
                 if isinstance(v.get("data"), list):            # 만기 행(yieldCurve) — 끝 점
                     return _last_point(v["data"])
@@ -422,6 +436,8 @@ class Context:
             return [{"date": d, "close": c, "high": hi[i] if ok else None, "low": lo[i] if ok else None}
                     for i, (d, c) in enumerate(zip(sn.get("dates") or [], cl))][-n:]
         v = _get(self.data, path)
+        if provisional(v):
+            return []
         if isinstance(v, dict) and "data" in v:
             v = v["data"]
         if isinstance(v, dict) and "history" in v:          # economicIndicators 잎: {날짜: 값}

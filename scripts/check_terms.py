@@ -14,6 +14,14 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FILES = ["index.html"] + [f"js/app{n}.js" for n in range(0, 8)]
 
+
+def _app_files():
+    """새 화면(app/src)의 시험 아닌 .ts · .tsx — 옛 화면과 같은 금지어 사전을 건다(용어 정제 4단계, 2026-12-04)."""
+    out = []
+    for r, _, fs in os.walk(os.path.join(ROOT, "app", "src")):
+        out += [os.path.relpath(os.path.join(r, f), ROOT) for f in fs if re.search(r"\.tsx?$", f) and not f.endswith(".test.ts")]
+    return sorted(out)
+
 # 금지어 → 쓸 말. 정규식이다(같은 말이 다른 뜻으로 쓰이는 낱말은 앞뒤 문맥까지 적었다).
 BANNED = {
     r"프록시 미설정": "알림 서버 연결 안 됨",
@@ -82,7 +90,7 @@ def main():
             pass
     show_all = "--list" in sys.argv
     total = 0
-    for f in FILES:
+    for f in FILES + _app_files():
         p = os.path.join(ROOT, f)
         if not os.path.exists(p):
             continue

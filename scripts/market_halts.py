@@ -99,7 +99,7 @@ def cb_from_index(market, change_pct, now):
             return {
                 "id": _halt_id("circuit", market, now.strftime("%Y%m%d")),
                 "type": "circuit", "market": market, "stage": stage, "direction": "down",
-                "reason": f"{market} 지수 전일比 {change_pct:.2f}%",
+                "reason": f"{market} 지수 전일 대비 {change_pct:.2f}%",
                 "triggeredAt": now.isoformat(),
                 "resumeAt": resume.isoformat() if resume else None,
                 "endOfDay": eod, "source": "index",

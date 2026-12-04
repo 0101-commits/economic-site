@@ -17,7 +17,7 @@ DATA = {"dataHealth": {"items": ITEMS}, "diagnostics": {
 
 def test_counts_and_text():
     cur = H.collect(DATA)
-    assert cur["counts"] == {"정상": 2, "지연": 1, "보존": 1, "미확보": 1, "검증 필요": 0}
+    assert cur["counts"] == {"정상": 2, "지연": 1, "보존": 1, "미확보": 1, "원천보다 늦음": 0, "두 기간 섞임": 0, "되돌아감": 0, "검증 필요": 0}
     assert cur["crossRate"] == 40.0
     t = H.build_text(cur, None, "2026-09")
     assert "정상 2" in t and "x.com : 5/10회 (50.0%)" in t and "y.com" not in t
@@ -33,7 +33,7 @@ def test_missing_source_status():
 def test_diff():
     cur = H.collect(DATA)
     prev = {"month": "2026-08",
-            "counts": {"정상": 4, "지연": 0, "보존": 0, "미확보": 1, "검증 필요": 0},
+            "counts": {"정상": 4, "지연": 0, "보존": 0, "미확보": 1, "원천보다 늦음": 0, "두 기간 섞임": 0, "되돌아감": 0, "검증 필요": 0},
             "bad": [{"path": "d", "state": "missing"}, {"path": "z", "state": "stale"}]}
     dif = H.diff(cur, prev)
     assert dif["counts"]["정상"] == -2 and dif["new"] == ["c", "e"] and dif["recovered"] == ["z"]

@@ -66,8 +66,7 @@ export function liveBadge(lv: LiveItem, now: number): string | null {
   if (Number.isNaN(t)) return null
   const age = now - t
   // 묶음 길 배지(format.ts liveSrcLabel)와 같은 세 단: 90초 안 실시간 · 5분 안 시각만(값 서버 주기 안의 나이) · 그 뒤 원천 지연
-  if (age < LIVE_FRESH_MS) return `실시간 ${KST_HMS.format(t)}`
-  if (age < SRC_DELAY_MS) return `${KST_HMS.format(t)} 값`
+  if (age < SRC_DELAY_MS) return `실시간 ${KST_HMS.format(t)}`   // 90초~5분은 값 서버 주기 안의 나이라 원천 지연이 아니다
   return `${Math.max(1, Math.round(age / 60_000))}분 지연`
 }
 

@@ -58,6 +58,20 @@ test('화면 글에 개발 · 영어식 말이 없다(서버 · 스냅샷 · 원
   assert.deepEqual(hits, [])
 })
 
+// 알림 사전 json(scripts/alerts_v2/export_dict.py → lib/alerts/dict.json)은 .ts 가 아니라 위 검사 밖이었다(「기록 · 마디」 가 그대로 화면에 나감).
+// 문자열 값만 모아 같은 금지 낱말을 건다(열쇠 · 아이디는 화면 글자가 아니다).
+function jsonTexts(v: unknown, out: string[] = []): string[] {
+  if (typeof v === 'string') out.push(v)
+  else if (Array.isArray(v)) v.forEach(x => jsonTexts(x, out))
+  else if (v && typeof v === 'object') Object.values(v).forEach(x => jsonTexts(x, out))
+  return out
+}
+test('알림 사전(dict.json)의 화면 글에도 개발 · 영어식 말이 없다', () => {
+  const dict = JSON.parse(readFileSync(join(SRC, 'lib/alerts/dict.json'), 'utf8'))
+  const hits = jsonTexts(dict).flatMap(t => termHits(t).map(w => `「${w}」 ${t.slice(0, 60)}`))
+  assert.deepEqual(hits, [])
+})
+
 test('용어 검사 자체: 배열 끝 글 · console 과 같은 줄의 화면 글도 잡고, console 글 · 검색 열쇠만 뺀다', () => {
   assert.deepEqual(termHits(`const msgs = ['정상', '서버 점검 중']`), ['서버'])
   assert.deepEqual(termHits(`console.warn(e); setMsg('서버 오류')`), ['서버'])

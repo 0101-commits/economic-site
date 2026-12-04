@@ -11,7 +11,7 @@ import json
 import os
 import re
 
-from .context import KST, Context, _get
+from .context import KST, Context, _get, provisional
 from .events import Hit, judge
 from .ledger import Ledger, make_key
 
@@ -30,7 +30,7 @@ SIDO = {"11": "서울", "26": "부산", "27": "대구", "28": "인천", "29": "�
 VIEW_KO = {2: "강한 긍정", 1: "긍정", 0: "중립", -1: "부정", -2: "강한 부정"}
 ENSO_KO = {"elnino": "엘니뇨", "lanina": "라니냐", "neutral": "중립"}
 KIND_KO = {"earnings": "실적", "dividend": "배당"}
-MRI_PARTS = {"thresholdsCrossed": "임계 돌파", "negativeStance30d": "부정 입장", "riskFlags30d": "위험 신호"}
+MRI_PARTS = {"thresholdsCrossed": "기준선 돌파", "negativeStance30d": "부정 입장", "riskFlags30d": "위험 신호"}
 MEETING = {"ff_target": "FOMC", "base_rate_kr": "금통위"}      # 정책금리 → 일정표 회의 이름에 든 글자
 
 
@@ -56,13 +56,25 @@ def _pdate(k) -> dt.date | None:
     return _d(k)
 
 
-def _period_ko(k) -> str:
+def _period_ko(k, today: dt.date | None = None) -> str:
+    """기간 키 → 제목용 한글 「10월」 · 「3분기」(올해가 아니면 「25년 10월」). 못 읽으면 그대로."""
     k = str(k)
-    if re.fullmatch(r"\d{6}", k):
-        return f"{k[:4]}-{k[4:]}"
-    if re.fullmatch(r"\d{4}-\d{2}-01", k):
-        return k[:7]
+    y = (today or dt.date.today()).year
+    if m := re.fullmatch(r"(\d{4})-?Q([1-4])", k):
+        return f"{m[2]}분기" if int(m[1]) == y else f"{m[1][2:]}년 {m[2]}분기"
+    if m := re.fullmatch(r"(\d{4})-?(\d{2})(-01)?", k):
+        return f"{int(m[2])}월" if int(m[1]) == y else f"{m[1][2:]}년 {int(m[2])}월"
     return k
+
+
+_COUNTRY_KO = {"kr": "한국", "us": "미국", "eu": "유로", "de": "독일", "uk": "영국", "jp": "일본", "cn": "중국"}
+
+
+def _reg_name(region: str, row: dict, fallback: str) -> str:
+    """알림 제목 이름 = 지표 목록 짧은 이름(reg.short) 앞에 나라(이미 있으면 그대로) — 「미국 실업률」 · 「한국 기준금리」."""
+    short = str(row.get("short") or row.get("label") or fallback)
+    c = _COUNTRY_KO.get(region, "")
+    return short if not c or short.startswith(c) or short.startswith(c[:1] + " ") else f"{c} {short}"
 
 
 def _md(d: dt.date) -> str:
@@ -770,13 +782,15 @@ def monthly_new_value(ctx: Context, ev: dict) -> list[Hit]:
             hist = (leaf or {}).get("history") if isinstance(leaf, dict) else None
             if not isinstance(hist, dict) or len(hist) < 2 or leaf.get("period") is None:
                 continue
+            if provisional(leaf):                       # 규칙 6 — 확정 전 · 비공식 값은 새 값 알림 판정에 쓰지 않는다
+                continue
             ks = sorted((d, k) for k in hist if (d := _pdate(k)))
             if len(ks) < 2 or not 25 <= (ks[-1][0] - ks[-2][0]).days <= 100:
                 continue
             rid = by_path.get(f"economicIndicators.{region}.{key}", key)
-            name = (ctx.registry.get(rid) or {}).get("label") or leaf.get("desc") or rid
+            name = _reg_name(region, ctx.registry.get(rid) or {}, leaf.get("desc") or rid)
             value, unit = leaf.get("value"), str(leaf.get("unit") or "")
-            as_of, period = str(leaf["period"]), _period_ko(leaf["period"])
+            as_of, period = str(leaf["period"]), _period_ko(leaf["period"], _today(ctx))
             rd = leaf.get("read") if isinstance(leaf.get("read"), dict) else None
             mv = (rd or {}).get("main") or {}
             if mv.get("value") is not None:
@@ -789,7 +803,7 @@ def monthly_new_value(ctx: Context, ev: dict) -> list[Hit]:
                 unit = ""
                 as_of = str(rd.get("ref") or as_of)
                 q = re.fullmatch(r"(\d{4})-Q([1-4])", as_of)
-                period = f"{q.group(1)}년 {q.group(2)}분기" if q else _period_ko(as_of)
+                period = _period_ko(as_of, _today(ctx))
             hits.append(Hit(target=rid, dir="new", value=value, unit=unit,
                             asOf=as_of, fresh="prev", fields={"name": name, "period": period}))
     return _baseline(ctx, ev, _unseen(ctx, ev, hits))
@@ -810,7 +824,7 @@ def realestate_monthly(ctx: Context, ev: dict) -> list[Hit]:
             continue
         hits.append(Hit(target=f"sido_{code}", dir="up" if val > 0 else "down", value=val, unit="%", chg=val,
                         asOf=str(per), fresh="prev", fields={
-                            "name": SIDO[code], "period": _period_ko(per),
+                            "name": SIDO[code], "period": _period_ko(per, today),
                             "national": f"{nat:+.2f}%" if nat is not None else "", "next_date": _md(nxt[0]) if nxt else ""}))
     return _baseline(ctx, ev, _unseen(ctx, ev, hits))
 

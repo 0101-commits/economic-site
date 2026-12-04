@@ -97,7 +97,7 @@ export function BigChart({ item: raw, className = '' }: { item?: StripItem; clas
       </div>
       <LineChart key={item.id} label={item.label} periods={periods} period={p} onPeriod={setP} decimals={item.decimals}
         base={!rd && v != null && c != null ? { value: v - c, label: '전일' } : null}
-        empty={series === null ? '불러오는 중' : '시계열 준비 중'} />
+        empty={series === null ? '불러오는 중' : '흐름 자료를 준비하고 있어요'} />
     </Panel>
   )
 }

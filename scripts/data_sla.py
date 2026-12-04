@@ -15,7 +15,18 @@ import json
 import os
 import re
 import sys
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
+
+import release_schedule  # noqa: E402
+import spot_sla  # noqa: E402
+
+KST = timezone(timedelta(hours=9))
+
+
+def kst_today():
+    """판정 기준일 = 한국 날짜. 러너는 UTC 라 date.today() 로 세면 00~09시 KST 에 하루 모자라(−1일) 한국 날짜로 적힌
+    as-of 의 나이가 하루 작게 나왔다(2026-12-04 점검 1(e): AI 요약 · 경제 일정 · 뉴스 등 8경로)."""
+    return datetime.now(KST).date()
 
 # ── 신선도 규칙 ────────────────────────────────────────────────────────────
 # (glob 패턴, 허용 나이(일), 등급). 위에서부터 첫 매치를 쓴다 — 좁은 패턴을 먼저 둘 것.
@@ -40,6 +51,7 @@ SLA_RULES = [
     ("history.fx.*",                     4,   "important"),
     ("history.commodities.Dubai",        None, "normal"),    # FRED 월간 — 주기에서 도출
     ("history.commodities.*",            5,   "important"),
+    ("history.crypto.*",                 4,   "normal"),    # 24시간 일봉(2026-12-04: 규칙 없이 기본 60일로 재던 3곳 중 하나)
 
     # 장중 스냅샷
     ("stockMovers.*",                    4,   "important"),
@@ -68,6 +80,8 @@ SLA_RULES = [
     ("mer_series",                       7,   "normal"),
     ("mer_signals",                      7,   "normal"),
     ("subscription",                     40,  "normal"),
+    ("stockFlows.items",                 4,   "normal"),    # 종목별 수급 — 일일 수집(기본 60일로 재던 곳, 2026-12-04)
+    ("climate.enso",                     45,  "normal"),    # ONI 월 1회 갱신 · as-of = 수집일
     ("climate.*",                        None, "normal"),
     ("news",                             2,   "important"),
     ("economicCalendar",                 10,  "normal"),   # as-of = 지난 발표 중 가장 최근(주 단위로 있다)
@@ -78,11 +92,11 @@ SLA_RULES = [
 # 주기별 허용치 — '기간이 끝난 날'부터 센다(2026-09-24 개편). 종전엔 기간 시작일(월 1일·
 # 분기 첫날·연 1월 1일)부터 세면서 경로마다 100·150·200 일을 손으로 맞췄고, 연간 지표
 # (중국 GDP)·월간 곡선(일본 10년물)이 상시 '지연'으로 떠 경고 9건 중 5건이 거짓이었다.
-# 값 = 다음 기간 공표까지 걸리는 날 + 여유. 월간 70 = 대부분 다음 달 중순~말 공표.
+# 값 = 다음 기간 공표까지 걸리는 날 + 여유. 월간 50 = 공표 주기(기간 끝 +15~35일) + 여유 15일(2026-12-04, 70 에서 좁힘 — 외환보유액 두 달 늦음이 정상으로 가려지지 않게).
 # 분기 150(2026-11-04, 120 에서): 일본 · 영국 · 유로 GDP 와 한국 가계신용은 분기 끝 +45~55일에 나오므로 직전 분기는
 # 분기 끝부터 약 92+55=147일까지 최신이다 — 120 이던 때 11/4 에 최신 2분기 값 5건이 '지연'으로 떴다.
 # 연간 580(300 에서): 연간 값은 다음 해 중반(세계은행 7월)에 나오므로 직전 해 값이 기간 끝부터 ~560일까지 최신이다.
-CADENCE_SLA = {"daily": 4, "weekly": 12, "monthly": 70, "quarterly": 150, "annual": 580}
+CADENCE_SLA = {"daily": 4, "weekly": 12, "monthly": 50, "quarterly": 150, "annual": 580}
 _PERIOD_MONTHS = {"monthly": 1, "quarterly": 3, "annual": 12}
 # 주기 허용치에 더하는 경로별 공표 지연(일). 케이스실러는 두 달 뒤 마지막 화요일 공표라
 # 월간 70 일로는 정상 갱신 중에도 지연으로 뜬다. (한국 수출 달러액의 60일 여유는 2026-11-04 원천을 ECOS 관세청
@@ -491,10 +505,78 @@ def _gap_for(node, asof, events, name_to_path, path):
     return {"act": fmt(best), "read": fmt(read_ref), "end": fmt(end)}
 
 
-def build_health(data, today=None, sources=None, cal_map=None):
-    """data.json dict → dataHealth 블록. fetch_data.py 와 validate_data.py 가 공유한다."""
-    today = today or date.today()
+PROBE_PATH = "source_probe.json"      # scripts/source_probe.py 가 하루 1회 쓴다 — 잎 → 원 발표 기관 최신 1행
+NEW_STATES = ("behind", "mixed", "reverted")   # 원천보다 늦음 · 두 기간 섞임 · 되돌아감(2026-12-04 7단계)
+
+
+def load_probe(path=PROBE_PATH):
+    try:
+        with open(path, encoding="utf-8") as f:
+            j = json.load(f)
+        return j if isinstance(j, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def load_prev_items(path="data.json"):
+    """직전 커밋의 판정표 항목 {경로: 항목} — 되돌아감 · 이어 씀 시간을 잰다. git 이 없으면 현재 파일의 dataHealth."""
+    import subprocess
+    raw = None
+    try:
+        raw = subprocess.run(["git", "show", f"HEAD:{path}"], capture_output=True, timeout=30).stdout
+        prev = json.loads(raw.decode("utf-8"))
+    except Exception:                                    # noqa: BLE001 — 없으면 비교를 건너뛴다
+        prev = None
+    items = ((prev or {}).get("dataHealth") or {}).get("items") or []
+    return {i["path"]: i for i in items if isinstance(i, dict) and i.get("path")}
+
+
+def _month_key(d, cadence):
+    return (d.year, (d.month - 1) // 3 + 1, "Q") if cadence == "quarterly" else (d.year, d.month, "M")
+
+
+def _src_state(node, asof, cadence, src):
+    """원천 탐침 최신 기간과 견줘 'behind'(원천이 더 새것) 또는 None."""
+    sd = _parse_date((src or {}).get("period"))
+    if not sd or not asof:
+        return None
+    if cadence in ("monthly", "quarterly", "annual") or re.match(r"^\d{4}-\d{2}$", str((src or {}).get("period"))):
+        return "behind" if _month_key(sd, cadence) > _month_key(asof, cadence) else None
+    return "behind" if sd > asof else None
+
+
+def _mixed(node, asof, cadence):
+    """큰 숫자(read.ref)와 차트 끝(as-of)의 기간이 다르면 True — 한 카드 두 기간(exports_kr · cpi_eu · cpi_de)."""
+    if not isinstance(node, dict) or not asof:
+        return False
+    rk = _period_key((node.get("read") or {}).get("ref"))
+    if not rk:
+        return False
+    ek = (asof.year, (asof.month - 1) // 3 + 1, "Q") if rk[2] == "Q" else (asof.year, asof.month, "M")
+    if ek[2] == "M" and (asof.year, asof.month) == ((_TODAY[0] or date.today()).year, (_TODAY[0] or date.today()).month):
+        return False        # 이번 달 칸 = 미완 달(BOJ 콜금리 월평균) — 두 기간이 아니라 진행 중인 한 기간
+    return rk[2] == ek[2] and rk != ek
+
+
+def _hours_since(iso, now):
+    try:
+        t = datetime.fromisoformat(iso)
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=KST)
+        return max(0.0, (now - t).total_seconds() / 3600)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def build_health(data, today=None, sources=None, cal_map=None, now=None, probe=None, prev_items=None):
+    """data.json dict → dataHealth 블록. fetch_data.py 와 validate_data.py 가 공유한다.
+    today 기본 = 한국 오늘(kst_today). probe = source_probe.json 내용(없으면 파일을 읽음), prev_items = load_prev_items()."""
+    now = now or datetime.now(KST)
+    today = today or kst_today()
     _TODAY[0] = today
+    probe = load_probe() if probe is None else probe
+    probe_leaves = probe.get("leaves") if isinstance(probe.get("leaves"), dict) else {}
+    prev_items = prev_items or {}
     sources = sources if sources is not None else (data.get("sources") or {})
     cal_events = (data.get("economicCalendar") or {}).get("events") or []
     cal_paths = (cal_map if cal_map is not None else _calendar_leaf_paths()) if cal_events else {}
@@ -522,7 +604,8 @@ def build_health(data, today=None, sources=None, cal_map=None):
             if cadence in CADENCE_SLA:
                 sla_days = CADENCE_SLA[cadence] + next(
                     (d for pat, d in EXTRA_LAG if fnmatch.fnmatchcase(path, pat)), 0)
-                age = (today - _period_end(asof, cadence)).days
+                # 미완 달(BOJ 콜금리 월평균의 이번 달 등)은 기간 끝이 미래라 나이가 음수가 된다 — 오늘로 눌러 0일로 센다
+                age = (today - min(_period_end(asof, cadence), today)).days
             else:
                 sla_days = DEFAULT_SLA[0]
                 age = (today - asof).days
@@ -545,6 +628,30 @@ def build_health(data, today=None, sources=None, cal_map=None):
         }
         if leaf_preserved:
             item["preserved"] = True
+        # 이어 씀 — 이번 런이 못 받아 직전 값을 그대로 둔 지 몇 시간인가(직전 커밋의 시작 시각을 이어받는다)
+        carried = preserved or (isinstance(node, dict) and bool(node.get("preserved_reason")))
+        if carried:
+            p0 = prev_items.get(path) or {}
+            since = p0.get("carriedSince") or now.isoformat(timespec="seconds")
+            item["carriedSince"] = since
+            item["carryLabel"] = "이어 씀(%d시간)" % max(1, round(_hours_since(since, now)))
+        # 원천 대비(7단계) — ok · preserved 만 바꾼다. stale 은 더 나쁜 상태라 덮지 않는다.
+        src = probe_leaves.get(path)
+        if isinstance(src, dict) and src.get("period"):
+            item["srcLatest"] = {k: src.get(k) for k in ("period", "value", "src", "checkedAt") if src.get(k) is not None}
+        pa = (prev_items.get(path) or {}).get("asOf")
+        if item["state"] in ("ok", "preserved") and asof:
+            if pa and _parse_date(pa) and asof < _parse_date(pa):
+                item["state"], item["reason"] = "reverted", f"기준일이 직전 커밋({pa})보다 앞으로 돌아감"
+            elif src and _src_state(node, asof, cadence, src) == "behind":
+                item["state"], item["reason"] = "behind", f"원천 최신 {src.get('period')} 보다 늦음"
+            elif _mixed(node, asof, cadence):
+                item["state"] = "mixed"
+                item["reason"] = f"큰 숫자 {(node.get('read') or {}).get('ref')} · 차트 끝 {asof.isoformat()[:7]}"
+        if top in ("economicIndicators", "realestate") and asof:
+            est = release_schedule.estimate(asof, cadence)
+            if est:                                       # 오프라인 추정 — 확실한 일정(FRED · ONS · 연준)은 data_meta.releaseAt 이 쓴다
+                item["nextRelease"] = est.strftime("%Y-%m-%dT%H:%MZ")
         if top == "economicIndicators" and not preserved:
             gap = _gap_for(node, asof, cal_events, cal_paths, path)
             if gap:
@@ -558,14 +665,18 @@ def build_health(data, today=None, sources=None, cal_map=None):
             items.append({"path": path, "asOf": None, "ageDays": None,
                           "sla": sla_days, "tier": tier, "state": "missing"})
 
-    # 현재가 블록 — 판정은 history 가 대변하지만, 수집 실패로 직전 값을 되살린 leaf
-    # (stale=True, fetch_data._prev_spot)는 여기서 드러낸다. 종전엔 하드코딩 상수가
-    # 들어가도 판정표에 흔적이 없었다(2026-09-24 감사 F11·F13).
-    for top in _SPOT_TOPS:
-        for name, leaf in (data.get(top) or {}).items():
-            if isinstance(leaf, dict) and leaf.get("stale"):
-                items.append({"path": f"{top}.{name}", "asOf": leaf.get("asOf"), "ageDays": None,
-                              "sla": None, "tier": "important", "state": "preserved"})
+    # 현재가 블록(33종) — 수집 실패로 직전 값을 되살린 칸(stale=True)은 보존, 그 밖은 장이 열려 있는 동안 원천 시각 나이로 판정
+    # (2026-12-04: 종전엔 history 가 대변해 현재가가 19시간 멈춰도 판정표가 정상이었다).
+    cal_kr = data.get("marketCalendarKr") if isinstance(data.get("marketCalendarKr"), dict) else None
+    spot = []
+    for it in spot_sla.spot_items(data, now, cal_kr):
+        top, _, name = it["path"].partition(".")
+        leaf = (data.get(top) or {}).get(name) or {}
+        if leaf.get("stale"):
+            it.update(state="preserved", asOf=leaf.get("asOf") or it.get("asOf"), preserved=True)
+            it.pop("judged", None)
+        spot.append(it)
+    items.extend(spot)
 
     # 소스 자체가 실패를 자백한 경우 — diagnostics.*Source == "FAILED"
     failed_tops = set()
@@ -589,6 +700,8 @@ def build_health(data, today=None, sources=None, cal_map=None):
     counts = {}
     for it in items:
         counts[it["state"]] = counts.get(it["state"], 0) + 1
+    probed = [it for it in items if it.get("srcLatest")]
+    src_equal = sum(1 for it in probed if it["state"] != "behind")
     blocking = [it["path"] for it in items
                 if it["tier"] == "critical" and it["state"] in ("stale", "failed", "unknown")]
     return {
@@ -603,6 +716,16 @@ def build_health(data, today=None, sources=None, cal_map=None):
             "missing": counts.get("missing", 0),
             "suspect": counts.get("suspect", 0),
             "gap": sum(1 for it in items if it.get("gap")),
+            "behind": counts.get("behind", 0),
+            "mixed": counts.get("mixed", 0),
+            "reverted": counts.get("reverted", 0),
+            "carried": sum(1 for it in items if it.get("carriedSince")),
+            "nextRelease": {"leaves": sum(1 for it in items if it["path"].startswith(("economicIndicators.", "realestate."))),
+                            "withNext": sum(1 for it in items if it.get("nextRelease"))},
+            # 현재가 기준 안 비율 · 원천 최신과 같은 잎 비율 — 주간 보고가 한 숫자씩 읽는다
+            "spotWithin": spot_sla.within_share(items),
+            "srcEqual": {"probed": len(probed), "equal": src_equal,
+                         "pct": round(100 * src_equal / len(probed), 1) if probed else None},
         },
         "blocking": blocking,
         "items": sorted(items, key=lambda x: (x["state"] == "ok", x["path"])),
@@ -737,7 +860,7 @@ def _demo():
     b = {i["path"]: i for i in h3["items"]}
     for p in ("realestate.kr.avg_jeonse_price_kr", "realestate.kr.semi_jeonse_idx_kr", "fx.USDKRW", "yieldCurve.us"):
         assert b[p]["state"] == "suspect" and b[p]["reason"], (p, b[p])
-    assert "indices.KOSPI" not in b and b["sentiment.vkospi"]["state"] == "ok"
+    assert b["indices.KOSPI"]["state"] != "suspect" and b["sentiment.vkospi"]["state"] == "ok"   # 현재가는 판정표에 항목이 있다(시각 없음=unknown)
     assert h3["summary"]["suspect"] == 4 and h3["blocking"] == []
     # 오인됐던 실측값은 새 키에선 정상 범위다(평균전세가격 3억 원 · 준전세지수 100.44)
     ok3 = {"realestate": {"kr": {"avg_jeonse_price_kr": {"period": "202608", "value": 300827.99},

@@ -55,7 +55,7 @@ const hm = hhmm
 type StateRec = { met?: boolean; date?: string; ts?: number; hist?: string[]; type?: string }
 // 급변 감시(scripts/check_swings.py SWING_RULES)의 기호 → 지표 id·이름·기준 — 원장이 없을 때의 현행 이력용
 const SWING: Record<string, [string, string, string]> = {
-  '^KS11': ['kospi', '코스피', '±2%'], '^GSPC': ['sp500', 'S&P 500', '±2%'], 'KRW=X': ['usdkrw', '달러원', '±1%'],
+  '^KS11': ['kospi', '코스피', '±2%'], '^GSPC': ['sp500', 'S&P 500', '±2%'], 'KRW=X': ['usdkrw', '원·달러', '±1%'],
 }
 const ymd = (s: string) => (/^\d{8}$/.test(s) ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6)}` : s.slice(0, 10))
 const noonKst = (day: string) => Date.parse(`${day}T12:00:00+09:00`)
@@ -222,7 +222,7 @@ function Inbox({ feed, ledger, state, today, yesterday }: { feed: FeedRow[]; led
     <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
     <Panel className="pc:col-span-8" title="지난 7일" source={ledger ? '알림 기록 · 생길 때마다 갱신' : '옛 발송 기록'}>
       {ledger === null && <p className="m-0 mb-2 text-13 text-ink-3">알림 기록이 아직 없습니다. 옛 발송 기록으로 보여 줍니다.</p>}
-      {ledger === null && state === null && <p className="m-0 mb-2 text-13 text-warn">발송 이력도 불러오지 못했습니다.</p>}
+      {ledger === null && state === null && <p className="m-0 mb-2 text-13 text-warn">알림 기록도 불러오지 못했습니다.</p>}
       <div className="mb-3"><SegBar label="알림 거르기" options={FILTER_OPTS} value={f} onChange={setF} /></div>
       {ledger === undefined ? <p className="m-0 text-13 text-ink-3">불러오는 중</p> : !any ? (f === 'all' ? (
         // 빈 상태(판 2 과제 10) — 무엇을 하면 알림이 오는지 한 걸음: 관심 종목 → 종목 화면 「알림 설정」
@@ -383,14 +383,14 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
             <button type="button" className={BTN} onClick={() => { save({ ...prefs, settings: setPackage(prefs.settings, want) }); setWant(null) }}>바꾸기</button>
             <button type="button" className={BTN2} onClick={() => setWant(null)}>그만두기</button>
           </div>
-        ) : <p className="mt-1 mb-0 text-13 text-ink-3">바꾸면 하루 최대와 브리핑 시각이 따라 바뀝니다. 아래 사건마다 고친 세기 · 등급은 그대로 둡니다.</p>}
+        ) : <p className="mt-1 mb-0 text-13 text-ink-3">바꾸면 하루 최대와 브리핑 시각이 따라 바뀝니다. 아래 알림마다 고친 세기 · 등급은 그대로 둡니다.</p>}
       </Panel>
 
       {channels}
 
       <h2 className="m-0 mt-2 text-16 font-bold text-ink-1">알림 종류</h2>
       <div className="grid grid-cols-1 pc:grid-cols-2 gap-4 items-stretch">
-      <Panel title="알림 분류" source="갈래를 누르면 사건마다 세기 · 등급">
+      <Panel title="알림 분류" source="종류를 누르면 알림마다 세기 · 등급">
         <ul className="m-0 p-0 list-none">
           {dict.families.map(f => <FamilyRow key={f.id} fam={f} prefs={prefs} save={save} adjust={adjust} />)}
         </ul>
@@ -434,7 +434,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
 
       <NewCondition rows={rows} labelOf={labelOf} sync={sync} full={prefs.alerts.length >= ALERT_CAP} onAdd={a => put([...prefs.alerts, armU1(a, cur(a.target))])} />
       <p className="m-0 text-13 text-ink-3">
-        옛 화면(<a href={new URL('legacy.html?p=portfolio', ROOT).href} className="text-ink-2">보기</a>)에서 만든 조건은 알림 v2 로 바뀐 뒤 더 이상 폰 알림이 가지 않습니다. 위 「옛 화면 조건 가져오기」로 옮기면 여기서 보냅니다.
+        옛 화면(<a href={new URL('legacy.html?p=portfolio', ROOT).href} className="text-ink-2">보기</a>)에서 만든 조건은 알림 방식이 바뀐 뒤(2026-10) 더 이상 폰 알림이 가지 않습니다. 위 「옛 화면 조건 가져오기」로 옮기면 여기서 보냅니다.
       </p>
     </>
   )
@@ -480,7 +480,7 @@ function LegacyImport({ alerts, sync, onAdd }: { alerts: AlertCond[]; sync: Sync
         <div className="flex flex-col gap-2" role="group" aria-label="옛 화면 조건 가져오기 미리보기">
           <p className="m-0 text-13 text-ink-1">가져올 조건 <span className="num">{pre.add.length}</span>건 · 건너뜀 <span className="num">{skipped}</span>건 <span className="text-ink-3">(읽은 <span className="num">{pre.total}</span>건)</span></p>
           <ul className="m-0 pl-4 text-13 text-ink-2">
-            {pre.dup > 0 && <li>이미 있거나 겹치는 조건 {pre.dup}건은 건너뜀(52주 신고가 · 신저가는 한 사건이라 대상당 한 건)</li>}
+            {pre.dup > 0 && <li>이미 있거나 겹치는 조건 {pre.dup}건은 건너뜀(52주 신고가 · 신저가는 한 알림이라 대상당 한 건)</li>}
             {pre.cross > 0 && <li>골든/데드크로스 {pre.cross}건은 사전에 없어 가져오지 않음</li>}
             {pre.other > 0 && <li>그 밖의 종류 {pre.other}건은 가져오지 않음</li>}
             {pre.over > 0 && <li>조건은 100건까지라 {pre.over}건을 못 담음</li>}
@@ -518,7 +518,7 @@ function FamilyRow({ fam, prefs, save, adjust }: { fam: { id: string; name: stri
           onChange={v => save({ ...prefs, settings: { ...prefs.settings, families: { ...prefs.settings.families, [fam.id]: v } } })} />
       </div>
       {open && (
-        <ul className={`m-0 mb-2 p-0 pl-5 list-none ${on ? '' : 'opacity-60'}`} aria-label={`${fam.name} 사건`}>
+        <ul className={`m-0 mb-2 p-0 pl-5 list-none ${on ? '' : 'opacity-60'}`} aria-label={`${fam.name} 알림`}>
           {evs.map(e => {
             const adj = adjustOf(prefs.alerts, e.id)
             const level = adj?.level ?? e.level
@@ -606,7 +606,7 @@ function NewCondition({ rows, labelOf, sync, full, onAdd }: { rows: RegRow[]; la
             <input className={INPUT} value={target ? target.label : q} placeholder="지표 이름 · 종목 코드"
               onChange={e => { setTarget(null); setQ(e.target.value) }} autoComplete="off" />
           </Field>
-          <Field label="사건">
+          <Field label="알림">
             <select className={INPUT} value={ev?.id ?? ''} onChange={e => { setEvent(e.target.value); setLevel('') }}>
               {evs.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}
             </select>

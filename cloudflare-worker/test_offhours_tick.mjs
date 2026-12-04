@@ -113,7 +113,7 @@ check('카톡 슬롯 · 변수 없음 → kakao-send 안 보냄', (await fireWit
 check('카톡 슬롯 · KAKAO_DAILY_DISPATCH=1 → kakao-send 보냄', (await fireWith(slotAt + 5 * 60000, { GH_DISPATCH_TOKEN: 't', KAKAO_DAILY_DISPATCH: '1' })).includes('kakao-send'), true);
 
 // 발표 직후 풀 런(P4 → 4a) — 미국 CPI 11/12 22:30 KST(13:30Z) + 같은 분 다른 발표 · 틀린 꼴은 무시. 간격 +1 · +3 · +6 · +12 · +29분.
-check('발표 깨움 간격', RELEASE_WAKE_MIN.join(','), '1,3,6,12,29');
+check('발표 깨움 간격', RELEASE_WAKE_MIN.join(','), '1,3,6,12,29,180');
 const rel = ['2026-11-12T13:30Z', '2026-11-12T13:30Z', 'bad', 42];
 const ru = (h, m) => releaseWakeTicks(new Date(Date.UTC(2026, 10, 12, h, m)), rel).join(',');
 check('발표 13:30Z → 13:30 은 아직', ru(13, 30), '');

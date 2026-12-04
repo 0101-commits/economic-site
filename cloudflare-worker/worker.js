@@ -2070,9 +2070,9 @@ const _v2Done = new Set();
 // 🔔 발표 직후 풀 런 깨움(알림 개편 P4, 2026-11-06) — 발표 결과(E2) · 큰 차이(E3)는 풀 런만 판정하는데 풀 런은 매시 :07 이라
 //   21:30 발표가 37분 뒤에 왔다. fetch-data 가 data_meta.json 에 실어 두는 releaseAt(★★ 이상 · 실제 값을 채울 길이 있는 일정의
 //   발표 시각, UTC 「YYYY-MM-DDTHH:MMZ」)을 읽어 발표 +1 · +3 · +6 · +12 · +29분에 풀 런을 깨운다(+1분은 틱 드롭 보강, 키 = 깨우는 분).
-//   +12 · +29 는 나스닥이 발표값을 늦게 올리는 날 몫이다. 같은 분의 두 발표는 한 번만 깨운다.
+//   +12 · +29 는 나스닥이 발표값을 늦게 올리는 날 몫, +180(3시간)은 그래도 안 들어온 잎의 마지막 재시도(2026-12-04 점검 7단계). 같은 분의 두 발표는 한 번만 깨운다.
 //   자가 점검: node cloudflare-worker/test_offhours_tick.mjs
-export const RELEASE_WAKE_MIN = [1, 3, 6, 12, 29];   // 2026-12-03 [2,9,29] → 발표 결과가 6~193분 늦던 감사 결과(데이터 신선도 4a). 29 = 나스닥 늦는 날
+export const RELEASE_WAKE_MIN = [1, 3, 6, 12, 29, 180];   // 2026-12-03 [2,9,29] → 발표 결과가 6~193분 늦던 감사 결과(데이터 신선도 4a). 29 = 나스닥 늦는 날
 // 발표 깨움 런은 방금 발표된 지표의 거시 묶음도 받는다(fetch_data.release_macro_sections) — 차트가 다음 일일 런까지 안 기다린다.
 export const RELEASE_WAKE_PAYLOAD = { mode: 'full', macro: 'release' };
 export const releaseWakeTicks = (d, list) => {
@@ -2097,7 +2097,7 @@ async function _releaseList() {
     const r = await fetch(new URL('data_meta.json', APP_URL).toString(), { cf: { cacheTtl: 120 }, signal: AbortSignal.timeout(5000) });
     if (r.ok) {
       const j = await r.json();
-      if (j && Array.isArray(j.releaseAt)) _relCache = { at: Date.now(), list: j.releaseAt.filter((x) => typeof x === 'string').slice(0, 24) };
+      if (j && Array.isArray(j.releaseAt)) _relCache = { at: Date.now(), list: j.releaseAt.filter((x) => typeof x === 'string').slice(0, 48) };
     }
   } catch (e) {
     console.log(`[release-wake] 발표 시각 목록 실패: ${e && e.name}`);

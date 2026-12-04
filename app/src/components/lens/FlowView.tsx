@@ -95,7 +95,7 @@ export default function FlowView({ b }: { b: LensBundle }) {
           <DivergingBars signed={false} label={`${monthWord(sel)} 요인별 언급 수`} bars={bars} />
         </Panel>
 
-        <Panel className="pc:col-span-6" title={`${monthWord(sel)} 글·사건`}>
+        <Panel className="pc:col-span-6" title={`${monthWord(sel)} 글·알림`}>
           {posts.length ? (
             <ul className="m-0 p-0 list-none">
               {posts.map(p => (

@@ -149,7 +149,7 @@ function Shell() {
   // 새 화면 판(과제 9): 사이트에 다른 판이 올라 있으면 띠. 누를 때만 새로고침하고, 닫으면 그 판 동안은 다시 띄우지 않는다.
   const newBuild = useNewBuild()
   const [shut, setShut] = useState('')
-  const gearDot = failed ? '자료 실패 있음' : undefined
+  const gearDot = failed ? '일부 자료를 받지 못했어요' : undefined
   // 오른쪽 패널(components/Rail.tsx): 980 이상 아이콘 줄 48px, 1440 이상 펼치면 300px — 본문은 그만큼 오른쪽을 비운다(가로 넘침 0)
   const rail = useRail()
   // `/` = 검색 열기(입력 칸에서 치는 / 는 그대로 둔다)

@@ -26,7 +26,7 @@ import SchedTab from '../components/market/SchedTab'
 const ASSETS = [
   { key: 'kr', label: '국내', bundle: 'market-domestic', Body: Domestic },
   { key: 'global', label: '해외', bundle: 'market-global', Body: Global },
-  { key: 'fxrate', label: '환율금리', bundle: 'market-fxrates', Body: FxRates },
+  { key: 'fxrate', label: '환율 · 금리', bundle: 'market-fxrates', Body: FxRates },
   { key: 'commod', label: '원자재', bundle: 'market-commodities', Body: Commodities },
   { key: 'macro', label: '거시', bundle: 'market-macro', Body: Macro },
   { key: 'flow', label: '수급', bundle: 'market-flows', Body: Flows },

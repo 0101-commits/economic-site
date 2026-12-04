@@ -422,8 +422,8 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
         big = max(dc.weekly_rows(d), key=lambda r: abs(r[3]), default=None)
         big_txt = f"{big[0]} {big[3]:+.1f}%" if big else ""
         cal = calendar_lines(ctx, today + dt.timedelta(days=1), today + dt.timedelta(days=7), min_stars=3)
-        title = k._fit(base, [f"사건 {len(week)}건", big_txt])
-        mid = " · ".join(x for x in (f"{dc.week_period(now)} 사건 {len(week)}건",
+        title = k._fit(base, [f"알림 {len(week)}건", big_txt])
+        mid = " · ".join(x for x in (f"{dc.week_period(now)} 알림 {len(week)}건",
                                      big_txt and f"가장 큰 움직임 {big_txt}") if x)
         facts = [("외국인", flow_streak(ctx)[0].removeprefix("외국인 ")), ("가장 큰 움직임", big_txt)]
         spec.update(title="주간 브리핑", meta=dc.week_period(now), tiles=_tiles(slot, ctx, None, None))
@@ -505,9 +505,9 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
     personal_in = (slot == "morning" and bool(held)) or any(_personal(r) for r in fed)
     pub_title, pub_mid, pub_ai = title, mid, ai
     if slot == "weekly" and personal_in:               # 주간 사건 수에 마스터 개인 행이 섞였다
-        pub_title = k._fit(base, [f"사건 {len(pub_rows)}건", big_txt])
+        pub_title = k._fit(base, [f"알림 {len(pub_rows)}건", big_txt])
         pub_title = base if compose.has_relative_time(pub_title) else pub_title
-        pub_mid = " · ".join(x for x in (f"{dc.week_period(now)} 사건 {len(pub_rows)}건",
+        pub_mid = " · ".join(x for x in (f"{dc.week_period(now)} 알림 {len(pub_rows)}건",
                                          big_txt and f"가장 큰 움직임 {big_txt}") if x)
     if personal_in or ai_from_rows:
         part = "why" if slot == "morning" else "title"

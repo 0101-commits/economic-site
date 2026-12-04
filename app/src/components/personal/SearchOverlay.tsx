@@ -27,7 +27,7 @@ type Fixed = Hit & { keys: string }
 
 // 화면·보기 고정 목록 — 시장 자산군 7(screens/Market.tsx ASSETS) · 렌즈 모드 3(screens/Lens.tsx MODES) · 내 자산 · 알림
 const SCREENS: Fixed[] = [
-  ...([['kr', '국내', 'kospi 코스피 코스닥 주식'], ['global', '해외', '미국 나스닥 s&p 지수'], ['fxrate', '환율금리', '환율 금리 달러 국채'],
+  ...([['kr', '국내', 'kospi 코스피 코스닥 주식'], ['global', '해외', '미국 나스닥 s&p 지수'], ['fxrate', '환율 · 금리', '환율 금리 달러 국채'],
     ['commod', '원자재', '유가 금 구리 wti'], ['macro', '거시', 'cpi 물가 gdp 고용'], ['flow', '수급', '외국인 기관 개인 순매수'], ['realestate', '부동산', '아파트 주택 전세']] as const)
     .map(([k, l, keys]): Fixed => ({ kind: '화면', label: `시장 · ${l}`, to: `/market?a=${k}`, keys: `시장 ${l} ${keys}` })),
   ...([['whatif', '만약에', '시나리오 whatif what-if'], ['chain', '사슬', '연결 고리'], ['flow', '흐름', '흐름']] as const)
@@ -36,7 +36,7 @@ const SCREENS: Fixed[] = [
   { kind: '화면', label: '알림', to: '/alerts', keys: '알림 조건 알림 기록 푸시' },
 ]
 const TOOLS: Fixed[] = [
-  { kind: '도구', label: '환율 만약에', sub:'내 자산 · 달러원이 움직이면 총평가는', to: '/my', keys: '환율 달러원 whatif 만약 시나리오 fx' },
+  { kind: '도구', label: '환율 만약에', sub:'내 자산 · 원·달러가 움직이면 총평가는', to: '/my', keys: '환율 원·달러 달러원 whatif 만약 시나리오 fx' },
 ]
 
 type Post = { title: string; url: string; date?: string; fullText?: string }

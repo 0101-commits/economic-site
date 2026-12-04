@@ -17,7 +17,7 @@ export type Usage = {
 /** 화면 열쇠 → 이름. 이 목록 밖의 경로(없는 화면)는 「그 밖」 하나로 센다. 시장 자산군 이름은 screens/Market.tsx ASSETS 와 같다(usage.test.ts 가 대조). */
 export const SCREENS: readonly (readonly [string, string])[] = [
   ['/', '홈'],
-  ['/market?a=kr', '시장 · 국내'], ['/market?a=global', '시장 · 해외'], ['/market?a=fxrate', '시장 · 환율금리'], ['/market?a=commod', '시장 · 원자재'],
+  ['/market?a=kr', '시장 · 국내'], ['/market?a=global', '시장 · 해외'], ['/market?a=fxrate', '시장 · 환율 · 금리'], ['/market?a=commod', '시장 · 원자재'],
   ['/market?a=macro', '시장 · 거시'], ['/market?a=flow', '시장 · 수급'], ['/market?a=realestate', '시장 · 부동산'],
   ['/watch', '관심'], ['/discover', '발견'],
   ['/lens', '렌즈'], ['/my', '내 자산'], ['/alerts', '알림'], ['/i', '지표 상세'], ['/settings', '설정'],
