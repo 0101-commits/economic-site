@@ -142,3 +142,41 @@ def test_rule5_rate_jump_guard():
 def test_rule7_period_and_kind_labels_present():
     n = ds.merge_customs_exports({"value": 1, "period": "2026-10-01", "history": {}}, {"year": 2026, "month": 11, "day_to": 10, "total": 1})
     assert n["kind"] == "1~10일 잠정" and n["period"] == "2026-11-01"
+
+
+# ── 기간 되돌림 막기(보수적 규칙 2, 12-04 외환보유액 11월 → 9월) ──────────────────────
+def _ei(cc, name, period, source, value=1.0):
+    return {"economicIndicators": {cc: {name: {"value": value, "period": period, "source": source}}}}
+
+
+def test_keep_newer_periods_blocks_older_period():
+    from datetime import datetime
+    import flash_lifecycle as fl
+    now = datetime(2026, 12, 4, 12, 10, tzinfo=fl.KST)
+    prev = _ei("kr", "fx_reserves_kr", "2026-11-01", "ECOS:732Y001/99", 449255.974)
+    data = _ei("kr", "fx_reserves_kr", "2026-09-01", "FRED TRESEGKRM052N", 434554.6)
+    assert fl.keep_newer_periods(data, prev, now) == ["kr.fx_reserves_kr 2026-09-01<2026-11-01"]
+    leaf = data["economicIndicators"]["kr"]["fx_reserves_kr"]
+    assert leaf["period"] == "2026-11-01" and leaf["source"] == "ECOS:732Y001/99"
+
+
+def test_keep_newer_periods_allows_newer_same_and_future_fix():
+    from datetime import datetime
+    import flash_lifecycle as fl
+    now = datetime(2026, 12, 4, 12, 10, tzinfo=fl.KST)
+    # 더 새 기간 · 같은 기간은 그대로 덮는다
+    for new_p in ("2026-12-02", "2026-11-01"):
+        data = _ei("us", "ff_rate", new_p, "NY Fed EFFR")
+        assert fl.keep_newer_periods(data, _ei("us", "ff_rate", "2026-11-01", "FRED FEDFUNDS"), now) == []
+        assert data["economicIndicators"]["us"]["ff_rate"]["period"] == new_p
+    # 직전 기간이 미래(틀린 값)면 고쳐지게 둔다
+    data = _ei("jp", "base_rate_jp", "2026-11-01", "BOJ")
+    assert fl.keep_newer_periods(data, _ei("jp", "base_rate_jp", "2027-01-01", "BOJ"), now) == []
+    # 기간 꼴이 다르면(분기 표기) 비교하지 않는다
+    data = _ei("cn", "gdp_cn", "2026Q2", "OECD")
+    assert fl.keep_newer_periods(data, _ei("cn", "gdp_cn", "2026Q3", "OECD"), now) == []
+    # 같은 원천은 막지 않는다(실시간 값의 기간 = 수집일)
+    data = _ei("us", "dxy_idx", "2026-12-03", "yfinance DX-Y.NYB")
+    assert fl.keep_newer_periods(data, _ei("us", "dxy_idx", "2026-12-04", "yfinance DX-Y.NYB"), now) == []
+    # 직전에 없던 잎 · prev 없음
+    assert fl.keep_newer_periods(_ei("kr", "x", "2026-01-01", "a"), {}, now) == []

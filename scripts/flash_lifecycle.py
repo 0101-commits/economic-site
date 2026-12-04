@@ -111,6 +111,30 @@ def _revision_entries(prev_leaf, leaf, at):
     return out
 
 
+_YM = re.compile(r"^\d{4}-\d{2}")
+
+
+def keep_newer_periods(data, prev, now=None):
+    """보수적 규칙 2 — 거시 잎의 기간이 직전 빌드보다 앞이면 직전 잎을 그대로 잇는다(더 새 기간만 덮는다).
+    한은 ECOS 는 일일 런에만 도는데 매시 런이 FRED 국제 계열(IMF 중계 외환보유액 9월)을 받아 ECOS 가 실은 11월을
+    덮었다(12-04 12:10 KST). 대체 원천이 빠진 런의 늦은 값(EFFR 대신 FEDFUNDS, 속보 대신 FRED 확정)도 같은 길이다.
+    원천이 다를 때만 막는다 — 같은 원천의 실시간 값은 기간 표기가 수집일이라 하루씩 오락가락한다(달러 인덱스 12-03 ↔ 12-04).
+    두 기간이 모두 'YYYY-MM…' 꼴이고 직전 기간이 오늘 이하일 때만 막는다(미래 기간은 틀린 값이라 고쳐지게 둔다).
+    data.json 에 새 칸을 만들지 않는다 — 막은 잎 이름 목록을 돌려주고 로그만 남긴다."""
+    today = (now or datetime.now(KST)).astimezone(KST).strftime("%Y-%m-%d")
+    pei = (prev or {}).get("economicIndicators") or {}
+    kept = []
+    for cc, name, leaf in list(_leaves(data)):
+        p = (pei.get(cc) or {}).get(name)
+        if not isinstance(p, dict) or "value" not in p:
+            continue
+        np_, op = str(leaf.get("period") or ""), str(p.get("period") or "")
+        if leaf.get("source") != p.get("source") and _YM.match(np_) and _YM.match(op) and np_ < op <= today:
+            data["economicIndicators"][cc][name] = p
+            kept.append("%s.%s %s<%s" % (cc, name, np_, op))
+    return kept
+
+
 def track_lifecycle(data, prev, now=None):
     """직전 빌드(prev)와 비교해 잎마다 (1) 속보·잠정 → 확정 교체 시 revised_from, (2) 같은 기간 값 변경 시 revisions 를 남긴다.
     원천(source)이 바뀐 잎은 비교하지 않는다(기준 개편 오인 방지). 바뀐 잎 수를 돌려준다."""
@@ -164,7 +188,9 @@ def flag_chart_gaps(data):
 
 def apply_all(data, prev, now=None, get=requests.get, log=print):
     """fetch_data.main 이 거시 병합이 끝난 뒤 한 번 부른다. 각 단계는 독립이며 실패해도 기존 값을 건드리지 않는다."""
-    for fn, label in ((lambda: apply_intraday_breadth(data, now, get, log), "장중 시장 폭"),
+    for fn, label in ((lambda: [log(f"[8단계] 기간 되돌림 막음(직전 잎 유지): {k}") for k in keep_newer_periods(data, prev, now)],
+                       "기간 되돌림 막기"),
+                      (lambda: apply_intraday_breadth(data, now, get, log), "장중 시장 폭"),
                       (lambda: track_lifecycle(data, prev, now), "속보·수정 추적"),
                       (lambda: flag_chart_gaps(data), "두 기간 표식")):
         try:
