@@ -6,6 +6,8 @@ import { useEffect, useState, type ComponentType } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { loadBundle, loadHome, useBundleRev, type HomeBundle } from '../lib/bundle'
 import { useViewParam } from '../lib/useViewParam'
+import { useIsPc } from '../lib/useIsPc'
+import MarketPhone from '../components/market/Phone'
 import { useWatch } from '../lib/watch'
 import { DataTime, MarketLine, SegBar, TopTabs } from '../components/ui'
 import { Panel, StripCard } from '../components/panels'
@@ -38,7 +40,12 @@ type Tab = typeof TABS[number]['key']
 // 띠 칸 수(묶음이 정한다: 대부분 6, 원자재 7) → PC 한 줄 열 수
 const STRIP_COLS: Record<number, string> = { 6: 'pc:grid-cols-6', 7: 'pc:grid-cols-7' }
 
+/** 폰은 MarketPhone(components/market/Phone.tsx, 네이버 판), PC 는 MarketPc(S3 가 다시 짠다). */
 export default function Market() {
+  return useIsPc() ? <MarketPc /> : <MarketPhone />
+}
+
+function MarketPc() {
   const [, setParams] = useSearchParams()
   const [t, setT] = useViewParam<Tab>('t', 'all', TABS.map(o => o.key))
   const [a] = useViewParam<Asset>('a', 'kr', ASSETS.map(o => o.key))

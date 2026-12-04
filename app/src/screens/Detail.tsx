@@ -11,7 +11,9 @@ import { loadBundle, loadIndicator, loadRegistry, shownUnit, unitWord, useBundle
 import { isStockId } from '../lib/detail'
 import { scaled, scaledPts, staleHours, type Pt } from '../lib/format'
 import { useWatch } from '../lib/watch'
-import { AsOfBadge, NumBlock } from '../components/ui'
+import { AsOfBadge, Card, NumBlock } from '../components/ui'
+import { useIsPc } from '../lib/useIsPc'
+import PhoneIndicator from '../components/market/PhoneIndicator'
 import { Panel, WatchStar } from '../components/panels'
 import { TrigPill, asOfText, btn, trigValue } from '../components/lens/parts'
 import type { LensBundle, LensChain } from '../components/lens/model'
@@ -51,6 +53,7 @@ export default function Detail() {
 
 function IndicatorDetail({ id }: { id: string }) {
   const watch = useWatch()
+  const pc = useIsPc()
   const [got, setGot] = useState<Got | null>(null)
   const [cmp, setCmp, cmpGot] = useCmp(id)
   const rev = useBundleRev()
@@ -108,6 +111,57 @@ function IndicatorDetail({ id }: { id: string }) {
   // 묶음 트리거엔 변환 칸이 없고 단위는 '%' 뿐이라 이름이 유일한 원천이다(2026-10-09 실측: 잣대가 다른 것 = cpi_kr · pce_us, 둘 다 괄호 있음).
   const scaleName = t && known && !same ? /\(([^)]+)\)\s*$/.exec(t.label)?.[1] ?? t.label : null
 
+  const lensPanel = lens && t ? (
+          <Panel title="렌즈" source="메르 글 기준">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13">
+              <TrigPill t={t} />
+              {scaleName && <span className="text-ink-2">{scaleName}</span>}
+              <span className="text-ink-3">기준 <span className="num text-ink-1">{trigValue({ ...t, value: t.level }) ?? '—'}</span></span>
+              <span className="text-ink-3">지금 <span className="num text-ink-1">{trigValue(t) ?? '—'}</span></span>
+              {t.asOf && <span className="num text-12 text-ink-3">{asOfText(t.asOf)}</span>}
+            </div>
+            <p className="m-0 mt-2 text-13 text-ink-2">
+              {lens.chains.length ? <>사슬 {lens.chains.map(c => c.label).join(' · ')}</> : '걸린 사슬 없음'}
+              {lens.posts > 0 && <> · 글 <span className="num">{lens.posts}</span>편</>}
+            </p>
+            <Link to={lens.chains.length ? `/lens?m=chain&s=${lens.chains[0].id}` : '/lens'} className={`${btn()} mt-3`}>
+              렌즈에서 보기<ChevronRight size={14} aria-hidden />
+            </Link>
+          </Panel>
+  ) : null
+  // 판 2 과제 9 — 지수는 「코스피는 언제 보나요?」 한 단락, 사전에 있는 지표(분위기 지표)는 뜻 · 읽는 법
+  const glossPanel = INDEX_GUIDE[id] ? (
+    <Panel title={INDEX_GUIDE[id].q}><p className="m-0 text-15 text-ink-2">{INDEX_GUIDE[id].body}</p></Panel>
+  ) : glossOf(id) ? (
+    <Panel title={`${glossOf(id)!.name}란?`}>
+      <p className="m-0 text-15 font-bold text-ink-1">{glossOf(id)!.short}</p>
+      <p className="m-0 mt-1 text-15 text-ink-2">{glossOf(id)!.easy}</p>
+      <p className="m-0 mt-2 text-13 text-ink-3">{glossOf(id)!.read}</p>
+    </Panel>
+  ) : null
+
+  // 폰: 네이버 판 m11 짜임(머리 + 차트 + 하위 탭). 읽는 값(거시) · 수급 상세는 아래 옛 짜임 그대로
+  if (!pc && !fv && !rd) {
+    const base = v != null && c != null ? { value: v - c, label: '전일' } : null
+    const more = reg && MARKET_TAB[reg.asset] ? <Link to={`/market?a=${MARKET_TAB[reg.asset]}`} className="inline-flex items-center text-13 text-ink-2 no-underline hover:text-ink-1">시장 화면에서 보기<ChevronRight size={14} aria-hidden /></Link> : null
+    const unitBig = unitShown ?? (unitRaw && unitRaw.length <= 4 ? unitRaw : undefined)
+    return (
+      <div className="flex flex-col">
+        <PhoneIndicator id={id} name={name} reg={reg} item={item} v={v} c={c} decimals={decimals} unit={unitBig} bellUnit={unitWord(id, item?.unit ?? reg?.unit)}
+          pts={pts} base={base} limit={monthAvgRef(item) ?? limit} cmp={cmpGot} onCmpOff={() => setCmp('')}
+          watched={watch.has(id)} onWatch={() => watch.toggle(id)}
+          tags={itemTags(item).map(tg => <span key={tg.text} className={`inline-flex items-center h-5 px-1.5 rounded-chip bg-ink-1/6 text-12 ${tg.warn ? 'text-warn' : 'text-ink-2'}`}>{tg.text}</span>)}
+          tabs={{ all: true, news: !!reg?.news, lens: !!lensPanel, rel: got.related.length > 0 }}
+          panels={{
+            all: <>{lensPanel}{glossPanel}{more && <Card>{more}</Card>}</>,
+            news: <NewsPanel topic={reg?.news} n={5} more title="관련 뉴스" />,
+            lens: <>{lensPanel}</>,
+            rel: <Card><Related items={got.related} cmp={cmp} onCmp={setCmp} canOverlay={!!pts?.length && pts.every(q => q[1] > 0)} /></Card>,
+          }} />
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
@@ -151,37 +205,11 @@ function IndicatorDetail({ id }: { id: string }) {
           {rd ? <BellPanel id={id} name={name} what={rd.main.short ? `이 지표(${rd.main.short})가` : '이 지표가'} cur={rd.main.value} unit={`${rd.main.unit}${rd.main.short ? ` (${rd.main.short})` : ''}`} basis="read" />
             : <BellPanel id={id} name={name} what="이 지표가" cur={v} unit={unitWord(id, item?.unit ?? reg?.unit)} />}
 
-          {lens && t && (
-            <Panel title="렌즈" source="메르 글 기준">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-13">
-                <TrigPill t={t} />
-                {scaleName && <span className="text-ink-2">{scaleName}</span>}
-                <span className="text-ink-3">기준 <span className="num text-ink-1">{trigValue({ ...t, value: t.level }) ?? '—'}</span></span>
-                <span className="text-ink-3">지금 <span className="num text-ink-1">{trigValue(t) ?? '—'}</span></span>
-                {t.asOf && <span className="num text-12 text-ink-3">{asOfText(t.asOf)}</span>}
-              </div>
-              <p className="m-0 mt-2 text-13 text-ink-2">
-                {lens.chains.length ? <>사슬 {lens.chains.map(c => c.label).join(' · ')}</> : '걸린 사슬 없음'}
-                {lens.posts > 0 && <> · 글 <span className="num">{lens.posts}</span>편</>}
-              </p>
-              <Link to={lens.chains.length ? `/lens?m=chain&s=${lens.chains[0].id}` : '/lens'} className={`${btn()} mt-3`}>
-                렌즈에서 보기<ChevronRight size={14} aria-hidden />
-              </Link>
-            </Panel>
-          )}
+          {lensPanel}
 
           <NewsPanel topic={reg?.news} n={3} title="관련 뉴스" />
 
-          {/* 판 2 과제 9 — 지수는 「코스피는 언제 보나요?」 한 단락, 사전에 있는 지표(분위기 지표)는 뜻 · 읽는 법 */}
-          {INDEX_GUIDE[id] ? (
-            <Panel title={INDEX_GUIDE[id].q}><p className="m-0 text-15 text-ink-2">{INDEX_GUIDE[id].body}</p></Panel>
-          ) : glossOf(id) && (
-            <Panel title={`${glossOf(id)!.name}란?`}>
-              <p className="m-0 text-15 font-bold text-ink-1">{glossOf(id)!.short}</p>
-              <p className="m-0 mt-1 text-15 text-ink-2">{glossOf(id)!.easy}</p>
-              <p className="m-0 mt-2 text-13 text-ink-3">{glossOf(id)!.read}</p>
-            </Panel>
-          )}
+          {glossPanel}
         </div>
 
         <Related items={got.related} cmp={cmp} onCmp={setCmp} canOverlay={!!pts?.length && pts.every(q => q[1] > 0)} />
