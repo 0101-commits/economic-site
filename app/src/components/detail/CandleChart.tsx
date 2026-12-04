@@ -33,12 +33,14 @@ const pathOf = (xs: Num[], from: number, X: (i: number) => number, Y: (v: number
   return d
 }
 
-export default function CandleChart({ cs, calc, from, opts, decimals, label, years, height }: {
+export default function CandleChart({ cs, calc, from, opts, decimals, label, years, height, maN = MA_DAYS.length }: {
   cs: Candle[]; calc: Calc; from: number; opts: ChartOpts; decimals: number; label: string
   /** 보이는 기간이 1년을 넘으면 날짜를 「26.12」 꼴로. */
   years?: boolean
   /** 가격 칸 높이(px). 없으면 폰 200 · PC 280. 아래 칸은 하나에 64(전체 화면 = 가격 칸의 30%). */
   height?: number
+  /** 그릴 이동평균 수(MA_DAYS 앞에서부터). 없으면 넷 다 — PC 차트 칸은 5 · 20 둘(목업 p02). */
+  maN?: number
 }) {
   const [ref, { w }] = useBox<HTMLDivElement>()
   const [hover, setHover] = useState<number | null>(null)
@@ -133,7 +135,7 @@ export default function CandleChart({ cs, calc, from, opts, decimals, label, yea
                     </g>
                   )
                 })}
-              {opts.ma && calc.ma.map((xs, k) => <path key={k} d={pathOf(xs, from, X, Y)} fill="none" className={MA_CLS[k]} strokeWidth={1.25} strokeLinejoin="round" />)}
+              {opts.ma && calc.ma.slice(0, maN).map((xs, k) => <path key={k} d={pathOf(xs, from, X, Y)} fill="none" className={MA_CLS[k]} strokeWidth={1.25} strokeLinejoin="round" />)}
             </g>
             {/* 최고 · 최저 — 그 봉 위 · 아래에 값. 오른쪽 절반이면 글자를 왼쪽으로 */}
             {ext && ([['최고', ext.hi, true], ['최저', ext.lo, false]] as const).map(([t, p, top]) => {

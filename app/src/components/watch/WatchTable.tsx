@@ -48,8 +48,8 @@ export function WatchTable({ ids, items, extra }: { ids: string[]; items: Map<st
           <tr>
             {COLS.map(c => (
               <th key={c.key} scope="col" aria-sort={sort?.col === c.key ? (sort.desc ? 'descending' : 'ascending') : undefined}
-                className={`h-10 px-1 font-normal text-ink-3 whitespace-nowrap ${c.key === 'name' ? 'sticky left-0 z-[1] bg-card text-left' : 'text-right'}`}>
-                <button type="button" onClick={() => click(c.key)} className="border-0 bg-transparent p-0 text-13 text-inherit cursor-pointer whitespace-nowrap hover:text-ink-1">
+                className={`h-10 pc:h-(--h-tbl-head) pc:border-b pc:border-ink-1/8 px-1 font-normal text-ink-3 whitespace-nowrap ${c.key === 'name' ? 'sticky left-0 z-[1] bg-card text-left' : 'text-right'}`}>
+                <button type="button" onClick={() => click(c.key)} className="border-0 bg-transparent p-0 text-13 pc:text-12 text-inherit cursor-pointer whitespace-nowrap hover:text-ink-1">
                   {c.label}{sort?.col === c.key ? (sort.desc ? ' ▼' : ' ▲') : ''}
                 </button>
               </th>
@@ -58,7 +58,7 @@ export function WatchTable({ ids, items, extra }: { ids: string[]; items: Map<st
         </thead>
         <tbody>
           {rows.map(r => (
-            <tr key={r.id} className="h-10">
+            <tr key={r.id} className="h-10 pc:h-(--h-tbl-row) pc:border-b pc:border-ink-1/10">
               <th scope="row" className="sticky left-0 z-[1] bg-card px-1 text-left font-bold text-15 text-ink-1 max-w-[9rem] truncate">
                 <Link to={`/i/${encodeURIComponent(r.id)}`} className="no-underline text-inherit">{r.name}</Link>
               </th>

@@ -41,7 +41,7 @@ type Periods = Partial<Record<PeriodKey, Pt[] | null>>
  * base = 전일선(1일·1주에서만 그린다), limit = 임계선(주황). period/onPeriod 를 주면 바깥(주소)이 기간을 쥔다.
  * 높이 PC 150 / 모바일 110. 누르거나 마우스를 올리면 세로선 + 값 풍선.
  */
-export function LineChart({ periods, period, onPeriod, name, compare = [], decimals = 2, base, limit, label, tailDash, empty = '흐름 자료를 준비하고 있어요' }: {
+export function LineChart({ periods, period, onPeriod, name, compare = [], decimals = 2, base, limit, label, tailDash, tall, empty = '흐름 자료를 준비하고 있어요' }: {
   periods: Periods
   period?: PeriodKey
   onPeriod?: (p: PeriodKey) => void
@@ -53,6 +53,8 @@ export function LineChart({ periods, period, onPeriod, name, compare = [], decim
   label: string
   /** 큰 숫자의 기간과 차트 끝 기간이 다를 때(속보 · 잠정) 마지막 칸을 점선으로 */
   tailDash?: boolean
+  /** PC 큰 차트(지표 상세 오른쪽 칸): 높이 150 → 360. 폰은 그대로 110 */
+  tall?: boolean
   empty?: string
 }) {
   const avail = PERIODS.filter(o => (periods[o.key]?.length ?? 0) >= 2)
@@ -105,7 +107,7 @@ export function LineChart({ periods, period, onPeriod, name, compare = [], decim
 
   return (
     <div className="min-w-0">
-      <div ref={ref} className="relative h-[110px] pc:h-[150px]">
+      <div ref={ref} className={`relative h-[110px] ${tall ? 'pc:h-[360px]' : 'pc:h-[150px]'}`}>
         {!cur ? (
           <p className="m-0 h-full flex items-center justify-center text-13 text-ink-3">{empty}</p>
         ) : w > 0 && (

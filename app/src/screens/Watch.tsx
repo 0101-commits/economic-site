@@ -13,7 +13,7 @@ import { isStockId, reasonOf, type StockRow } from '../lib/detail'
 import { KEYS, readRecent, type Recent } from '../lib/personal/store'
 import { kstDay } from '../lib/personal/calc'
 import { openSearch } from '../lib/search'
-import { AiBox, BottomSheet, Card, CHIP, CHIP_OFF, CHIP_ON, SegBar } from '../components/ui'
+import { AiBox, BottomSheet, Card, CARD_LINE, CHIP, CHIP_OFF, CHIP_ON, SegBar } from '../components/ui'
 import { useItems } from '../components/Rail'
 import { useIsPc } from '../lib/useIsPc'
 import { EmptyNote, ValueRows } from '../components/home/parts'
@@ -135,9 +135,9 @@ export default function Watch() {
   const whyBox = ticks.length > 0 && <WhyTicker rows={ticks} />
   return (
     <div className="flex flex-col max-pc:gap-0 pc:gap-4">
-      <div className="grid grid-cols-1 pc:grid-cols-12 max-pc:gap-0 pc:gap-4 items-stretch">
-        {whyBox && <Card top className="pc:col-span-12 pc:p-4">{whyBox}</Card>}
-        <Card top={!whyBox} className="pc:col-span-8">
+      <div className="grid grid-cols-1 pc:grid-cols-[minmax(0,1fr)_240px] min-[1100px]:grid-cols-[minmax(0,1fr)_312px] max-pc:gap-0 pc:gap-4 items-stretch">
+        {whyBox && <Card top className={`pc:col-span-2 pc:p-4 ${CARD_LINE}`}>{whyBox}</Card>}
+        <Card top={!whyBox} className={CARD_LINE}>
           {/* 그룹 칩 — 가로로 밀리는 한 줄 */}
           <div role="group" aria-label="관심 그룹" className="flex gap-1.5 overflow-x-auto pb-3 -mx-1 px-1 [scrollbar-width:none]">
             <Chip on={g === 'recent'} onClick={() => setParam('g', 'recent')}>최근 본</Chip>
@@ -192,7 +192,7 @@ export default function Watch() {
           )}
         </Card>
 
-        <Card fill scroll className="pc:col-span-4" title="관심 종목 뉴스">
+        <Card fill scroll className={CARD_LINE} title="관심 종목 뉴스">
           <WatchNews news={news} ids={watch.ids} rows={rows} n={pc ? 12 : 3} />
         </Card>
       </div>

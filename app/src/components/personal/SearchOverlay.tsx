@@ -8,7 +8,7 @@
 // 네이버식: 덮개가 아니라 전체 화면(dialog — 아래 탭도 가린다). 뒤로 화살표 + 입력 칸 한 줄(높이 60). 줄마다 묶음의 기준 시각을 붙인다. 금액은 싣지 않는다(내 자산 자료를 읽지 않는다).
 // 값 · 등락은 묶음에 값이 있는 지표 · 종목만(components/Rail.tsx useItems) — 목록에서만 찾은 종목은 시장 이름만 적는다(치는 글자마다 /quotes 를 부르지 않게).
 // ↑↓ 로 행을 옮기고 Enter 로 연다. 메르 글(merblog.json, 1MB 넘음)은 두 글자 이상 칠 때 처음 받는다.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowLeft, ChevronRight, X } from 'lucide-react'
 import { AsOfBadge, Pill, TopTabs } from '../ui'
@@ -22,6 +22,7 @@ import { kstDay } from '../../lib/personal/calc'
 import { dropSearchHist, pushRecent, pushSearchHist, readSearchHist, type Recent } from '../../lib/personal/store'
 import { nowIssues } from '../../lib/search'
 import { useItems, ValueCell } from '../Rail'
+import { useIsPc } from '../../lib/useIsPc'
 
 type Kind = '지표' | '종목' | '화면' | '글' | '도구'
 /** snip = 전문에서 찾은 곳 [앞 40자, 일치, 뒤 40자] · n = 첫 화면 순위 번호(갈래 꼬리표 자리) · aside = 오른쪽 글(값 칸 자리, tone = 등락 색) */
@@ -67,6 +68,15 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
     if (open && !d.open) { d.showModal(); setQ(''); setHist(readSearchHist()) }
     if (!open && d.open) d.close()
   }, [open])
+  // PC: 전체 화면이 아니라 머리 검색 칸(PcHead 의 「/」 단추) 자리에서 아래로 내려오는 판(폭 560). 열 때 그 칸의 자리를 잰다 — 없으면 화면 위 가운데.
+  const pc = useIsPc()
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null)
+  useLayoutEffect(() => {
+    if (!open || !pc) return
+    const b = document.querySelector<HTMLElement>('button[aria-keyshortcuts="/"]')?.getBoundingClientRect()
+    const w = Math.min(560, window.innerWidth - 32)
+    setAt(b && b.width ? { left: Math.max(16, Math.min(b.left - 8, window.innerWidth - w - 16)), top: Math.max(8, b.top - 8) } : { left: (window.innerWidth - w) / 2, top: 8 })
+  }, [open, pc])
 
   // 열 때마다: 지표 사전 · 종목(묶음 행 + 상장 종목 목록) · 첫 화면 자료(홈 묶음 · 뉴스). 묶음은 lib/bundle.ts 가 기억해 다시 받지 않는다(장중 갱신 땐 새로).
   useEffect(() => {
@@ -156,12 +166,16 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
 
   return (
     <dialog ref={ref} onClose={onClose} aria-label="검색"
-      className="m-0 p-0 border-0 w-full h-full max-w-none max-h-none bg-bg text-ink-1 backdrop:bg-ink-1/40">
-      <div className="mx-auto max-w-[720px] px-(--pad-x) pb-6 flex flex-col gap-5">
+      onClick={pc ? e => { if (e.target === e.currentTarget) onClose() } : undefined}   // PC: 판 바깥(덮개)을 누르면 닫는다
+      style={pc && at ? { left: at.left, top: at.top, maxHeight: `calc(100dvh - ${at.top}px - var(--h-ticker) - 16px)` } : undefined}
+      className={pc
+        ? 'fixed inset-auto m-0 p-0 w-[560px] max-w-[calc(100vw-32px)] h-auto overflow-y-auto rounded-card border border-ink-1/8 bg-card text-ink-1 shadow-lg backdrop:bg-ink-1/10'
+        : 'm-0 p-0 border-0 w-full h-full max-w-none max-h-none bg-bg text-ink-1 backdrop:bg-ink-1/40'}>
+      <div className="mx-auto max-w-[720px] px-(--pad-x) pb-6 flex flex-col gap-5 pc:px-4 pc:pb-4 pc:gap-4">
         <form role="search" onSubmit={e => { e.preventDefault(); go(rows[act]) }}
-          className="h-[60px] flex items-center gap-3">
+          className="h-[60px] flex items-center gap-3 pc:h-14 pc:gap-2">
           <button type="button" onClick={onClose} aria-label="검색 닫기(뒤로)" title="뒤로 (Esc)"
-            className="size-10 -ml-2 shrink-0 inline-flex items-center justify-center border-0 bg-transparent text-ink-1 cursor-pointer"><ArrowLeft size={24} aria-hidden /></button>
+            className="pc:hidden size-10 -ml-2 shrink-0 inline-flex items-center justify-center border-0 bg-transparent text-ink-1 cursor-pointer"><ArrowLeft size={24} aria-hidden /></button>
           {/* 글자가 든 search 칸의 Esc 는 브라우저가 칸 비우기에 써서 창이 안 닫힌다 — 여기서 바로 닫는다 */}
           <input type="search" autoFocus value={q} onChange={e => setQ(e.target.value)} placeholder="종목, 지표, 화면 이름으로 찾기" aria-label="검색어"
             aria-activedescendant={rows[act] ? `search-row-${act}` : undefined}
@@ -172,7 +186,7 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
                 setAct(a => Math.max(0, Math.min(rows.length - 1, a + (e.key === 'ArrowDown' ? 1 : -1))))
               }
             }}
-            className="flex-1 min-w-0 h-11 px-3 rounded-btn border-0 bg-fill text-15 text-ink-1 placeholder:text-ink-3" />
+            className="flex-1 min-w-0 h-11 px-3 rounded-btn border-0 bg-fill text-15 text-ink-1 placeholder:text-ink-3 pc:h-10 pc:px-3.5 pc:rounded-chip" />
         </form>
 
         {s ? (
