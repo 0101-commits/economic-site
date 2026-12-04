@@ -30,6 +30,9 @@ import fetch_climate
 import climate_impact
 import data_sla
 import intl_sources
+import direct_sources
+import opinet_dubai
+import stat_jp
 import toss_api
 import twelvedata
 
@@ -4088,6 +4091,18 @@ def fetch_ecos_economic_indicators():
         log(f"[ECOS] 수출액(통관): {node['value'] / 1e8:.1f}억달러 ({node['period']}) +{len(node['history'])}점")
     else:
         log("[ECOS] 수출액(901Y118) 미수집 — 직전 값 유지")
+
+    # 외환보유액(금 제외 아님 — 합계 항목 99, 천달러) — 한은 732Y001 이 FRED(IMF IFS 중계)보다 2개월 빠르다(2026-12-04: 11월말분 발표일에 반영).
+    # 화면이 FRED 모양(백만USD · 'YYYY-MM-01')을 읽으므로 천달러 ÷ 1,000 으로 바꿔 싣는다. 실패하면 FRED 노드가 남는다.
+    r = _ecos_latest("732Y001", "99", "M", "한국 외환보유액 (한국은행 732Y001, 백만USD)", "732Y001/99")
+    if r and r.get("value"):
+        mk = lambda t: f"{str(t)[:4]}-{str(t)[4:6]}-01"
+        result["fx_reserves_kr"] = {"value": r["value"] / 1000, "period": mk(r["period"]), "desc": r["desc"],
+                                    "source": r["source"], "unit": "백만USD",
+                                    "history": {mk(t): v / 1000 for t, v in r["history"].items()}}
+        log(f"[ECOS] 외환보유액: {r['value'] / 1e5:.1f}억달러 ({r['period']})")
+    else:
+        log("[ECOS] 외환보유액(732Y001) 미수집 — FRED 값 유지")
 
     # ─── 부동산 (KR) ──────────────────────────────────────────
     # 주담대 평균금리 - 121Y006 (예금은행 가중평균금리), item: 종류별 코드
@@ -8235,7 +8250,27 @@ def build_data():
         log("[FRED] API 키 없음 — 미국 지표 건너뜀")
 
     # 일본 CPI — 무인증 소스라 FRED 키 게이트 밖에 둔다. 실패하면 preserve-deep 이 직전 값을 되살린다.
-    _cpi_jp = fetch_dbnomics_cpi_jp() if "intl" in _macro else None
+    # 일본 물가·실업률 — 통계국 공식 파일(무키)이 1순위, 실패하면 DBnomics(총무성 2020 기준 계열 — 2025 기준 개편 전 값이라 0.2%p 높다).
+    _cpi_jp = None
+    if "intl" in _macro:
+        try:
+            _sj = stat_jp.fetch_cpi_jp(log=log)
+        except Exception as _e:
+            _sj = None
+            log(f"[stat_jp] 물가 실패: {_e}")
+        if _sj:
+            _cpi_jp = _sj["all"]
+            data["economicIndicators"].setdefault("jp", {})["cpi_core_jp"] = _sj["core"]
+        else:
+            _cpi_jp = fetch_dbnomics_cpi_jp()
+        try:
+            _ur = stat_jp.fetch_unemployment_jp(log=log)
+            if _ur:
+                _old = (data["economicIndicators"].get("jp") or {}).get("unemployment_jp") or {}
+                if str(_ur["period"]) >= str(_old.get("period") or ""):
+                    data["economicIndicators"].setdefault("jp", {})["unemployment_jp"] = _ur
+        except Exception as _e:
+            log(f"[stat_jp] 실업률 실패(DBnomics 값 유지): {_e}")
     if _cpi_jp:
         data["economicIndicators"].setdefault("jp", {})["cpi_jp"] = _cpi_jp
 
@@ -8361,6 +8396,13 @@ def build_data():
                 "cadence": "monthly",
             }
             log(f"[YC-jp] 일본 10Y={_jp_cur[_YC_TERMS.index('10Y')]} (월별 폴백)")
+
+    # ── 직접 원천(3·5단계): Eurostat HICP · 일별 금리 카드 · EFFR · TGA · 관세청 수출 ──
+    # ECOS 수출 노드(exports_kr)가 채워진 뒤에 얹어야 한다(관세청 잠정은 확정 노드 위에 얹힌다).
+    try:
+        direct_sources.apply_all(data, prev, _macro, log=log, service_key=DATA_GO_KR_API_KEY)
+    except Exception as _e:
+        log(f"[직접원천] 오류(기존 값 유지): {_e}")
 
     # ── R-ONE 부동산 지표 (한국부동산원) ─────────────────────
     # R-ONE 우선 → 실패/키없음이면 ECOS KB 시리즈로 폴백 (사용자 화면 비지 않도록)
@@ -8713,6 +8755,18 @@ def build_data():
     if FRED_API_KEY:
         try:
             dub, dub_hist = fetch_dubai_crude()
+            # 오피넷 일별(비공식 페이지, 키 없음) — 두바이-브렌트 15$ 가드를 통과한 값만. 월평균(FRED)은 차트 보조 줄로 남긴다.
+            try:
+                _op = opinet_dubai.fetch_opinet_dubai()
+            except Exception as _e:
+                _op = None
+                log(f"[오피넷] 두바이유 실패: {_e}")
+            if _op and dub and abs(_op["price"] - dub["price"]) <= dub["price"] * 0.5:   # 범위 가드: 월평균과 50% 넘게 벌어지면 거부
+                dub_hist = (dub_hist or []) + [h for h in _op["history"] if h["date"] > (dub_hist[-1]["date"] if dub_hist else "")]
+                dub = {"price": _op["price"], "change": _op["change"], "asof": _op["date"], "kind": "일별",
+                       "unofficial": True, "monthly_avg": dub["price"]}
+                data["sources"]["commodity_Dubai"] = "오피넷 국제유가 일별(비공식 페이지) + FRED POILDUBUSDM 월평균"
+                log(f"[오피넷] 두바이유 {_op['price']} ({_op['date']})")
             if dub:
                 data.setdefault("commodities", {})["Dubai"] = dub
                 if dub_hist:
