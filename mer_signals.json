@@ -1,5 +1,5 @@
 {
- "asOf": "2026-12-07T04:12:18.061034+09:00",
+ "asOf": "2026-12-07T04:49:31.589049+09:00",
  "window": {
   "from": "2025-09-16",
   "to": "2026-12-06"
@@ -18,14 +18,10 @@
    "unit": "%",
    "dataPath": "yieldCurve.us:10Y",
    "current": {
-    "value": 5.08,
-    "asOf": "2026-12-03"
+    "value": 5.01,
+    "asOf": "2026-12-04"
    },
    "history1y": [
-    {
-     "date": "2025-12-03",
-     "value": 4.06
-    },
     {
      "date": "2025-12-04",
      "value": 4.11
@@ -1025,6 +1021,10 @@
     {
      "date": "2026-12-03",
      "value": 5.08
+    },
+    {
+     "date": "2026-12-04",
+     "value": 5.01
     }
    ],
    "thresholds": [
@@ -1164,10 +1164,10 @@
     }
    ],
    "nearest": {
-    "level": 5.1,
-    "distancePct": -0.3921568627450897
+    "level": 5.0,
+    "distancePct": 0.19999999999999576
    },
-   "state": "near",
+   "state": "crossed",
    "postDates": [
     "2025-09-25",
     "2025-09-27",
@@ -1194,14 +1194,10 @@
    "unit": "%",
    "dataPath": "yieldCurve.us:30Y",
    "current": {
-    "value": 5.42,
-    "asOf": "2026-12-03"
+    "value": 5.37,
+    "asOf": "2026-12-04"
    },
    "history1y": [
-    {
-     "date": "2025-12-03",
-     "value": 4.73
-    },
     {
      "date": "2025-12-04",
      "value": 4.76
@@ -2201,6 +2197,10 @@
     {
      "date": "2026-12-03",
      "value": 5.42
+    },
+    {
+     "date": "2026-12-04",
+     "value": 5.37
     }
    ],
    "thresholds": [
@@ -2237,9 +2237,9 @@
    ],
    "nearest": {
     "level": 5.5,
-    "distancePct": -1.4545454545454557
+    "distancePct": -2.363636363636362
    },
-   "state": "near",
+   "state": "below",
    "postDates": [
     "2026-05-16",
     "2026-08-26",
@@ -2258,14 +2258,10 @@
    "unit": "%",
    "dataPath": "yieldCurve.us:2Y",
    "current": {
-    "value": 4.86,
-    "asOf": "2026-12-03"
+    "value": 4.79,
+    "asOf": "2026-12-04"
    },
    "history1y": [
-    {
-     "date": "2025-12-03",
-     "value": 3.49
-    },
     {
      "date": "2025-12-04",
      "value": 3.52
@@ -3265,6 +3261,10 @@
     {
      "date": "2026-12-03",
      "value": 4.86
+    },
+    {
+     "date": "2026-12-04",
+     "value": 4.79
     }
    ],
    "thresholds": [],
@@ -34863,7 +34863,7 @@
    "unit": "$",
    "dataPath": "history.crypto.BTC",
    "current": {
-    "value": 46068.1992,
+    "value": 46356.6484,
     "asOf": "2026-12-06"
    },
    "history1y": [
@@ -36329,7 +36329,7 @@
     },
     {
      "date": "2026-12-06",
-     "value": 46068.1992
+     "value": 46356.6484
     }
    ],
    "thresholds": [
@@ -39527,7 +39527,7 @@
     "id": "us10y",
     "label": "미국채 10년물",
     "layer": "market",
-    "state": "near",
+    "state": "crossed",
     "view": 1
    },
    {
