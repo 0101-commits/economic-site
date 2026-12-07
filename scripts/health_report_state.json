@@ -1,27 +1,34 @@
 {
- "month": "2026-12",
+ "month": "2026-12-07",
  "counts": {
-  "정상": 163,
-  "지연": 2,
-  "보존": 2,
+  "정상": 197,
+  "지연": 4,
+  "보존": 0,
   "미확보": 0,
-  "검증 필요": 0
+  "원천보다 늦음": 0,
+  "두 기간 섞임": 0,
+  "되돌아감": 0,
+  "검증 필요": 1
  },
  "bad": [
   {
-   "path": "economicIndicators.jp.cpi_jp",
-   "state": "preserved"
+   "path": "commodities.Dubai",
+   "state": "unknown"
   },
   {
-   "path": "economicIndicators.jp.unemployment_jp",
-   "state": "preserved"
-  },
-  {
-   "path": "economicIndicators.uk.gdp_uk",
+   "path": "commodities.GoldKRW",
    "state": "stale"
   },
   {
-   "path": "economicIndicators.uk.gdp_yoy_uk",
+   "path": "commodities.Rice",
+   "state": "stale"
+  },
+  {
+   "path": "economicIndicators.kr.current_account_kr",
+   "state": "stale"
+  },
+  {
+   "path": "fx.EURUSD",
    "state": "stale"
   }
  ],
