@@ -35,7 +35,7 @@ export function PcHead({ market }: { market?: MarketState | null }) {
         <Link to="/" aria-label="ECOM 마켓" className="shrink-0 inline-flex items-center text-brand-logo no-underline"><BrandLockup className="h-7 w-auto" /></Link>
         <button type="button" onClick={openSearch} aria-keyshortcuts="/"
           className="w-[260px] h-10 px-3.5 inline-flex items-center gap-1.5 rounded-chip border-0 bg-fill text-15 font-medium text-ink-3 text-left cursor-pointer">
-          <Search size={18} aria-hidden className="shrink-0" />종목명, 지표명 입력<span className="ml-auto text-12 font-normal">(단축키 /)</span>
+          <Search size={18} aria-hidden className="shrink-0" />종목, 지표, 화면 이름 입력<span className="ml-auto text-12 font-normal">(단축키 /)</span>
         </button>
         <div className="ml-auto flex items-center gap-1">
           <ThemeButton />

@@ -128,14 +128,14 @@ export const lastReqAt = () => lastReq
 export const noteReq = () => { lastReq = Date.now() }
 
 function errText(r: Reply): string {
-  if (r.status === 0) return 'ecom에 닿지 못했습니다. 1분 뒤 다시 해 봅니다.'
-  if (r.status === 429) return '요청이 많아 1분 뒤 다시 해 봅니다.'
+  if (r.status === 0) return 'ecom에 연결하지 못했습니다. 1분 뒤 다시 시도합니다.'
+  if (r.status === 429) return '요청이 많아 1분 뒤 다시 시도합니다.'
   if (r.error === 'sync_key_not_configured') return '앱키가 아직 설정되지 않았습니다. 모임 운영자에게 문의해 주세요.'
   if (r.error === 'forbidden_origin') return '이 주소에서 연 화면은 ecom이 받지 않습니다.'
-  if (r.error === 'tier2_field_rejected') return `보유 정보로 보이는 항목(${r.field ?? '?'})이 있어 ecom이 받지 않았습니다.`
+  if (r.error === 'tier2_field_rejected') return '보유 정보로 보이는 항목이 포함되어 저장하지 않았습니다.'
   if (r.status === 413) return '저장할 내용이 너무 커서 ecom이 받지 않았습니다. 관심·알림 조건을 줄여 주세요.'
   if (r.status === 400) return `ecom이 받지 않았습니다(${r.error ?? r.status}).`
-  return `ecom이 받지 않았습니다(${r.error ?? r.status}). 1분 뒤 다시 해 봅니다.`
+  return `ecom이 받지 않았습니다(${r.error ?? r.status}). 1분 뒤 다시 시도합니다.`
 }
 /** 같은 내용을 다시 보내도 또 거절되는 응답 — 이 기기 것이 다시 바뀔 때까지 기다린다. */
 const refused = (r: Reply) => r.status === 400 || r.status === 413
@@ -340,10 +340,10 @@ export async function connectSync(key: string, perm?: Promise<unknown>): Promise
   if (!key.trim()) return fail('앱키를 넣어 주세요.')
   set({ busy: true, msg: '' })
   let h: string, mat: string
-  try { [h, mat] = await Promise.all([keyHash(key), holdKeyOf(key)]) } catch { return fail('이 환경(https 아님)에서는 들어갈 수 없습니다.') }
+  try { [h, mat] = await Promise.all([keyHash(key), holdKeyOf(key)]) } catch { return fail('보안 연결(https)이 아닌 주소에서는 들어갈 수 없습니다. https 주소로 접속하세요.') }
   const r = await prefsCall(h)
   if (r.status === 401) return fail('앱키가 맞지 않습니다.')
-  if (!r.doc) return fail(r.status === 0 ? 'ecom에 닿지 못했습니다. 잠시 뒤 다시 하세요.' : r.status === 429 ? '요청이 많습니다. 1분 뒤 다시 하세요.' : errText(r))
+  if (!r.doc) return fail(r.status === 0 ? 'ecom에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.' : r.status === 429 ? '요청이 많습니다. 1분 뒤 다시 시도하세요.' : errText(r))
   set({ busy: false })
   try { sessionStorage.setItem(HASH_KEY, h) } catch { return fail('이 탭에 앱키 확인 기록을 남길 수 없어 들어갈 수 없습니다.') }
   try { localStorage.setItem(KEEP_KEY, h); localStorage.setItem(KEYS.holdKey, mat) } catch { /* 기억 못 하면 이 탭에서만 잇는다 */ }
@@ -400,13 +400,13 @@ export async function changeKey(cur: string, next: string): Promise<string> {
   changing = true
   try {
     // PIN 과 같은지는 samePin 으로 견준다 — checkPin 이면 실패로 세어 잠금 대기가 걸린다. 옛 화면 PIN 은 아무 글자일 수 있다.
-    for (const p of new Set([next, n])) if (await samePin(p)) return '잠금 PIN 과 다른 앱키를 쓰세요.'
+    for (const p of new Set([next, n])) if (await samePin(p)) return '잠금 PIN과 다른 앱키를 쓰세요.'
     if ((await keyHash(cur)) !== h) return keyChangeText({ status: 401 })
     // 옛 재료는 지금 앱키 원문에서 만든다 — 재료를 기억하지 않은 기기도 서버 판을 옮긴다.
     const [nh, mat, old] = await Promise.all([keyHash(n), holdKeyOf(n), holdKeyOf(cur)])
     // 보유: 서버 판을 옛 재료로 풀어 새 재료로 미리 잠가 둔다. 올리기는 앱키가 바뀐 뒤(새 해시로).
     const relock = await relockBlob(await portfolioGet(h), old, mat)
-    if (relock === false) return '보유를 확인하지 못해 앱키를 바꾸지 않았습니다. 잠시 뒤 다시 해 주세요.'
+    if (relock === false) return '보유를 확인하지 못해 앱키를 바꾸지 않았습니다. 잠시 뒤 다시 시도해 주세요.'
     // 스냅샷도 같은 재료로 잠겨 있다 — 같은 차례로 미리 새 재료로 다시 잠근다(예비 앱키 기기는 올리지 않으니 건너뛴다).
     // 못 가져오거나 못 풀어도 앱키 바꾸기를 막지 않는다: 그 판은 그대로 두면 다음 맞춤이 못 푸는 판으로 보고 덮지 않는 지금과 같은 상태다.
     const snapRelock = currentPerson()?.viaBackup === true ? null : await relockSnapBlob(await snapsGet(h).catch(() => ({ ok: false, status: 0 })), old, mat)

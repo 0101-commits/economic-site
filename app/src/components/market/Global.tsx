@@ -129,7 +129,7 @@ function CompareChart({ compare, lead, ids, name, className }: {
   const toggle = (id: string) => setPicked(s => (s.includes(id) ? s.filter(x => x !== id) : s.length < MAX_CMP ? [...s, id] : s))
   const [main, ...others] = picked
   return (
-    <Panel className={className} title="지수 비교" source="기간 시작 = 100">
+    <Panel className={className} title="지수 비교" source="첫날 = 100">
       <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label={`비교할 지수(최대 ${MAX_CMP}개)`}>
         {ids.map(id => {
           const on = picked.includes(id)
@@ -143,7 +143,7 @@ function CompareChart({ compare, lead, ids, name, className }: {
       </div>
       {main ? (
         <>
-          <LineChart label="지수 비교(시작=100)" name={name(main)} periods={periods(main)} period={p} onPeriod={setP} decimals={1}
+          <LineChart label="지수 비교(첫날 = 100)" name={name(main)} periods={periods(main)} period={p} onPeriod={setP} decimals={1}
             compare={others.map(id => ({ name: name(id), periods: periods(id) }))} />
           <p className="m-0 mt-2 text-13 text-ink-3">기간 끝 값: {picked.map(id => {
             const pts = periods(id)[p] ?? periods(id)['3m']

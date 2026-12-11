@@ -248,14 +248,14 @@ function Inbox({ feed, ledger, state, today, yesterday, duo }: { feed: FeedRow[]
     <div className={duo ? 'flex flex-col gap-4' : 'grid grid-cols-1 pc:grid-cols-12 max-pc:gap-0 pc:gap-4 items-stretch'}>
     {duo && summary}
     <Panel className={duo ? '' : 'pc:col-span-8'} title="지난 7일" source={ledger ? '알림 기록 · 생길 때마다 갱신' : '옛 발송 기록'}>
-      {ledger === null && <p className="m-0 mb-2 text-13 text-ink-3">알림 기록이 아직 없습니다. 옛 발송 기록으로 보여 줍니다.</p>}
+      {ledger === null && <p className="m-0 mb-2 text-13 text-ink-3">알림 기록이 아직 없습니다. 옛 발송 기록을 대신 보여 줍니다.</p>}
       {ledger === null && state === null && <p className="m-0 mb-2 text-13 text-warn">알림 기록도 불러오지 못했습니다.</p>}
       <div className="mb-3"><SegBar label="알림 거르기" options={FILTER_OPTS} value={f} onChange={setF} /></div>
       {ledger === undefined ? <p className="m-0 text-13 text-ink-3">불러오는 중</p> : !any ? (f === 'all' ? (
         // 빈 상태(판 2 과제 10) — 무엇을 하면 알림이 오는지 한 걸음: 관심 종목 → 종목 화면 「알림 설정」
         <div className="flex flex-col items-start gap-2 py-2">
-          <p className="m-0 text-15 font-bold text-ink-1">아직 알림 기록이 없어요</p>
-          <p className="m-0 text-13 text-ink-3">종목 화면의 「알림 설정」에서 가격 변동 · 공시 알림을 켤 수 있어요.</p>
+          <p className="m-0 text-15 font-bold text-ink-1">아직 알림 기록이 없습니다</p>
+          <p className="m-0 text-13 text-ink-3">종목 화면의 「알림 설정」에서 가격 변동, 공시 알림을 켤 수 있습니다.</p>
           <Link to="/watch" className="inline-flex items-center h-9 px-3 rounded-btn bg-ink-1/6 text-13 font-bold text-ink-1 no-underline hover:bg-ink-1/10">관심 종목에서 켜기</Link>
         </div>
       ) : <p className="m-0 text-13 text-ink-3">{`이 기간에 받은 ${FILTER_LABEL[f]} 알림이 없습니다.`}</p>) : (
@@ -270,7 +270,7 @@ function Inbox({ feed, ledger, state, today, yesterday, duo }: { feed: FeedRow[]
     {!duo && (
     <Card className="max-pc:hidden pc:col-span-4 pc:self-start pc:sticky pc:top-[calc(var(--sticky-top)+16px)]" title="알림 요약">
       {sumList}
-      <p className="mt-3 mb-0 text-13 text-ink-3">보낼 알림의 양 · 받는 곳 · 내 조건은 위 「설정」 탭에서 바꿉니다.</p>
+      <p className="mt-3 mb-0 text-13 text-ink-3">보낼 알림의 양, 받는 곳, 내 조건은 위 「설정」 탭에서 바꿉니다.</p>
     </Card>
     )}
     </div>
@@ -410,7 +410,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <span className="text-13 text-ink-1">하루 최대 <span className="num">{prefs.settings.dailyCap}→{next.cap}</span>통 · 브리핑 <span className="num">{briefN(prefs.settings.briefings)}→{briefN(next.briefings)}</span>개로 바뀝니다</span>
             <button type="button" className={BTN} onClick={() => { save({ ...prefs, settings: setPackage(prefs.settings, want) }); setWant(null) }}>바꾸기</button>
-            <button type="button" className={BTN2} onClick={() => setWant(null)}>그만두기</button>
+            <button type="button" className={BTN2} onClick={() => setWant(null)}>취소</button>
           </div>
         ) : <p className="mt-1 mb-0 text-13 text-ink-3">바꾸면 하루 최대와 브리핑 시각이 따라 바뀝니다. 아래 알림마다 고친 세기 · 등급은 그대로 둡니다.</p>}
       </Panel>
@@ -419,7 +419,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
 
       <h2 className="m-0 mt-5 mb-3 text-18 font-bold text-ink-1 pc:mt-2 pc:mb-0">알림 종류</h2>
       <div className={duo ? 'flex flex-col gap-4' : 'grid grid-cols-1 pc:grid-cols-2 max-pc:gap-0 pc:gap-4 items-stretch'}>
-      <Panel title="알림 분류" source="종류를 누르면 알림마다 세기 · 등급">
+      <Panel title="알림 종류" source="종류를 누르면 알림마다 세기 · 등급">
         <ul className="m-0 p-0 list-none">
           {dict.families.map(f => <FamilyRow key={f.id} fam={f} prefs={prefs} save={save} adjust={adjust} />)}
         </ul>
@@ -455,7 +455,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
             })}
           </ul>
         ) : <p className="m-0 text-13 text-ink-3">아직 만든 조건이 없습니다. 지표 · 종목 상세의 벨이나 아래 「새 조건」에서 만듭니다.</p>}
-        <p className="mt-2 mb-0 text-13 text-ink-3">같은 앱키로 들어온 기기끼리 조건이 저절로 같아지고, ecom이 이 조건을 보고 알림을 보냅니다. 「한 번」 조건은 보내면 멈추고, 「다시 켜기」를 누르면 새 값이 들어온 뒤 다시 보냅니다. 180일 동안 보내지 않은 「한 번」 조건은 저절로 꺼집니다(지우지는 않음).</p>
+        <p className="mt-2 mb-0 text-13 text-ink-3">같은 앱키로 들어온 기기끼리 조건이 저절로 같아지고, 조건에 맞으면 알림을 보냅니다. 「한 번」 조건은 보내면 멈추고, 「다시 켜기」를 누르면 새 값이 들어온 뒤 다시 보냅니다. 180일 동안 보내지 않은 「한 번」 조건은 저절로 꺼집니다(지우지는 않음).</p>
         <LegacyImport alerts={prefs.alerts} sync={sync} onAdd={add => put([...prefs.alerts, ...add.map(a => armU1(a, cur(a.target)))])} />
       </Panel>
 
@@ -477,7 +477,7 @@ async function readLegacy(): Promise<{ rows: unknown[] } | { error: string }> {
   if (h) {
     const g = await portfolioGet(h)
     if (g.ok) return { rows: g.alerts ?? [] }
-    why = g.status === 401 ? '앱키가 맞지 않습니다.' : 'ecom에 닿지 못했습니다.'
+    why = g.status === 401 ? '앱키가 맞지 않습니다.' : 'ecom에 연결하지 못했습니다.'
   }
   try { return { rows: (await loadRootJson<{ alerts?: unknown[] }>('alerts_config.json')).alerts ?? [] } } catch { /* 운영 사이트에는 없다 */ }
   return { error: why || '옛 화면 조건을 읽으려면 앱키로 들어와야 합니다.' }

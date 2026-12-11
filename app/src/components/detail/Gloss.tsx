@@ -82,7 +82,7 @@ export function IndicatorSheet({ open, opts, onApply, onClose, now }: {
     <>
       <BottomSheet open={open} onClose={onClose} title="보조지표">
         <div className="flex flex-col gap-4 overflow-y-auto">
-          <p className="m-0 text-13 text-ink-3">차트에 켤 지표를 골라요. 이름을 누르면 뜻을 볼 수 있어요.</p>
+          <p className="m-0 text-13 text-ink-3">차트에 표시할 지표를 골라요. 이름을 누르면 뜻을 볼 수 있어요.</p>
           {sec('가격 위에 겹치는 지표', glossGroup('top').map(g => g.id))}
           {sec('아래 칸 지표', glossGroup('low').map(g => g.id))}
           <button type="button" className={`${BTN} w-full`} onClick={() => { onApply(draft); onClose() }}>적용</button>

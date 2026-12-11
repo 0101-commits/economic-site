@@ -71,7 +71,7 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
     const p = readPrefs()
     const next = putCond(p.alerts, a, cur)
     if (typeof next === 'string') { setErr(next); return }
-    if (!writePrefs({ ...p, alerts: next })) { setErr('이 기기에 저장하지 못했습니다. 시크릿 창이거나 저장 공간이 찼습니다.'); return }
+    if (!writePrefs({ ...p, alerts: next })) { setErr('이 기기에 저장하지 못했습니다. 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.'); return }
     window.dispatchEvent(new StorageEvent('storage', { key: storeKey('econPrefsV1') }))
     setErr(''); setValue(''); setSavedAt(Date.now())
   }

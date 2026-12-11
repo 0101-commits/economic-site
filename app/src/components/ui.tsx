@@ -35,7 +35,7 @@ export function Card({ id, title, children, dense, box, fill, scroll, top, flush
       {(title != null || more) && (
         <div className="flex items-center gap-1.5 mb-3">
           {title != null && <h3 className="m-0 min-w-0 text-20 leading-[26px] tracking-[-0.5px] pc:text-18 pc:leading-6 font-bold text-ink-1">{title}</h3>}
-          {more && <SeeMore to={more.to}>{more.label ?? '더보기'}</SeeMore>}
+          {more && <SeeMore to={more.to}>{more.label ?? '더 보기'}</SeeMore>}
         </div>
       )}
       {scroll ? <div className="pc:relative pc:flex-1 pc:min-h-64"><div className="pc:absolute pc:inset-0 pc:overflow-y-auto">{children}</div></div> : children}
@@ -120,7 +120,7 @@ export function AsOfBadge({ asOf, state, liveUntil, srcAt, filled, now = new Dat
   const kind = fromState ?? (asOf ? asOfKind(asOf, now, { filled }) : filled ? 'filled' : null)
   if (!kind || (kind !== 'filled' && !asOf)) return null
   const sh = staleHours({ state, srcAt, asOf }, now)
-  if (sh != null) return <span className={`num ${sz} text-ink-3`} title="장이 열려 있는데 원천 시각이 오래 그대로예요">{sh}시간 전 값</span>
+  if (sh != null) return <span className={`num ${sz} text-ink-3`} title="장이 열려 있는데 자료 시각이 오래 그대로예요">{sh}시간 전 값</span>
   // 소스 시각을 아는 live 칸: 90초 안 = 「실시간」(칸 모드에선 장 상태 줄이 같은 말을 하니 숨김), 넘으면 「N분 지연」(주의색)
   const src = kind === 'live' && srcAt ? liveSrcLabel(srcAt, now) : null
   if (src) return src.late || !cell ? <span className={`num ${sz} ${src.late ? 'text-warn' : 'text-ink-3'}`}>{src.text}</span> : null

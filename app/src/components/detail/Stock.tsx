@@ -235,10 +235,10 @@ export default function StockDetail({ id }: { id: string }) {
   const merEl = (flush?: boolean) => (
     <Panel flush={flush} title="메르 언급" source="메르 블로그 최근 글">
       {!posts ? (
-        mer === 'fail' ? <p className="m-0 text-13 text-ink-3">메르 글을 받지 못했습니다.</p>
+        mer === 'fail' ? <p className="m-0 text-13 text-ink-3">메르 글을 받지 못했어요.</p>
           : mer === 'want' ? <p className="m-0 text-13 text-ink-3">메르 글 찾는 중</p>
             : <button type="button" className={BTN2} onClick={() => setMer('want')}>메르 글 찾기</button>
-      ) : !mentions.length ? <p className="m-0 text-13 text-ink-3">최근 메르 글에 이 종목 이야기가 없습니다.</p> : (
+      ) : !mentions.length ? <p className="m-0 text-13 text-ink-3">최근 메르 글에 이 종목 이야기가 없어요.</p> : (
       <ul className="m-0 p-0 list-none">
         {mentions.map(m => (
           <li key={`${m.title}-${m.date}`} className="py-1.5 border-b border-line last:border-b-0">
@@ -282,12 +282,12 @@ export default function StockDetail({ id }: { id: string }) {
         {fundPanel}
         {bell}
         {eventsAll && <Panel title="이 종목 공시" source="OpenDART" asOf={info.eventsAt?.asOf} state={info.eventsAt?.state}>
-          {eventsListOf(3)}{more('disc', '공시 더보기')}
+          {eventsListOf(3)}{more('disc', '공시 더 보기')}
         </Panel>}
         <Panel title="뉴스">
           {newsAll.length ? <NewsFeed items={newsAll.slice(0, 3)} names={news?.names} name={`${name} 뉴스`} more={false} />
             : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없어요' : '뉴스를 불러오는 중이에요'}</p>}
-          {newsAll.length > 3 && more('news', '뉴스 더보기')}
+          {newsAll.length > 3 && more('news', '뉴스 더 보기')}
         </Panel>
         {related}
       </>
@@ -374,7 +374,7 @@ export default function StockDetail({ id }: { id: string }) {
         </div>
       )}
       {noData && <div className="mt-3.5">{noData}</div>}
-      <h2 className="m-0 mt-4 mb-1 text-15 font-bold text-ink-1">시세 정보</h2>
+      <h2 className="m-0 mt-4 mb-1 text-15 font-bold text-ink-1">시세</h2>
       <KeyValueGrid label="시세" rows={[{ key: 'prev', label: '전일', value: prev != null ? fmtNumber(prev, decimals) : '—' }, ...priceRows]} />
       <h2 id="stock-invest" className="m-0 mt-4 mb-1 text-15 font-bold text-ink-1">투자 지표{fundaBasis(fRow, kr) && <span className="ml-1.5 text-12 font-normal text-ink-3">{fundaBasis(fRow, kr)}</span>}</h2>
       {metrics.length ? (

@@ -77,7 +77,7 @@ export default function Welcome() {
                 </label>
                 {err && <p id="welcome-err" role="alert" className="m-0 text-13 text-warn">{err}</p>}
                 <button type="submit" disabled={busy || !key.trim()} className={`${BTN} h-11 text-15 font-bold`}>{busy ? '확인 중' : '들어가기'}</button>
-                <p className="m-0 text-13 text-ink-3">앱키는 모임 운영자에게 받습니다. 한 번 들어가면 이 기기는 다음부터 바로 열리고, 같은 앱키로 들어온 기기끼리 관심 · 알림 조건 · 보유가 저절로 같아집니다. 앱키는 기기에 저장하지 않습니다.</p>
+                <p className="m-0 text-13 text-ink-3">앱키는 모임 운영자에게 받습니다. 한 번 들어가면 이 기기는 다음부터 바로 열리고, 같은 앱키로 들어온 기기끼리 관심, 알림 조건, 보유가 저절로 같아집니다. 앱키는 기기에 저장하지 않습니다.</p>
                 <p className="m-0 text-13 text-ink-3">{STORAGE_NOTE}</p>
               </form>
             )}

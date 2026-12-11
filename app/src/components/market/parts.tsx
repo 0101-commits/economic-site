@@ -278,7 +278,7 @@ export function EventList({ events, today, tag }: { events: Ev[]; today?: string
   return <More rows={events} name="일정">{shown => (
     <ul className="m-0 p-0 list-none">
       {shown.map((e, i) => {
-        const nums = [['지난 값', s(e.prev)], ['컨센서스', s(e.fore)], ['발표', s(e.act)]].filter(([, x]) => x)
+        const nums = [['직전', s(e.prev)], ['컨센서스', s(e.fore)], ['발표값', s(e.act)]].filter(([, x]) => x)
         return (
           // 목록 셀 값(ui.tsx CELL): 이름 17/500 → 날짜 · 시각 13 ink-3 → 지난 값 · 컨센서스 · 발표 13, 중요도 별은 오른쪽
           <li key={`${e.date}-${e.name}-${i}`} className={`${CELL} ${CELL_LINE}`}>

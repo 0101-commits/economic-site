@@ -40,14 +40,14 @@ export function MyAccount() {
         <ul className="m-0 p-0 list-none" aria-label="이 기기 폰 알림">
           <PushScope />
         </ul>
-        <p className="m-0 text-13 text-ink-3">같은 앱키로 들어온 기기끼리 관심 · 알림 조건 · 설정 · 보유가 저절로 같아집니다. 화면 모드 · 금액 단위는 기기마다 따로입니다. 앱키는 기기에 저장하지 않고, 보유는 앱키로 잠가 두어 운영자도 열 수 없습니다.</p>
+        <p className="m-0 text-13 text-ink-3">같은 앱키로 들어온 기기끼리 관심, 알림 조건, 설정, 보유가 저절로 같아집니다. 화면 모드, 금액 단위는 기기마다 따로입니다. 앱키는 기기에 저장하지 않고, 보유는 앱키로 잠가 두어 운영자도 열 수 없습니다.</p>
         <div className="pt-3 border-t border-line">
           {!sure ? <button type="button" className={BTN2} onClick={() => setSure(true)}>이 기기에서 나가기</button> : (
             <div className="flex flex-col gap-2">
               <p role="alert" className="m-0 text-13 text-ink-1">이 기기에서 나가면 앱키를 다시 넣어야 합니다. 기기 안 기록은 남습니다.</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" disabled={busy} className={BTN} onClick={() => void leave()}>{busy ? '나가는 중' : '나가기'}</button>
-                <button type="button" disabled={busy} className={BTN2} onClick={() => setSure(false)}>그만두기</button>
+                <button type="button" disabled={busy} className={BTN2} onClick={() => setSure(false)}>취소</button>
               </div>
             </div>
           )}

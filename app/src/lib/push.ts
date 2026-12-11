@@ -26,7 +26,7 @@ export async function pushSubscribed(): Promise<boolean> {
 
 const MSG: Record<number, string> = {
   401: '앱키가 맞지 않습니다. 앱키로 다시 들어와 주세요.',
-  429: '요청이 많습니다. 잠시 뒤 다시 하세요.',
+  429: '요청이 많습니다. 잠시 뒤 다시 시도하세요.',
   503: '폰 알림이 아직 준비되지 않았습니다.',
 }
 async function call(method: string, path: string, hash: string | null, body?: unknown) {
@@ -36,7 +36,7 @@ async function call(method: string, path: string, hash: string | null, body?: un
   // 15초 상한 — 이 기기 지우기(store.wipeDevice)가 해지 응답을 기다리다 멈추지 않게
   const r = await fetch(WORKER + path, { method, headers, cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15_000) })
   const j = await r.json().catch(() => ({}))
-  if (!r.ok) throw new Error(MSG[r.status] ?? `ecom 오류(${r.status})`)
+  if (!r.ok) throw new Error(MSG[r.status] ?? `폰 알림 설정을 처리하지 못했습니다(${r.status}).`)
   return j
 }
 

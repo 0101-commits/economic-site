@@ -359,7 +359,7 @@ export async function loadHome(fallback = true): Promise<HomeBundle> {
     const b = await loadBundle<HomeBundle>('home')
     if (b && Array.isArray(b.strip) && b.strip.length) return b
   } catch { /* 묶음 없음 → 아래 폴백 */ }
-  if (!fallback) throw new Error('home: 자료 없음')
+  if (!fallback) throw new Error('홈 자료를 불러오지 못했습니다.')
   return homeFromData(await fetchJson<DataJson>('data.json'))
 }
 
