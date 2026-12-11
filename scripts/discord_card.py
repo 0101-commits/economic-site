@@ -1163,7 +1163,7 @@ def _board_wide(plt, d, now, prof, cal, note="", badge=""):
         fig.text(0.03, 0.395, rest, color=MUT, fontsize=12)
     # 추세 첫 칸이 곧 오늘의 주인공이라 사유를 여기에 붙인다 — 제목에 붙이면
     # 폭을 넘겨 잘린다(실측: "달러-원 평소의 3...."로 끊겼다).
-    _tl = _L("추세 30일", "30-day trend") + (f"   ·   오늘 {note}" if note else "")
+    _tl = _L("30일 추세", "30-day trend") + (f"   ·   오늘 {note}" if note else "")
     fig.text(0.03, 0.335, _tl, color=MUT, fontsize=12)
     sparks = prof.get("spark") or []
     n = len(sparks)
@@ -1573,7 +1573,7 @@ def _close_square(plt, its, now, alerts_cnt, cal, intraday, investor, fired_name
     fig = _sq_fig(plt, _L(f"{now.month}/{now.day} 장 마감", f"{now.month}/{now.day} Market Close"),
                   now.strftime("%H:%M") + (_L(f" · 수급 {_asof}", f" · flows {_asof}")
                                            if _asof else ""))
-    _unit = _L("억원", "0.1bn")
+    _unit = _L("억 원", "0.1bn")
     cells = [[]]
     # 3주체 전부 — 외국인·기관만 싣고 남은 칸을 '오늘 알림'(그날 이미 실시간으로 받은
     # 알림의 집계)에 내주던 것을 개인으로 바꿨다(2026-09-17 사용자 결정). 수급은 세 주체의
@@ -1786,7 +1786,7 @@ def _weekly_square(plt, d, now, rows, next_week):
         fo = _w5["foreign"]
         _span = period_label(_w5.get("from"), _w5.get("to"))
         cells[0].append(_cell(_L("외국인 5일", "foreign 5d"), f"{fo:+,.0f}",
-                              _L("억원", "0.1bn") + f" · {_span}", fo, sat=20000.0))
+                              _L("억 원", "0.1bn") + f" · {_span}", fo, sat=20000.0))
     _draw_cells(fig, cells, (0.03, 0.775, 0.94, 0.145), (15, 22, 13), square=True)
     _bars(fig, [0.26, 0.135, 0.71, 0.597], [(l, c) for l, _k, c in rows],
           square=True, lim_mul=1.85)
