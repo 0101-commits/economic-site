@@ -368,14 +368,22 @@ def _feed_rows(stories: list[dict], ctx) -> list[tuple]:
     return out
 
 
-def _next_event(slot: str, ctx, absolute: bool = False) -> str:
-    """③ 칩 — 다음 ★★★ 일정 하나(「오늘 22:30 미국 비농업 고용」). 아침 · 점심 · 저녁 · 미국 = 오늘부터, 마감 = 내일부터, 주간 = 다음 주 월부터."""
+NEXT_STARS, NEXT_DAYS = 2, 7                          # D5(2026-12-11): ★★ 이상 · 지금 뒤 7일 창
+
+
+def _next_event(slot: str, ctx, absolute: bool = False, short: bool = False) -> str:
+    """다음 일정 하나. 아침 · 점심 · 마감 = D5(2026-12-11 사용자 결정) — ★★ 이상 · 지금 이후 · 7일 창,
+    「오늘 22:30 미국 CPI」 · 「11/25(수) 22:30 미국 GDP」, 7일 안에 없으면 빈칸(줄을 뺀다 — 「일정 없음」 안 씀).
+    종전엔 ★★★만 · 3~4일 창(마감 = 내일부터)이라 12/11 아침이 「12/17 ECB」를 들고 사이 ★★ 5건(미국 PPI · 소매판매 …)을 못 봤다.
+    저녁 · 미국 개장 · 주간은 종전 그대로(★★★ · 오늘부터 3일, 주간 = 다음 주 월부터).
+    absolute = 카톡 글(늦게 닿을 수 있다 — 「내일」 대신 날짜). short = 일정 이름 줄임(compose.short_event)."""
     now, today = ctx.now, ctx.now.date()
-    if slot == "weekly":
+    d5 = slot in ("morning", "noon", "close")
+    if d5:
+        lines = calendar_lines(ctx, today, today + dt.timedelta(days=NEXT_DAYS), min_stars=NEXT_STARS, after=now, n=1)
+    elif slot == "weekly":
         start = today + dt.timedelta(days=7 - today.weekday())
         lines = calendar_lines(ctx, start, start + dt.timedelta(days=4), min_stars=3, n=1)
-    elif slot == "close":
-        lines = calendar_lines(ctx, today + dt.timedelta(days=1), today + dt.timedelta(days=4), min_stars=3, n=1)
     else:
         lines = calendar_lines(ctx, today, today + dt.timedelta(days=3), min_stars=3, after=now, n=1)
     m = re.match(r"(\d+)/(\d+)(?: (\d{2}:\d{2}))? (.+?) ★+$", lines[0]) if lines else None
@@ -385,9 +393,13 @@ def _next_event(slot: str, ctx, absolute: bool = False) -> str:
         d = dt.date(today.year + (int(m[1]) < today.month), int(m[1]), int(m[2]))     # 12/30 에 본 1/2 일정 = 다음 해
     except ValueError:
         return ""
-    # absolute = 카드가 못 그려 행(카톡 글)으로 내려갈 때 — 글은 늦게 닿을 수 있어 상대 시점어(「내일」) 대신 날짜로 쓴다
-    word = f"{_md(d)}({WD[d.weekday()]})" if absolute or d > today + dt.timedelta(days=1)         else "오늘" if d == today else "내일"
-    return " ".join(x for x in (word, m[3], m[4]) if x)
+    if d5:                                            # 오늘이 아니면 날짜(카톡 글은 「내일」도 날짜)
+        word = "오늘" if d == today else "내일" if d == today + dt.timedelta(days=1) and not absolute \
+            else f"{_md(d)}({WD[d.weekday()]})"
+    else:
+        word = f"{_md(d)}({WD[d.weekday()]})" if absolute or d > today + dt.timedelta(days=1) \
+            else "오늘" if d == today else "내일"
+    return " ".join(x for x in (word, m[3], compose.short_event(m[4]) if short else m[4]) if x)
 
 
 def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
@@ -553,7 +565,13 @@ def _kakao(out: dict, slot: str, log=print) -> bool:
     if not ses:
         return False
     buttons = [("홈 보기", k.DASHBOARD_URL), ("알림 기록", deliver.abs_url("#/alerts"))]
+    kak = out.get("kakao")
     try:
+        if kak:                                        # 아침 · 점심 · 마감 — 넓은 그림 + 제목(사실 하나) · 설명(둘째 사실) · 행(그림에 없는 숫자)
+            return bool(k.send_card(ses["token"], kak["title"] or out["title"], kak["desc"], png=kak["png"],
+                                    dims=kak["dims"], uuids=ses["uuids"], buttons=buttons,
+                                    items=[k.kakao_item(lab, v) for lab, v in kak["rows"]],
+                                    kind=f"브리핑 {SLOTS[slot][1]}", link_url=k.hero_link(out["links"])))
         # 설명 = AI 한 문장만 — 수급 · 휴장 · 바뀐 것 · 사건 수는 카드가 이미 말한다(그림 · 글 중복 제거)
         return bool(k.send_card(ses["token"], out["title"], out.get("caption") or "",
                                 png=out["card_png"], uuids=ses["uuids"], buttons=buttons,
@@ -592,6 +610,8 @@ def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = F
     for x in out["lines"] + [f"{lab} | {v}" for lab, v in out["items"]]:
         if x:
             log(f"  {x}")
+    if out.get("kakao"):
+        log(f"  카톡 제목 {out['kakao']['title']} · 설명 {out['kakao']['desc']} · 그림 {'있음' if out['kakao']['png'] else '없음'}")
     if dry_run:
         return res
     p_title, p_body = out.get("push") or push_text(out["title"], out["lines"], slot)

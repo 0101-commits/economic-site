@@ -324,6 +324,26 @@ class Context:
             done.append(t)
         return done
 
+    def apply_live_tiles(self) -> list[str]:
+        """발송 직전 보정(send_kakao_digest.apply_live_quotes)이 data 에 심은 카드 오버레이(_liveTiles)를 번들 띠에 옮긴다.
+
+        지금은 미국 10년(^TNX) 하나 — 번들 값은 FRED 라 S&P 보다 하루 늦었고(11/23~12/11 아침 15통 모두, 「+0bp」 3번),
+        보정 값은 data 에만 들어가 띠를 읽는 브리핑에 닿지 않았다(T2, 2026-12-11). 값의 날짜(asOf)를 모르면 옮기지 않는다 —
+        새 값에 옛 날짜가 붙으면 꼬리표가 거짓말을 한다. 바꾼 대상 목록을 돌려준다."""
+        tile = ((self.data or {}).get("_liveTiles") or {}).get("US10Y") or {}
+        v, day = tile.get("value"), str(tile.get("asOf") or "")[:10]
+        if not isinstance(v, (int, float)) or not day:
+            return []
+        s = dict(self.strip("us10y") or {"id": self.rid("us10y"), "unit": "%"})
+        if str(s.get("asOf") or "")[:10] > day:
+            return []                                      # 번들 값이 더 새롭다
+        bp = tile.get("change")
+        s.update(value=round(float(v), 3), change=(bp / 100 if isinstance(bp, (int, float)) else None), asOf=day,
+                 src="yahoo")
+        s.pop("changePct", None)
+        self._strip[self.rid("us10y")] = s
+        return ["us10y"]
+
     def src_at(self, target: str):
         """값이 소스에서 매겨진 시각(srcAt, KST aware) — 번들 띠 → data.json 시세 잎 순. 모르면 None(= 가드 없음)."""
         cands = [(self.strip(target) or {}).get("srcAt")]

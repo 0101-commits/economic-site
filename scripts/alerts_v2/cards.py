@@ -537,3 +537,134 @@ def _draw_board(plt, fig, spec: dict) -> None:
 def board_card_png(spec: dict) -> bytes:
     """브리핑 B안 시세판 1080² PNG."""
     return _png(_guarded(_draw_board, spec))
+
+
+# ---------- 넓은 그림(브리핑 아침 · 점심 · 마감, 2026-12-11 사용자 결정 D1 = B안 · 명세 구축\SPEC.md) ----------
+# 크기는 이 한 곳에서 정한다(폰 확인 뒤 바꿀 수 있게). 길이는 800 폭 기준 px — 그림은 그 2배(1600×800)로 그린다.
+# 카톡 말풍선은 그림을 약 270칸 폭으로 보인다 → 화면 글자 높이 = 원본 px × 270 ÷ 그림 폭. 하한 9px 은 800 기준 27px 이고,
+# 시험 발송(P0, 12-11 10:48) 뒤 띠 · 칸 이름 · 보조 줄을 34px 로 올렸다(30~32px 이 폰에서 작게 보였다). 큰 숫자는 52px,
+# 칸이 좁으면 큰 숫자만 줄인다(34px 아래로는 안 간다).
+WIDE = {"base": 800, "scale": 2, "dpi": 200, "dims": (800, 400), "show": 270,
+        "strip": 34, "label": 34, "big": 52, "sub": 34, "floor": 34,
+        "pad_x": 8, "div": 2, "strip_top": 16, "col_top": 64, "gap": 3, "chart_gap": 12, "bottom": 16, "line_w": 5}
+WIDE_LINE = "#E3E7EB"              # 칸 사이 세로선
+WIDE_ZERO = "#C9D0D7"              # 막대 0선
+
+
+def _wpt(px: float) -> float:
+    """800 기준 px → 그림 pt(2배 그림 · dpi 200)."""
+    return px * WIDE["scale"] * 72 / WIDE["dpi"]
+
+
+def _wide_color(c, gray=False, text=True) -> str:
+    if gray:
+        return dc.FAINT
+    if not c:
+        return dc.INK if text else dc.FAINT
+    return (dc.UP_TXT if text else dc.UP) if c > 0 else (dc.DN_TXT if text else dc.DN)
+
+
+def _wide_chart(fig, box, chart: dict, chg, gray: bool) -> None:
+    """칸 아래 작은 그래프 — line(20일 선 · 마지막 점) 또는 bars(10일 막대, 마지막 막대만 진하게). 축 · 눈금 · 글자 없음."""
+    vals = [float(v) for v in (chart.get("vals") or []) if isinstance(v, (int, float))]
+    if len(vals) < 2:
+        return
+    ax = fig.add_axes(box)
+    ax.set_axis_off()
+    ax.set_xticks([])
+    ax.set_yticks([])                                  # 눈금 글자 자체를 만들지 않는다(겹침 검사가 숨은 눈금도 센다)
+    n = len(vals)
+    lw = _wpt(WIDE["line_w"])
+    if chart.get("kind") == "bars":
+        neg, pos = any(v < 0 for v in vals), any(v > 0 for v in vals)
+        ax.axhline(0, color=WIDE_ZERO, lw=lw * 0.4, zorder=1)
+        for i, v in enumerate(vals):
+            ax.bar(i, v, width=0.62, color=dc.UP if v >= 0 else dc.DN, alpha=1.0 if i == n - 1 else 0.38, zorder=2)
+        top = max(abs(v) for v in vals) or 1
+        ax.set_ylim(-top * 1.05 if neg else 0, top * 1.05 if pos else 0)
+        ax.set_xlim(-0.6, n - 0.4)
+        return
+    color = _wide_color(chg, gray, text=False)
+    xs = list(range(n))
+    lo, hi = min(vals), max(vals)
+    pad = (hi - lo) * 0.08 or abs(hi) * 0.01 or 1
+    ax.fill_between(xs, vals, lo - pad, color=color, alpha=0.10, lw=0)
+    ax.plot(xs, vals, color=color, lw=lw, solid_joinstyle="round", solid_capstyle="round")
+    ax.plot([xs[-1]], [vals[-1]], "o", color=color, ms=lw * 2.6, mec=dc.BG, mew=lw * 0.6, clip_on=False)
+    ax.set_ylim(lo - pad, hi + pad)
+    ax.set_xlim(-0.3, n - 0.45)                        # 마지막 점이 칸 오른쪽 끝에 잘리지 않게
+
+
+def _draw_wide(fig, spec: dict) -> None:
+    """spec = {strip, cols:[{label, label_alt?, big, sub, sub_alt?, chg, gray?, chart:{kind, vals}}]}(칸 셋).
+
+    맨 위 날짜 띠 → 칸마다 이름(회색) · 큰 숫자(등락색) · 보조 줄(회색) · 작은 그래프. 칸 폭은 글자 폭 + 남는 자리를 고르게 —
+    「외국인 12/9 확정」 · 「마지막 거래 11/25」 같은 긴 이름이 34px 를 지키며 들어가게. 그래도 넘치면 큰 숫자를 줄이고,
+    그다음 짧은 이름(label_alt · sub_alt)으로 바꾼다. 숫자는 자르지 않는다."""
+    W, base = WIDE, WIDE["base"]
+    H = base * fig.get_figheight() / fig.get_figwidth()
+    fx = lambda px: px / base                                  # noqa: E731  800 기준 px → 그림 비율(가로)
+    fy = lambda px: 1 - px / H                                 # noqa: E731  위에서 px → 그림 비율(세로)
+    tw = lambda s, px, wt="normal": dc._text_w(fig, s, _wpt(px), wt) * base   # noqa: E731
+    cols = [dict(c) for c in spec.get("cols") or []][:3]
+    if not cols:
+        raise ValueError("넓은 그림에 칸이 없다")
+    fig.text(fx(W["pad_x"]), fy(W["strip_top"]), spec.get("strip", ""), fontsize=_wpt(W["strip"]),
+             fontweight="bold", color=dc.INK, va="top")
+    room = base - (len(cols) - 1) * W["div"] - len(cols) * 2 * W["pad_x"]
+    big_px = W["big"]
+
+    def need(c, bp):
+        return max(tw(c["label"], W["label"]), tw(c["big"], bp, "bold"), tw(c.get("sub") or "", W["sub"]))
+    while sum(need(c, big_px) for c in cols) > room and big_px > W["floor"]:
+        big_px -= 2
+    for key in ("label", "sub"):                               # 그래도 넘치면 짧은 이름
+        for c in cols:
+            if sum(need(x, big_px) for x in cols) > room and c.get(f"{key}_alt"):
+                c[key] = c[f"{key}_alt"]
+    widths = [need(c, big_px) for c in cols]
+    extra = max(0.0, room - sum(widths)) / len(cols)
+    x = 0.0
+    lab_h, big_h, sub_h = W["label"] * 1.22, big_px * 1.18, W["sub"] * 1.22
+    chart_top = W["col_top"] + lab_h + W["gap"] + big_h + W["gap"] + sub_h + W["chart_gap"]
+    for i, c in enumerate(cols):
+        cw = widths[i] + extra
+        x0 = x + W["pad_x"]
+        gray = bool(c.get("gray"))
+        y = W["col_top"]
+        fig.text(fx(x0), fy(y), c["label"], fontsize=_wpt(W["label"]), color=dc.MUT, va="top")
+        y += lab_h + W["gap"]
+        fig.text(fx(x0), fy(y), c["big"], fontsize=_wpt(big_px), fontweight="bold",
+                 color=dc.MUT if gray else _wide_color(c.get("chg")), va="top")
+        y += big_h + W["gap"]
+        if c.get("sub"):
+            fig.text(fx(x0), fy(y), c["sub"], fontsize=_wpt(W["sub"]), color=dc.MUT, va="top")
+        ch = H - W["bottom"] - chart_top
+        if c.get("chart") and ch > 20:
+            _wide_chart(fig, [fx(x0), 1 - (chart_top + ch) / H, fx(cw), ch / H], c["chart"],
+                        c["chart"].get("chg", c.get("chg")), gray)      # 원달러 = 큰 숫자는 값(검정), 선 색은 등락
+        x += cw + 2 * W["pad_x"]
+        if i < len(cols) - 1:
+            from matplotlib.patches import Rectangle
+            fig.patches.append(Rectangle((fx(x), fy(H - W["bottom"])), fx(W["div"]), (H - W["bottom"] - W["col_top"]) / H,
+                                         transform=fig.transFigure, fc=WIDE_LINE, lw=0))
+            x += W["div"]
+
+
+def wide_fig(spec: dict):
+    """넓은 그림 figure(시험이 글자 상자를 재려고 쓴다 — 닫는 것은 부른 쪽)."""
+    plt = _plt()
+    w, h = WIDE["dims"]
+    fig = plt.figure(figsize=(w * WIDE["scale"] / WIDE["dpi"], h * WIDE["scale"] / WIDE["dpi"]), dpi=WIDE["dpi"])
+    fig.patch.set_facecolor(dc.BG)
+    try:
+        _draw_wide(fig, spec)
+    except BaseException:
+        plt.close(fig)
+        raise
+    return fig
+
+
+def wide_card_png(spec: dict) -> bytes:
+    """브리핑 넓은 그림 1600×800 PNG(카톡 dims = WIDE["dims"])."""
+    return _png(wide_fig(spec))

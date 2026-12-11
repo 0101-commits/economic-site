@@ -1550,8 +1550,11 @@ def yahoo_prev_bar_ok(symbol, days, today):
     return False
 
 
+_LIVE_DAY = {}                       # 심볼 → 마지막 봉의 날짜(거래소 현지, ISO) — 값의 기준일을 알아야 하는 곳(미국 10년 꼬리표, T2)
+
+
 def _yahoo_live_quote(symbol):
-    """발송 시점 시세 — (현재가, 전일 종가 대비 %) 또는 None.
+    """발송 시점 시세 — (현재가, 전일 종가 대비 %) 또는 None. 마지막 봉의 날짜는 _LIVE_DAY[symbol] 에 남긴다.
 
     국내 지수(^KS11/^KQ11)는 토스증권 공식 시세 우선 — 알림 본문 숫자가 사이트와
     어긋나던 주 원인이 Yahoo 국내 지수의 지연·결측이었다."""
@@ -1583,6 +1586,8 @@ def _yahoo_live_quote(symbol):
         price = closes[-1] if closes else None
     if price is None or price <= 0:
         return None
+    if rows:
+        _LIVE_DAY[symbol] = _day(rows[-1][0]).isoformat()
     # 직전 봉이 곧 기준가다. 장중이면 closes[-1]=오늘 봉·closes[-2]=전일 종가이고,
     # 마감 후·휴장이면 closes[-1]=마지막 세션 종가·closes[-2]=그 전날이라 '마지막 세션의
     # 등락률'이 나온다 — 사이트가 표시하는 것과 같은 값이다. (여기서 '신선도'로 pct 를 0 으로
@@ -1681,7 +1686,7 @@ def apply_live_quotes(d):
         bp = None
         if tq[1] is not None and (1 + tq[1] / 100.0):
             bp = round((tq[0] - tq[0] / (1 + tq[1] / 100.0)) * 100)
-        tiles["US10Y"] = {"value": tq[0], "change": bp}
+        tiles["US10Y"] = {"value": tq[0], "change": bp, "asOf": _LIVE_DAY.get("^TNX")}   # asOf = 브리핑 띠 보정 · 날짜 꼬리표(T2)
         updated.append(f"US10Y={tq[0]:.3f}%")
     if updated:
         print("[live] 발송 시점 시세 보정: " + ", ".join(updated))
@@ -2231,7 +2236,7 @@ def _system_notice(text):
 
 
 def send_card(access_token, title, caption, png=None, uuids=None, buttons=None,
-              fallback_png=None, items=None, kind="", text=None, link_url=None, photo=True):
+              fallback_png=None, items=None, kind="", text=None, link_url=None, photo=True, dims=None):
     """카톡 한 통 — 카드 이미지가 본문(기획 v3 I1). 모든 카카오 발송의 단일 진입점.
 
     3단 폴백(I7): ① 카드 PNG → ② fallback_png(슬롯 라인 차트 등) → ③ 텍스트(제목+캡션).
@@ -2240,6 +2245,7 @@ def send_card(access_token, title, caption, png=None, uuids=None, buttons=None,
 
     buttons = [(라벨, url)] 최대 2개(카카오 상한, 라벨 8자). 기본 = 대시보드 1개.
     link_url = 사진을 눌렀을 때 갈 곳(없으면 대시보드) — 카드가 말하는 지표의 네이버 페이지.
+    dims = 카드 PNG 의 표시 비율(폭, 높이) — 없으면 정사각 CHART_PX. 브리핑 넓은 그림은 (800, 400)(2026-12-11 P0 실기기 확인).
     반환 True/False. 텍스트 폴백까지 실패하면 send_memo 가 SystemExit 를 던진다(호출측이 잡음)."""
     btns = [kakao_button(t, u) for t, u in (buttons or [])][:2] or None
     if not photo:
@@ -2256,12 +2262,13 @@ def send_card(access_token, title, caption, png=None, uuids=None, buttons=None,
         image_url = kakao_upload_image(access_token, cand)
         if not image_url:
             continue
-        if send_feed(access_token, title, caption, image_url, items=items,
+        size = (dims or CHART_PX) if cand is png else CHART_PX
+        if send_feed(access_token, title, caption, image_url, items=items, dims=size,
                      uuids=uuids, buttons=btns, link_url=link_url):
             return True
         if items:                                     # 행 거부 — 행 내용을 설명에 합쳐 재시도
             merged = "\n".join([caption] + [f"{it['item']} {it['item_op']}" for it in items])
-            if send_feed(access_token, title, merged, image_url, items=None,
+            if send_feed(access_token, title, merged, image_url, items=None, dims=size,
                          uuids=uuids, buttons=btns, link_url=link_url):
                 return True
     if png or fallback_png:
@@ -2502,10 +2509,11 @@ _INV_CACHE = {}
 
 
 def _verified_investor(market="KOSPI"):
-    """오늘자 검증 통과 수급 → {date, foreign, inst, retail, reason, ...} / 없으면 None.
+    """오늘자 수급 → {date, foreign, inst, retail, reason, verified, ...} / 없으면 None.
 
-    네이버(포털·언론 기준)값을 토스로 교차검증한 것만 통과시킨다. 실패는 조용히 None —
-    카드·필드에서 수급을 빼고 '집계 중'으로 적는다(틀린 숫자 노출 금지).
+    값은 네이버(포털·언론 기준)이고 토스는 교차검증이다. 총체적 불일치여도 네이버 값을 돌려준다(verified=False,
+    note 「검증 안 됨」 — 2026-12-11 사용자 결정 D2). None 은 오늘 행이 네이버 · 토스 둘 다 없거나 조회 예외일 때뿐 —
+    그때만 카드·필드에서 수급을 빼고 '집계 중'으로 적는다.
     프로세스당 1회만 조회한다 — build_digest_parts 를 전체용·피드용으로 두 번 부르면서
     같은 네트워크 조회를 두 번 하지 않게(값이 달라지면 두 경로가 어긋난다)."""
     if market in _INV_CACHE:
@@ -2520,7 +2528,7 @@ def _verified_investor(market="KOSPI"):
 
 
 def _investor_row(inv):
-    """텍스트 필드용 수급 한 줄 — (라벨, 값, inline). 미검증이면 '집계 중'."""
+    """텍스트 필드용 수급 한 줄 — (라벨, 값, inline). 수급이 없으면(None) '집계 중'."""
     if not inv:
         return ("투자자 수급", "집계 중(확정 전)", False)
     asof = " ".join(x for x in (str(inv.get("date") or "")[5:], inv.get("reason") or "") if x)

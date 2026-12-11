@@ -260,9 +260,11 @@ def verified_latest(market="KOSPI", today=None, now=None):
 
     반환: {date, foreign, inst, retail, primary, cross, agree, maxDiffPct, verified, confirmed, reason}
     - 값은 **네이버(포털·언론 기준)**. 토스는 교차검증용.
-    - verified: 둘째 원천과 대조해 통과하면 True, 둘째 원천이 없으면 문자열 "unavailable"(검증 불가).
-      불일치(총체적 오류)는 None 반환이라 False 는 없다 — False 로 두면 '틀림'과 '못 봄'이 섞인다.
-    - 오늘 날짜 행이 없으면 None(= 묵은 값 금지).
+    - verified: 둘째 원천과 대조해 통과하면 True, 둘째 원천이 없으면 문자열 "unavailable"(검증 불가),
+      총체적 불일치면 False + note 「검증 안 됨」 + mismatch(사유). 값은 그래도 네이버다(2026-12-11 사용자 결정 D2 —
+      종전엔 None 이라 「집계 중」이 나갔다. 11/23~12/10 점심 · 마감 14통이 전부 이 길이었고, 차이는 토스 = KRX + 넥스트레이드,
+      네이버 = KRX 만이라 생기는 것이지 네이버 값이 틀린 게 아니었다). 사유는 런 기록에만 남긴다.
+    - 오늘 날짜 행이 네이버 · 토스 둘 다 없을 때만 None(= 묵은 값 금지, 화면은 「집계 중」).
     - 토스 키가 없어 교차검증이 불가하면 agree=None 으로 통과시킨다(네이버 단독값은
       사용자가 대조하는 그 값이라 '틀린 값'이 아니다).
     """
@@ -300,11 +302,11 @@ def verified_latest(market="KOSPI", today=None, now=None):
     out.update({k: nav[k] for k in _KEYS})
     if tos:
         bad = gross_mismatch(nav, tos)
-        if bad:
-            log(f"교차검증 실패({bad}) — 수급 표기 생략")
-            return None
         ok, worst = agree(nav, tos)
         out["agree"], out["maxDiffPct"] = ok, round(worst * 100, 1)
+        if bad:                                       # 숫자는 싣는다(D2) — 「검증 안 됨」 표시만 단다
+            log(f"교차검증 실패({bad}) — 네이버 값을 잠정으로 싣음(검증 안 됨)")
+            out.update(verified=False, agree=False, note="검증 안 됨", mismatch=bad)
     # 확정 판정은 **시계가 기본**이고 토스 updatedAt 은 그것을 앞당기는 보조 신호다.
     # (CI 에선 토스 라이브가 403 이라 교차검증이 스냅샷 경로를 타는데, 스냅샷 행에는
     #  updatedAt 이 없다. 판정이 updatedAt 에만 매달려 있으면 20시에도 '잠정'이 되어

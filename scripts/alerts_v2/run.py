@@ -333,6 +333,8 @@ def _brief(slot: str, now, dry_run: bool) -> int:
             fix(ctx.data)
         except Exception as e:                                 # noqa: BLE001 — 보정 실패는 스냅샷 값으로 간다
             print(f"[v2 brief] {fix.__name__} 실패: {type(e).__name__}")
+    tiles = getattr(ctx, "apply_live_tiles", None)    # 미국 10년 보정 값 → 띠(T2) — 브리핑 칸 · 행은 띠를 읽는다
+    print(f"[v2 brief] 띠 보정: {', '.join(tiles() if tiles else []) or '없음(번들 값 · 날짜 꼬리표)'}")
     owner_uid, prefs, members, _prune = _people(subscribe)
     settings = (prefs or {}).get("settings")
     res = briefing.send(slot, ctx, Ledger(day=now.astimezone(KST).date()), settings, dry_run=not live,
