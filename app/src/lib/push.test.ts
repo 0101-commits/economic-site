@@ -13,6 +13,8 @@ let n = 0
 let server: string[] = []
 let calls: string[] = []
 let failPut = 0
+let puts = 0
+let failPutAt = new Set<number>()   // 몇 번째 PUT 을 429 로(1부터)
 const store = new Map<string, string>()
 
 function mkSub(): Sub {
@@ -28,7 +30,7 @@ function mkSub(): Sub {
 function setGlobal(name: string, value: unknown) { Object.defineProperty(globalThis, name, { value, configurable: true, writable: true }) }
 
 beforeEach(() => {
-  local = null; n = 0; server = []; calls = []; failPut = 0; store.clear()
+  local = null; n = 0; server = []; calls = []; failPut = 0; puts = 0; failPutAt = new Set(); store.clear()
   _resetPushForTest()
   const reg = { pushManager: { getSubscription: async () => local, subscribe: async () => (local = mkSub()) } }
   setGlobal('window', { PushManager: function PushManager() {} })
@@ -45,6 +47,8 @@ beforeEach(() => {
     if (path === '/push/key') return ok({ vapidPublicKey: KEY_B64U })
     const body = init.body ? JSON.parse(init.body) : {}
     if (init.method === 'PUT') {
+      puts++
+      if (failPutAt.has(puts)) return { ok: false, status: 429, json: async () => ({ error: 'rate_limited' }) }
       if (failPut > 0) { failPut--; return { ok: false, status: 429, json: async () => ({ error: 'rate_limited' }) } }
       const known = server.includes(body.endpoint)
       if (!known) server.push(body.endpoint)
@@ -69,15 +73,28 @@ test('브라우저 구독이 있고 서버도 알면: 다시 올리기만 한다
   assert.deepEqual(calls.filter(c => !c.endsWith('/push/key')), ['PUT /push/subscribe'])
 })
 
-test('들어올 때 429 로 서버에 못 올린 구독: 다음 열기에 새로 구독해 올리고 옛 주소는 지운다', async () => {
+test('들어올 때 429 로 서버에 못 올린 구독: 다음 열기에 그 주소 그대로 PUT 한 번으로 올린다', async () => {
   failPut = 1
   await assert.rejects(subscribePush(hash))
   assert.equal(server.length, 0)
   assert.ok(local, '브라우저 구독은 생겼다(화면 스위치는 켜짐으로 보인다)')
   const old = local!.endpoint
+  calls = []
   assert.equal(await ensurePush(hash, T0), true)
-  assert.notEqual(local!.endpoint, old, '서버가 몰랐던 주소는 죽었을 수 있어 새로 구독한다')
-  assert.deepEqual(server, [local!.endpoint])
+  assert.equal(local!.endpoint, old, '올린 적 없는 주소는 살아 있다 — 끊지 않는다')
+  assert.deepEqual(server, [old])
+  assert.deepEqual(calls.filter(c => !c.endsWith('/push/key')), ['PUT /push/subscribe'])
+})
+
+test('죽은 주소를 새로 바꾸다 둘째 PUT 이 막혀도 1분 뒤 재시도가 새 주소를 올린다(12시간 기다리지 않음)', async () => {
+  await subscribePush(hash)
+  server = []                      // 발송기가 410 으로 지움
+  failPutAt = new Set([puts + 2])  // 다시 올리기 PUT 은 되고, 새 주소 PUT 이 429
+  const t = Date.now() + RESYNC_MS + 1
+  await assert.rejects(ensurePush(hash, t))
+  assert.equal(await ensurePush(hash, t + RETRY_MS + 1), true)
+  assert.ok(local)
+  assert.ok(server.includes(local!.endpoint), '새 주소가 서버에 있다')
 })
 
 test('발송기가 410 으로 지운 구독(브라우저엔 남음): 새로 구독해 올린다', async () => {

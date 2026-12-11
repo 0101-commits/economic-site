@@ -6,8 +6,8 @@ import { WORKER } from './personal/remote.ts'
 
 // 이 기기 표시 둘(사람이 아니라 브라우저 하나에 하나 — 구독도 브라우저에 하나다).
 //   WANT = 이 기기로 폰 알림을 받기로 함(스위치 켬 · 들어올 때 허락). 끄기 · 나가기 · 앱키 401 에서 지운다.
-//   SYNCED = 서버가 이 기기 구독을 갖고 있다고 마지막으로 확인한 때(ms).
-const WANT_KEY = 'econPushWant_v1', SYNCED_KEY = 'econPushSyncedAt_v1'
+//   SYNCED = 서버가 이 기기 구독을 갖고 있다고 마지막으로 확인한 때(ms) · SYNCED_EP = 그때 올린 주소.
+const WANT_KEY = 'econPushWant_v1', SYNCED_KEY = 'econPushSyncedAt_v1', SYNCED_EP_KEY = 'econPushSyncedEp_v1'
 /** 앱을 열 때 서버 구독을 다시 올리는 간격 — 서버에서 빠진 구독을 이 시간 안에 되살린다. */
 export const RESYNC_MS = 12 * 3600_000
 /** 다시 올리다 실패하면 이만큼은 두드리지 않는다(/push/subscribe 는 /prefs · /portfolio 와 분당 10회를 나눠 쓴다). */
@@ -18,7 +18,8 @@ const ls = {
   set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* 막힌 저장소 — 다음 열기에 다시 */ } },
   del: (k: string) => { try { localStorage.removeItem(k) } catch { /* 같음 */ } },
 }
-function forget() { ls.del(WANT_KEY); ls.del(SYNCED_KEY) }
+function unsynced() { ls.del(SYNCED_KEY); ls.del(SYNCED_EP_KEY) }
+function forget() { ls.del(WANT_KEY); unsynced() }
 /** 시험 전용 — 모듈 안 시각을 비운다. */
 export function _resetPushForTest() { triedAt = 0 }
 
@@ -87,7 +88,7 @@ export async function subscribePush(getKeyHash: GetKeyHash): Promise<{ endpoint:
     throw new Error('이 브라우저에서 폰 알림을 켜지 못했습니다. 시크릿 창이면 일반 창에서 여세요.')
   })
   const j = await call('PUT', '/push/subscribe', hash, sub.toJSON())
-  ls.set(SYNCED_KEY, String(Date.now()))
+  ls.set(SYNCED_KEY, String(Date.now())); ls.set(SYNCED_EP_KEY, sub.endpoint)
   return { endpoint: sub.endpoint, known: typeof j?.known === 'boolean' ? j.known : undefined }
 }
 
@@ -96,8 +97,10 @@ export async function subscribePush(getKeyHash: GetKeyHash): Promise<{ endpoint:
  * 서버 구독은 화면 모르게 빠진다 — 들어올 때 요청이 몰려 429 로 못 올림(autoPush 는 조용히 넘어간다), 푸시 서비스가
  * 410 · 404 로 답해 발송기가 지움(/push/prune). 화면 스위치는 이 브라우저 구독만 보므로 켜짐으로 남고 알림은 영영 안 온다
  * (2026-12-11 실측: 멤버 4명 모두 서버 구독 0대).
- *   · 브라우저 구독이 있으면 다시 올린다(같은 주소는 서버가 바꿔 끼운다). 서버가 몰랐다고 답하면(known false) 그 주소는
- *     죽었을 수 있어 새로 구독해 올리고 옛 주소는 서버에서 지운다.
+ *   · 브라우저 구독이 있으면 다시 올린다(같은 주소는 서버가 바꿔 끼운다). 지난번에 올린 그 주소를 서버가 몰랐다고 답하면
+ *     (known false · SYNCED_EP 와 같음) 발송기가 410 으로 지운 죽은 주소라 새로 구독해 올리고 옛 주소는 서버에서 지운다.
+ *     올린 기록이 없는 주소(들어올 때 429 로 못 올림)는 살아 있으니 이번 PUT 으로 끝낸다 — 공연히 끊었다가 다음 PUT 이
+ *     막히면 그 기기는 한동안 죽은 주소만 남는다.
  *   · 브라우저 구독이 없으면 켜 두기로 한 기기(WANT)만 새로 구독한다 — 스위치로 끈 기기 · 켠 적 없는 기기는 되켜지 않는다.
  * 허락이 granted 가 아니면 묻지도 올리지도 않는다. 반환 = 서버에 올렸는지. 서버 요청이 실패하면 던진다.
  */
@@ -110,10 +113,13 @@ export async function ensurePush(getKeyHash: GetKeyHash, now = Date.now()): Prom
   const old = (await reg?.pushManager.getSubscription()) ?? null
   if (!old && ls.get(WANT_KEY) !== '1') return false
   triedAt = now
+  const lastEp = ls.get(SYNCED_EP_KEY)
   const r = await subscribePush(getKeyHash)
-  if (!old || r.known !== false) return true
+  if (!old || r.known !== false || (r.endpoint === old.endpoint && lastEp !== old.endpoint)) return true
   if (r.endpoint === old.endpoint) {
-    // 서버가 모르던 주소 — 새 주소를 받아 올린다(같은 주소를 다시 올리면 다음 발송에서 또 410 으로 지워질 수 있다)
+    // 올렸던 주소가 서버에서 지워졌다 — 새 주소를 받아 올린다(같은 주소면 다음 발송에서 또 410 으로 지워진다).
+    // 끊기 전에 올린 기록을 지운다: 다음 PUT 이 막혀도 재시도(RETRY_MS 뒤)가 12시간을 기다리지 않고 새로 구독해 올린다.
+    unsynced()
     const cur = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
     if (cur) await cur.unsubscribe()
     await subscribePush(getKeyHash)
