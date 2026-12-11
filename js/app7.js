@@ -1,5 +1,5 @@
 /* ============================================================
-   app7.js — 메르 리스크 렌즈 (P3-1: 블록 ①③③b + 출처 패널)
+   app7.js — 메르 렌즈 (P3-1: 블록 ①③③b + 출처 패널)
    블록 ②전이경로·④매트릭스·⑤뷰 타임라인·⑥이벤트 는 2부 — 컨테이너만 여기 존재, 손대지 말 것.
    의존(로드 순서상 앞): app1(getThemeColors/_cfProxyBase/_latestDataForIndicators/_merEsc/
         charts/destroyChart), app3(computeRiskScore), app6(_pfSpark)
@@ -869,7 +869,7 @@ function _merGraphSvgMarkup(layout, edges, nodesById) {
       '<rect class="mer-node-box" x="' + n.x + '" y="' + n.y + '" width="' + n.w + '" height="' + n.h + '" rx="8" fill="var(--c-card)" stroke="' + toneColor + '" stroke-width="1.6"' + dash + '/>' +
       textSvg + badge + '</g>';
   }).join('');
-  return '<svg viewBox="0 0 ' + layout.width + ' ' + layout.height + '" class="mer-graph-svg" role="img" aria-label="메르 리스크 렌즈 전이 경로 맵">' + edgesSvg + nodesSvg + '</svg>';
+  return '<svg viewBox="0 0 ' + layout.width + ' ' + layout.height + '" class="mer-graph-svg" role="img" aria-label="메르 렌즈 전이 경로 맵">' + edgesSvg + nodesSvg + '</svg>';
 }
 function _merChainStepHtml(label, hot) {
   return '<div class="mer-chain-step' + (hot ? ' mer-chain-step--hot' : '') + '">' + _merEsc(label) + '</div>';
