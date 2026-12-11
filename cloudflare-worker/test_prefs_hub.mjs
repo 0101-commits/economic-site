@@ -210,6 +210,11 @@ AI.ok = true; AI.n = 0; UL.n = 0;
 r = await call('GET', '/prefs', { hash: sha('nope2') });
 r = await call('GET', '/prefs', { hash: sha('nope2') });
 check('틀린 키는 기억하지 않는다 — 두 번 다 401 · AI 2 · USER 2', [r.status, AI.n, UL.n], [401, 2, 2]);
+AI.n = 0;
+await call('GET', '/prefs');   // 아는 키로 만든다
+AI.n = 0;
+r = await call('GET', '/prefs', { headers: { 'X-Push-Read-Key': 'guess-read-key' } });
+check('읽기 키 길은 아는 해시를 같이 보내도 AI_LIMITER 를 쓴다', [r.status, AI.n], [401, 1]);
 AI.ok = true;
 AI.n = 0; PL.n = 0; UL.n = 0;
 r = await call('GET', '/prefs?v=1&prev=1');

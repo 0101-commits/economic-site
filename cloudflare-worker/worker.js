@@ -1657,7 +1657,8 @@ async function _ownerBlob(request, env, path) {
 async function _userDataLimited(env, request, h) {
   const rl = await _rateLimited(env, 'USER_LIMITER', request, true);
   if (rl) return rl;
-  if (h && (_prefsKnown.get(h) || 0) > Date.now()) return null;
+  // 읽기 키 길은 검사하는 자격이 읽기 키라 아는 해시를 같이 보내도 건너뛰지 않는다(읽기 키 대입을 분당 10회에 묶는다).
+  if (h && !request.headers.has('X-Push-Read-Key') && (_prefsKnown.get(h) || 0) > Date.now()) return null;
   return _rateLimited(env, 'AI_LIMITER', request, true);
 }
 // 인증 결과를 기억한다 — 통과(2xx · 409 판 충돌)면 아는 해시, 401 · 403 이면 잊는다(키가 바뀜). 그 밖(4xx 본문 오류 · 5xx)은 그대로.
