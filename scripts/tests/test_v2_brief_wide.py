@@ -264,6 +264,18 @@ def test_noon_close_flows_t1_and_missing(real_ctx, tmp_path, monkeypatch):
         _check_text(kak)
 
 
+def test_morning_without_flows_moves_nasdaq_into_picture(real_ctx, tmp_path):
+    """아침 수급 없음(확정 행이 7일 안에 없음) → 가운데 칸 = 나스닥, 행 = 미국 10년 + 「수급 집계 중」(나스닥 행은 그림과 겹쳐 뺀다)."""
+    ctx = _ctx(real_ctx, MORNING, [], US_STRIPS, [])
+    kak = briefing.build("morning", ctx, Ledger(day=MORNING.date(), root=str(tmp_path)), None)["kakao"]
+    assert [c["label"] for c in kak["spec"]["cols"]][:2] == ["S&P 500 12/9", "나스닥 12/9"] and not kak["flow"]
+    labs = [lab for lab, _ in kak["rows"]]
+    assert ("수급", "집계 중") in kak["rows"] and "나스닥" not in labs and "미국 10년" in labs
+    assert not any(lab in ("기관", "개인") for lab in labs)
+    assert kak["title"] == "" and kak["desc"] == ""                  # 알림 · 일정 · 안내 0 → 빈칸(「일정 없음」 · 「0건」 안 씀)
+    _check_text(kak)
+
+
 def test_noon_alert_title_and_notice_desc(real_ctx, tmp_path, monkeypatch):
     """제목 = 경보 · 주의 첫 건(경보 먼저), 설명 = 다음 일정. 마감 안내는 다음 일정 뒤 순서."""
     now = dt.datetime(2026, 12, 10, 12, 0, tzinfo=KST)
