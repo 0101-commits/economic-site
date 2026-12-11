@@ -13,6 +13,7 @@ const env = {
   ALERTS_SYNC_KEY: 'fake-secret-for-test',
   ECON_PORTFOLIO: KV,
   AI_LIMITER: { limit: async () => ({ success: true }) },
+  USER_LIMITER: { limit: async () => ({ success: true }) },
   VAPID_PUBLIC_KEY: 'BFakePublicKeyForTestOnly',
 };
 const KEY = sha('fake-secret-for-test');
@@ -41,7 +42,8 @@ check('헤더 없음 → 401', (await call('GET', '/prefs', { hash: '' })).statu
 check('틀린 키 GET → 401', (await call('GET', '/prefs', { hash: sha('x') })).status, 401);
 check('틀린 키 PUT → 401', (await call('PUT', '/prefs', { hash: sha('x'), body: {} })).status, 401);
 check('틀린 키 푸시 → 401', (await call('PUT', '/push/subscribe', { hash: sha('x'), body: {} })).status, 401);
-check('레이트리밋 바인딩 없음 → 503', (await call('GET', '/prefs', { e: { ...env, AI_LIMITER: undefined } })).status, 503);
+check('레이트리밋 바인딩 없음 → 503', (await call('GET', '/prefs', { e: { ...env, USER_LIMITER: undefined } })).status, 503);
+check('AI_LIMITER 없음 + 모르는 키 → 503(키 대입 막기)', (await call('GET', '/prefs', { hash: sha('never-seen'), e: { ...env, AI_LIMITER: undefined } })).status, 503);
 check('POST /prefs → 405', (await call('POST', '/prefs', { body: {} })).status, 405);
 
 console.log('GET 빈값');

@@ -13,6 +13,7 @@ let aiCalls = 0;
 const env = {
   ALERTS_SYNC_KEY: 'fake-secret-for-test', ECON_PORTFOLIO: KV, GH_DISPATCH_TOKEN: 'fake-token',
   AI_LIMITER: { limit: async () => ({ success: true }) },
+  USER_LIMITER: { limit: async () => ({ success: true }) },
   AI: { run: async () => { aiCalls++; return { response: '가짜 요약' }; } },
   VAPID_PUBLIC_KEY: 'BFakePublicKeyForTestOnly', PUSH_READ_KEY: 'fake-push-read-key',
 };
