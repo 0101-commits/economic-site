@@ -15528,7 +15528,7 @@ function _leadDashboard() {
   if (!kospi) return null;
   var r = null;
   try { r = (typeof computeRiskScore === 'function') ? computeRiskScore(d) : null; } catch (_) {}
-  var RL = { g: '안정', y: '주의', r: '위험' };
+  var RL = { g: '안정', y: '주의', r: '경계' };
   var head = r ? '시장 리스크 <b>' + (RL[r.light] || '') + ' ' + Math.round(r.score) + '</b>' : '시장 리스크 <b>자료 없음</b>';
   var chg = function (s) { return s && s !== '—' ? ' ' + _leadEsc(s.replace(/\s+/g, '')) : ''; };
   var consSub = ''; try { consSub = _leadConsSurprise(); } catch (_) {}
