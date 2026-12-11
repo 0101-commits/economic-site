@@ -198,7 +198,7 @@ def main():
             title=f"🎯 {ind0.get('label')} {lv0:g}{ind0.get('unit') or ''} 돌파 — {meaning0}"[:256],
             url=_au.app_link("?p=merlens"),
             color=notify_discord.COLOR_ALERT, timestamp=True,
-            footer=f"메르 리스크 렌즈 · 기준일 {(ind0.get('current') or {}).get('asOf', '—')}",
+            footer=f"메르 렌즈 · 기준일 {(ind0.get('current') or {}).get('asOf', '—')}",
             env="DISCORD_WEBHOOK_SWINGS",
             buttons=[("🎯 리스크 렌즈",
                       _au.app_link("?p=merlens"))])
