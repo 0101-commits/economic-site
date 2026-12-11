@@ -462,6 +462,11 @@ def build(slot: str, ctx, ledger, holiday: str = "", closed: bool = False, held:
         if rels:
             r0 = rels[-1]
             body.insert(0, f"{r0['name']} {r0['act']}")
+        q = cards.quote(ctx, "sp500")
+        us = us_closed(now, q[4] if q else None)
+        if us and us.get("name"):                      # 미국 휴장 다음 날 — 지난 숫자를 폰 알림 · 원장 제목에 다시 싣지 않는다(2026-12-11 사용자 결정)
+            fact = "미국 휴장"
+            body = ([f"{rels[-1]['name']} {rels[-1]['act']}"] if rels else []) + [f"{us['name']} · 마지막 거래 {_md(us['last'])}"]
         title = f"{'휴장일 아침' if closed else '아침'} · {fact}" if fact else ("휴장일 아침" if closed else "아침")
     else:
         kr = [quote_row(ctx, "kospi", "코스피"), quote_row(ctx, "kosdaq", "코스닥"), quote_row(ctx, "usdkrw", "원·달러")]

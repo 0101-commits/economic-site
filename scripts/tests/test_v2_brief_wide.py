@@ -230,7 +230,11 @@ def test_us_holiday_morning_is_gray_and_not_repeated(real_ctx, tmp_path):
     st = {"sp500": {"value": 6900.0, "changePct": -0.3, "asOf": "2026-11-25"},
           "nasdaq": {"value": 23000.0, "changePct": -0.5, "asOf": "2026-11-25"}}
     ctx = _ctx(real_ctx, now, [], st, _flows(dt.date(2026, 11, 26)))
-    kak = briefing.build("morning", ctx, Ledger(day=now.date(), root=str(tmp_path)), None)["kakao"]
+    out = briefing.build("morning", ctx, Ledger(day=now.date(), root=str(tmp_path)), None)
+    kak = out["kakao"]
+    p_title, p_body = out["push"]                                  # 폰 알림 · 원장 제목도 휴장(2026-12-11 사용자 결정)
+    assert p_title == "아침 브리핑 · 미국 휴장" and out["title"] == "아침 · 미국 휴장"
+    assert "−0.3%" not in p_title + p_body and p_body.endswith("마지막 거래 11/25")
     hero = kak["spec"]["cols"][0]
     assert hero["gray"] and hero["big"] == "휴장" and hero["sub"] == "마지막 거래 11/25"
     assert kak["title"] == "미국 휴장(추수감사절)" and kak["us"]["name"] == "추수감사절"
