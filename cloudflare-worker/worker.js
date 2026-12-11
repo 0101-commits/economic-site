@@ -1536,7 +1536,8 @@ async function handlePrefsVersion(request, env, ctx) {
 }
 
 // GET /push/subscribe — { vapidPublicKey, count } (브라우저 pushManager.subscribe 의 applicationServerKey 용).
-// PUT — 본문 = PushSubscription.toJSON() 그대로. 같은 endpoint 는 교체(기기당 1개).
+// PUT — 본문 = PushSubscription.toJSON() 그대로. 같은 endpoint 는 교체(기기당 1개). 답의 known = 그 주소를 이미 갖고 있었는지
+//   (앱이 열릴 때 다시 올려 보고 false 면 발송기가 410 으로 지운 죽은 주소일 수 있어 새로 구독한다 — app/src/lib/push.ts ensurePush).
 // DELETE — 본문 { endpoint }. 발송은 scripts/send_push.py 가 아래 /push/subscriptions 로 읽어 한다.
 async function handlePushSubscribe(request, env, ctx) {
   const a = await _userKvKey(request, env, 'push:', ctx);
@@ -1554,10 +1555,11 @@ async function handlePushSubscribe(request, env, ctx) {
 
   const b = await _readJsonBody(request, 4096);
   if (b.err) return b.err;
-  let next;
+  let next, known;
   if (request.method === 'PUT') {
     const sub = _sanitizePushSub(b.body);
     if (!sub) return jsonResponse({ error: 'invalid_subscription' }, 400);
+    known = subs.some(s => s.endpoint === sub.endpoint);
     next = [...subs.filter(s => s.endpoint !== sub.endpoint), sub].slice(-PUSH_MAX);
   } else {
     const ep = _isObj(b.body) && typeof b.body.endpoint === 'string' ? b.body.endpoint : '';
@@ -1566,7 +1568,7 @@ async function handlePushSubscribe(request, env, ctx) {
   }
   try { await env.ECON_PORTFOLIO.put(a.kvKey, JSON.stringify(next)); }
   catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502); }
-  return jsonResponse({ ok: true, count: next.length });
+  return jsonResponse({ ok: true, count: next.length, ...(known === undefined ? {} : { known }) });
 }
 
 // GET · PUT /snaps — 사람 칸 snaps:<uid> 에 매일 평가액 기록(스냅샷)의 암호 덩어리 하나. 보유와 같은 형식(_sanitizeEncBlob).

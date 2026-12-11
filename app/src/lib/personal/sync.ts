@@ -28,7 +28,7 @@
 //   쓰는 곳이 늘어 폴링이 무거워지면 저장 함수마다 알림을 쏘는 방식으로 바꾼다.
 import { useSyncExternalStore } from 'react'
 import { samePin } from '../pin'
-import { dropLocalPush, pushSubscribed, pushSupported, subscribePush, unsubscribePush } from '../push'
+import { dropLocalPush, ensurePush, pushSubscribed, pushSupported, subscribePush, unsubscribePush } from '../push'
 import { clearMe, markPaused } from './account'
 import { applyUpdown, KEYS, quietIfAway, readPrefs, storeKey, writePrefs } from './store'
 import { fromServer, ifMatchOf, keyChangeText, keyHash, portfolioGet, portfolioPost, prefsCall, prefsVersion, sameVersion, snapsGet, snapsPut, syncedOf, syncKeyChange, toServer, type Local, type PrefsDoc, type Reply } from './remote'
@@ -295,6 +295,7 @@ function adopt(h: string) {
 function onVisibility() {
   if (!getKeyHash()) return
   if (document.visibilityState === 'hidden') { if (prev && fp() !== sent) void pushPrefs(true); return }
+  checkPushSoon(3_000)
   if (Date.now() - lastHold > PULL_MS) void syncAll()
   if (!prev || busy || Date.now() < retryAt) return
   if (fp() !== sent) void pushPrefs()
@@ -325,7 +326,22 @@ export function startSync() {
   window.addEventListener('online', onOnline)
   const kept = keptHash()
   if (!getKeyHash() && kept) { try { sessionStorage.setItem(HASH_KEY, kept) } catch { /* 막힌 저장소 = 잇지 않음 */ } }
-  if (getKeyHash()) { begin(); void syncAll() }
+  if (getKeyHash()) { begin(); void syncAll(); checkPushSoon(10_000) }
+}
+
+let pushTimer = 0
+/**
+ * 폰 알림 구독을 서버에 다시 올린다(push.ts ensurePush 머리 주석 — 서버에서 빠진 구독 되살리기). 앱을 열거나 들어온 직후엔
+ * /prefs · /portfolio 요청이 몰려 분당 10회에 걸리므로 조금 뒤에 한다. 실패하면 70초 뒤 한 번 더(그래도 안 되면 다음 열기).
+ */
+function checkPushSoon(ms: number, retry = true) {
+  if (pushTimer) return
+  pushTimer = window.setTimeout(async () => {
+    pushTimer = 0
+    if (!getKeyHash()) return
+    try { if (await ensurePush(getKeyHash)) set({ pushAt: Date.now() }) }
+    catch { if (retry) checkPushSoon(70_000, false) }
+  }, ms)
 }
 
 // ── 들어오기 · 나가기 · 앱키 바꾸기 ─────────────
@@ -364,7 +380,7 @@ async function autoPush() {
   const p = permAsk
   permAsk = null
   if (!pushSupported() || ((await p) ?? Notification.permission) !== 'granted') return
-  await subscribePush(getKeyHash).catch(() => {})
+  await subscribePush(getKeyHash).catch(() => checkPushSoon(70_000))   // 들어올 때 요청이 몰려 429 면 조금 뒤 다시(조용히 넘기면 스위치만 켜짐)
   set({ pushAt: Date.now() })
 }
 

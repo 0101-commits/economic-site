@@ -2,7 +2,25 @@
 // 서비스 워커(public/sw.js)는 푸시 전용이고 캐시를 하지 않는다. 범위 = 이 앱 폴더(사이트 첫 주소, 옛 next/ 사본은 그 폴더).
 // 동기화 키 해시는 여기 저장하지 않는다 — 부를 때마다 인자로 받은 함수(sync.ts 의 getKeyHash)에서 얻는다.
 
-import { WORKER } from './personal/remote'
+import { WORKER } from './personal/remote.ts'
+
+// 이 기기 표시 둘(사람이 아니라 브라우저 하나에 하나 — 구독도 브라우저에 하나다).
+//   WANT = 이 기기로 폰 알림을 받기로 함(스위치 켬 · 들어올 때 허락). 끄기 · 나가기 · 앱키 401 에서 지운다.
+//   SYNCED = 서버가 이 기기 구독을 갖고 있다고 마지막으로 확인한 때(ms).
+const WANT_KEY = 'econPushWant_v1', SYNCED_KEY = 'econPushSyncedAt_v1'
+/** 앱을 열 때 서버 구독을 다시 올리는 간격 — 서버에서 빠진 구독을 이 시간 안에 되살린다. */
+export const RESYNC_MS = 12 * 3600_000
+/** 다시 올리다 실패하면 이만큼은 두드리지 않는다(/push/subscribe 는 /prefs · /portfolio 와 분당 10회를 나눠 쓴다). */
+export const RETRY_MS = 60_000
+let triedAt = 0
+const ls = {
+  get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* 막힌 저장소 — 다음 열기에 다시 */ } },
+  del: (k: string) => { try { localStorage.removeItem(k) } catch { /* 같음 */ } },
+}
+function forget() { ls.del(WANT_KEY); ls.del(SYNCED_KEY) }
+/** 시험 전용 — 모듈 안 시각을 비운다. */
+export function _resetPushForTest() { triedAt = 0 }
 
 /** 동기화 키의 SHA-256 hex. 키가 없으면 null. */
 export type GetKeyHash = () => Promise<string | null> | string | null
@@ -47,12 +65,16 @@ const b64uToBytes = (s: string) => {
 const sameKey = (a: ArrayBuffer | null | undefined, b: Uint8Array) =>
   !!a && a.byteLength === b.length && new Uint8Array(a).every((x, i) => x === b[i])
 
-/** 이 기기를 구독해 서버에 저장한다. 실패하면 화면에 그대로 적을 우리말 메시지로 던진다. */
-export async function subscribePush(getKeyHash: GetKeyHash): Promise<void> {
+/**
+ * 이 기기를 구독해 서버에 저장한다. 실패하면 화면에 그대로 적을 우리말 메시지로 던진다.
+ * 반환 = 올린 주소와, 서버가 그 주소를 이미 갖고 있었는지(known — 옛 Worker 는 안 줘서 undefined).
+ */
+export async function subscribePush(getKeyHash: GetKeyHash): Promise<{ endpoint: string; known?: boolean }> {
   if (!pushSupported()) throw new Error('이 브라우저는 폰 알림을 받을 수 없습니다.')
   const hash = await getKeyHash()
   if (!hash) throw new Error('앱키로 먼저 들어와 주세요.')
   if ((await Notification.requestPermission()) !== 'granted') throw new Error('알림이 막혀 있습니다. 브라우저 사이트 설정에서 허락하세요.')
+  ls.set(WANT_KEY, '1')   // 켜려 한 때 남긴다 — 서버에 못 올려도(429 등) 다음 열기에 ensurePush 가 다시 올린다
   if (!(await registerSW())) throw new Error('폰 알림을 켜지 못했습니다. 새로고침한 뒤 다시 켜 주세요.')
   const reg = await navigator.serviceWorker.ready
   const { vapidPublicKey } = await call('GET', '/push/key', null)
@@ -64,7 +86,40 @@ export async function subscribePush(getKeyHash: GetKeyHash): Promise<void> {
     console.warn('[push] 구독 실패', e)   // 브라우저 원문(영문)은 콘솔에만
     throw new Error('이 브라우저에서 폰 알림을 켜지 못했습니다. 시크릿 창이면 일반 창에서 여세요.')
   })
-  await call('PUT', '/push/subscribe', hash, sub.toJSON())
+  const j = await call('PUT', '/push/subscribe', hash, sub.toJSON())
+  ls.set(SYNCED_KEY, String(Date.now()))
+  return { endpoint: sub.endpoint, known: typeof j?.known === 'boolean' ? j.known : undefined }
+}
+
+/**
+ * 앱을 열 때 · 돌아올 때: 이 기기 구독을 서버에 다시 올린다(올린 지 RESYNC_MS 안이면 건너뜀, 실패 뒤 RETRY_MS 는 쉰다).
+ * 서버 구독은 화면 모르게 빠진다 — 들어올 때 요청이 몰려 429 로 못 올림(autoPush 는 조용히 넘어간다), 푸시 서비스가
+ * 410 · 404 로 답해 발송기가 지움(/push/prune). 화면 스위치는 이 브라우저 구독만 보므로 켜짐으로 남고 알림은 영영 안 온다
+ * (2026-12-11 실측: 멤버 4명 모두 서버 구독 0대).
+ *   · 브라우저 구독이 있으면 다시 올린다(같은 주소는 서버가 바꿔 끼운다). 서버가 몰랐다고 답하면(known false) 그 주소는
+ *     죽었을 수 있어 새로 구독해 올리고 옛 주소는 서버에서 지운다.
+ *   · 브라우저 구독이 없으면 켜 두기로 한 기기(WANT)만 새로 구독한다 — 스위치로 끈 기기 · 켠 적 없는 기기는 되켜지 않는다.
+ * 허락이 granted 가 아니면 묻지도 올리지도 않는다. 반환 = 서버에 올렸는지. 서버 요청이 실패하면 던진다.
+ */
+export async function ensurePush(getKeyHash: GetKeyHash, now = Date.now()): Promise<boolean> {
+  if (!pushSupported() || Notification.permission !== 'granted') return false
+  if (now - triedAt < RETRY_MS || now - Number(ls.get(SYNCED_KEY) || 0) < RESYNC_MS) return false
+  const hash = await getKeyHash()
+  if (!hash) return false
+  const reg = await navigator.serviceWorker.getRegistration()
+  const old = (await reg?.pushManager.getSubscription()) ?? null
+  if (!old && ls.get(WANT_KEY) !== '1') return false
+  triedAt = now
+  const r = await subscribePush(getKeyHash)
+  if (!old || r.known !== false) return true
+  if (r.endpoint === old.endpoint) {
+    // 서버가 모르던 주소 — 새 주소를 받아 올린다(같은 주소를 다시 올리면 다음 발송에서 또 410 으로 지워질 수 있다)
+    const cur = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
+    if (cur) await cur.unsubscribe()
+    await subscribePush(getKeyHash)
+  }
+  await call('DELETE', '/push/subscribe', hash, { endpoint: old.endpoint }).catch(() => {})   // 못 지워도 발송기가 410 을 받고 정리한다
+  return true
 }
 
 /** 받는 기기 수(이 동기화 키 공간의 구독 수, 서버 상한 5). 키가 없거나 못 읽으면 null. */
@@ -79,12 +134,14 @@ export async function pushCount(getKeyHash: GetKeyHash): Promise<number | null> 
  * 서버 쪽 칸은 해시가 없어 지울 수 없지만, 재발급 · 삭제가 이미 지웠다(cloudflare-worker/users.js).
  */
 export async function dropLocalPush(): Promise<void> {
+  forget()
   if (!pushSupported()) return
   try { await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe() } catch { /* 못 끊어도 그만 */ }
 }
 
 /** 이 기기 구독을 끊는다. 서버에서 못 지워도 끊긴 주소는 발송기가 410 을 받고 정리한다. */
 export async function unsubscribePush(getKeyHash: GetKeyHash): Promise<void> {
+  forget()
   if (!pushSupported()) return
   const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
   if (!sub) return

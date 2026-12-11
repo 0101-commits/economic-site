@@ -191,6 +191,7 @@ def main():
         print(f"[push] 조용한 시간·중복·상한으로 알림 {quiet_cut}건 보내지 않음")
     sent = set()                                      # 주인 항목 id 만 — 멤버 정보는 파일에 안 남긴다
     members = member_items = 0
+    m_nodev = m_dev = m_ok = m_fail = 0               # 멤버 합계만 — 누구인지 · 주소는 로그에 남기지 않는다
     gone_by = {}
     for u in users:
         uid = u["uid"]
@@ -205,14 +206,21 @@ def main():
         if not subs:
             if is_owner:
                 print(f"[push] 구독한 기기 없음 — 알림 {len(mine)}건 버림")
+            else:
+                m_nodev += 1
             continue
         ok, fail, gone = send_all(items=mine, subs=subs, private_key=priv, subject=subject, sent=sent if is_owner else None, mask=not is_owner)
         if is_owner:
             print(f"[push] 기기 {len(subs)}대 × 알림 {len(mine)}건 — 성공 {ok} · 실패 {fail}")
+        else:
+            m_dev += len(subs)
+            m_ok += ok
+            m_fail += fail
         if gone:
             gone_by[uid] = (gone, is_owner and u.get("_legacy"))
     if members:
-        print(f"[push] 멤버 {members}명 · {member_items}건")
+        # 기기 없는 멤버를 세어 둔다 — 종전 줄(「멤버 4명 · 4건」)은 큐 건수라, 멤버 4명 모두 기기 0대여도 보낸 것처럼 읽혔다(2026-12-11)
+        print(f"[push] 멤버 {members}명 · {member_items}건 — 기기 없는 멤버 {m_nodev}명 · 멤버 기기 {m_dev}대 성공 {m_ok} · 실패 {m_fail}")
     try:                                              # 확정 재료 — 못 쓰면 다음 런이 다시 쌓는다(중복 쪽으로 실패)
         with open(os.path.join(os.path.dirname(QUEUE), "push_sent.json"), "w", encoding="utf-8") as f:
             json.dump(sorted(sent), f)
