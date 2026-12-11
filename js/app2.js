@@ -67,7 +67,7 @@ function pfClearDirty() { _pfDirty = false; }
 // 포트폴리오 페이지를 떠나거나 탭을 닫을 때, 서버에 저장하지 않은 변경이 있으면 저장을 물어본다.
 function pfWarnUnsavedOnLeave() {
   if(!_pfDirty || !pfHasSyncKey()) return;
-  if(confirm('지정 종목 트래킹에 저장하지 않은 변경이 있습니다. 지금 서버에 「목록 저장」할까요?')) {
+  if(confirm('관심 종목 관리에 저장하지 않은 변경이 있습니다. 지금 서버에 「목록 저장」할까요?')) {
     try { pfSyncTracking(); } catch(_) {}
   }
   _pfDirty = false;   // 한 번 물었으면(저장/취소 무관) 같은 이동에서 반복해 묻지 않는다
@@ -209,7 +209,7 @@ async function pfLookupSymbol() {
   const rawIn = (inp.value || '').trim();
   const raw = rawIn.toUpperCase();
   pfPendingAdd = null; fields.style.display = 'none';
-  if(!raw) { out.textContent = '종목 코드 또는 한글 종목명을 입력해주세요.'; return; }
+  if(!raw) { out.textContent = '종목 코드 또는 한글 종목명을 입력해 주세요.'; return; }
   out.textContent = '조회 중…';
   try {
     if(/^\d[0-9A-Z]{5}$/.test(raw)) {               // 한국 주식/ETF (6자리 코드 — 신형 영문 포함)
@@ -235,7 +235,7 @@ async function pfLookupSymbol() {
       fields.style.display = 'flex';
       pfFillGroupSelect(document.getElementById('pfAddGroup'));
     } else {
-      out.textContent = '형식 오류. 한국 6자리 코드(005930) / 미국 영문 코드(AAPL) / 한글 종목명으로 입력해주세요.';
+      out.textContent = '종목 형식을 확인하세요. 한국 6자리 숫자(005930), 미국 영문 코드(AAPL), 한글 종목명 중 하나로 입력해 주세요.';
     }
   } catch(e) { out.textContent = '조회 실패. 잠시 후 다시 시도하세요.'; }
 }
@@ -277,7 +277,7 @@ function pfAddItem() {
     // 보유 암호본으로만 들어온 행(fromEnc — 공개 목록 제외)을 사용자가 여기서 직접 추가하면 그때부터 공개 목록에 싣는다
     if(dup.fromEnc) {
       delete dup.fromEnc; pfSave(); pfMarkDirty();
-      document.getElementById('pfLookupResult').textContent = '관심목록에 올렸습니다. 다음 「목록 저장」부터 서버 목록에 포함됩니다.';
+      document.getElementById('pfLookupResult').textContent = '관심 종목에 올렸습니다. 다음 「목록 저장」부터 서버 목록에 포함됩니다.';
     } else {
       document.getElementById('pfLookupResult').textContent = '이미 추가된 종목입니다.';
     }
@@ -499,7 +499,7 @@ function pfRenderTable() {
       <td style="padding:7px 4px;font-size:var(--font-size-sm);">${pnlHtml}</td>
       <td style="padding:7px 4px;text-align:center;">${groupSel}</td>
       <td style="padding:7px 4px;text-align:center;white-space:nowrap;" onclick="event.stopPropagation()">
-        <button onclick="pfOpenAlerts('${it.id}')" title="카카오 알림 설정" style="background:transparent;border:none;cursor:pointer;font-size:var(--font-size-base);">${alerts.length ? '🔔' : '🕭'}</button><span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">${alerts.length || ''}</span>
+        <button onclick="pfOpenAlerts('${it.id}')" title="카카오톡 알림 설정" style="background:transparent;border:none;cursor:pointer;font-size:var(--font-size-base);">${alerts.length ? '🔔' : '🕭'}</button><span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">${alerts.length || ''}</span>
         <button onclick="pfDeleteItem('${it.id}')" title="삭제" style="background:transparent;border:none;cursor:pointer;font-size:var(--font-size-base);color:var(--c-txt-dim);">🗑</button>
       </td>
     </tr>`;
@@ -857,8 +857,8 @@ async function pfLoadChart() {
   }
   if(candles.length < 2) {
     // [3차-T17] 실패 시 재시도 버튼 — 일시적 네트워크 오류를 모달 재오픈 없이 복구
-    msg.innerHTML = '데이터 갱신 실패. 잠시 뒤 새로고침 해주세요 (종목 코드: ' + pfEsc(sym) + ') ' +
-      '<button onclick="pfLoadChart()" style="font-size:var(--font-size-sm);padding:2px 10px;margin-left:6px;border:1px solid var(--c-accent);border-radius:var(--r-xs);background:transparent;color:var(--c-primary);cursor:pointer;">재시도</button>';
+    msg.innerHTML = '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요 (종목 코드: ' + pfEsc(sym) + ') ' +
+      '<button onclick="pfLoadChart()" style="font-size:var(--font-size-sm);padding:2px 10px;margin-left:6px;border:1px solid var(--c-accent);border-radius:var(--r-xs);background:transparent;color:var(--c-primary);cursor:pointer;">다시 시도</button>';
     pfChart.candles = null;
     return;
   }
@@ -901,7 +901,7 @@ function pfRenderChart() {
   const maLegend = document.getElementById('pfMaLegend');
   if(!candles) { rsiWrap.style.display = 'none'; macdWrap.style.display = 'none'; return; }
   if(typeof LightweightCharts === 'undefined') {
-    document.getElementById('pfChartMsg').textContent = '차트 불러오기 실패. 잠시 뒤 새로고침 해주세요';
+    document.getElementById('pfChartMsg').textContent = '차트 불러오기 실패. 잠시 뒤 새로고침해 주세요';
     return;
   }
   pfApplyIndButtons();
@@ -1196,7 +1196,7 @@ function pfUpdateSyncKeyBtn() {
   const has = (typeof pfHasSyncKey === 'function') ? pfHasSyncKey() : false;
   b.textContent = has ? '🔑 동기화 키 ✓' : '🔑 동기화 키';
   b.style.color = has ? window.CUP : 'var(--c-txt-dim)';
-  b.title = has ? '이 탭에 동기화 키 저장됨 (해시로만 보관, 탭을 닫으면 지워짐). 다시 넣으려면 클릭'
+  b.title = has ? '이 탭에 동기화 키 저장됨 (알아볼 수 없는 형태로만 보관, 탭을 닫으면 지워짐). 다시 넣으려면 누르세요'
                 : '동기화 키(처음 받은 키 또는 내가 바꾼 암호) 넣기';
 }
 // 페이지 내 입력 모달 — window.prompt 대체. 카카오톡·네이버 인앱 웹뷰는 prompt/confirm 을
@@ -1238,14 +1238,14 @@ function pfAskText(msg, opts) {
 }
 async function pfSetSyncKey() {
   const has = pfHasSyncKey();
-  const k = await pfAskText(`동기화 키(처음 받은 키 또는 내가 바꾼 암호)를 넣으세요. 붙여넣기도 됩니다.\n비워 두고 확인하면 이 탭에서 지웁니다.${has ? '\n※ 이 탭에 키가 저장되어 있습니다 (해시로만 보관해 보여 드릴 수 없습니다)' : ''}`, { type: 'password' });
+  const k = await pfAskText(`동기화 키(처음 받은 키 또는 내가 바꾼 암호)를 넣으세요. 붙여넣기도 됩니다.\n비워 두고 확인하면 이 탭에서 지웁니다.${has ? '\n※ 이 탭에 키가 저장되어 있습니다 (알아볼 수 없는 형태로만 보관해 보여 드릴 수 없습니다)' : ''}`, { type: 'password' });
   if(k === null) return;
   try {
     localStorage.removeItem('pfSyncKey');   // 평문 잔존 제거
     if(!k.trim()) { sessionStorage.removeItem('pfSyncKeyHash'); pfUpdateSyncKeyBtn(); return; }
     sessionStorage.setItem('pfSyncKeyHash', await pfSha256Hex(k.trim()));
     pfUpdateSyncKeyBtn();
-    if(typeof showToast === 'function') showToast('동기화 키를 SHA-256 해시로 이 탭에만 저장했습니다. 탭을 닫으면 다시 넣어야 합니다.');
+    if(typeof showToast === 'function') showToast('동기화 키를 알아볼 수 없는 형태로 바꿔 이 탭에만 저장했습니다. 탭을 닫으면 다시 입력해야 합니다.');
   } catch(_) {}
 }
 // 옛 화면에서 새 화면으로 옮겨 간 기능의 안내 — 토스트 + 동기화 상태줄 한 줄. 서버는 부르지 않는다.
@@ -1323,11 +1323,11 @@ async function pfSyncAlerts(stOverride) {
       pfState.lastSync = new Date().toISOString();
       pfSave();
       if(typeof pfClearDirty === 'function') pfClearDirty();   // 서버 저장 완료 → 미저장 경고 해제
-      const _tc = (j.trackingCount != null) ? `관심종목 ${j.trackingCount}개·` : '';
+      const _tc = (j.trackingCount != null) ? `관심 종목 ${j.trackingCount}개·` : '';
       if(st) { st.textContent = `저장 완료 (${_tc}알림 ${j.count}개, ${new Date().toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit',hour12:false})})`; st.style.color = window.CUP; }
       try { if(typeof showToast === 'function') showToast('☁ 서버에 저장됨', 'ok'); } catch(_){}
     } else {
-      const why = j.error === 'unauthorized' ? '동기화 키 불일치 (🔑 버튼으로 설정)' :
+      const why = j.error === 'unauthorized' ? '동기화 키가 맞지 않습니다. 「🔑 동기화 키」 버튼에서 키를 확인하세요' :
                   j.error === 'no_github_token' ? '알림 서버 설정 필요(관리자 문의)' : (j.error || ('HTTP ' + r.status));
       if(st) { st.textContent = '저장 실패: ' + why; st.style.color = window.CDN; }
       try { if(typeof showToast === 'function') showToast('저장 실패: ' + why, 'err', 3200); } catch(_){}
@@ -1355,7 +1355,7 @@ async function pfTestAlerts() {
     if(r.ok && j.ok) {
       if(st) { st.textContent = '테스트 실행 요청됨. 1~2분 내 카카오톡으로 결과가 도착합니다.'; st.style.color = window.CUP; }
     } else {
-      const why = j.error === 'unauthorized' ? '동기화 키 불일치 (🔑 버튼으로 설정)' :
+      const why = j.error === 'unauthorized' ? '동기화 키가 맞지 않습니다. 「🔑 동기화 키」 버튼에서 키를 확인하세요' :
                   j.error === 'sync_key_not_configured' ? '알림 서버 설정 필요(관리자 문의)' :
                   j.error === 'no_github_token' ? '알림 서버 설정 필요(관리자 문의)' : (j.error || ('HTTP ' + r.status));
       if(st) { st.textContent = '테스트 실패: ' + why; st.style.color = window.CDN; }
@@ -1393,7 +1393,7 @@ async function pfPullAlerts() {
     }
     if(st) { st.textContent = `서버 설정 ${j.alerts.length}개 불러옴`; st.style.color = window.CUP; }
   } catch(_) {
-    if(st) { st.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침 해주세요'; st.style.color = window.CDN; }
+    if(st) { st.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요'; st.style.color = window.CDN; }
   }
 }
 
@@ -1444,19 +1444,19 @@ async function pfPullTracking(auto) {
       return;
     }
   } catch(_) {
-    if(!auto && st) { st.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침 해주세요'; st.style.color = window.CDN; }
+    if(!auto && st) { st.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요'; st.style.color = window.CDN; }
     return;
   }
   const tr = j.tracking;
   if(!tr || !Array.isArray(tr.items) || !tr.items.length) {
-    if(!auto && st) { st.textContent = '서버에 저장된 관심목록이 없습니다.'; st.style.color = 'var(--c-txt-dim)'; }
+    if(!auto && st) { st.textContent = '서버에 저장된 관심 종목 목록이 없습니다.'; st.style.color = 'var(--c-txt-dim)'; }
     return;
   }
   if(!auto) {
     const adds = tr.items.filter(s => !pfState.items.some(it => it.symbol === s.symbol && it.market === s.market)).length;
     // window.confirm 대신 페이지 내 모달 — 인앱 웹뷰(카카오톡·네이버)가 confirm 을 무시하면
     // 항상 false 가 돼 「⬇ 불러오기」가 아무 반응 없이 끝나던 문제가 있었다.
-    if(!await pfAskText(`서버 관심목록 ${tr.items.length}개를 불러옵니다.\n· 새 종목 ${adds}개 추가\n· 그룹 소속·이름은 서버 기준으로 맞춥니다\n· 평단가·수량: 암호화 기기 연결을 켜둔 경우 서버 암호본을 복호화해 채우고, 아니면 이 기기 값 유지\n진행할까요?`, { confirm: true })) {
+    if(!await pfAskText(`서버 관심 종목 목록 ${tr.items.length}개를 불러옵니다.\n· 새 종목 ${adds}개 추가\n· 그룹 소속·이름은 서버 기준으로 맞춥니다\n· 평단가·수량: 암호화 기기 연결을 켜둔 경우 서버 암호본을 복호화해 채우고, 아니면 이 기기 값 유지\n진행할까요?`, { confirm: true })) {
       if(st) { st.textContent = ''; }
       return;
     }
@@ -1529,7 +1529,7 @@ async function pfApplyEncHoldings(blob, opts) {
   let pass = pfGetHoldingsPass();
   if (!pass) {
     if (opts.silent) return 0;   // 자동 복원인데 암호 없음 → 조용히 건너뜀(수동 불러오기 때 입력 받음)
-    pass = await pfAskText('서버에 암호화된 평단가·수량이 있습니다.\n복호화 암호를 입력하세요(성공 시 이 탭에만 기억합니다).', { type: 'password' });
+    pass = await pfAskText('서버에 암호화된 평단가·수량이 있습니다.\n복호화 암호를 입력하세요(맞으면 이 탭에만 기억합니다).', { type: 'password' });
     if (pass === null || !pass.trim()) return 0;
     pass = pass.trim();
   }

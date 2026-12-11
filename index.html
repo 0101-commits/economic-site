@@ -2556,7 +2556,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
   <div class="seed-app-bar__background seed-app-bar__background--tone_layer" aria-hidden="true"></div>
   <div class="seed-app-bar__left seed-app-bar__left--theme_android">
   <!-- 사이드바 토글 (헤더 내부) — z-index 305 (모바일 사이드바 위에 표시되도록) -->
-  <button onclick="toggleSidebar()" class="u-touch" aria-label="사이드바 토글" aria-expanded="false" title="사이드바 토글" style="background:transparent;border:none;color:var(--c-txt-dim);cursor:pointer;padding:4px;display:flex;align-items:center;justify-content:center;border-radius:var(--r-xs);flex-shrink:0;transition:color .15s;position:relative;z-index:305;" onmouseover="this.style.color='var(--c-primary)'" onmouseout="this.style.color='var(--c-txt-dim)'">
+  <button onclick="toggleSidebar()" class="u-touch" aria-label="왼쪽 메뉴 열기/닫기" aria-expanded="false" title="왼쪽 메뉴 열기/닫기" style="background:transparent;border:none;color:var(--c-txt-dim);cursor:pointer;padding:4px;display:flex;align-items:center;justify-content:center;border-radius:var(--r-xs);flex-shrink:0;transition:color .15s;position:relative;z-index:305;" onmouseover="this.style.color='var(--c-primary)'" onmouseout="this.style.color='var(--c-txt-dim)'">
     <span aria-hidden="true" class="mat" id="sidebarToggleIcon" style="font-size:var(--font-size-2xl);">menu_open</span>
   </button>
   <div onclick="goHome()" role="link" tabindex="0" aria-label="대시보드 홈으로 이동" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();goHome();}" title="대시보드 홈으로 이동" style="font-family:var(--font-num);font-weight:var(--font-weight-bold);font-size:var(--font-size-base);color:var(--c-primary);white-space:nowrap;cursor:pointer;user-select:none;transition:opacity .15s;" onmouseover="this.style.opacity='0.75'" onmouseout="this.style.opacity='1'">
@@ -2571,7 +2571,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
   </button>
 
   <!-- 전년 동기(YoY) 비교 글로벌 토글 — 지원 차트 전체에 전년 데이터 오버레이 동시 적용 -->
-  <button id="yoyGlobalBtn" class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" onclick="toggleYoYGlobal()" aria-pressed="false" title="전년 동기 비교. 지원되는 모든 차트에 전년 데이터를 점선으로 오버레이하고 변화율 배지를 표시합니다." style="flex-shrink:0;">
+  <button id="yoyGlobalBtn" class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" onclick="toggleYoYGlobal()" aria-pressed="false" title="전년 대비 비교. 지원하는 모든 차트에 전년 같은 기간 값을 점선으로 겹쳐 그리고 변화율을 함께 표시합니다." style="flex-shrink:0;">
     <span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span>
   </button>
   <!-- 시장 상태 배지 — 지금 보는 숫자가 어느 장의 것인지 화면이 먼저 말한다(기획안 §C4).
@@ -2592,7 +2592,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
   </div>
   <!-- 기본이 정지이므로 초기 버튼은 '재생'이다. aria-pressed 는 '정지 상태'를 뜻한다. -->
   <button type="button" id="tickerPauseBtn" class="econ-ticker__pause" onclick="toggleTickerMotion()"
-          aria-pressed="true" aria-label="티커 자동 스크롤 재생" title="티커 자동 스크롤 재생">
+          aria-pressed="true" aria-label="시세 전광판 자동 스크롤 재생" title="시세 전광판 자동 스크롤 재생">
     <span aria-hidden="true" class="mat">play_arrow</span>
   </button>
 </div>
@@ -2703,7 +2703,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       </button>
       <!-- 지연 배지는 사이트 규칙(!important 3건)이 아직 살아 있어 recipe 로 바꾸면
            덮인다 — astryx 레이어를 지우는 P4 에서 seed-badge 로 옮긴다 -->
-      <div id="globalDelayChip" class="seed-badge__root seed-badge__root--size_medium seed-badge__root--tone_warning-variant_weak" title="본 정보는 최대 15분 지연된 데이터 기준입니다.&#10;무료 시세 API 특성상 페이지의 현재가는 최대 15분가량 지연될 수 있습니다.&#10;(카카오톡 종목 알림은 장중 매분 실시간급 시세로 별도 평가. 보통 1~2분 내 도착)"><span class="dot"></span>시세 최대 15분 지연</div>
+      <div id="globalDelayChip" class="seed-badge__root seed-badge__root--size_medium seed-badge__root--tone_warning-variant_weak" title="이 화면의 시세는 최대 15분 늦게 반영됩니다.&#10;무료 시세 출처를 쓰므로 현재가가 최대 15분까지 지연될 수 있습니다.&#10;(카카오톡 종목 알림은 장중 1분마다 확인해 보통 1~2분 안에 보냅니다)"><span class="dot"></span>시세 최대 15분 지연</div>
     </div>
   </nav>
 
@@ -2853,7 +2853,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             <span class="econ-stat__spark"><canvas aria-hidden="true" id="spark1"></canvas></span>
           </a>
           <a href="?p=market" class="kpi-card kpi-clickable econ-stat sp-6 sp-md-3 sp-lg-3" id="kpi-fx" onclick="navigateToDetail('fx');return false;">
-            <span class="widget-title econ-stat__label">USD / KRW <span class="econ-stat__unit">원/달러</span></span>
+            <span class="widget-title econ-stat__label">USD / KRW <span class="econ-stat__unit">원·달러</span></span>
             <span id="kpi-fx-price" class="econ-stat__val"><span class="seed-skeleton seed-skeleton--radius_8 seed-skeleton--tone_neutral" style="width:90px;height:22px;" aria-hidden="true"></span></span>
             <span id="kpi-fx-chg" class="econ-stat__chg"><span class="seed-skeleton seed-skeleton--radius_8 seed-skeleton--tone_neutral" style="width:56px;height:14px;" aria-hidden="true"></span></span>
             <span class="econ-stat__spark"><canvas aria-hidden="true" id="spark2"></canvas></span>
@@ -2900,7 +2900,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                       </span>
                       <button id="aiQaSendBtn" type="button" onclick="aiQaAsk()" class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_small seed-action-button--size_small-layout_withText">질문하기</button>
                     </div>
-                    <div id="aiQaMeta" class="econ-meta">AI 답변은 참고용이고 투자 조언이 아니에요</div>
+                    <div id="aiQaMeta" class="econ-meta">AI 답변은 참고용이며 투자 조언이 아닙니다.</div>
                   </div>
                 </div>
               </div>
@@ -2957,7 +2957,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           <div class="sp-12 sp-md-12 sp-lg-12">
             <div class="widget">
               <h3 class="widget-title seed-list-header seed-list-header--variant_boldSolid econ-head" id="sentimentTitle">시장 분위기
-                <button type="button" onclick="refreshSentiment(this)" class="seed-action-button seed-action-button--variant_ghost seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_iconOnly" aria-label="시장 분위기 지표 새로고침" title="V-KOSPI 200·MOVE·Put/Call 다시 불러오기"><span class="mat" aria-hidden="true">refresh</span></button>
+                <button type="button" onclick="refreshSentiment(this)" class="seed-action-button seed-action-button--variant_ghost seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_iconOnly" aria-label="시장 분위기 지표 새로고침" title="V-KOSPI 200, MOVE, Put/Call 다시 불러오기"><span class="mat" aria-hidden="true">refresh</span></button>
               </h3>
               <button type="button" class="seed-list-item__root econ-row econ-row--fg" onclick="showSentimentDetail('fear_greed')">
                 <span class="seed-list-item__prefix econ-fear">
@@ -3074,7 +3074,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                   <button class="period-unit-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-unit="1Q" aria-pressed="false" onclick="setPeriodUnit('1Q',this)"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">분기봉</span></button>
                 </span>
                 <button class="seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" id="mainCustomBtn" aria-pressed="false" onclick="toggleCustomRange('main',this)">기간 지정</button>
-                <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="mainChart" onclick="toggleYoY('mainChart',this)" aria-pressed="false" title="전년 동기 데이터를 점선으로 오버레이하고 변화율 배지를 표시">전년 비교</button>
+                <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="mainChart" onclick="toggleYoY('mainChart',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 그리고 변화율을 함께 표시합니다">전년 비교</button>
               </div>
               <div id="mainCustomRangePanel" class="econ-head__drawer" hidden>
                 <input aria-label="메인 차트 조회 시작일" type="date" id="mainDateFrom" class="econ-date"/>
@@ -3136,7 +3136,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       <div class="home-sec" id="homeSecCompare" data-sec="compare" style="position:relative;">
         <div class="widget">
           <div class="econ-head">
-            <h3 class="widget-title seed-list-header seed-list-header--variant_boldSolid econ-head__title">지표 비교 차트 <span class="econ-stat__unit" id="cmpPairSummary">두 지표 오버레이: 기본 지수화(=100) 단일축</span></h3>
+            <h3 class="widget-title seed-list-header seed-list-header--variant_boldSolid econ-head__title">지표 비교 차트 <span class="econ-stat__unit" id="cmpPairSummary">두 지표 겹쳐 보기: 기본 지수화(첫날 = 100), 단일 축</span></h3>
             <div class="econ-head__tools">
               <span class="seed-select-trigger__root seed-select-trigger__root--size_medium econ-select">
                 <span class="seed-select-trigger__prefixIcon econ-dot econ-dot--a" aria-hidden="true"></span>
@@ -3155,12 +3155,12 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                 <button class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-p="ALL" aria-pressed="false" onclick="cmpSetPeriod('ALL',this)"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">전체</span></button>
               </span>
               <button id="cmpNormBtn" onclick="cmpToggleNorm()" class="seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" aria-pressed="false" title="두 지표의 시작점을 100으로 환산해 등락률 추이만 비교합니다">지수화 =100</button>
-              <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="compareChart" onclick="toggleYoY('compareChart',this)" aria-pressed="false" title="주 지표(좌측 A)의 전년 동기를 점선으로 오버레이. 지수화 모드에서는 비활성">전년 비교</button>
+              <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="compareChart" onclick="toggleYoY('compareChart',this)" aria-pressed="false" title="기준 지표(왼쪽 A)의 전년 같은 기간 값을 점선으로 겹쳐 표시합니다. 지수화 상태에서는 꺼집니다.">전년 비교</button>
             </div>
           </div>
           <div id="cmpPresetRow" class="econ-chipgroup" role="group" aria-label="추천 조합">
             <span class="econ-meta">추천 조합</span>
-            <button type="button" class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="cmpApplyPreset('fx.USDKRW','idx.KOSPI')"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">달러환율 ↔ KOSPI</span></button>
+            <button type="button" class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="cmpApplyPreset('fx.USDKRW','idx.KOSPI')"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">원·달러 ↔ KOSPI</span></button>
             <button type="button" class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="cmpApplyPreset('com.Gold','ei.us.dxy_idx')"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">금 ↔ 달러인덱스</span></button>
             <button type="button" class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="cmpApplyPreset('ei.us.ff_rate','idx.NASDAQ')"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">미 기준금리 ↔ 나스닥</span></button>
             <button type="button" class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="cmpApplyPreset('com.WTI','ei.us.cpi_us')"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">WTI ↔ 미국 CPI</span></button>
@@ -3171,7 +3171,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           </div>
           <div id="cmpInfo" class="seed-callout__root seed-callout__root--tone_informative econ-callout econ-callout--inline">
             <span class="seed-callout__content">
-              <span class="seed-callout__description seed-callout__description--tone_informative">두 지표를 겹쳐 볼 수 있어요. 왼쪽·오른쪽 축이 달라서 기울기는 비교하지 마세요</span>
+              <span class="seed-callout__description seed-callout__description--tone_informative">두 지표를 겹쳐 볼 수 있습니다. 왼쪽과 오른쪽 축이 달라 기울기는 비교하지 마세요.</span>
             </span>
             <button type="button" class="seed-callout__closeButton seed-callout__closeButton--tone_informative" aria-label="닫기" onclick="econDismissCallout('cmpInfo')"><span class="mat" aria-hidden="true">close</span></button>
           </div>
@@ -3255,11 +3255,11 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         <!-- 좌: 종목 리스트 -->
         <div class="widget">
           <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
-            <h3 class="widget-title" style="margin-bottom:0;">지정 종목 트래킹</h3>
+            <h3 class="widget-title" style="margin-bottom:0;">관심 종목 관리</h3>
             <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
-              <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfSyncTracking()" title="관심종목·그룹을 서버에 저장해 다른 기기/플랫폼에서도 같은 목록을 봅니다 (평단가·수량은 이 기기에만 저장)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">☁ 목록 저장</span></button>
-              <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfPullTracking(false)" title="서버에 저장된 관심목록을 이 기기로 불러옵니다 (평단가·수량은 암호화 기기 연결 켜둔 경우 함께 복원)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">⬇ 불러오기</span></button>
-              <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" id="pfHoldingsPassBtn" onclick="pfSetHoldingsPass()" title="평단가·수량을 암호화해 기기 연결. 암호 설정 후 「☁ 목록 저장」하면 암호문으로 함께 저장되고, 다른 기기에서 같은 암호로 「⬇ 불러오기」 시 복원됩니다. 서버엔 암호문만 저장(평문 자산 노출 없음)." aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">🔐 평단가 동기화</span></button>
+              <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfSyncTracking()" title="관심 종목과 관심 그룹을 서버에 저장해 다른 기기나 브라우저에서도 같은 목록을 봅니다 (평단가·수량은 기본으로 이 기기에만 저장)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">☁ 목록 저장</span></button>
+              <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfPullTracking(false)" title="서버에 저장된 관심 종목 목록을 이 기기로 불러옵니다 (평단가·수량은 암호화 기기 연결 켜둔 경우 함께 복원)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">⬇ 불러오기</span></button>
+              <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" id="pfHoldingsPassBtn" onclick="pfSetHoldingsPass()" title="평단가와 수량을 암호화해 다른 기기와 연결합니다. 암호를 정한 뒤 「☁ 목록 저장」을 누르면 암호화되어 함께 저장되고, 다른 기기에서 같은 암호로 「⬇ 불러오기」를 누르면 복원됩니다. 서버에는 암호화된 값만 저장됩니다." aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">🔐 평단가 동기화</span></button>
               <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfRefreshQuotes(true)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">시세 새로고침</span></button>
               <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfExportCsv()" title="포트폴리오를 CSV 파일로 저장 (Excel 호환)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">⬇ CSV 저장</span></button>
             </div>
@@ -3293,7 +3293,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                 <tr style="color:var(--c-txt-dim);border-bottom:1px solid var(--c-border);text-align:right;">
                   <th scope="col">종목</th>
                   <th scope="col">현재가</th>
-                  <th scope="col">당일 대비</th>
+                  <th scope="col">전일 대비</th>
                   <th scope="col">내 평단가</th>
                   <th scope="col">보유 수량</th>
                   <th scope="col">평가 금액</th>
@@ -3308,7 +3308,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             </table>
           </div>
           <div id="pfCardList"></div>
-          <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:8px;">평단가/수량은 셀에서 바로 수정됩니다. <b>「☁ 목록 저장」</b>을 누르면 관심종목·그룹이 서버에 저장돼 다른 기기/플랫폼에서 <b>「⬇ 불러오기」</b>로 같은 목록을 볼 수 있습니다(동기화 키 필요 · ⚙ 설정). 평단가·수량은 공개 노출 방지를 위해 이 브라우저에만 저장됩니다.</div>
+          <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:8px;">평단가와 수량은 표에서 바로 수정됩니다. <b>「☁ 목록 저장」</b>을 누르면 관심 종목과 관심 그룹이 서버에 저장돼 다른 기기나 브라우저에서 <b>「⬇ 불러오기」</b>로 같은 목록을 볼 수 있습니다(동기화 키 필요 · ⚙ 설정). 평단가·수량은 공개 노출 방지를 위해 기본으로 이 브라우저에만 저장되며, 「🔐 평단가 동기화」로 암호를 정하면 암호화해 함께 저장됩니다.</div>
         </div>
 
         <!-- 우: 자산 비중 파이 차트 -->
@@ -3330,10 +3330,10 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       <div class="widget" style="margin-bottom:16px;">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
           <h3 class="widget-title" style="margin-bottom:0;">수익률 추이 vs 벤치마크 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">KOSPI · S&amp;P 500 대비 초과수익(알파) 측정</span></h3>
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="pfBenchChart" onclick="toggleYoY('pfBenchChart',this)" aria-pressed="false" title="내 포트폴리오의 전년 동기 수익률을 점선으로 오버레이 (1년 이상 저장값 필요)"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="pfBenchChart" onclick="toggleYoY('pfBenchChart',this)" aria-pressed="false" title="내 포트폴리오의 전년 같은 기간 수익률을 점선으로 겹쳐 표시합니다 (1년 이상 저장값 필요)"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
           <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);">방문일마다 포트폴리오 저장값이 본 브라우저에 기록됩니다</span>
         </div>
-        <div id="pfBenchEmpty" style="text-align:center;color:var(--c-txt-muted);font-size:var(--font-size-sm);padding:24px 0;line-height:1.7;">평단가·수량이 입력된 상태로 <b>2일 이상</b> 방문하면<br>내 포트폴리오 수익률 추이를 KOSPI·S&amp;P 500 과 같은 차트에서 비교할 수 있습니다.</div>
+        <div id="pfBenchEmpty" style="text-align:center;color:var(--c-txt-muted);font-size:var(--font-size-sm);padding:24px 0;line-height:1.7;">평단가·수량이 입력된 상태로 <b>2일 이상</b> 방문하면<br>내 포트폴리오 수익률 추이를 KOSPI·S&amp;P 500과 같은 차트에서 비교할 수 있습니다.</div>
         <div class="h-240" id="pfBenchWrap" style="position:relative;display:none"><canvas role="img" aria-label="포트폴리오 vs KOSPI·S&P500 벤치마크 비교 차트" id="pfBenchChart"></canvas></div>
         <div id="pfBenchNote" style="display:none;font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;">내 포트폴리오 = (평가금액/매입금액 − 1), 벤치마크 = 첫 저장일 종가 대비 등락률. 입금/매수로 매입금액이 변하면 단순 비교에 왜곡이 있을 수 있습니다.</div>
       </div>
@@ -3350,9 +3350,9 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         </div>
         <div id="pfAlertSummary" style="font-size:var(--font-size-sm);color:var(--c-txt-dim);">설정된 알림이 없습니다. 종목 행의 버튼으로 추가하세요.</div>
         <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:8px;line-height:1.6;">
-          알림은 장중 <b>매분</b> 서버(GitHub Actions)가 조건을 평가해 카카오톡으로 발송합니다(조건 충족 후 보통 1~2분 내 안내). <b>발송되려면 반드시 「☁ 서버에 저장」을 눌러야 합니다.</b>
-          도배 방지: 알림별로 <b>하루 1회</b> 또는 <b>1시간에 한 번</b> 중 선택. 알림 메시지에는 무료 시세 지연 가능 고지가 함께 표기됩니다.
-          알림 조건(종목·조건값)은 공개 저장소의 <code style="background:var(--c-surface);padding:1px 4px;border-radius:var(--r-xs);">alerts_config.json</code> 에 저장됩니다(평단가·수량은 전송되지 않음). 설정 방법: 저장소의 docs/STOCK_ALERTS.md 참고.
+          알림은 장중 <b>1분마다</b> 서버가 조건을 확인해 카카오톡으로 보냅니다(조건이 맞은 뒤 보통 1~2분 안에 도착). <b>발송되려면 반드시 「☁ 서버에 저장」을 눌러야 합니다.</b>
+          재발송 제한: 알림별로 <b>하루 1회</b> 또는 <b>1시간에 한 번</b> 중 선택. 알림 메시지에는 무료 시세라 늦을 수 있다는 안내가 함께 표시됩니다.
+          알림 조건(종목·조건값)은 공개 저장소의 <code style="background:var(--c-surface);padding:1px 4px;border-radius:var(--r-xs);">alerts_config.json</code>에 저장됩니다(평단가·수량은 전송되지 않음).
         </div>
       </div>
 
@@ -3402,7 +3402,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       <div id="pfAlertModal" style="display:none;position:fixed;inset:0;z-index:310;background:rgba(0,0,0,0.6);backdrop-filter:blur(3px);" onclick="if(event.target===this)pfCloseAlerts()">
         <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(640px,94vw);max-height:90vh;overflow-y:auto;background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-sm);padding:16px;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-            <span style="font-size:var(--font-size-base);font-weight:var(--font-weight-bold);color:var(--c-txt);"><span id="pfAlertModalName">-</span> 카카오 알림</span>
+            <span style="font-size:var(--font-size-base);font-weight:var(--font-weight-bold);color:var(--c-txt);"><span id="pfAlertModalName">-</span> 카카오톡 알림</span>
             <button class="u-touch" aria-label="닫기" onclick="pfCloseAlerts()" style="background:transparent;border:none;color:var(--c-txt-dim);font-size:var(--font-size-xl);cursor:pointer;line-height:1;">✕</button>
           </div>
           <div id="pfAlertList" style="margin-bottom:12px;"></div>
@@ -3425,13 +3425,13 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                 <option value="5/20">MA5 / MA20 (단기)</option>
                 <option value="20/60" selected>MA20 / MA60 (중기)</option>
               </select></span>
-              <span class="seed-select-trigger__root seed-select-trigger__root--size_medium econ-select"><select id="pfAlertLimit" title="도배 방지. 같은 조건의 재발송 제한">
+              <span class="seed-select-trigger__root seed-select-trigger__root--size_medium econ-select"><select id="pfAlertLimit" title="재발송 제한. 같은 조건의 알림을 다시 보내는 간격">
                 <option value="daily">하루 1회만</option>
                 <option value="cool60">1시간에 한 번</option>
               </select></span>
               <!-- [재알림 옵션] 가격 지정 알림 전용(가격 유형 선택 시에만 표시) — 체크하면 기준선을
                    넘은 채 머무는 동안에도 위 주기(하루 1회/1시간)로 반복 알림. 미체크(기본)는 돌파 시 1회. -->
-              <label id="pfAlertRefireWrap" title="충족 지속 중에도 선택한 주기로 반복 알림 (기본: 돌파 시 1회)" style="display:none;align-items:center;gap:4px;font-size:var(--font-size-sm);color:var(--c-txt);cursor:pointer;">
+              <label id="pfAlertRefireWrap" title="조건이 계속 맞을 때 선택한 주기로 다시 알립니다 (기본: 처음 넘을 때 1회)" style="display:none;align-items:center;gap:4px;font-size:var(--font-size-sm);color:var(--c-txt);cursor:pointer;">
                 <input type="checkbox" id="pfAlertRefire" style="accent-color:var(--c-accent);"> 지속 재알림
               </label>
               <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfAddAlert()" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">＋ 추가</span></button>
@@ -3469,7 +3469,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
               <div>
                 <h3 class="widget-title" style="margin-bottom:0;" id="fxChartTitle">USD / KRW</h3>
                 <div style="font-size:var(--font-size-2xl);font-weight:var(--font-weight-bold);font-family:var(--font-num);" id="fxChartPrice">1,489.64</div>
-                <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);" id="fxChartUnit">단위: 원/달러 (KRW per 1 USD)</div>
+                <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);" id="fxChartUnit">단위: 원·달러 (KRW per 1 USD)</div>
               </div>
               <div>
                 <div class="up-txt" style="font-size:var(--font-size-base);" id="fxChartChange">▲ 1.80 (+0.12%)</div>
@@ -3488,15 +3488,15 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                   <span class="ctl-sep" aria-hidden="true"></span>
                   <span class="preset-btn-group-fx" style="display:inline-flex;gap:4px;flex-wrap:wrap;">
                     <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('fx','15D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">15일</span></button>
-                    <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('fx','30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">30일</span></button>
-                    <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('fx','1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">분기</span></button>
-                    <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('fx','6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">반기</span></button>
+                    <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('fx','30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1개월</span></button>
+                    <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('fx','1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">3개월</span></button>
+                    <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('fx','6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">6개월</span></button>
                   </span>
                   <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" id="fxCustomBtn" onclick="setFxPeriod('custom',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">사용자 지정</span></button>
                   <span style="width:1px;height:14px;background:var(--c-border);display:inline-block;margin:0 2px;vertical-align:middle;"></span>
                   <button class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" id="fxCompareModeBtn" onclick="toggleChartCompareMode('fx',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">% 비교</span></button>
                   <button class="seed-action-button seed-action-button--variant_neutralOutline seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="resetChartCompareMode('fx')">초기화</button>
-                  <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="fxChart" onclick="toggleYoY('fxChart',this)" aria-pressed="false" title="전년 동기 환율을 점선으로 오버레이하고 변화율 배지를 표시"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+                  <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="fxChart" onclick="toggleYoY('fxChart',this)" aria-pressed="false" title="전년 같은 기간 환율을 점선으로 겹쳐 그리고 변화율을 함께 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
                 </div>
               </div>
             </div>
@@ -3512,7 +3512,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             </div>
           </div>
           <div class="widget">
-            <h3 class="widget-title" id="fxInfoPanelTitle">한미환율 주요 정보</h3>
+            <h3 class="widget-title" id="fxInfoPanelTitle">원·달러 환율 주요 정보</h3>
             <div id="fxInfoAsOf" class="note-line" style="margin-bottom:6px;">기준 시점: —</div>
             <table class="econ-table">
               <tr style="border-bottom:1px solid var(--c-border);"><th scope="row">시가</th><td id="fxInfoOpen" class="econ-table--num">1,488.00</td></tr>
@@ -3531,7 +3531,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
               <tr style="color:var(--c-txt-dim);border-bottom:1px solid var(--c-border);font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);letter-spacing:.04em;text-transform:uppercase;">
                 <th scope="col">통화쌍</th>
                 <th scope="col" class="econ-table--num">현재가</th>
-                <th scope="col" class="econ-table--num">전일비</th>
+                <th scope="col" class="econ-table--num">전일 대비</th>
                 <th scope="col" class="econ-table--num">등락률</th>
                 <th scope="col" class="econ-table--num c-opt">52주 고가</th>
                 <th scope="col" class="econ-table--num c-opt">52주 저가</th>
@@ -3563,7 +3563,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             <button onclick="setRatePeriod('3y',this)" id="ratePeriod3y" class="rate-period-chip tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">3년</span></button>
             <button onclick="setRatePeriod('1y',this)" id="ratePeriod1y" class="rate-period-chip tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1년</span></button>
             <span class="ctl-sep" aria-hidden="true"></span>
-            <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="rateHistoryChart" onclick="toggleYoY('rateHistoryChart',this)" aria-pressed="false" title="주 국가의 전년 동기 기준금리를 점선으로 오버레이"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+            <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="rateHistoryChart" onclick="toggleYoY('rateHistoryChart',this)" aria-pressed="false" title="기준 국가의 전년 같은 기간 기준금리를 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
           </div>
           <div class="chart-scroll-x">
             <div class="chart-scroll-inner h-340" style="position:relative">
@@ -3578,7 +3578,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             <thead><tr style="color:var(--c-txt-dim);border-bottom:1px solid var(--c-border);font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);text-transform:uppercase;">
               <th scope="col">국가</th>
               <th scope="col" class="econ-table--num">현재금리</th>
-              <th scope="col" class="econ-table--num">전회</th>
+              <th scope="col" class="econ-table--num">직전</th>
               <th scope="col" class="econ-table--num">다음 결정</th>
               <th scope="col" class="econ-table--num">방향</th>
             </tr></thead>
@@ -3602,15 +3602,15 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                 <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="setBondPeriod('1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1Y</span></button>
                 <span class="ctl-sep" aria-hidden="true"></span>
                 <span class="preset-btn-group-bond" style="display:inline-flex;gap:4px;flex-wrap:wrap;">
-                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','1W',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">일주일</span></button>
+                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','1W',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1주</span></button>
                   <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','15D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">15일</span></button>
-                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">30일</span></button>
-                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">분기</span></button>
-                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">반기</span></button>
-                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">연</span></button>
+                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1개월</span></button>
+                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">3개월</span></button>
+                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">6개월</span></button>
+                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('bond','1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1년</span></button>
                 </span>
                 <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" id="bondCustomBtn" onclick="toggleCustomRange('bond',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">기간 지정</span></button>
-                <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="bondChart" onclick="toggleYoY('bondChart',this)" aria-pressed="false" title="전년 동기 수익률을 점선으로 오버레이하고 변화율 배지를 표시"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+                <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="bondChart" onclick="toggleYoY('bondChart',this)" aria-pressed="false" title="전년 같은 기간 수익률을 점선으로 겹쳐 그리고 변화율을 함께 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
               </div>
             </div>
             <div id="bondCustomRangePanel" style="display:none;margin-bottom:8px;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3633,7 +3633,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                 <button onclick="setYieldCurveCompare('1m',this)" class="ycCompareBtn active seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-cmp="1m" aria-pressed="true" data-checked><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1개월</span></button>
                 <button onclick="setYieldCurveCompare('3m',this)" class="ycCompareBtn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText"        data-cmp="3m" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">3개월</span></button>
                 <button onclick="setYieldCurveCompare('6m',this)" class="ycCompareBtn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText"        data-cmp="6m" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">6개월</span></button>
-                <button onclick="setYieldCurveCompare('1y',this)" class="ycCompareBtn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText"        data-cmp="1y" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1년전</span></button>
+                <button onclick="setYieldCurveCompare('1y',this)" class="ycCompareBtn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText"        data-cmp="1y" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1년</span></button>
               </div>
             </div>
             <div class="chart-scroll-x" style="flex:1;display:flex;">
@@ -3652,7 +3652,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
               <th scope="col" class="econ-table--num">10년</th>
               <th scope="col" class="econ-table--num">2년</th>
               <th scope="col" class="econ-table--num">스프레드</th>
-              <th scope="col" class="econ-table--num">전일비</th>
+              <th scope="col" class="econ-table--num">전일 대비</th>
             </tr></thead>
             <tbody id="globalBondTable"></tbody>
           </table>
@@ -3672,9 +3672,9 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
               <tr style="color:var(--c-txt-dim);border-bottom:1px solid var(--c-border);font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);text-transform:uppercase;">
                 <th scope="col">만기</th>
                 <th scope="col" class="econ-table--num">수익률</th>
-                <th scope="col" class="econ-table--num">전일비</th>
-                <th scope="col" class="econ-table--num">1주전</th>
-                <th scope="col" class="econ-table--num">1개월전</th>
+                <th scope="col" class="econ-table--num">전일 대비</th>
+                <th scope="col" class="econ-table--num">1주 전</th>
+                <th scope="col" class="econ-table--num">1개월 전</th>
               </tr>
             </thead>
             <tbody id="bondTable"></tbody>
@@ -3704,18 +3704,18 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
               <span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);margin-right:2px;">단위:</span>
               <button class="tab-btn eq-unit-btn active seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-unit="1D" id="eqUnit1D" onclick="setEquityPeriod('1D',this)" aria-pressed="true" data-checked><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">일</span></button>
               <button class="tab-btn eq-unit-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-unit="1W" id="eqUnit1W" onclick="setEquityPeriod('1W',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">일주일</span></button>
-              <button class="tab-btn eq-unit-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-unit="1M" id="eqUnit1M" onclick="setEquityPeriod('1M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">한달</span></button>
+              <button class="tab-btn eq-unit-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-unit="1M" id="eqUnit1M" onclick="setEquityPeriod('1M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">한 달</span></button>
               <button class="tab-btn eq-unit-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-unit="1Q" id="eqUnit1Q" onclick="setEquityPeriod('1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">분기</span></button>
               </span>
               <span class="ctl-sep" aria-hidden="true"></span>
               <span class="preset-btn-group-equity" style="display:inline-flex;gap:4px;flex-wrap:wrap;align-items:center;">
                 <span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);margin-right:2px;">기간:</span>
-                <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','1W',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">일주일</span></button>
+                <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','1W',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1주</span></button>
                 <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','15D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">15일</span></button>
-                <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">30일</span></button>
-                <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">분기</span></button>
-                <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">반기</span></button>
-                <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">연</span></button>
+                <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1개월</span></button>
+                <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">3개월</span></button>
+                <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">6개월</span></button>
+                <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('equity','1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1년</span></button>
               </span>
               <span class="ctl-sep" aria-hidden="true"></span>
               <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" id="eqCustomBtn" onclick="toggleCustomRange('equity',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">기간 지정</span></button>
@@ -3724,7 +3724,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
               <span class="ctl-sep" aria-hidden="true"></span>
               <button class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="refreshAllData(this)" title="실시간 데이터 새로고침">새로고침</button>
               <span class="ctl-sep" aria-hidden="true"></span>
-              <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="equityIndexChart" onclick="toggleYoY('equityIndexChart',this)" aria-pressed="false" title="전년 동기 지수를 점선으로 오버레이하고 변화율 배지를 표시"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+              <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="equityIndexChart" onclick="toggleYoY('equityIndexChart',this)" aria-pressed="false" title="전년 같은 기간 지수를 점선으로 겹쳐 그리고 변화율을 함께 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
             </div>
           </div>
           <div id="equityCustomRangePanel" style="display:none;margin-bottom:8px;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3761,19 +3761,19 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             <span class="ctl-sep" aria-hidden="true"></span>
             <span style="color:var(--c-txt-dim);font-size:var(--font-size-xs);">기간:</span>
             <span class="preset-btn-group-investor" style="display:inline-flex;gap:4px;flex-wrap:wrap;">
-              <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','1W',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">일주일</span></button>
+              <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','1W',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1주</span></button>
               <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','15D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">15일</span></button>
-              <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">30일</span></button>
-              <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">분기</span></button>
-              <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">반기</span></button>
-              <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">연</span></button>
+              <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1개월</span></button>
+              <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">3개월</span></button>
+              <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">6개월</span></button>
+              <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('investor','1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1년</span></button>
             </span>
             <span class="ctl-sep" aria-hidden="true"></span>
             <input aria-label="투자자 수급 조회 시작일" type="date" id="invDateFrom" onchange="applyInvestorDateRange()"/ class="econ-input">
             <span style="color:var(--c-txt-dim);font-size:var(--font-size-sm);">~</span>
             <input aria-label="투자자 수급 조회 종료일" type="date" id="invDateTo" onchange="applyInvestorDateRange()"/ class="econ-input">
             <span class="ctl-sep" aria-hidden="true"></span>
-            <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="investorChart" onclick="toggleYoY('investorChart',this)" aria-pressed="false" title="외국인 순매매의 전년 동기 오버레이. 월/분기/연 단위 + 1년 이상 데이터일 때 동작"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+            <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="investorChart" onclick="toggleYoY('investorChart',this)" aria-pressed="false" title="외국인 순매매를 전년 같은 기간과 겹쳐 봅니다. 월, 분기, 연 단위이고 1년 이상 데이터일 때 동작합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
           </div>
           <div class="h-200" style="position:relative">
             <canvas id="investorChart" role="img" aria-label="투자자별 순매매 동향">투자자 차트</canvas>
@@ -3934,18 +3934,18 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                 <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="setComPeriod('1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1Y</span></button>
                 <span class="ctl-sep" aria-hidden="true"></span>
                 <span class="preset-btn-group-com" style="display:inline-flex;gap:4px;flex-wrap:wrap;">
-                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','1W',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">일주일</span></button>
+                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','1W',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1주</span></button>
                   <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','15D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">15일</span></button>
-                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">30일</span></button>
-                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">분기</span></button>
-                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">반기</span></button>
-                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">연</span></button>
+                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1개월</span></button>
+                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">3개월</span></button>
+                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">6개월</span></button>
+                  <button class="preset-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="applyChartPresetPeriod('com','1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1년</span></button>
                 </span>
                 <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" id="comCustomBtn" onclick="toggleCustomRange('com',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">기간 지정</span></button>
                 <span style="width:1px;height:16px;background:var(--c-border);margin:0 2px;"></span>
                 <button class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" id="comCompareModeBtn" onclick="toggleComCompareMode(this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">% 비교</span></button>
                 <button class="seed-action-button seed-action-button--variant_neutralOutline seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="resetChartCompareMode('com')">초기화</button>
-                <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="comDetailChart" onclick="toggleYoY('comDetailChart',this)" aria-pressed="false" title="주 원자재의 전년 동기 데이터를 점선으로 오버레이"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+                <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="comDetailChart" onclick="toggleYoY('comDetailChart',this)" aria-pressed="false" title="기준 원자재의 전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
               </div>
             </div>
             <div id="comCustomRangePanel" style="display:none;margin-bottom:8px;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -3973,21 +3973,21 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         <!-- Bottom: sector comparison charts 2x2 -->
         <div class="g-2" style="margin-bottom:var(--gap-w);">
           <div class="widget">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><h3 class="widget-title" style="margin-bottom:0;">에너지 (WTI·Brent·천연가스) <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">두바이·휘발유·난방유는 우측 목록/비교차트</span></h3><a href="https://finance.naver.com/marketindex/" target="_blank" rel="noopener noreferrer" style="font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;white-space:nowrap;">네이버 →</a><button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="energyChart" onclick="toggleYoY('energyChart',this)" aria-pressed="false" title="WTI(주 시리즈)의 전년 동기를 점선으로 오버레이"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><h3 class="widget-title" style="margin-bottom:0;">에너지 (WTI·Brent·천연가스) <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">두바이·휘발유·난방유는 우측 목록/비교차트</span></h3><a href="https://finance.naver.com/marketindex/" target="_blank" rel="noopener noreferrer" style="font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;white-space:nowrap;">네이버 →</a><button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="energyChart" onclick="toggleYoY('energyChart',this)" aria-pressed="false" title="WTI(기준 시리즈)의 전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button></div>
             <div class="h-240" style="position:relative"><canvas id="energyChart" role="img" aria-label="에너지 차트">에너지</canvas></div>
           </div>
           <div class="widget">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><h3 class="widget-title" style="margin-bottom:0;">귀금속 (금·은·백금·팔라듐)</h3><a href="https://finance.naver.com/marketindex/" target="_blank" rel="noopener noreferrer" style="font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;white-space:nowrap;">네이버 →</a><button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="preciousChart" onclick="toggleYoY('preciousChart',this)" aria-pressed="false" title="금(주 시리즈)의 전년 동기를 점선으로 오버레이"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><h3 class="widget-title" style="margin-bottom:0;">귀금속 (금·은·백금·팔라듐)</h3><a href="https://finance.naver.com/marketindex/" target="_blank" rel="noopener noreferrer" style="font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;white-space:nowrap;">네이버 →</a><button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="preciousChart" onclick="toggleYoY('preciousChart',this)" aria-pressed="false" title="금(기준 시리즈)의 전년 같은 기간을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button></div>
             <div class="h-240" style="position:relative"><canvas id="preciousChart" role="img" aria-label="귀금속 차트">귀금속</canvas></div>
           </div>
         </div>
         <div class="g-2" style="margin-bottom:var(--gap-w);">
           <div class="widget">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><h3 class="widget-title" style="margin-bottom:0;">비철금속 (구리·알루미늄·아연·니켈)</h3><a href="https://finance.naver.com/marketindex/" target="_blank" rel="noopener noreferrer" style="font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;white-space:nowrap;">네이버 →</a><button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="baseMetalChart" onclick="toggleYoY('baseMetalChart',this)" aria-pressed="false" title="구리(주 시리즈)의 전년 동기를 점선으로 오버레이"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><h3 class="widget-title" style="margin-bottom:0;">비철금속 (구리·알루미늄·아연·니켈)</h3><a href="https://finance.naver.com/marketindex/" target="_blank" rel="noopener noreferrer" style="font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;white-space:nowrap;">네이버 →</a><button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="baseMetalChart" onclick="toggleYoY('baseMetalChart',this)" aria-pressed="false" title="구리(기준 시리즈)의 전년 같은 기간을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button></div>
             <div class="h-240" style="position:relative"><canvas id="baseMetalChart" role="img" aria-label="비철금속 차트">비철금속</canvas></div>
           </div>
           <div class="widget">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><h3 class="widget-title" style="margin-bottom:0;">농산물 (밀·옥수수·콩·쌀)</h3><a href="https://finance.naver.com/marketindex/" target="_blank" rel="noopener noreferrer" style="font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;white-space:nowrap;">네이버 →</a><button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="agriChart" onclick="toggleYoY('agriChart',this)" aria-pressed="false" title="밀(주 시리즈)의 전년 동기를 점선으로 오버레이"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button></div>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;"><h3 class="widget-title" style="margin-bottom:0;">농산물 (밀·옥수수·콩·쌀)</h3><a href="https://finance.naver.com/marketindex/" target="_blank" rel="noopener noreferrer" style="font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;white-space:nowrap;">네이버 →</a><button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="agriChart" onclick="toggleYoY('agriChart',this)" aria-pressed="false" title="밀(기준 시리즈)의 전년 같은 기간을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button></div>
             <div class="h-240" style="position:relative"><canvas id="agriChart" role="img" aria-label="농산물 차트">농산물</canvas></div>
           </div>
         </div>
@@ -4004,7 +4004,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
               <th scope="col">금속</th>
               <th scope="col" class="econ-table--num">재고량(톤)</th>
               <th scope="col" class="econ-table--num">전주 대비</th>
-              <th scope="col" class="econ-table--num">4주전</th>
+              <th scope="col" class="econ-table--num">4주 전</th>
               <th scope="col" class="econ-table--num">상태</th>
             </tr></thead>
             <tbody id="metalInventoryTable"></tbody>
@@ -4059,7 +4059,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             <thead><tr style="color:var(--c-txt-dim);border-bottom:1px solid var(--c-border);font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);">
               <th scope="col">지수</th>
               <th scope="col" class="econ-table--num">종가</th>
-              <th scope="col" class="econ-table--num">전일대비</th>
+              <th scope="col" class="econ-table--num">전일 대비</th>
               <th scope="col" class="econ-table--num">기준일</th>
               <th scope="col" class="econ-table--num">거래소</th>
             </tr></thead>
@@ -4074,7 +4074,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           <h3 class="widget-title">엘니뇨·라니냐 <span class="econ-stat__unit" id="ensoAsof"></span></h3>
           <div id="ensoCardBody"></div>
           <div id="ensoFold-src" class="econ-fold__panel econ-cap">
-            국면별 영향은 과거 ENSO 사이클의 <b>전형적 패턴</b>이며 실시간 예보가 아닙니다. 실제 가격은 재고·달러·OPEC+·지정학 등 복합 요인에 좌우됩니다. 투자 참고용.
+            국면별 영향은 과거 ENSO 사이클의 <b>전형적 패턴</b>이며 실시간 예보가 아닙니다. 실제 가격은 재고, 달러, OPEC+, 지정학 등 복합 요인에 좌우됩니다. 투자 참고용.
             관측 출처: <a href="https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/ensostuff/ONI_v5.php" target="_blank" rel="noopener noreferrer" style="color:var(--c-primary);">NOAA CPC (ONI 지수)</a> ·
             <a href="https://www.weather.go.kr/w/obs-climate/climate/elnino-lanina.do" target="_blank" rel="noopener noreferrer" style="color:var(--c-primary);">기상청 엘니뇨·라니냐</a>
             · <a href="https://www.cpc.ncep.noaa.gov/data/indices/wksst9120.for" target="_blank" rel="noopener noreferrer" style="color:var(--c-primary);">NOAA 주간 Niño 3.4</a>
@@ -4124,7 +4124,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       <div id="macroFold-all" class="econ-fold__panel" style="margin-top:12px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:6px;">
           <h3 class="widget-title" style="margin-bottom:0;">주요 경제 지표 전체 (실시간)</h3>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;" id="macroIndCountryFilter" role="group" aria-label="지표 목록 나라 거르기">
+          <div style="display:flex;gap:4px;flex-wrap:wrap;" id="macroIndCountryFilter" role="group" aria-label="국가별 지표 보기">
             <button class="macro-ind-filter tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText active" data-cc="all" onclick="filterMacroIndicators('all',this)" aria-pressed="true" data-checked><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">전체</span></button>
             <button class="macro-ind-filter tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-cc="🇰🇷" onclick="filterMacroIndicators('🇰🇷',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">🇰🇷 한국</span></button>
             <button class="macro-ind-filter tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-cc="🇺🇸" onclick="filterMacroIndicators('🇺🇸',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">🇺🇸 미국</span></button>
@@ -4143,7 +4143,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         </div>
         <!-- 데이터 부족 안내 -->
         <div id="macroMissingApiInfo" class="themed-info-box" style="margin-top:10px;padding:10px;background:var(--c-card);border-radius:var(--r-sm);border:1px solid var(--c-border,var(--c-accent-container));font-size:var(--font-size-sm);color:var(--c-txt-dim);line-height:1.7;display:none;">
-          <strong style="color:var(--c-txt);">추가로 필요한 API/데이터 출처 (현재 빈 지표):</strong>
+          <strong style="color:var(--c-txt);">연결이 더 필요한 데이터 출처 (수집 전 지표):</strong>
           <ul id="macroMissingApiList" style="margin:6px 0 0 16px;padding:0;color:var(--c-primary);"></ul>
         </div>
       </div>
@@ -4171,8 +4171,8 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
     <div class="page" id="page-calendar">
       <h2 class="sr-only">경제 일정</h2>
       <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;flex-wrap:wrap;">
-        <span class="seed-select-trigger__root seed-select-trigger__root--size_medium econ-select"><select aria-label="경제 캘린더 기간 선택" id="calPeriod">
-          <option>이번 주</option><option>지난 달</option><option>이번 달</option><option>다음 달</option>
+        <span class="seed-select-trigger__root seed-select-trigger__root--size_medium econ-select"><select aria-label="경제 일정 기간 선택" id="calPeriod">
+          <option>이번 주</option><option>지난달</option><option>이번 달</option><option>다음 달</option>
         </select></span>
         <div class="cal-chips" role="group" aria-label="나라 고르기">
           <button type="button" class="cal-filter-btn active seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="toggleCalFilter('cc','KR',this)" aria-pressed="true" data-checked><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">🇰🇷 한국</span></button>
@@ -4219,14 +4219,14 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           <div id="calFloatSurp" style="display:none;font-size:var(--font-size-xs);text-align:center;border-radius:var(--r-xs);padding:3px 6px;margin-bottom:6px;"></div>
           <figure style="margin:0;">
             <figcaption class="cal-figcaption">과거 추이</figcaption>
-            <div style="position:relative;height:120px;"><canvas role="img" aria-label="경제 캘린더 지표 미니 차트" id="calFloatChart"></canvas></div>
+            <div style="position:relative;height:120px;"><canvas role="img" aria-label="경제 일정 지표 미니 차트" id="calFloatChart"></canvas></div>
           </figure>
         </div>
       </div>
       <!-- 하이라이트 카드 3개 -->
       <div class="g-3" style="margin-bottom:var(--gap-w);" id="calHighlights"></div>
       <div class="widget">
-        <h3 class="widget-title">발표 일정 <span class="econ-stat__unit">컨센서스·발표값 출처 나스닥 경제 일정</span></h3>
+        <h3 class="widget-title">발표 일정 <span class="econ-stat__unit">컨센서스·발표값 출처: 나스닥 경제 일정</span></h3>
         <div style="overflow-x:auto;">
           <table class="econ-table">
             <thead>
@@ -4254,7 +4254,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             <span id="calDetailName" style="font-size:var(--font-size-base);font-weight:var(--font-weight-semibold);margin-left:6px;"></span>
           </div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" id="calDetailAlertBtn" class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" style="display:none;" onclick="toggleCalAlert(_calDetailState.idx,this);calDetailAlertSync()" title="★★★ 이벤트 발표 알림 (페이지가 열려 있는 동안 브라우저 알림)">알림</button>
+            <button type="button" id="calDetailAlertBtn" class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" style="display:none;" onclick="toggleCalAlert(_calDetailState.idx,this);calDetailAlertSync()" title="★★★ 발표 알림 (페이지가 열려 있는 동안 브라우저 알림)">알림</button>
             <button class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="event.stopPropagation();refreshCalEventDetail(this)" title="데이터 다시 불러오기">새로고침</button>
             <button class="seed-action-button seed-action-button--variant_neutralOutline seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="document.getElementById('calEventDetail').style.display='none';">✕ 닫기</button>
           </div>
@@ -4287,7 +4287,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             <button class="calDetailUnitBtn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-unit="Y" onclick="setCalDetailUnit('Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">연</span></button>
           </div>
         </div>
-        <div style="position:relative;height:180px;"><canvas role="img" aria-label="경제 캘린더 지표 상세 차트" id="calDetailChart"></canvas></div>
+        <div style="position:relative;height:180px;"><canvas role="img" aria-label="경제 일정 지표 상세 차트" id="calDetailChart"></canvas></div>
         <div id="calDetailCons" style="display:none;margin-top:12px;">
           <div style="font-size:var(--font-size-sm);color:var(--c-txt-dim);margin-bottom:4px;">회차별 컨센서스 대비 차이 <span class="econ-stat__unit">발표값 − 컨센서스</span></div>
           <p id="calDetailConsLine" class="note-line" style="margin:0 0 6px;"></p>
@@ -4349,14 +4349,14 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             <h3 class="widget-title" style="margin-bottom:0;">데이터 관리</h3>
             <div id="styQuota" style="font-size:var(--font-size-sm);color:var(--c-txt-muted);line-height:1.6;">저장 용량 확인 중…</div>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <button class="study-btn" onclick="styExport(false)" title="기록 텍스트만 JSON 으로 저장 (파일 제외, 가벼움)">↓ 기록 내보내기</button>
-              <button class="study-btn" onclick="styExport(true)" title="업로드 파일까지 Base64 로 포함 (용량 큼)">↓ 파일 포함 백업</button>
+              <button class="study-btn" onclick="styExport(false)" title="글 기록만 JSON 파일로 저장 (첨부 파일 제외)">↓ 기록 내보내기</button>
+              <button class="study-btn" onclick="styExport(true)" title="올린 파일까지 모두 포함해 백업 (용량 큼)">↓ 파일 포함 백업</button>
               <label class="study-btn" style="display:inline-flex;align-items:center;">↑ 가져오기
                 <input type="file" accept="application/json,.json" style="display:none;" onchange="styImport(this)"/>
               </label>
             </div>
             <div class="note-line">
-              ※ 업로드된 파일은 본 브라우저에만 저장됨. 서버로 전송되지 않습니다.
+              ※ 올린 파일은 이 브라우저에만 저장되며 서버로 전송되지 않습니다.
               다른 기기에서 보려면 <b>파일 포함 백업</b> 후 가져오거나, 외부 링크(YouTube·Drive)를 등록하세요.
             </div>
           </div>
@@ -4433,8 +4433,8 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                 <video id="styVideo" controls playsinline style="display:none;width:100%;max-height:340px;border-radius:var(--r-xs);background:#000;"></video>
                 <audio id="styAudio" controls style="display:none;width:100%;"></audio>
                 <button class="study-btn primary" style="margin-top:8px;" onclick="styStampNote()"
-                        title="현재 재생 시점을 회의록에 [mm:ss] 로 삽입합니다">⏱ 현재 시점 메모</button>
-                <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-left:6px;">회의록의 [mm:ss] 를 클릭하면 그 시점으로 이동합니다.</span>
+                        title="현재 재생 시점을 회의록에 [mm:ss]로 삽입합니다">⏱ 현재 시점 메모</button>
+                <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-left:6px;">회의록의 [mm:ss]를 누르면 그 시점으로 이동합니다.</span>
               </div>
 
               <div id="styFileList" style="display:flex;flex-direction:column;gap:6px;margin-top:10px;"></div>
@@ -4454,7 +4454,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                 <button class="study-tabbtn" id="styTabView" onclick="styNoteTab('view')">보기</button>
               </div>
               <textarea id="styNotes" class="study-field" rows="12" style="line-height:1.7;resize:vertical;"
-                        placeholder="회의록을 작성하세요. '- ' 로 목록, '# ' 로 제목, [12:34] 로 녹화 시점 표시" oninput="styPatchField('notes',this.value)"
+                        placeholder="회의록을 작성하세요. '- '로 목록, '# '로 제목, [12:34]로 녹화 시점을 표시합니다" oninput="styPatchField('notes',this.value)"
                         aria-label="스터디 회의록"></textarea>
               <div id="styNotesView" style="display:none;font-size:var(--font-size-base);line-height:1.8;color:var(--c-txt);"></div>
 
@@ -4481,7 +4481,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         <div class="widget" style="display:flex;flex-direction:column;">
           <button class="seed-action-button seed-action-button--variant_brandSolid seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="newNote()" style="margin-bottom:8px;">+ 새 노트</button>
           <button class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="exportSelectedToExcel()" style="margin-bottom:6px;">↓ Excel 저장</button>
-          <button class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="exportNotesJsonFile()" style="margin-bottom:6px;" title="모든 노트를 JSON 으로 백업. 다른 기기/브라우저로 이동 시 보존">전체 JSON 백업</button>
+          <button class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="exportNotesJsonFile()" style="margin-bottom:6px;" title="모든 노트를 JSON 파일로 백업합니다. 다른 기기나 브라우저로 옮길 때 쓰세요.">전체 JSON 백업</button>
           <label style="background:transparent;color:var(--c-primary);border:1px solid var(--c-accent-container);border-radius:var(--r-sm);padding:7px 12px;font-size:var(--font-size-sm);cursor:pointer;margin-bottom:12px;text-align:center;display:block;">
             JSON 가져오기
             <input type="file" accept=".json,application/json" onchange="importNotesJsonFile(this)" style="display:none;"/>
@@ -4493,7 +4493,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             <summary style="font-size:var(--font-size-sm);color:var(--c-txt-dim);cursor:pointer;user-select:none;">자동 백업 복원 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);">(저장 시마다 자동 생성)</span></summary>
             <div id="noteBackupList" style="margin-top:6px;"></div>
             <div class="note-line" style="margin-top:6px;">
-              노트는 브라우저 로컬에만 저장됩니다. 브라우저 데이터 삭제·시크릿 모드·다른 기기 사용 시 사라질 수 있으니<br>중요한 노트는 <strong>JSON 백업</strong> 또는 <strong>Excel 저장</strong> 으로 외부 보관을 권장합니다.
+              노트는 이 브라우저에만 저장됩니다. 브라우저 데이터 삭제, 시크릿 모드, 다른 기기 사용 시 사라질 수 있으니<br>중요한 노트는 <strong>JSON 백업</strong> 또는 <strong>Excel 저장</strong>으로 외부 보관을 권장합니다.
             </div>
           </details>
         </div>
@@ -4507,7 +4507,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
               <span id="noteDate" style="font-size:var(--font-size-sm);color:var(--c-txt-dim);white-space:nowrap;"></span>
             </div>
             <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center;">
-              <button class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="insertIndicatorSnapshot()" title="현재 대시보드의 핵심 지표 수치를 노트 본문에 표로 박제합니다. 시점 기록용">지표 저장값</button>
+              <button class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="insertIndicatorSnapshot()" title="현재 대시보드의 주요 지표 수치를 노트 본문에 표로 넣습니다. 시점 기록용입니다.">현재 지표 넣기</button>
               <button class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="exportNoteToText()">↓ TXT</button>
               <button class="seed-action-button seed-action-button--variant_neutralOutline seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="deleteNote()">삭제</button>
               <button class="seed-action-button seed-action-button--variant_brandSolid seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="saveNote()">저장</button>
@@ -4569,27 +4569,27 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           <button type="button" class="kpi-card kpi-clickable econ-stat" style="" onclick="showReHistoryChart('apt_price_idx_kr','전국주택가격동향조사 매매가격지수 변화율 (아파트)',{unit:'% (월간 변화율)'})">
             <div class="econ-stat__label" style="margin-bottom:4px;">전국주택가격동향조사 매매가격지수 변화율 (아파트)</div>
             <div id="reKpiAptPrice" style="font-size:var(--font-size-2xl);font-weight:var(--font-weight-bold);font-family:var(--font-num);color:var(--c-txt-muted);">—</div>
-            <div id="reKpiAptPriceMeta" style="font-size:var(--font-size-sm);margin-top:4px;color:var(--c-txt-dim);" title="R-ONE 데이터 페치 중…"><span class="skel-bar" style="width:110px;"></span></div>
+            <div id="reKpiAptPriceMeta" style="font-size:var(--font-size-sm);margin-top:4px;color:var(--c-txt-dim);" title="R-ONE 데이터 불러오는 중…"><span class="skel-bar" style="width:110px;"></span></div>
             <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:2px;">출처: 한국부동산원 R-ONE (전국주택가격동향조사) · 단위: 전월 대비 %</div>
           </button>
           <!-- 카드 2: 전국주택가격동향조사 전세가격지수 변화율 -->
           <button type="button" class="kpi-card kpi-clickable econ-stat" style="" onclick="showReHistoryChart('jns_price_idx_kr', '전국주택가격동향조사 전세가격지수 변화율 (주택종합)', {unit:'% (월간 변화율)'})">
             <div class="econ-stat__label" style="margin-bottom:4px;">전국주택가격동향조사 전세가격지수 변화율 (주택종합)</div>
             <div id="reKpiAptIdxVal" style="font-size:var(--font-size-2xl);font-weight:var(--font-weight-bold);font-family:var(--font-num);color:var(--c-txt-muted);">—</div>
-            <div id="reKpiAptIdxChg" style="font-size:var(--font-size-sm);margin-top:4px;color:var(--c-txt-dim);" title="R-ONE 데이터 페치 중…"><span class="skel-bar" style="width:110px;"></span></div>
+            <div id="reKpiAptIdxChg" style="font-size:var(--font-size-sm);margin-top:4px;color:var(--c-txt-dim);" title="R-ONE 데이터 불러오는 중…"><span class="skel-bar" style="width:110px;"></span></div>
             <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:2px;">출처: 한국부동산원 R-ONE (전국주택가격동향조사) · 단위: 전월 대비 %</div>
           </button>
           <!-- 카드 3: 부동산거래현황 (한국부동산원 R-ONE) — 국토부 실거래가 API 미수집분 대체 -->
           <button type="button" class="kpi-card kpi-clickable econ-stat" style="" onclick="showReHistoryChart('trade_count_kr','행정구역별 아파트거래현황 (전국·동(호)수)',{unit:'동(호)수 (월별)'})">
             <div class="econ-stat__label" style="margin-bottom:4px;">행정구역별 아파트거래현황 (전국)</div>
             <div id="reKpiVol" style="font-size:var(--font-size-2xl);font-weight:var(--font-weight-bold);font-family:var(--font-num);color:var(--c-txt-muted);">—</div>
-            <div id="reKpiVolMeta" style="font-size:var(--font-size-sm);margin-top:4px;color:var(--c-txt-dim);" title="부동산원 거래현황 페치 중…"><span class="skel-bar" style="width:110px;"></span></div>
+            <div id="reKpiVolMeta" style="font-size:var(--font-size-sm);margin-top:4px;color:var(--c-txt-dim);" title="부동산원 거래 현황 불러오는 중…"><span class="skel-bar" style="width:110px;"></span></div>
             <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:2px;">출처: 한국부동산원 R-ONE 행정구역별 아파트거래현황 · 단위: 동(호)수</div>
           </button>
           <div class="kpi-card accent-l-down">
             <div class="econ-stat__label" style="margin-bottom:4px;">서울 PIR (소득대비)</div>
             <div id="reKpiPir" style="font-size:var(--font-size-2xl);font-weight:var(--font-weight-bold);font-family:var(--font-num);">—</div>
-            <div style="font-size:var(--font-size-sm);margin-top:4px;color:var(--c-txt-dim);">데이터 수집중</div>
+            <div style="font-size:var(--font-size-sm);margin-top:4px;color:var(--c-txt-dim);">데이터 수집 중</div>
             <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:2px;">통계청 가계금융복지(연 1회). 자동 수집 경로 없음</div>
           </div>
         </div>
@@ -4605,7 +4605,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
                 <button onclick="setRePeriod('3y',this)"  class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">3년</span></button>
                 <button onclick="setRePeriod('5y',this)"  class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">5년</span></button>
                 <button class="seed-action-button seed-action-button--variant_neutralOutline seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" id="reCustomBtn" onclick="toggleCustomRange('re',this)">기간 지정</button>
-                <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="rePriceChart" onclick="toggleYoY('rePriceChart',this)" aria-pressed="false" title="전국 매매가격의 전년 동기를 점선으로 오버레이"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+                <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="rePriceChart" onclick="toggleYoY('rePriceChart',this)" aria-pressed="false" title="전국 매매가격의 전년 같은 기간을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
               </div>
             </div>
             <div id="reCustomRangePanel" style="display:none;margin-bottom:8px;gap:6px;align-items:center;flex-wrap:wrap;">
@@ -4617,7 +4617,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             </div>
             <div id="reChartRange" style="font-size:var(--font-size-sm);color:var(--c-primary);margin-bottom:4px;min-height:16px;display:flex;flex-wrap:wrap;gap:6px;"></div>
             <div class="h-260" style="position:relative"><canvas role="img" aria-label="지역별 아파트 매매가격지수 차트" id="rePriceChart" style="cursor:crosshair;"></canvas></div>
-            <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:4px;">차트 클릭 → 구간 시작점, 다시 클릭 → 끝점 (수익률 자동 계산)</div>
+            <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:4px;">차트에서 시작점을 누르고 끝점을 다시 누르면 두 시점의 변화율이 자동 계산됩니다.</div>
           </div>
           <!-- 지역별 등락 — 바 차트 -->
           <div class="widget" style="position:relative;">
@@ -4655,7 +4655,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
             </table>
           </div>
           <div class="widget">
-            <h3 class="widget-title">청약 경쟁률 (최근 3개월) <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">경쟁률 데이터 수집중</span></h3>
+            <h3 class="widget-title">청약 경쟁률 (최근 3개월) <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">경쟁률 데이터 수집 중</span></h3>
             <table class="econ-table">
               <thead><tr style="color:var(--c-txt-dim);border-bottom:1px solid var(--c-border);font-size:var(--font-size-xs);">
                 <th scope="col">지역</th>
@@ -4840,7 +4840,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           <summary style="cursor:pointer;font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);color:var(--c-txt);">추가 데이터 수집에 필요한 API</summary>
           <ul class="econ-prose" style="margin:0;padding-left:18px;font-size:var(--font-size-sm);color:var(--c-txt-dim);line-height:1.8;">
             <li><strong style="color:var(--c-txt);">한국부동산원 R-ONE OpenAPI</strong>: 전국주택가격동향조사 매매/전세 가격지수·부동산거래현황 (REALESTATE_API_KEY 필요)</li>
-            <li><strong style="color:var(--c-txt);">국토교통부 실거래가 API</strong>: 아파트 매매 실거래 건수 보강 (data.go.kr, 신고 lag 으로 미수집 시 R-ONE 거래현황 사용)</li>
+            <li><strong style="color:var(--c-txt);">국토교통부 실거래가 API</strong>: 아파트 매매 실거래 건수 보강 (data.go.kr, 신고 시차로 아직 없으면 R-ONE 거래 현황 사용)</li>
             <li><strong style="color:var(--c-txt);">국토교통부 주택공급계획 통계</strong>: 인허가/착공/준공/미분양 (data.go.kr 등록 필요)</li>
             <li><strong style="color:var(--c-txt);">한국은행 ECOS API</strong>: 주담대 평균금리, 가계신용 잔액 (ECOS_API_KEY 이미 연동)</li>
             <li><strong style="color:var(--c-txt);">KB부동산 시세 API</strong>: KB 매매/전세 동향 (별도 API 필요, 유료/제한적)</li>
@@ -4851,7 +4851,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         <details class="widget" style="margin-bottom:0;">
           <summary style="cursor:pointer;font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);color:var(--c-txt-dim);padding:4px 0;">실시간 데이터 활성화 방법</summary>
           <div class="econ-prose" style="margin-top:10px;font-size:var(--font-size-sm);color:var(--c-txt-dim);line-height:1.9;">
-            1. <strong style="color:var(--c-txt);">공공데이터포털</strong> (<a href="https://www.data.go.kr" target="_blank" rel="noopener noreferrer" style="color:var(--c-primary);">data.go.kr</a>) 에서 부동산원 API 키 발급<br>
+            1. <strong style="color:var(--c-txt);">공공데이터포털</strong> (<a href="https://www.data.go.kr" target="_blank" rel="noopener noreferrer" style="color:var(--c-primary);">data.go.kr</a>)에서 부동산원 API 키 발급<br>
             2. GitHub Repository Settings → Secrets → <code style="background:var(--c-surface);padding:1px 4px;border-radius:var(--r-xs);color:var(--c-primary);">REALESTATE_API_KEY</code> 등록<br>
             3. 등록 후 자동 반영됩니다.
           </div>
@@ -4882,7 +4882,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         <!-- 1.5) 미국 지역별 주택가격 등락률 지도 (OpenStreetMap) -->
         <div class="widget" style="position:relative;margin-bottom:16px;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
-            <h3 class="widget-title" style="margin-bottom:0;">미국 주별 주택가격지수 등락률 (FHFA, 전분기 대비, %) <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">지역 클릭/호버 → 추이</span></h3>
+            <h3 class="widget-title" style="margin-bottom:0;">미국 주별 주택가격지수 등락률 (FHFA, 전분기 대비, %) <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">지역을 누르거나 마우스를 올리면 추이 표시</span></h3>
             <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);">2026년 4월 기준 · OpenStreetMap</span>
           </div>
           <div class="h-300" id="usReRegionOsmContainer" style="position:relative">
@@ -5051,13 +5051,13 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         <div class="set-row">
           <div>
             <div class="set-label">카카오톡 알림 전체 사용</div>
-            <div class="set-desc">끄면 서버(GitHub Actions)가 모든 종목 알림 평가·발송을 중단합니다. 「테스트 발송」은 항상 동작하며, OFF 상태임을 메시지에 표기합니다.</div>
+            <div class="set-desc">끄면 서버가 모든 종목 알림의 확인과 발송을 중단합니다. 「테스트 발송」은 항상 동작하며, OFF 상태임을 메시지에 표기합니다.</div>
           </div>
           <label class="seed-switch__root seed-switch__root--size_24 set-switch"><input type="checkbox" id="setNotifEnabled" onchange="settingsToggleNotif(this.checked); econSyncSwitch(this)"><span class="seed-switchmark__root seed-switchmark__root--size_24 seed-switchmark__root--tone_brand set-slider"><span class="seed-switchmark__thumb seed-switchmark__thumb--size_24 seed-switchmark__thumb--tone_brand"></span></span></label>
         </div>
         <div class="set-row">
           <div>
-            <div class="set-label">기본 도배 방지 주기</div>
+            <div class="set-label">기본 재발송 제한 주기</div>
             <div class="set-desc">개별 알림에 주기를 지정하지 않은 경우 적용되는 기본값입니다.</div>
           </div>
           <select id="setNotifLimit" class="set-select" onchange="settingsSetDefaultLimit(this.value)">
@@ -5070,7 +5070,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           <button class="seed-action-button seed-action-button--variant_neutralOutline seed-action-button--size_small seed-action-button--size_small-layout_withText" onclick="pfChangeSyncKey()" title="새 화면 설정 › 기기 연결에서 바꿉니다">키 바꾸기</button>
           <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfPullAlerts()" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">⬇ 서버에서 불러오기</span></button>
           <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfSyncAlerts()" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">☁ 서버에 저장</span></button>
-          <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfTestAlerts()" title="저장된 알림 조건을 즉시 1회 평가·발송해 설정을 바로 검증" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">테스트 발송</span></button>
+          <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfTestAlerts()" title="저장된 알림 조건을 즉시 한 번 확인해 보내 보고 설정이 맞는지 바로 검증" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">테스트 발송</span></button>
           <span id="settingsSyncStatus" style="font-size:var(--font-size-sm);color:var(--c-txt-muted);"></span>
         </div>
         <div id="settingsAlertSummary" style="font-size:var(--font-size-sm);color:var(--c-txt-dim);margin-top:10px;">—</div>
@@ -5083,7 +5083,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           </div>
           <div id="alertHistoryList" style="font-size:var(--font-size-sm);color:var(--c-txt-dim);margin-top:6px;line-height:1.8;">—</div>
         </div>
-        <div class="set-desc" style="margin-top:8px;">개별 종목 알림의 추가·삭제는 「투자 현황」 페이지 종목 행의 버튼에서 합니다. <b>전역 토글·기본 주기를 바꾼 뒤에도 「☁ 서버에 저장」을 눌러야 서버에 반영됩니다.</b></div>
+        <div class="set-desc" style="margin-top:8px;">개별 종목 알림의 추가·삭제는 「투자 현황」 화면 종목 행의 버튼에서 합니다. <b>전체 알림 켜기/끄기나 기본 주기를 바꾼 뒤에도 「☁ 서버에 저장」을 눌러야 서버에 반영됩니다.</b></div>
       </div>
 
       <!-- 위젯 2: 차트 공통 규칙 -->
@@ -5101,28 +5101,28 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           </span>
         </div>
         <div class="set-row">
-          <div><div class="set-label">기본 조회 기간</div><div class="set-desc">기간 프리셋이 있는 차트(대시보드·환율·금리·주식·원자재·투자자)에 페이지 첫 진입 시 1회 적용됩니다. 종목 상세 모달에는 근사 매핑(1개월·분기→3개월 / 반기·1년→1년)으로 적용됩니다.</div></div>
+          <div><div class="set-label">기본 조회 기간</div><div class="set-desc">기간 버튼이 있는 차트(대시보드, 환율, 금리, 주식, 원자재, 투자자)를 처음 열 때 한 번 적용됩니다. 종목 상세 창에는 가까운 기간(1개월과 3개월은 3개월, 6개월과 1년은 1년)으로 맞춥니다.</div></div>
           <span id="setPresetGroup" style="display:inline-flex;gap:4px;flex-wrap:wrap;">
             <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-preset="" onclick="settingsSetPreset('',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">페이지 기본</span></button>
             <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-preset="30D" onclick="settingsSetPreset('30D',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1개월</span></button>
-            <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-preset="1Q" onclick="settingsSetPreset('1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">분기</span></button>
-            <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-preset="6M" onclick="settingsSetPreset('6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">반기</span></button>
+            <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-preset="1Q" onclick="settingsSetPreset('1Q',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">3개월</span></button>
+            <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-preset="6M" onclick="settingsSetPreset('6M',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">6개월</span></button>
             <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" data-preset="1Y" onclick="settingsSetPreset('1Y',this)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">1년</span></button>
           </span>
         </div>
         <div class="set-row">
-          <div><div class="set-label">차트 기간 동기화</div><div class="set-desc">한 차트의 기간 프리셋을 누르면 현재 페이지의 다른 프리셋 차트에도 같은 기간을 함께 적용합니다.</div></div>
+          <div><div class="set-label">차트 기간 동기화</div><div class="set-desc">한 차트의 기간 버튼을 누르면 현재 화면의 다른 기간 버튼 차트에도 같은 기간을 함께 적용합니다.</div></div>
           <label class="seed-switch__root seed-switch__root--size_24 set-switch"><input type="checkbox" id="setSyncPeriods" onchange="settingsToggleSync(this.checked); econSyncSwitch(this)"><span class="seed-switchmark__root seed-switchmark__root--size_24 seed-switchmark__root--tone_brand set-slider"><span class="seed-switchmark__thumb seed-switchmark__thumb--size_24 seed-switchmark__thumb--tone_brand"></span></span></label>
         </div>
         <div class="set-row">
-          <div><div class="set-label">종목 상세 차트 스타일</div><div class="set-desc">투자 현황 종목 상세(모달) 차트의 기본 표시 방식입니다.</div></div>
+          <div><div class="set-label">종목 상세 차트 스타일</div><div class="set-desc">투자 현황 종목 상세 창 차트의 기본 표시 방식입니다.</div></div>
           <span>
             <label class="set-radio"><input type="radio" name="setPfStyle" value="candle" onchange="settingsSetPfStyle('candle')"> 캔들</label>
             <label class="set-radio"><input type="radio" name="setPfStyle" value="line" onchange="settingsSetPfStyle('line')"> 라인</label>
           </span>
         </div>
         <div class="set-row">
-          <div><div class="set-label">기본 보조지표</div><div class="set-desc">종목 상세 차트를 열 때 함께 표시할 지표. 기존 모달 내 토글과 같은 저장값(pfIndicators)을 사용합니다.</div></div>
+          <div><div class="set-label">기본 보조지표</div><div class="set-desc">종목 상세 차트를 열 때 함께 표시할 지표. 종목 상세 창 안의 선택과 같은 저장값(pfIndicators)을 사용합니다.</div></div>
           <span>
             <label class="set-radio"><input type="checkbox" id="setInd_ma" onchange="settingsToggleInd('ma',this.checked)"> 이동평균</label>
             <label class="set-radio"><input type="checkbox" id="setInd_rsi" onchange="settingsToggleInd('rsi',this.checked)"> RSI</label>
@@ -5137,7 +5137,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         <div class="set-desc" style="margin-bottom:10px;">포트폴리오(평단가·수량 포함)·알림·분석 노트·설정 등 이 브라우저에 저장된 <b>모든 사용자 데이터</b>(현재 <span id="setBackupCount">—</span>개 항목)를 파일 하나로 내보내거나 복구합니다. 브라우저 변경·캐시 삭제에 대비하세요.</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
           <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="exportAllUserData(false)" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">⬇ JSON 백업</span></button>
-          <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="exportAllUserData(true)" title="AES-256-GCM 으로 암호화해 내보냅니다. 평단가·수량이 든 파일을 클라우드 등에 보관할 때 권장" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">🔐 암호화 백업</span></button>
+          <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="exportAllUserData(true)" title="AES-256-GCM으로 암호화해 내보냅니다. 평단가와 수량이 든 파일을 클라우드에 보관할 때 권장합니다." aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">🔐 암호화 백업</span></button>
           <label class="seed-action-button seed-action-button--variant_neutralOutline seed-action-button--size_small seed-action-button--size_small-layout_withText" style="display:inline-flex;">백업 복구<input type="file" accept="application/json,.json" style="display:none;" onchange="importAllUserData(this)"></label>
         </div>
         <div id="setBackupStatus" style="font-size:var(--font-size-sm);color:var(--c-txt-muted);margin-top:8px;"></div>
@@ -5146,7 +5146,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       <!-- 위젯 4: 시스템 진단 (3차 신규 요청 — 링크·데이터 정확성 검토) -->
       <div class="widget">
         <h3 class="widget-title">시스템 진단 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">링크·데이터 정확성 자가 점검</span></h3>
-        <div class="set-desc" style="margin-bottom:10px;">메뉴 라우팅·클릭 핸들러·데이터 신선도·핵심 시계열 정합성·알림 서버 도달·외부 링크 상태를 한 번에 점검합니다. 외부 링크의 실제 상태는 주간 CI 점검 결과(<code>link_status.json</code>)를 표시합니다.</div>
+        <div class="set-desc" style="margin-bottom:10px;">메뉴 연결, 버튼 동작, 데이터 최신 상태, 주요 지표 이상 여부, 알림 서버 연결, 외부 링크 상태를 한 번에 확인합니다. 외부 링크 상태는 매주 자동 점검 결과(<code>link_status.json</code>)를 표시합니다.</div>
         <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" id="diagRunBtn" onclick="runDiagnostics()" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">▶ 진단 실행</span></button>
         <div id="diagResult" style="margin-top:10px;font-size:var(--font-size-sm);"></div>
         <!-- 데이터 출처 상태 — 사이드바에 상시 노출되던 것을 여기로 옮겼다(IA v3 P0.5).
@@ -5237,7 +5237,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           <div class="widget">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;flex-wrap:wrap;gap:4px;">
               <h3 class="widget-title" style="margin-bottom:0;">총 운용자산 추이 (조원)</h3>
-              <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="npsAumChart" onclick="toggleYoY('npsAumChart',this)" aria-pressed="false" title="전년 대비 운용자산 증감률 배지 + 전년선 오버레이"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+              <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="npsAumChart" onclick="toggleYoY('npsAumChart',this)" aria-pressed="false" title="전년 대비 운용자산 증감률 표시와 전년선 겹쳐 보기"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
             </div>
             <div class="h-260" style="position:relative">
               <canvas id="npsAumChart" role="img" aria-label="총 운용자산 추이">AUM 차트</canvas>
@@ -5307,11 +5307,11 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
               <span class="ctl-sep" aria-hidden="true"></span>
               <button class="seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="toggleNpsAllocMeasure(this)" id="npsMeasureBtn" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">📐 구간 측정</span></button>
               <span class="ctl-sep" aria-hidden="true"></span>
-              <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="npsAllocationTrendChart" onclick="toggleYoY('npsAllocationTrendChart',this)" aria-pressed="false" title="주 자산군의 전년 동기 비중을 점선으로 오버레이"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+              <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="npsAllocationTrendChart" onclick="toggleYoY('npsAllocationTrendChart',this)" aria-pressed="false" title="기준 자산군의 전년 같은 기간 비중을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat" style="font-size:var(--font-size-base);">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
             </div>
           </div>
           <div id="npsMeasureInfo" style="display:none;font-size:var(--font-size-sm);color:var(--c-txt-dim);margin-bottom:6px;padding:4px 8px;background:var(--c-bg);border-radius:var(--r-xs);">
-            시작 연도를 클릭하고, 끝 연도를 클릭하면 구간별 증감률이 표시됩니다. (<button onclick="clearNpsMeasure()" style="background:transparent;border:none;color:var(--c-down);cursor:pointer;font-size:var(--font-size-sm);padding:0;">측정 초기화</button>)
+            시작 연도를 누르고 끝 연도를 다시 누르면 구간별 증감률이 표시됩니다. (<button onclick="clearNpsMeasure()" style="background:transparent;border:none;color:var(--c-down);cursor:pointer;font-size:var(--font-size-sm);padding:0;">측정 초기화</button>)
           </div>
           <div id="npsMeasureResult" style="display:none;font-size:var(--font-size-sm);margin-bottom:6px;padding:6px 8px;background:var(--c-bg);border-radius:var(--r-xs);"></div>
           <div class="h-260" style="position:relative">
@@ -5423,10 +5423,10 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       <div id="merlensTab-search" role="tabpanel" style="display:none;">
         <p class="econ-prose" style="font-size:var(--font-size-sm);color:var(--c-txt-dim);margin:-6px 0 12px;">경제 블로거 "메르"(ranto28) 글을 키워드로 찾고 원문을 JSON으로 내려받습니다.</p>
         <div class="mer-searchbar">
-          <input id="merQ" type="search" placeholder="예: 물가, 환율, 미국채 10년물" aria-label="검색어"
+          <input id="merQ" type="search" placeholder="예: 물가, 환율, 미국 국채 10년물" aria-label="검색어"
                  style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-sm);padding:8px 10px;font-size:var(--font-size-base);"
                  onkeydown="if(event.key==='Enter')merblogSearch()">
-          <label style="font-size:var(--font-size-sm);color:var(--c-txt-dim);display:flex;align-items:center;gap:4px;"><input id="merLive" type="checkbox"> 전체기간 검색(라이브)</label>
+          <label style="font-size:var(--font-size-sm);color:var(--c-txt-dim);display:flex;align-items:center;gap:4px;"><input id="merLive" type="checkbox"> 전체 기간 검색(실시간)</label>
           <label style="font-size:var(--font-size-sm);color:var(--c-txt-dim);display:flex;align-items:center;gap:4px;">정렬
             <span class="seed-select-trigger__root seed-select-trigger__root--size_medium econ-select"><select id="merSort">
               <option value="sim">관련도</option><option value="date">최신</option>
@@ -5463,7 +5463,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       <div id="merlensTab-board" role="tabpanel">
       <div id="merlensError" class="seed-callout__root seed-callout__root--tone_critical econ-callout" style="display:none;">
         <div class="seed-callout__content">
-          <div class="seed-callout__description seed-callout__description--tone_critical">데이터 갱신 실패. 잠시 뒤 새로고침 해주세요</div>
+          <div class="seed-callout__description seed-callout__description--tone_critical">데이터 갱신 실패. 잠시 뒤 새로고침해 주세요</div>
         </div>
       </div>
       <!-- 오늘의 결론(기획 2026-09-29 §5.2) — 결론 줄 → 숫자 칸 4 → 지금 볼 것 3 → 발동 중인 사슬 → 접힘 묶음.
@@ -5499,8 +5499,8 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
               <tr>
                 <th scope="col">지표</th>
                 <th scope="col" class="econ-table--num">현재값</th>
-                <th scope="col">래더</th>
-                <th scope="col">가장 가까운 레벨</th>
+                <th scope="col">경보 단계</th>
+                <th scope="col">가장 가까운 단계</th>
                 <th scope="col">상태</th>
                 <th scope="col">최근 출처</th>
               </tr>
@@ -5529,7 +5529,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       <!-- ② 전이 경로 맵 -->
       <div class="widget econ-fold__panel" id="merlensGraph">
         <h3 class="widget-title seed-list-header seed-list-header--variant_boldSolid econ-head">전이 경로 맵</h3>
-        <p class="econ-prose" style="font-size:var(--font-size-xs);color:var(--c-txt-dim);margin:0 0 8px;">테두리=경보 단계 상태(점선은 자료 없음) · 오른쪽 배지=뷰(확대·중립·축소) · 선 굵기=근거 건수 · 색=방향. 노드·선을 누르면 출처가 열립니다.</p>
+        <p class="econ-prose" style="font-size:var(--font-size-xs);color:var(--c-txt-dim);margin:0 0 8px;">테두리=경보 단계 상태(점선은 자료 없음) · 오른쪽 표식=뷰(확대·중립·축소) · 선 굵기=근거 건수 · 색=방향. 항목이나 선을 누르면 출처가 열립니다.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px;">
           <span class="seed-select-trigger__root seed-select-trigger__root--size_medium econ-select">
             <select id="merGraphPreset" onchange="_merGraphSetPreset(this.value)" aria-label="경로 프리셋 선택"><option value="">경로 프리셋: 전체</option></select>
@@ -5590,7 +5590,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       <button onclick="document.getElementById('kbShortcutModal').style.display='none'" style="background:transparent;border:none;color:var(--c-txt-dim);cursor:pointer;font-size:var(--font-size-lg);line-height:1;padding:0 2px;">✕</button>
     </div>
     <table class="econ-table">
-      <tr><td style="white-space:nowrap;"><kbd style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:3px;padding:2px 7px;font-size:var(--font-size-sm);">1</kbd>–<kbd style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:3px;padding:2px 7px;font-size:var(--font-size-sm);">8</kbd></td><td>대시보드 → 경제 캘린더 순서 이동</td></tr>
+      <tr><td style="white-space:nowrap;"><kbd style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:3px;padding:2px 7px;font-size:var(--font-size-sm);">1</kbd>–<kbd style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:3px;padding:2px 7px;font-size:var(--font-size-sm);">8</kbd></td><td>대시보드 → 경제 일정 순서 이동</td></tr>
       <tr><td><kbd style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:3px;padding:2px 7px;font-size:var(--font-size-sm);">S</kbd></td><td>스터디 기록</td></tr>
       <tr><td><kbd style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:3px;padding:2px 7px;font-size:var(--font-size-sm);">9</kbd></td><td>분석 노트</td></tr>
       <tr><td><kbd style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:3px;padding:2px 7px;font-size:var(--font-size-sm);">0</kbd></td><td>설정</td></tr>
@@ -5599,7 +5599,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       <tr><td><kbd style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:3px;padding:2px 7px;font-size:var(--font-size-sm);">?</kbd></td><td>이 도움말 표시 / 닫기</td></tr>
       <tr><td><kbd style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:3px;padding:2px 7px;font-size:var(--font-size-sm);">Esc</kbd></td><td>이 모달 닫기</td></tr>
     </table>
-    <p class="econ-prose" style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:12px;margin-bottom:0;">입력 필드 포커스 중에는 단축키가 비활성화됩니다.</p>
+    <p class="econ-prose" style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:12px;margin-bottom:0;">입력 칸에 커서가 있을 때는 단축키가 작동하지 않습니다.</p>
   </div>
 </div>
 

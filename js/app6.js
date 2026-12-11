@@ -169,7 +169,7 @@ function pfDictShow(ev, key) {
   }
   pop.innerHTML = '<div style="font-weight:var(--font-weight-bold);color:var(--c-txt);margin-bottom:4px;">' + e.t + '</div>' +
     '<div style="color:var(--c-txt-dim);">' + e.d + '</div>' +
-    (e.q ? '<div style="margin-top:6px;font-size:var(--font-size-xs);color:var(--c-txt-muted);">출처: 메르 「' + e.q + '」 · <a href="?p=merblog" onclick="event.stopPropagation()" style="color:var(--c-primary);">블로그 검색 →</a></div>' : '<div style="margin-top:6px;font-size:var(--font-size-xs);color:var(--c-txt-muted);">사이트 자체 계산 지표</div>');
+    (e.q ? '<div style="margin-top:6px;font-size:var(--font-size-xs);color:var(--c-txt-muted);">출처: 메르 「' + e.q + '」 · <a href="?p=merblog" onclick="event.stopPropagation()" style="color:var(--c-primary);">글 찾기 →</a></div>' : '<div style="margin-top:6px;font-size:var(--font-size-xs);color:var(--c-txt-muted);">사이트 자체 계산 지표</div>');
   pop.style.display = 'block';
   var x = Math.min(ev.clientX, window.innerWidth - 320), y = Math.min(ev.clientY + 12, window.innerHeight - 180);
   pop.style.left = Math.max(8, x) + 'px'; pop.style.top = Math.max(8, y) + 'px';
@@ -282,7 +282,7 @@ function pfBriefRender() {
     oneLine = '<div style="font-size:var(--font-size-sm);color:var(--c-txt-dim);margin-bottom:10px;line-height:1.6;">📌 보유 ' + withPct.length + '종 중 <b class="up-txt">' + upN + '종 상승</b>' +
       (best ? '. 최고 ' + pfEsc(best.name) + ' <b class="' + _pfTone(best.pct) + '">' + (best.pct >= 0 ? '+' : '') + best.pct.toFixed(1) + '%</b>' : '') +
       (worst && worst !== best ? ', 최저 ' + pfEsc(worst.name) + ' <b class="' + _pfTone(worst.pct) + '">' + (worst.pct >= 0 ? '+' : '') + worst.pct.toFixed(1) + '%</b>' : '') +
-      regime + ' <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);">(기기 내 규칙 생성. 보유 정보 외부 전송 없음)</span></div>';
+      regime + ' <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);">(이 기기에서만 계산하며 보유 정보는 외부로 보내지 않습니다)</span></div>';
   }
 
   var tiles = oneLine +
@@ -291,7 +291,7 @@ function pfBriefRender() {
       '<div style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">' + (pnl != null ? ('누적 ' + (pnl >= 0 ? '+' : '') + pfFmtKrw(pnl)) : '평단가·수량 입력 시 계산') + '</div>' + evSpark + '</div>' +
     '<div class="kpi-card"><span class="widget-title econ-stat__label">오늘 손익 (주가)</span><div class="' + dayCls + '" style="font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);font-family:var(--font-num);">' + (agg.hasDay ? ((agg.dayPnlKrw >= 0 ? '+' : '') + pfFmtKrw(agg.dayPnlKrw)) : '-') + '</div>' +
       '<div style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">전일 종가 대비 · 시세 기준</div></div>' +
-    '<div class="kpi-card"><span class="widget-title econ-stat__label">환율 USDKRW ' + _pfI('fxexpo') + '</span><div style="font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);font-family:var(--font-num);">' + (fxObj.rate != null ? (+fxObj.rate).toFixed(1) : '-') + '</div>' +
+    '<div class="kpi-card"><span class="widget-title econ-stat__label">환율 USD/KRW ' + _pfI('fxexpo') + '</span><div style="font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);font-family:var(--font-num);">' + (fxObj.rate != null ? (+fxObj.rate).toFixed(1) : '-') + '</div>' +
       '<div style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">내 USD 노출 ' + (agg.evalKrw > 0 ? Math.round(agg.usdEval / agg.evalKrw * 100) + '%' : '-') + '</div>' + _pfSpark(fxHistVals, 'var(--c-txt-muted)') + '</div>' +
     '<div class="kpi-card"><span class="widget-title econ-stat__label">VKOSPI ' + _pfI('vkospi') + '</span><div style="font-size:var(--font-size-xl);font-weight:var(--font-weight-bold);font-family:var(--font-num);">' + (vk.value != null ? vk.value : '-') + '</div>' +
       '<div style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">' + vkNote + '</div>' + _pfSpark(vkHistVals, 'var(--color-warning,#c98500)') + '</div>' +
@@ -313,7 +313,7 @@ function pfBriefRender() {
       '<span style="display:block;font-size:var(--font-size-xs);font-weight:var(--font-weight-semibold);opacity:.9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + pfEsc(t.name) + '</span>' +
       '<span style="display:block;font-size:var(--font-size-base);font-weight:var(--font-weight-bold);font-family:var(--font-num);">' + (p == null ? '—' : (p >= 0 ? '+' : '') + p.toFixed(2) + '%') + '</span></button>';
   }).join('');
-  var heat = _pfCard('보유 종목 오늘 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">색=방향 · 농도=강도(±1/±2.5%) · 탭=종목 분석</span>',
+  var heat = _pfCard('보유 종목 오늘 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">색=방향 · 농도=강도(±1/±2.5%) · 누르면 종목 분석</span>',
     agg.tiles.length ? '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px;">' + hm + '</div>'
                      : '<div style="color:var(--c-txt-muted);font-size:var(--font-size-sm);padding:12px 0;">포트폴리오 탭에서 종목을 추가하세요.</div>');
 
@@ -350,7 +350,7 @@ function pfBriefRender() {
     var one = pfMerOneLiner(mer);
     box.innerHTML = one
       ? '"' + pfEsc(one.text) + '" <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);">— ' + pfEsc(one.title) + ' · ' + one.date + ' · <a href="' + pfEsc(one.url) + '" target="_blank" rel="noopener" style="color:var(--c-primary);">원문 ↗</a></span>'
-      : '최근 글에서 한줄 코멘트를 찾지 못했습니다. <a href="?p=merblog" style="color:var(--c-primary);">메르 블로그 검색 →</a>';
+      : '최근 글에서 한줄 코멘트를 찾지 못했습니다. <a href="?p=merblog" style="color:var(--c-primary);">글 찾기 →</a>';
   });
 }
 function _pfBriefCalendarHtml(d, agg) {
@@ -424,8 +424,8 @@ function _pfBriefChartRender(d, mode) {
   var f20 = daily.slice(-20).reduce(function (s, r) { return s + (+r.foreign || 0); }, 0);
   var note = document.getElementById('pfBriefChartNote');
   if (note) note.textContent = (mode.key === 'fx'
-    ? '읽는 법 · 외국인 매도 달러가 빠져나가면 환율이 오른다(4편). 매도세와 환율 방향을 같이 본다.'
-    : '읽는 법 · 변동성(선)이 꺾이는 구간에서 외국인 매도(파란 막대)가 멈추는지 본다. VaR 한도 논리.') +
+    ? '읽는 법 · 외국인 매도 자금이 빠져나가면 환율이 오릅니다(4편). 매도세와 환율 방향을 같이 봅니다.'
+    : '읽는 법 · 변동성(선)이 꺾이는 구간에서 외국인 매도(파란 막대)가 멈추는지 봅니다. VaR 한도 논리입니다.') +
     ' 최근 20거래일 외국인 순매매 ' + (f20 >= 0 ? '+' : '') + _pfNum(f20, 0) + '억원. (차트 축은 최근 5일 변화량 스코어로 자동 선정)';
   // 참고: y1(수급)·y2(라인)는 단위가 달라 이중축이 불가피한 조합 — 각 축을 범례 라벨에 명시해 오독을 막는다.
 }
@@ -469,7 +469,7 @@ function pfSignalRender() {
     chainNode('③ 한도 압박', capPct != null ? (capPct > 0 ? '+' : '') + capPct + '%' : '—', '같은 위험예산으로 담을 수 있는 금액 변화 (추정)', hot && capPct != null && capPct < -20) +
     chainNode('④ 수급', (f20 >= 0 ? '+' : '') + _pfNum(f20, 0) + '억', '외국인 20거래일 순매매' + (f20 >= 0 ? ' · 매도 멈춤' : ' · 순매도 지속'), false) +
     '</div>' +
-    '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:8px;line-height:1.6;">읽는 법 · ①이 오르면 ②③은 기계적으로 따라온다. ④가 반전되는 시점 = ①이 꺾이는 시점. ②③은 메르 1편 산식(담을 수 있는 금액 = 위험예산 ÷ (일간변동성 × 1.645))의 배율 환산 <b>추정치</b>이며 시장 전체 예측이 아니다.</div>');
+    '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:8px;line-height:1.6;">읽는 법 · ①이 오르면 ②③은 기계적으로 따라옵니다. ④가 반전되는 시점은 ①이 꺾이는 시점입니다. ②③은 메르 1편 산식(담을 수 있는 금액 = 위험예산 ÷ (일간변동성 × 1.645))의 배율 환산 <b>추정치</b>이며 시장 전체 예측이 아닙니다.</div>');
 
   /* 변동성 카드 — 내재 vs 실현 + 미터 */
   var meterPos = vkNow != null ? Math.min(97, Math.max(2, vkNow)) : null;
@@ -518,9 +518,9 @@ function pfSignalRender() {
   var chips = chip(f20 >= 0 ? 'g' : 'r', '외국인 주식자금 ' + (f20 >= 0 ? '유출 완화' : '유출 지속'));
   if (krRate != null && usRate != null) chips += chip(usRate - krRate <= 1.0 ? 'g' : 'y', '한미 금리차 ' + (usRate - krRate).toFixed(2) + '%p');
   chips += chip('y', 'WGBI·당국 개입: 뉴스 참고');
-  var fxCard = _pfCard('환율 요인 보드. USDKRW ' + (fxObj.rate != null ? (+fxObj.rate).toFixed(1) : '-') + ' ' + _pfI('smoothing'),
+  var fxCard = _pfCard('환율 요인 보드. USD/KRW ' + (fxObj.rate != null ? (+fxObj.rate).toFixed(1) : '-') + ' ' + _pfI('smoothing'),
     '<div>' + chips + '</div>' +
-    '<div style="font-size:var(--font-size-sm);margin-top:8px;">내 포트폴리오 환노출 <b style="font-family:var(--font-num);">' + (agg.evalKrw > 0 ? Math.round(agg.usdEval / agg.evalKrw * 100) + '%' : '-') + '</b>' + (agg.usdEval ? ' (' + pfFmtKrw(agg.usdEval) + ')' : '') + '. 포트폴리오 탭 what-if로 시나리오 확인</div>' +
+    '<div style="font-size:var(--font-size-sm);margin-top:8px;">내 포트폴리오 환노출 <b style="font-family:var(--font-num);">' + (agg.evalKrw > 0 ? Math.round(agg.usdEval / agg.evalKrw * 100) + '%' : '-') + '</b>' + (agg.usdEval ? ' (' + pfFmtKrw(agg.usdEval) + ')' : '') + '. 포트폴리오 탭의 환율 가정 계산으로 확인하세요.</div>' +
     '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;line-height:1.6;">읽는 법 · 메르 4편의 요인 분해(수급·금리차·정책). 칩은 데이터 기반 규칙 판정, WGBI·개입은 데이터가 없어 참고 표기.</div>');
 
   /* NPS 카드 */
@@ -529,7 +529,7 @@ function pfSignalRender() {
   for (var ni = 0; ni < npsAlloc.length; ni++) { if (npsAlloc[ni].asset === '국내주식') { npsKrRow = npsAlloc[ni]; break; } }
   var npsCard = _pfCard('국민연금 국내주식 비중 ' + _pfI('homebias'),
     '<div style="font-size:var(--font-size-sm);font-family:var(--font-num);">실제 <b style="font-size:var(--font-size-lg);">' + (npsKrRow ? npsKrRow.pct + '%' : '-') + '</b> vs 목표 <b>20.8%</b> <span style="color:var(--c-txt-muted);font-size:var(--font-size-xs);">(2026 상향 후 · SAA±6%p)</span></div>' +
-    '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;line-height:1.6;">읽는 법 · 목표 대비 초과분은 잠재 매도 압력. 내 자국편향 진단(포트폴리오 탭)과 같은 논리 축. 목표치는 기금운용위 발표 기준(수동 상수).</div>');
+    '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;line-height:1.6;">읽는 법 · 목표 대비 초과분은 잠재 매도 압력입니다. 내 자국편향 진단(포트폴리오 탭)과 같은 논리 축입니다. 목표치는 기금운용위원회 발표 기준을 직접 입력한 값입니다.</div>');
 
   /* 샤프 시장 비교 (P2) — "코스피가 수익률이 높아도 위험을 감안하면…" (2편 23~25항) */
   function mktSharpe(sym, rfPct) {
@@ -551,7 +551,7 @@ function pfSignalRender() {
   }
   var shCard = (shK || shS) ? _pfCard('시장 샤프 비교 (최근 1년) ' + _pfI('sharpe'),
     '<div style="display:flex;gap:26px;justify-content:center;padding:4px 0;">' + shCell('KOSPI', shK) + shCell('S&amp;P500', shS) + '</div>' +
-    '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;line-height:1.6;">읽는 법 · 명목 수익률이 높아도 변동성이 크면 위험조정 점수는 낮다. 외국인이 국장 비중을 정하는 눈. 동일 무위험수익률(' + rfK + '%) 기준 단순 비교.</div>') : '';
+    '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;line-height:1.6;">읽는 법 · 명목 수익률이 높아도 변동성이 크면 위험조정 점수는 낮습니다. 외국인이 국장 비중을 정하는 눈입니다. 동일 무위험수익률(' + rfK + '%) 기준 단순 비교입니다.</div>') : '';
 
   /* 위험예산 시뮬레이터 (P2) — 메르 1편 32~43항 계산기 */
   var simCard = _pfCard('위험예산 시뮬레이터. 변동성이 바뀌면 기관은 얼마나 팔아야 하나 ' + _pfI('varlimit'),
@@ -737,7 +737,7 @@ function pfRiskRender() {
         '<div style="width:70%;height:' + h + 'px;border-radius:4px 4px 0 0;background:' + color + ';"></div>' +
         '<div style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">' + label + '</div></div>';
     };
-    wf = _pfCard('평가 손익 구성 (원화 환산)' + (agg.hasFxSplit ? '' : ' <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">매입환율(fxBuy) 기록 종목이 없어 환차 분리 불가</span>'),
+    wf = _pfCard('평가 손익 구성 (원화 환산)' + (agg.hasFxSplit ? '' : ' <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">매입 환율 기록이 있는 종목이 없어 환차 손익을 따로 나누지 못합니다</span>'),
       '<div style="display:flex;align-items:flex-end;gap:12px;height:140px;padding-top:8px;">' +
       wfCol('주가 손익', pricePnl, 'var(--c-up)') +
       (agg.hasFxSplit ? wfCol('환차 손익', agg.fxPnlKrw, 'var(--c-down)') : '') +
@@ -745,7 +745,7 @@ function pfRiskRender() {
       wfCol('합계', total, 'var(--c-accent)') + '</div>' +
       (divSum ? '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:4px;">배당은 아래 원장에 직접 기록한 금액 합계(평가액과 별도 현금).</div>' : ''));
   }
-  var whatif = agg.usdEval > 0 ? _pfCard('환노출 what-if ' + _pfI('fxexpo'),
+  var whatif = agg.usdEval > 0 ? _pfCard('환노출 가정 계산 ' + _pfI('fxexpo'),
     '<div style="font-size:var(--font-size-sm);">원화가 <b id="pfWhatIfPct" style="font-family:var(--font-num);">0</b>% ' +
     '<input type="range" min="-10" max="10" step="1" value="0" oninput="pfWhatIf(this.value)" style="vertical-align:middle;width:180px;accent-color:var(--c-accent);" aria-label="환율 시나리오 슬라이더"> 움직이면' +
     ' → 총 평가액 <b id="pfWhatIfOut" style="font-family:var(--font-num);">' + pfFmtKrw(agg.evalKrw) + '</b> <span id="pfWhatIfDelta" style="font-size:var(--font-size-xs);"></span></div>' +
@@ -766,9 +766,9 @@ function pfRiskRender() {
     '<input id="pfLedMemo" placeholder="메모(선택)" style="width:110px;background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-xs);padding:4px 6px;font-size:var(--font-size-xs);" aria-label="메모">' +
     '<button onclick="pfLedgerAdd()" style="font-size:var(--font-size-xs);padding:4px 12px;border:1px solid var(--c-accent);border-radius:var(--r-xs);background:var(--c-accent);color:var(--c-on-accent);cursor:pointer;">＋ 기록</button></div>' +
     (ledRows || '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);">기록 없음. 배당을 기록하면 손익 워터폴에 반영됩니다.</div>') +
-    '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;line-height:1.6;">입출금 기록은 참고용. 위 위험 지표는 평가/매입 비율 기반이라 추가매수에는 원래 강건하며, 대규모 입출금 시 벤치마크 비교 왜곡 고지는 기존과 동일.</div>');
+    '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;line-height:1.6;">입출금 기록은 참고용. 위 위험 지표는 평가 금액과 매입 금액의 비율로 계산해 추가 매수의 영향이 적습니다. 다만 큰 금액을 입출금하면 벤치마크 비교 결과가 달라질 수 있습니다.</div>');
 
-  el.innerHTML = '<h3 class="widget-title" style="margin:4px 0 10px;">메르 위험 패널 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">— 내 계좌를 연기금처럼 본다 · ⓘ = 메르식 설명</span></h3>' +
+  el.innerHTML = '<h3 class="widget-title" style="margin:4px 0 10px;">메르 위험 패널 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">— 내 계좌를 연기금처럼 봅니다 · ⓘ = 메르식 설명</span></h3>' +
     riskCards + '<div class="pf-risk-2col" style="display:grid;gap:12px;margin-top:12px;">' + (wf || '') + (bias || '') + '</div>' + whatif + ledCard;
   window._pfWhatIfBase = { ev: agg.evalKrw, usd: agg.usdEval };
 }
@@ -782,7 +782,7 @@ function pfLedgerAdd() {
   var kind = (document.getElementById('pfLedKind') || {}).value;
   var amt = parseFloat((document.getElementById('pfLedAmt') || {}).value);
   var memo = ((document.getElementById('pfLedMemo') || {}).value || '').slice(0, 40);
-  if (!d || !kind || !(amt > 0)) { alert('날짜·종류·금액을 확인하세요.'); return; }
+  if (!d || !kind || !(amt > 0)) { alert('날짜, 종류, 0보다 큰 금액을 확인하세요.'); return; }
   var a = pfLedgerLoad();
   a.push({ id: 'L' + Date.now().toString(36), d: d, kind: kind, amt: amt, memo: memo });
   a.sort(function (x, y) { return x.d < y.d ? -1 : 1; });
@@ -940,7 +940,7 @@ async function pfStockOpen(spec, keep) {
     vs.setData(candles.map(function (c) { return { time: c.time, value: c.volume || 0, color: (c.close >= c.open ? (window.CUP || '#d13c3c') : (window.CDN || '#2a78d6')) + '55' }; }));
     _pfStockLw.timeScale().fitContent();
   } else if (wrap) {
-    wrap.innerHTML = '<div style="color:var(--c-txt-muted);font-size:var(--font-size-sm);padding:30px;text-align:center;">데이터 갱신 실패. 잠시 뒤 새로고침 해주세요</div>';
+    wrap.innerHTML = '<div style="color:var(--c-txt-muted);font-size:var(--font-size-sm);padding:30px;text-align:center;">데이터 갱신 실패. 잠시 뒤 새로고침해 주세요</div>';
   }
 
   /* 펀더멘털 (P2 — fundamentals.json) */
@@ -951,10 +951,10 @@ async function pfStockOpen(spec, keep) {
     if (fd) row = isKr ? (fd.kr || {})[spec.symbol] : (fd.us || {})[spec.symbol];
     if (!row) {
       box.innerHTML = (spec.secType === 'etf' || (held && held.secType === 'etf'))
-        ? 'ETF 는 개별 기업 재무가 없어 펀더멘털을 제공하지 않습니다.'
+        ? 'ETF는 개별 기업 재무가 없어 펀더멘털을 제공하지 않습니다.'
         : (isKr
-          ? '데이터 없음. <code>OPENDART_API_KEY</code> 시크릿 등록 후 일일 런부터 수집됩니다.'
-          : '데이터 없음. 다음 일일 런에서 수집됩니다(관심목록 등록 종목 대상).');
+          ? '재무 데이터가 없습니다. OpenDART 인증키를 등록하면 다음 정기 수집부터 표시됩니다.'
+          : '재무 데이터가 없습니다. 다음 정기 수집에서 가져옵니다(관심 종목에 담은 종목 대상).');
       return;
     }
     // PER/PBR 은 저장 EPS/BPS × 현재가로 재계산(신선도). 실패 시 저장값 폴백.
@@ -972,7 +972,7 @@ async function pfStockOpen(spec, keep) {
       (isKr ? '<div>부채비율 <b>' + fv(row.debtRatio, '%', 0) + '</b></div>' : '<div>실적 발표 <b style="font-size:var(--font-size-xs);">' + (row.earningsDate || '-') + '</b></div>') +
       '</div>' +
       '<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:8px;">' +
-      (isKr ? row.year + '년 사업보고서(OpenDART) 기준 · PER/PBR 은 현재가로 재계산' : '야후 파이낸스 기준 · ' + (row.fetchedAt || '')) + '</div>';
+      (isKr ? row.year + '년 사업보고서(OpenDART) 기준 · PER/PBR은 현재가로 재계산' : '야후 파이낸스 기준 · ' + (row.fetchedAt || '')) + '</div>';
   });
 
   /* 메르 언급 */
@@ -983,8 +983,8 @@ async function pfStockOpen(spec, keep) {
     box.innerHTML = hits.length
       ? '<ul style="list-style:none;margin:0;padding:0;">' + hits.map(function (p) {
           return '<li style="padding:5px 0;border-bottom:1px dashed var(--c-border);"><a href="' + pfEsc(p.url) + '" target="_blank" rel="noopener" style="color:var(--c-primary);text-decoration:none;">' + pfEsc(p.title) + '</a> <span style="color:var(--c-txt-muted);font-size:var(--font-size-xs);">' + (p.date || '').slice(5, 10) + '</span></li>';
-        }).join('') + '</ul><div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;">최근 150건 로컬 검색 · <a href="?p=merblog" style="color:var(--c-primary);">전체기간 검색 →</a></div>'
-      : '최근 150건에서 언급 없음 · <a href="?p=merblog" style="color:var(--c-primary);">전체기간 검색 →</a>';
+        }).join('') + '</ul><div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;">최근 150건 로컬 검색 · <a href="?p=merblog" style="color:var(--c-primary);">전체 기간 검색 →</a></div>'
+      : '최근 150건에서 언급 없음 · <a href="?p=merblog" style="color:var(--c-primary);">전체 기간 검색 →</a>';
   });
 }
 

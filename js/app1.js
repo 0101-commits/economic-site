@@ -346,7 +346,7 @@ function _refreshFeedback(btn, state, msg) {
     btn.style.background = 'color-mix(in srgb, var(--c-warn) 15%, transparent)';
     btn.style.borderColor = 'color-mix(in srgb, var(--c-warn) 40%, transparent)';
     btn.style.color = 'var(--c-warn)';
-    _a11ySay(msg ? ('데이터 일부 갱신 실패. ' + msg) : '데이터 일부 갱신 실패. 잠시 뒤 새로고침 해주세요');
+    _a11ySay(msg ? ('데이터 일부 갱신 실패. ' + msg) : '데이터 일부 갱신 실패. 잠시 뒤 새로고침해 주세요');
     restore(1800);
   } else if(state === 'error') {
     btn.disabled = false;
@@ -354,7 +354,7 @@ function _refreshFeedback(btn, state, msg) {
     btn.style.background = 'color-mix(in srgb, var(--ind-neg) 15%, transparent)';
     btn.style.borderColor = 'color-mix(in srgb, var(--ind-neg) 40%, transparent)';
     btn.style.color = 'var(--ind-neg)';
-    _a11ySay(msg ? ('데이터 갱신 실패. ' + msg) : '데이터 갱신 실패. 잠시 뒤 새로고침 해주세요');
+    _a11ySay(msg ? ('데이터 갱신 실패. ' + msg) : '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요');
     restore(2200);
   } else if(state === 'reset') {
     btn.textContent      = btn._refreshOrig || '새로고침';
@@ -1260,7 +1260,7 @@ function _yoyUpdateBtn(id){
     b.classList.toggle('active', on);
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     const lbl = b.querySelector('.yoy-btn-lbl');
-    if(lbl) lbl.textContent = on ? '전년비교 ON' : '전년비교';
+    if(lbl) lbl.textContent = on ? '전년 비교 ON' : '전년 비교';
   });
 }
 function _yoyUpdateGlobalBtn(indeterminate){
@@ -1546,7 +1546,7 @@ function econNoticeUnknownPage(name) {
     box.className = 'econ-notice';
     box.setAttribute('role', 'status');
     var msg = document.createElement('span');
-    msg.textContent = '‘' + String(name).slice(0, 40) + '’ 화면이 없습니다. 대시보드로 왔습니다.';
+    msg.textContent = '‘' + String(name).slice(0, 40) + '’ 화면을 찾을 수 없어 대시보드로 이동했습니다.';
     var open = document.createElement('button');
     open.type = 'button';
     open.className = 'btn-plain econ-notice__act';
@@ -2257,7 +2257,7 @@ const LOAN_REG_DETAIL = {
       ['정의', '연소득 대비 <b>해당 주택담보대출의 원리금 + 기타 대출의 이자</b> 합계 비율. 소득 대비 상환 부담을 본다.'],
       ['산식', 'DTI = (주담대 연원리금 + 기타대출 연이자) ÷ 연소득 × 100.'],
       ['규제지역', '투기·조정지역은 강화(<b>40%</b>대), 그 외 지역은 완화(<b>50~60%</b>대).'],
-      ['DSR 과 차이', 'DTI 는 기타대출의 <b>이자만</b> 보지만, DSR 은 기타대출의 <b>원리금 전체</b>를 본다(더 엄격).'],
+      ['DSR과 차이', 'DTI는 기타대출의 <b>이자만</b> 보지만, DSR은 기타대출의 <b>원리금 전체</b>를 본다(더 엄격).'],
     ],
   },
   DSR: {
@@ -2343,7 +2343,7 @@ function showSubscriptionDetail(regionKey) {
     const _subDiag = String(((_latestDataForIndicators||{}).diagnostics||{}).subscription || '');
     const _needsApply = /NOT_REGISTERED|REGISTERED|HTTP40|SERVICE.?KEY/i.test(_subDiag);
     const _hint = _needsApply
-      ? '실시간 단지 데이터를 위해 <b>data.go.kr 의 "한국부동산원_청약홈 분양정보" 서비스 활용신청</b>이 필요합니다(무료, 즉시 승인). 신청 후 자동 표시됩니다.'
+      ? '실시간 단지 데이터를 위해 <b>data.go.kr의 "한국부동산원_청약홈 분양정보" 서비스 활용신청</b>이 필요합니다(무료, 즉시 승인). 신청 후 자동 표시됩니다.'
       : '이 지역의 <b>실시간 단지별 청약 정보</b>는 청약홈(data.go.kr) 연동 시 자동 표시됩니다. 현재는 세부 지역 구조만 제공합니다.';
     body += `<div style="background:var(--c-card-hi);border:1px solid var(--c-border);border-radius:var(--r-sm);padding:12px;font-size:var(--font-size-sm);color:var(--c-txt-dim);line-height:1.6;">
       ${_hint} 단지별 상세 경쟁률은 아래 청약홈에서 확인하세요.</div>`;
@@ -3005,7 +3005,7 @@ function unitDefaultCount(unit) {
   return unit==='1D' ? 90 : unit==='1W' ? 52 : unit==='1M' ? 36 : 20;
 }
 function unitLabel(unit) {
-  return unit==='1D' ? '일' : unit==='1W' ? '일주일' : unit==='1M' ? '한달' : unit==='1Q' ? '분기' : '';
+  return unit==='1D' ? '일' : unit==='1W' ? '일주일' : unit==='1M' ? '한 달' : unit==='1Q' ? '분기' : '';
 }
 
 // ── 차트 Y축 단위 처리 ────────────────────────────────────────────
@@ -3139,7 +3139,7 @@ function _applyTickerMotion(playing) {
   else strip.removeAttribute('data-motion');
   // aria-pressed 는 '정지 상태'를 뜻한다 — 눌려 있으면 멈춰 있다.
   btn.setAttribute('aria-pressed', playing ? 'false' : 'true');
-  const label = playing ? '티커 자동 스크롤 정지' : '티커 자동 스크롤 재생';
+  const label = playing ? '시세 전광판 자동 스크롤 정지' : '시세 전광판 자동 스크롤 재생';
   btn.setAttribute('aria-label', label);
   btn.setAttribute('title', label);
   const icon = btn.querySelector('.mat');
@@ -3196,7 +3196,7 @@ function periodPresetDays(preset) {
   }[preset] || 30;
 }
 function periodPresetLabel(preset) {
-  return {'1W':'일주일','15D':'15일','30D':'30일','1Q':'분기','6M':'반기','1Y':'연'}[preset] || preset;
+  return {'1W':'1주','15D':'15일','30D':'1개월','1Q':'3개월','6M':'6개월','1Y':'1년'}[preset] || preset;
 }
 
 // 차트별 프리셋 적용 — chartName: main / fx / bond / equity / com / investor / re
@@ -3398,7 +3398,7 @@ function renderAnnotations(chartName) {
     html+=`<button onclick="removeAnnotation('${chartName}',${i})" style="background:none;border:none;color:var(--c-txt-dim);cursor:pointer;font-size:var(--font-size-sm);padding:0 2px;line-height:1;">✕</button>`;
     html+=`</span>`;
   });
-  if(pend) html+=`<span class="ann-pending"><span class="dot"></span>시작점 ${pend.label} 선택됨. 끝점을 클릭하면 구간 수익률이 계산됩니다</span>`;
+  if(pend) html+=`<span class="ann-pending"><span class="dot"></span>시작점 ${pend.label} 선택됨. 끝점을 누르면 구간 수익률이 계산됩니다</span>`;
   el.innerHTML=html;
 }
 
@@ -3444,7 +3444,7 @@ function initMainChart(unit, customPriceData) {
       mainAllData = real;
       hideNoDataOverlay('mainChart');
     } else {
-      showNoDataOverlay('mainChart', 'KOSPI 데이터 수집중');
+      showNoDataOverlay('mainChart', 'KOSPI 데이터 수집 중');
       return;
     }
   }
@@ -3547,7 +3547,7 @@ function applyBondCustomRange() {
       showNoDataOverlay('bondChart', `${from} ~ ${to} 구간에 데이터가 없습니다.`);
     }
   } else {
-    showNoDataOverlay('bondChart', `${from} ~ ${to} 구간의 국채 수익률 데이터 수집중`);
+    showNoDataOverlay('bondChart', `${from} ~ ${to} 구간의 국채 수익률 데이터 수집 중`);
   }
 }
 function resetBondCustomRange() {
@@ -3617,7 +3617,7 @@ function applyCustomRange(which) {
     const to   = document.getElementById('fxDateTo').value;
     if(!from || !to) return;
     if(!fxAllSeries) {
-      showNoDataOverlay('fxChart', '환율 데이터 수집중');
+      showNoDataOverlay('fxChart', '환율 데이터 수집 중');
       return;
     }
     const filtered = sliceByDateRange(fxAllSeries, from, to);
@@ -3658,7 +3658,7 @@ function buildGlobalTable() {
   const fmtVal = v => v == null ? skel('60%')
     : v.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
   tb.innerHTML = globalIndices.map((d,i)=>`
-    <tr aria-selected="${i===mainSelectedGlobalIdx}" title="${d.name}. 행을 누르면 메인 차트가 바뀌어요">
+    <tr aria-selected="${i===mainSelectedGlobalIdx}" title="${d.name}. 행을 누르면 주요 차트가 바뀝니다">
       <td><button type="button" class="gidx-btn" onclick="selectGlobalIndex(${i},this.closest('tr'))" aria-pressed="${i===mainSelectedGlobalIdx}" aria-label="${d.name}. 메인 차트에 표시">${d.name}</button></td>
       <td class="econ-table--num" onclick="selectGlobalIndex(${i},this.parentElement)"><span class="econ-numcell"><span class="econ-numcell__val">${fmtVal(d.val)}</span><span class="econ-numcell__chg">${d.chg == null ? skel('44%') : fmtChg(d.chg)}</span></span></td>
       <td class="econ-table--num econ-table--tiny">
@@ -3704,7 +3704,7 @@ function _renderReHistChartIndex(histName) {
   const guideEl = document.getElementById('reHistGuide');
   if(titleEl) titleEl.textContent = title;
   // 가이드: 글로벌 지수 일반 안내
-  const guideHtml = `<strong style="color:var(--c-primary);">${title} 이란?</strong><br>
+  const guideHtml = `<strong style="color:var(--c-primary);">${title}(이)란?</strong><br>
     각 국가/시장의 대표 주가지수. 시장 전체의 흐름과 투자자 심리를 반영합니다.<br><br>
     <strong>해석:</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -3726,7 +3726,7 @@ function _renderReHistChartIndex(histName) {
   // 데이터 추출 — data.json.history.indices
   const real = (typeof getHistoricalSeries === 'function') ? getHistoricalSeries('indices', histName) : null;
   if(!real || real.length < 2) {
-    if(noteEl) noteEl.textContent = `${title} 시계열 데이터 없음. 데이터 갱신 시 자동 표시됩니다.`;
+    if(noteEl) noteEl.textContent = `${title} 기간별 데이터가 아직 없습니다. 데이터가 모이면 자동으로 표시됩니다.`;
     return;
   }
   const labels = real.map(p => (typeof p.x === 'string' ? p.x : (p.date || ''))).filter(Boolean);
@@ -3791,7 +3791,7 @@ function selectGlobalIndex(idx, el) {
   } else {
     mainAllData = [];
     destroyChart('mainChart');
-    showNoDataOverlay('mainChart', `${d.name} 데이터 수집중`);
+    showNoDataOverlay('mainChart', `${d.name} 데이터 수집 중`);
   }
 }
 
@@ -3891,7 +3891,7 @@ function _sentCaption(elId, asOf, base) {
     cap.textContent = base + ' · 기준 ' + dateStr;
     const age = (Date.now() - new Date(dateStr).getTime()) / 864e5;
     cap.style.color = age > 3 ? 'var(--c-warn)' : '';
-    cap.title = age > 3 ? `기준일이 ${Math.round(age)}일 지났습니다. 데이터 갱신에 실패해 직전 값이 표시되고 있을 수 있습니다` : '';
+    cap.title = age > 3 ? `기준일이 ${Math.round(age)}일 지났습니다. 데이터 갱신에 실패해 이전 값이 표시되고 있을 수 있습니다` : '';
   } else {
     cap.textContent = base;
     cap.style.color = '';
@@ -4100,7 +4100,7 @@ function buildMoverTable(dir) {
       const krOpen = (typeof window._isKrMarketOpen==='function') && window._isKrMarketOpen();
       const stale = labelStale || (krOpen && ageMin!=null && ageMin > 15);
       let txt = (moverRefDate || '—');
-      if(stale) txt += (ageMin!=null ? ` (지연 ${ageMin}분)` : ' (지연·서버 캐시)');
+      if(stale) txt += (ageMin!=null ? ` (지연 ${ageMin}분)` : ' (지연·서버 저장값)');
       refEl.textContent = txt;
       refEl.style.color = stale ? 'var(--c-down,#ef5350)' : '';
     }
@@ -4111,13 +4111,13 @@ function buildMoverTable(dir) {
     const diag = (_latestDataForIndicators || {}).diagnostics || {};
     const srvSrc = diag.stockMoversSource;
     const diagLine = srvSrc
-      ? `<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-bottom:6px;">출처 상태: ${srvSrc==='FAILED'?'<span style=\"color:var(--ind-neg)\">데이터 갱신 실패. 잠시 뒤 새로고침 해주세요</span>':srvSrc}</div>`
+      ? `<div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-bottom:6px;">출처 상태: ${srvSrc==='FAILED'?'<span style=\"color:var(--ind-neg)\">데이터 갱신 실패. 잠시 뒤 새로고침해 주세요</span>':srvSrc}</div>`
       : '';
     const stateMsg = isLoading
       ? `<div style="margin-bottom:4px;">📡 종목 데이터 가져오는 중…</div>
          <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-bottom:6px;">시도 ${_clientMoverFetchAttempts}/${_MAX_AUTO_MOVER_FETCH}</div>
          ${diagLine}`
-      : `<div style="margin-bottom:4px;color:var(--c-warn);">데이터 갱신 실패. 잠시 뒤 새로고침 해주세요</div>
+      : `<div style="margin-bottom:4px;color:var(--c-warn);">데이터 갱신 실패. 잠시 뒤 새로고침해 주세요</div>
          <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-bottom:6px;">${_clientMoverLastError || '여러 차례 시도했으나 응답 없음'}</div>
          ${diagLine}`;
     tb.innerHTML = `<tr><td colspan="4" style="padding:16px;text-align:center;color:var(--c-txt-dim);font-size:var(--font-size-sm);">
@@ -4539,7 +4539,7 @@ async function refreshNews(feedId, arrName, btn) {
     if(serverOk && appliedClient > 0) {
       _refreshFeedback(btn, 'success', `${appliedClient}건 추가`);
     } else if(serverOk) {
-      _refreshFeedback(btn, 'success', '서버 캐시 갱신');
+      _refreshFeedback(btn, 'success', '서버 저장값 갱신');
     } else if(appliedClient > 0) {
       _refreshFeedback(btn, 'success', `${appliedClient}건 갱신`);
     } else {
@@ -4700,7 +4700,7 @@ function toggleFxDir() {
   fxInverted = !fxInverted;
   updateFxHeader();
   if(!fxAllSeries) {
-    showNoDataOverlay('fxChart', '환율 데이터 수집중');
+    showNoDataOverlay('fxChart', '환율 데이터 수집 중');
     return;
   }
   hideNoDataOverlay('fxChart');
@@ -4730,7 +4730,7 @@ function selectFxPair(idx, el) {
   } else {
     fxAllSeries = null;
     destroyChart('fxChart');
-    showNoDataOverlay('fxChart', '환율 데이터 수집중');
+    showNoDataOverlay('fxChart', '환율 데이터 수집 중');
   }
 }
 
@@ -4748,7 +4748,7 @@ function setFxPeriod(p, btn) {
   }
   if(panel) panel.style.display='none';
   if(!fxAllSeries) {
-    showNoDataOverlay('fxChart', '환율 데이터 수집중');
+    showNoDataOverlay('fxChart', '환율 데이터 수집 중');
     return;
   }
   hideNoDataOverlay('fxChart');
@@ -4790,7 +4790,7 @@ function updateFxHeader() {
   }
   // 페어별 한국어 표기 — '한미환율', '한유환율' 등 사용자 친화적 이름
   const PAIR_KO_NAMES = {
-    'USD/KRW': '한미환율',
+    'USD/KRW': '원·달러 환율',
     'EUR/KRW': '한유환율',
     'JPY/KRW': '한일환율',
     'EUR/USD': '유미환율',
@@ -4925,7 +4925,7 @@ function buildFxPage() {
   } else {
     fxAllSeries = null;
     destroyChart('fxChart');
-    showNoDataOverlay('fxChart', '환율 데이터 수집중');
+    showNoDataOverlay('fxChart', '환율 데이터 수집 중');
   }
   updateFxHeader();
   // FX 테이블 — displayMult 반영 (100 JPY 기준 등)
@@ -5118,7 +5118,7 @@ async function buildBondTimeSeriesFromYC(cc, bondItem) {
   const fromLocal = yieldCurveData[fallbackKey];
   const yc = fromData || fromLocal;
   if(!yc) {
-    showNoDataOverlay('bondChart', `${bondItem.label} 데이터 수집중 (현재: ${bondItem.rate})`);
+    showNoDataOverlay('bondChart', `${bondItem.label} 데이터 수집 중 (현재: ${bondItem.rate})`);
     return;
   }
   // 1) data.json에 series가 있으면 사용 (FRED DGS 1년치)
@@ -5200,7 +5200,7 @@ const yieldCurveData = {
 };
 // 비교 시점 (1m=1개월전, 3m=3개월전, 6m=6개월전, 1y=1년전)
 let yieldCurveCompareWindow = '1m';
-const _yieldCurveCompareLabels = { '1m':'1개월전', '3m':'3개월전', '6m':'6개월전', '1y':'1년전' };
+const _yieldCurveCompareLabels = { '1m':'1개월 전', '3m':'3개월 전', '6m':'6개월 전', '1y':'1년 전' };
 const _yieldCurveCompareKeys   = { '1m':'prev_month', '3m':'prev_3m', '6m':'prev_6m', '1y':'prev_1y' };
 function setYieldCurveCompare(win, btn) {
   yieldCurveCompareWindow = win;
@@ -5244,16 +5244,16 @@ function buildYieldCurveChart(bondCC) {
   document.querySelectorAll('.ycCompareBtn').forEach(btn => {
     const ok = _hasCurve(yc[_yieldCurveCompareKeys[btn.dataset.cmp]]);
     btn.disabled = !ok;
-    btn.title = ok ? '' : '이 시점 곡선 데이터 수집중';
+    btn.title = ok ? '' : '이 시점 곡선 데이터 수집 중';
     btn.style.opacity = ok ? '' : '0.4';
   });
   if(!_hasCurve(yc.current)) {
-    showNoDataOverlay('yieldCurveChart', '수익률 곡선 데이터 수집중');
+    showNoDataOverlay('yieldCurveChart', '수익률 곡선 데이터 수집 중');
     return;
   }
   hideNoDataOverlay('yieldCurveChart');
   const cmpKey   = _yieldCurveCompareKeys[yieldCurveCompareWindow]   || 'prev_month';
-  const cmpLabel = _yieldCurveCompareLabels[yieldCurveCompareWindow] || '1개월전';
+  const cmpLabel = _yieldCurveCompareLabels[yieldCurveCompareWindow] || '1개월 전';
   const cmpData  = _hasCurve(yc[cmpKey]) ? yc[cmpKey] : null;
   const _ycSets = [
     {label: yc.asOf ? '현재 (' + yc.asOf + ')' : '현재', data: yc.current, borderColor:getThemeColors().accent, backgroundColor:getThemeColors().accent+'15', borderWidth:2, pointRadius:3, tension:0.3, spanGaps:true, fill:true},
@@ -5503,13 +5503,13 @@ function selectEquityIndex(idx, btn) {
   } else {
     equityAllSeries = null;
     destroyChart('equityIndexChart');
-    showNoDataOverlay('equityIndexChart', '지수 데이터 수집중');
+    showNoDataOverlay('equityIndexChart', '지수 데이터 수집 중');
   }
 }
 
 function renderEquityChart() {
   if(!equityAllSeries) {
-    showNoDataOverlay('equityIndexChart', '지수 데이터 수집중');
+    showNoDataOverlay('equityIndexChart', '지수 데이터 수집 중');
     return;
   }
   hideNoDataOverlay('equityIndexChart');
@@ -5567,7 +5567,7 @@ function buildInvestorChart() {
     // (2026~ KRX 정보데이터시스템 로그인 요구로 비는 경우가 대표적 → Secrets KRX_ID/KRX_PW 안내)
     const _diag = (_latestDataForIndicators && _latestDataForIndicators.diagnostics) || {};
     const _reason = _diag.investorTradingReason
-      || '투자자별 순매매 데이터 수집중';
+      || '투자자별 순매매 데이터 수집 중';
     if(typeof showNoDataOverlay==='function') showNoDataOverlay('investorChart', _reason);
     const tb0 = document.getElementById('investorSummaryTable');
     if(tb0) tb0.innerHTML = '<tr><td colspan="4" style="padding:12px;text-align:center;color:var(--c-txt-dim);font-size:var(--font-size-sm);">'+_reason+'</td></tr>';
@@ -5694,7 +5694,7 @@ function buildEquityPage() {
   } else {
     equityAllSeries = null;
     destroyChart('equityIndexChart');
-    showNoDataOverlay('equityIndexChart', '지수 데이터 수집중');
+    showNoDataOverlay('equityIndexChart', '지수 데이터 수집 중');
   }
   buildInvestorChart();
   // 투자자별 순매매 — 기본 조회 기간을 '일주일(1W)'로 최초 1회 적용 (2026-06 사용자 요청 기본값).
@@ -5780,7 +5780,7 @@ function buildEquityRankings() {
 // KOSDAQ 표 = stockMovers.kosdaqGainers/Losers, 시장 폭 = marketBreadth, 업종 = sectorMoves.
 // 셋 다 첫 수집 전·실패 시 키째 없을 수 있다 → 고르기 칩·위젯을 숨긴다(다른 값으로 메우지 않는다).
 let _eqMoverMkt = 'KOSPI';
-const _PRESERVED_CHIP = '<span class="w-fresh-chip" style="color:var(--c-warn);cursor:default;" title="데이터 갱신에 실패해 직전 값 표시 중">이전 값</span>';
+const _PRESERVED_CHIP = '<span class="w-fresh-chip" style="color:var(--c-warn);cursor:default;" title="데이터 갱신에 실패해 이전 값 표시 중">이전 값</span>';
 function _eqMd(iso) { const m = /^\d{4}-(\d{2})-(\d{2})/.exec(String(iso || '')); return m ? m[1] + '.' + m[2] : String(iso || ''); }
 function _eqVolFmt(v) {
   if(v == null || v === '' || v === '—') return '—';
@@ -6011,7 +6011,7 @@ function buildComDetailChartMulti() {
   });
   // 하나라도 실데이터가 없으면 안내 메시지
   if(!anyReal || seriesPerSel.some(s => !s)) {
-    showNoDataOverlay('comDetailChart', '원자재 데이터 수집중');
+    showNoDataOverlay('comDetailChart', '원자재 데이터 수집 중');
     return;
   }
   hideNoDataOverlay('comDetailChart');
@@ -6184,7 +6184,7 @@ async function refreshFreight(btn) {
     if(typeof loadRealData === 'function') await loadRealData().catch(()=>{});  // data.json 재페치(freight 포함)
     if(typeof buildFreightTable === 'function') buildFreightTable();
     const n = ((((_latestDataForIndicators||{}).freight)||{}).items||[]).length;
-    if(btn && typeof _refreshFeedback === 'function') _refreshFeedback(btn, n ? 'success' : 'warn', n ? `${n}건` : '수집중');
+    if(btn && typeof _refreshFeedback === 'function') _refreshFeedback(btn, n ? 'success' : 'warn', n ? `${n}건` : '수집 중');
   } catch(e) {
     if(btn && typeof _refreshFeedback === 'function') _refreshFeedback(btn, 'error', '실패');
   }
@@ -6375,7 +6375,7 @@ function ensoMacroHTML(phaseKey, live) {
     </div>`;
   } else {
     gauge = `<div style="margin:2px 0 14px;font-size:var(--font-size-sm);color:var(--c-txt-muted);background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-sm);padding:7px 10px;line-height:1.6;">
-      ℹ️ 가정 시나리오. 현재 실측 국면은 <b style="color:var(--c-txt-dim);">${ensoPhaseLabel(imp.activePhase)}</b> 입니다. 이 탭은 <b style="color:var(--c-txt-dim);">${ensoPhaseLabel(phaseKey)}</b> 국면의 전형 패턴을 보여줍니다.
+      ℹ️ 가정 시나리오입니다. 현재 실제 국면은 <b style="color:var(--c-txt-dim);">${ensoPhaseLabel(imp.activePhase)}</b> 입니다. 이 탭은 <b style="color:var(--c-txt-dim);">${ensoPhaseLabel(phaseKey)}</b> 국면의 전형 패턴을 보여줍니다.
     </div>`;
   }
   // 위험/기회/혼조 범례
@@ -6409,7 +6409,7 @@ function ensoMacroHTML(phaseKey, live) {
   </div>`;
   return `<div>
     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-      <span style="font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:var(--c-primary);letter-spacing:.03em;">③ 시간축 거시 파급: 신호등 매트릭스</span>
+      <span style="font-size:var(--font-size-sm);font-weight:var(--font-weight-bold);color:var(--c-primary);letter-spacing:.03em;">③ 시간축 거시 파급: 신호등 표</span>
       <span style="font-size:var(--font-size-xs);font-weight:var(--font-weight-bold);color:${conf.c};border:1px solid ${conf.c}66;border-radius:var(--r-full);padding:1px 8px;">${conf.t}</span>
     </div>
     ${gauge}${legend}
@@ -6740,7 +6740,7 @@ function buildCommodityPage() {
     });
     const validDs = datasets.filter(d => d != null);
     if(validDs.length === 0) {
-      showNoDataOverlay(canvasId, '데이터 수집중');
+      showNoDataOverlay(canvasId, '데이터 수집 중');
       return;
     }
     hideNoDataOverlay(canvasId);
@@ -6854,7 +6854,7 @@ function buildBaseMetalChart(days) {
   // (삭제) 아연·니켈 — 수집 소스가 없어 정의부 상수 가격 위에 추세+사인파 노이즈로 합성한
   // 가짜 선을 그렸다(2026-09-24 감사). 소스가 생기기 전까지 그리지 않는다(재고는 LME 표가 실측).
   if(!anyReal && !datasets.length) {
-    showNoDataOverlay('baseMetalChart', '비철금속 데이터 수집중');
+    showNoDataOverlay('baseMetalChart', '비철금속 데이터 수집 중');
     return;
   }
   hideNoDataOverlay('baseMetalChart');
@@ -7095,7 +7095,7 @@ function initMacroTopicPage(topic) {
         <h3 class="widget-title" style="margin-bottom:0;">${m.title}. 국가별 비교 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">단위: ${m.unit}</span></h3>
         <div style="display:flex;gap:4px;">
           ${periodOpts.map(o=>{ const on = macroTopicPeriod===o.key; return `<button type="button" onclick="setMacroTopicPeriod('${o.key}','${topic}',this)" class="${on?'active ':''}${CHIP_CLS}" aria-pressed="${on}"${on?' data-checked':''}>${chipLabel(o.label)}</button>`; }).join('')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="${m.id}" onclick="toggleYoY('${m.id}',this)" aria-pressed="false" title="주 국가의 전년 동기 데이터를 점선으로 오버레이"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="${m.id}" onclick="toggleYoY('${m.id}',this)" aria-pressed="false" title="기준 국가의 전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
         </div>
       </div>
       <!-- 국가 필터 (다중선택) — 원자재 차트의 필터처럼 토글 -->
@@ -7109,7 +7109,7 @@ function initMacroTopicPage(topic) {
         <button type="button" onclick="selectAllMacroTopicCountries('${topic}')" class="seed-action-button seed-action-button--variant_neutralOutline seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" style="margin-left:8px;">전체</button>
       </div>
       <div class="h-280" style="position:relative;"><canvas id="${m.id}"></canvas></div>
-      <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;text-align:right;">출처: FRED·ECOS·ECB·OECD·ONS 수집값(지표별 출처는 거시 표) · 빈 선 = 수집중</div>
+      <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;text-align:right;">출처: FRED·ECOS·ECB·OECD·ONS 수집값(지표별 출처는 거시 표) · 빈 선 = 수집 중</div>
     </div>`;
   const d0 = macroData['kr'];
   const allLabels = d0[m.labels];
@@ -7322,7 +7322,7 @@ const macroIndicators = [
   {name:'기준금리 (ECB)',cc:'🇪🇺',cat:'통화',src:'ECB (FRED)',freq:'8회/년',unit:'% (예금금리)',dataPath:'economicIndicators.eu.base_rate_eu',fmt:v=>v?.toFixed(2)+'%'},
   // 중국 (FRED 국제 시리즈)
   {name:'소비자물가지수 (CPI)',cc:'🇨🇳',cat:'물가',src:'NBS (FRED OECD)',freq:'월간',unit:'지수 (2015=100)',dataPath:'economicIndicators.cn.cpi_cn',fmt:v=>v?.toFixed(2)},
-  {name:'GDP 성장률',cc:'🇨🇳',cat:'경기',src:'OECD (분기 국민계정)',freq:'분기',unit:'% (전년 동기 대비, 실질)',dataPath:'economicIndicators.cn.gdp_yoy_cn',fmt:v=>v==null?'—':(+v).toFixed(1)+'%'},
+  {name:'GDP 성장률',cc:'🇨🇳',cat:'경기',src:'OECD (분기 국민계정)',freq:'분기',unit:'% (전년 대비, 실질)',dataPath:'economicIndicators.cn.gdp_yoy_cn',fmt:v=>v==null?'—':(+v).toFixed(1)+'%'},
   {name:'제조업 PMI·경기지수',cc:'🇨🇳',cat:'경기',src:'OECD (FRED BSCICP02CNM460S)',freq:'월간',unit:'지수',
     dataPath:'economicIndicators.cn.pmi_cn',fmt:v=>v?.toFixed(1),
     link:'http://www.stats.gov.cn/english/PressRelease/',linkLabel:'NBS 발표문'},
@@ -7439,7 +7439,7 @@ function showNoDataOverlay(canvasId, msg) {
     parent.style.position = 'relative';
     parent.appendChild(overlay);
   }
-  overlay.innerHTML = `<div style="font-size:var(--font-size-2xl);opacity:0.5;"></div><div style="font-weight:var(--font-weight-semibold);">데이터 추가 필요</div><div style="font-size:var(--font-size-sm);opacity:0.7;max-width:280px;line-height:1.5;">${msg || '데이터 수집중'}</div>`;
+  overlay.innerHTML = `<div style="font-size:var(--font-size-2xl);opacity:0.5;"></div><div style="font-weight:var(--font-weight-semibold);">데이터 추가 필요</div><div style="font-size:var(--font-size-sm);opacity:0.7;max-width:280px;line-height:1.5;">${msg || '데이터 수집 중'}</div>`;
   overlay.style.display = 'flex';
 }
 function hideNoDataOverlay(canvasId) {
@@ -7808,7 +7808,7 @@ function initMacroPage(t){
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
           <h3 class="widget-title" style="margin-bottom:0;">GDP 성장률 (전년 대비, %)</h3>
           ${unitButtons('gdp')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="gdpMacro" onclick="toggleYoY('gdpMacro',this)" aria-pressed="false" title="전년 동기 데이터를 점선으로 오버레이"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="gdpMacro" onclick="toggleYoY('gdpMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
           ${infoBlock(meta.gdpSrc,meta.gdpNext)}
         </div>
         <div class="h-260" style="position:relative;"><canvas id="gdpMacro" role="img" aria-label="GDP 차트">GDP</canvas></div>
@@ -7817,7 +7817,7 @@ function initMacroPage(t){
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
           <h3 class="widget-title" style="margin-bottom:0;">소비자물가 (CPI, 전년 대비 %)</h3>
           ${unitButtons('cpi')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="cpiMacro" onclick="toggleYoY('cpiMacro',this)" aria-pressed="false" title="전년 동기 데이터를 점선으로 오버레이"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="cpiMacro" onclick="toggleYoY('cpiMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
           ${infoBlock(meta.cpiSrc,meta.cpiNext)}
         </div>
         <div class="h-260" style="position:relative;"><canvas id="cpiMacro" role="img" aria-label="CPI 차트">CPI</canvas></div>
@@ -7828,7 +7828,7 @@ function initMacroPage(t){
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
           <h3 class="widget-title" style="margin-bottom:0;">실업률 (%)</h3>
           ${unitButtons('unemp')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="unempMacro" onclick="toggleYoY('unempMacro',this)" aria-pressed="false" title="전년 동기 데이터를 점선으로 오버레이"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="unempMacro" onclick="toggleYoY('unempMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
           ${infoBlock(meta.unempSrc,meta.unempNext)}
         </div>
         <div class="h-260" style="position:relative;"><canvas id="unempMacro" role="img" aria-label="실업률 차트">실업률</canvas></div>
@@ -7837,7 +7837,7 @@ function initMacroPage(t){
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
           <h3 class="widget-title" style="margin-bottom:0;">수출 (억 달러)</h3>
           ${unitButtons('trade')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="tradeMacro" onclick="toggleYoY('tradeMacro',this)" aria-pressed="false" title="전년 동기 데이터를 점선으로 오버레이"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
+          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="tradeMacro" onclick="toggleYoY('tradeMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
           ${infoBlock(meta.tradeSrc,meta.tradeNext)}
         </div>
         <div class="h-260" style="position:relative;"><canvas id="tradeMacro" role="img" aria-label="수출 차트">수출</canvas></div>
@@ -8316,7 +8316,7 @@ async function refreshCalFloatingPopup(btn) {
     }
     // 백그라운드: 캘린더 그리드도 다시 그려서 다른 이벤트들의 actual 도 반영
     try { if(typeof buildCalendar === 'function') buildCalendar(); } catch(_){}
-    _refreshFeedback(btn, ok ? 'success' : 'warn', ok ? '갱신' : '캐시 사용');
+    _refreshFeedback(btn, ok ? 'success' : 'warn', ok ? '갱신' : '저장값 사용');
   } catch(e) {
     console.warn('[calFloating] refresh 오류:', e);
     _refreshFeedback(btn, 'error', '실패');
@@ -8354,7 +8354,7 @@ async function refreshCalEventDetail(btn) {
       }
       if(typeof _renderCalDetailChart === 'function') _renderCalDetailChart();
     } catch(e) { console.warn('[calEventDetail] render 오류:', e); }
-    _refreshFeedback(btn, ok ? 'success' : 'warn', ok ? '상세 갱신' : '캐시 사용');
+    _refreshFeedback(btn, ok ? 'success' : 'warn', ok ? '상세 갱신' : '저장값 사용');
   } catch(e) {
     console.warn('[calEventDetail] refresh 오류:', e);
     _refreshFeedback(btn, 'error', '실패');
@@ -8794,7 +8794,7 @@ function buildCalendar(){
     if(period === '다음 달') {
       _calGridYear = now.getFullYear() + (month===12 ? 1 : 0);
       _calGridMonth = nextM;
-    } else if(period === '지난 달') {
+    } else if(period === '지난달') {
       _calGridYear = now.getFullYear() - (month===1 ? 1 : 0);
       _calGridMonth = prevM;
     } else {
@@ -8806,7 +8806,7 @@ function buildCalendar(){
   const filtered = calEvents.filter(e => {
     const evMonth = parseInt(e.dt.slice(0,2), 10);
     if(period==='이번 달' && evMonth !== month)    return false;
-    if(period==='지난 달' && evMonth !== prevM)    return false;
+    if(period==='지난달' && evMonth !== prevM)    return false;
     if(period==='다음 달' && evMonth !== nextM)    return false;
     if(period==='이번 주') {
       // ISO 8601 Calendar Week — 월요일 시작, 일요일 끝
@@ -8832,7 +8832,7 @@ function buildCalendar(){
       // 표시 중인 기간이 연말/연초를 가로지를 때 연도 보정
       let yr = now.getFullYear();
       if(period === '다음 달' && month === 12 && mo === 1) yr++;   // 12월 → 익년 1월
-      if(period === '지난 달' && month === 1  && mo === 12) yr--;  // 1월 → 전년 12월
+      if(period === '지난달' && month === 1  && mo === 12) yr--;  // 1월 → 전년 12월
       return new Date(yr, mo-1, dy, hr, mi).getTime();
     };
     return _toMs(a) - _toMs(b);
@@ -9243,7 +9243,7 @@ function importNotesJsonFile(input) {
       renderBackupPanel();
       alert(`가져오기 완료 (${arr.length}건)`);
     } catch(_) {
-      alert('파일 읽지 못함');
+      alert('파일을 읽지 못했습니다. JSON 백업 파일이 맞는지 확인하세요.');
     }
   };
   reader.readAsText(f);
@@ -9323,7 +9323,7 @@ function save(){
   // '저장된 것처럼' 보였고, 새로고침 시 수기 입력이 통째로 사라졌다(시크릿 모드/quota).
   if(!ok && !window._noteSaveWarned) {
     window._noteSaveWarned = true;
-    try { if(typeof showToast === 'function') showToast('노트 저장 실패. 브라우저 저장공간 부족 또는 시크릿 모드입니다. 「텍스트로 내보내기」로 백업해 두세요.'); } catch(_) {}
+    try { if(typeof showToast === 'function') showToast('노트를 저장하지 못했습니다. 저장 공간이 부족하거나 시크릿 모드일 수 있습니다. 「전체 JSON 백업」이나 「↓ Excel 저장」으로 따로 보관하세요.'); } catch(_) {}
   }
   // 백업 패널 갱신 (현재 페이지에 있을 때만)
   if(document.getElementById('noteBackupList')) renderBackupPanel();
@@ -9796,7 +9796,7 @@ function _renderBerkshire() {
   const bk = d.berkshire;
   if(!bk || !Array.isArray(bk.holdings) || !bk.holdings.length) {
     container.innerHTML = `<div class="widget pad-36-20" style="text-align:center;color:var(--c-txt-dim);font-size:var(--font-size-sm);line-height:1.9;">
-      버크셔 해서웨이 13F 보유 종목 데이터 수집중</div>`;
+      버크셔 해서웨이 13F 보유 종목 데이터 수집 중</div>`;
     return;
   }
   const fmtB = v => v == null ? '—' : '$' + (v / 1e9).toFixed(v >= 1e11 ? 0 : 1) + 'B';
@@ -10100,7 +10100,7 @@ const dataSourceMeta = [
     desc:'한국거래소 OpenAPI. KOSPI/KOSDAQ 지수·금·석유 일별 시세 (종목 등락은 거래소 직접 조회 자료 사용)',
     fetched:['KOSPI/KOSDAQ 지수','금(99.99 1Kg)','휘발유'] },
   { key:'pykrx',  name:'거래소 직접 조회', unit:'KRX', sourceKeys:['stockMovers','etfMovers'],
-    desc:'한국거래소 정보데이터시스템을 직접 호출. API 키 불필요. 종목·ETF Top10 의 기본 출처.',
+    desc:'한국거래소 정보데이터시스템을 직접 호출. API 키 불필요. 종목·ETF Top10의 기본 출처.',
     fetched:['KOSPI/KOSDAQ 종목 등락률 Top10','ETF 등락률 Top10','종목명/코드 매핑'] },
   { key:'stooq',  name:'Stooq',           unit:'실시간 지수', sourceKeys:[],  realtime:true,
     desc:'무료 글로벌 시세 (CORS 허용). 30분마다 자동 갱신',
@@ -10118,7 +10118,7 @@ const dataSourceMeta = [
     desc:'한국은행 경제통계시스템 (ECOS). 한국 경제지표',
     fetched:['기준금리','소비자물가지수(CPI)','생산자물가지수(PPI)','실업률','경상수지','산업생산','수출 등'] },
   { key:'kosis',  name:'KOSIS',           unit:'통계청',       sourceKeys:['retail_kr_kosis'],
-    desc:'KOSIS 국가통계포털 (kosis.kr). 통계청 공식 통계. ECOS 에 없거나 KOSIS 값과 다른 시리즈 보강용.',
+    desc:'KOSIS 국가통계포털 (kosis.kr). 통계청 공식 통계. ECOS에 없거나 KOSIS 값과 다른 시리즈 보강용.',
     fetched:['소매판매액지수 (DT_1JG2105)','서비스업동향조사','도소매업조사 (선택)'] },
   { key:'rone',   name:'R-ONE',           unit:'한국부동산원', sourceKeys:['realestate_kr'],
     desc:'한국부동산원 R-ONE OpenAPI. 부동산 가격지수',
@@ -10133,7 +10133,7 @@ const dataSourceMeta = [
     desc:'구글 뉴스 RSS. 매일 오전 9시(한국 시간)에 카테고리별 (주식·채권·외환·원자재·거시) 최신 기사 5건씩 미리 저장. 실패하면 직접 조회로 대체.',
     fetched:['주식/채권/외환/원자재 뉴스','한국GDP·미국CPI·중국/일본/유로존 경제뉴스','한국수출/한국은행 정책'] },
   { key:'kis',    name:'한국투자증권 KIS', unit:'증시 실시간', sourceKeys:[],
-    desc:'한국투자증권 KIS 개발자 API. 기본 비활성. 잦은 토큰 발급으로 인한 카카오톡 알람 차단이 목적. 거래소 자료로 KOSPI/KOSDAQ 데이터를 가져오므로 없어도 정상 동작.',
+    desc:'한국투자증권 KIS 개발자 API. 기본 비활성. 잦은 토큰 발급으로 인한 카카오톡 알림 차단이 목적. 거래소 자료로 KOSPI/KOSDAQ 데이터를 가져오므로 없어도 정상 동작.',
     fetched:['(비활성) KOSPI/KOSDAQ 지수','(비활성) 등락률 Top10','(비활성) 종목 일별 시세'] },
 ];
 
@@ -10283,17 +10283,17 @@ function showDataSourceDetail(key, btn) {
       actualStats += `<li>소매판매액지수: ${retail.value} (${retail.period})</li>`;
       actualStats += `<li style="color:var(--c-txt-dim);font-size:var(--font-size-xs);">${retail.source}</li>`;
     } else if(retail) {
-      actualStats += `<li style="color:var(--c-warn);font-size:var(--font-size-sm);">한국은행 자료(통계청X)</li>`;
+      actualStats += `<li style="color:var(--c-warn);font-size:var(--font-size-sm);">한국은행 자료(통계청 아님)</li>`;
       actualStats += `<li>소매판매액지수: ${retail.value} (${retail.period}) · ${retail.source||'ECOS'}</li>`;
     } else {
-      actualStats += `<li style="color:var(--c-down);">소매판매액지수 수집중</li>`;
+      actualStats += `<li style="color:var(--c-down);">소매판매액지수 수집 중</li>`;
       actualStats += `<li style="color:var(--c-txt-dim);font-size:var(--font-size-xs);">KOSIS_API_KEY 또는 ECOS_API_KEY 확인 필요</li>`;
     }
   } else if(key === 'rone') {
     const kr = (d.realestate||{}).kr || {};
     if(kr.apt_price_idx_kr) actualStats += `<li>전국 아파트 매매: ${kr.apt_price_idx_kr.value} (${kr.apt_price_idx_kr.period})</li>`;
     if(kr.jns_price_idx_kr) actualStats += `<li>전국 아파트 전세: ${kr.jns_price_idx_kr.value} (${kr.jns_price_idx_kr.period})</li>`;
-    if(!actualStats) actualStats = '<li style="color:var(--c-down);">데이터 갱신 실패. R-ONE 인증키 확인해주세요</li>';
+    if(!actualStats) actualStats = '<li style="color:var(--c-down);">데이터 갱신 실패. R-ONE 인증키 확인해 주세요</li>';
   } else if(key === 'molit') {
     const kr = (d.realestate||{}).kr || {};
     if(kr.trade_count_kr) {
@@ -10326,11 +10326,11 @@ function showDataSourceDetail(key, btn) {
     actualStats += `<li>종목 데이터 출처: ${src}</li>`;
     actualStats += `<li>주식 상승/하락 Top10: ${mv.kospiGainers?.length||0}/${mv.kospiLosers?.length||0}건</li>`;
     if(src.includes('KIS')) {
-      actualStats += `<li style="color:var(--c-up);">한국투자증권 KIS OpenAPI 활성. 카카오톡 알람 받음</li>`;
+      actualStats += `<li style="color:var(--c-up);">한국투자증권 KIS OpenAPI 활성. 카카오톡 알림 받음</li>`;
     } else if(kisOn) {
-      actualStats += `<li style="color:var(--c-warn);">다른 자료 대체(한투증권X)</li>`;
+      actualStats += `<li style="color:var(--c-warn);">다른 자료 대체(한투증권 아님)</li>`;
     } else {
-      actualStats += `<li style="color:var(--c-up);font-size:var(--font-size-sm);">KIS 비활성(기본값). 카카오톡 알람 차단 상태</li>`;
+      actualStats += `<li style="color:var(--c-up);font-size:var(--font-size-sm);">KIS 비활성(기본값). 카카오톡 알림 차단 상태</li>`;
     }
   } else if(key === 'pykrx') {
     const diag = d.diagnostics || {};
@@ -10443,7 +10443,7 @@ let _rate429CooldownUntil = 0;
 async function fetchWithRetry(url, { timeoutMs = 8000, retries = 2, init = {} } = {}) {
   let lastErr;
   for(let i = 0; i <= retries; i++) {
-    if(Date.now() < _rate429CooldownUntil) throw new Error('요청 과다로 일시 중지. 1분 뒤 다시 시도해주세요');
+    if(Date.now() < _rate429CooldownUntil) throw new Error('요청 과다로 일시 중지. 1분 뒤 다시 시도해 주세요');
     try {
       const r = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
       if(r.status === 429) { _rate429CooldownUntil = Date.now() + 30000; throw new Error('HTTP 429'); }
@@ -10814,7 +10814,7 @@ async function refreshMoversFromClient(showStatus=false) {
       _clientMoverLastError = null;
       return true;
     }
-    _clientMoverLastError = '데이터 갱신 실패. 잠시 뒤 새로고침 해주세요';
+    _clientMoverLastError = '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요';
   } catch(e) {
     console.warn('[NaverMovers] 클라이언트 페치 실패:', e);
     _clientMoverLastError = String(e?.message || e || 'unknown');
@@ -10891,7 +10891,7 @@ function _renderReHistChartMacro() {
   destroyChart('reHistChart');
   if(typeof _setReHistEmpty==='function') _setReHistEmpty('');
   if(!dataPath) {
-    if(noteEl) noteEl.innerHTML = `데이터 수집중${opts.link?'. 외부 보고서를 참고해주세요':''}`;
+    if(noteEl) noteEl.innerHTML = `데이터 수집 중${opts.link?'. 외부 보고서를 참고해주세요':''}`;
     return;
   }
   const d = _latestDataForIndicators || {};
@@ -10906,7 +10906,7 @@ function _renderReHistChartMacro() {
     values = [node.value];
     dataSource = (node.source || dataSource) + ' (단일 시점. 시계열 추가 시 자동 확장)';
   } else {
-    if(noteEl) noteEl.innerHTML = `${dataSource}: 데이터 수집중. ${opts.link?'외부 링크에서 최신 데이터 확인 가능.':''}`;
+    if(noteEl) noteEl.innerHTML = `${dataSource}: 데이터 수집 중. ${opts.link?'외부 링크에서 최신 데이터 확인 가능.':''}`;
     return;
   }
   // 기간/단위 리샘플링
@@ -11193,7 +11193,7 @@ function _renderReHistChart() {
   //    날짜에 얹어 그렸다(값도 날짜도 지어낸 것). 실데이터가 없으면 아래 「데이터 없음」으로 끝낸다(값을 지어내지 않는다).
   const ctx = document.getElementById('reHistChart');
   if(!ctx || !values.length) {
-    if(noteEl) noteEl.textContent = '시계열 데이터 없음';
+    if(noteEl) noteEl.textContent = '기간별 데이터 없음';
     return;
   }
   // 기간/단위 적용
@@ -11683,17 +11683,17 @@ async function fetchSentimentClient() {
   }
   if(!out.vix) {  // 캐시 fallback
     const c = _loadSentimentCache('vix');
-    if(c) out.vix = { ...c, source: (c.source||'cached') + ' (캐시)' };
+    if(c) out.vix = { ...c, source: (c.source||'cached') + ' (저장값)' };
   }
   // 4) localStorage 캐시 fallback — 모든 프록시 실패 시 직전 실 데이터 표시
   //    (캐시는 _saveSentimentCache 가 합리적 범위 검증 후 저장한 것만 반환)
   if(!out.vkospi) {
     const c = _loadSentimentCache('vkospi');
-    if(c) out.vkospi = { ...c, source: (c.source||'cached') + ' (캐시)' };
+    if(c) out.vkospi = { ...c, source: (c.source||'cached') + ' (저장값)' };
   }
   if(!out.move) {
     const c = _loadSentimentCache('move');
-    if(c) out.move = { ...c, source: (c.source||'cached') + ' (캐시)' };
+    if(c) out.move = { ...c, source: (c.source||'cached') + ' (저장값)' };
   }
   // 5) CNN Fear & Greed Index — 공식 production.dataviz.cnn.io API
   //    (구 https://production.dataviz.cnn.io/index/fearandgreed/graphdata)
@@ -11840,7 +11840,7 @@ const SENTIMENT_GUIDES = {
     dataPath: 'economicIndicators.us.vix',
     color: '#f5a623',
     guide: `
-      <strong style="color:var(--c-warn);">VIX 란?</strong><br>
+      <strong style="color:var(--c-warn);">VIX란?</strong><br>
       S&P500 옵션의 향후 30일간 내재변동성을 지수화한 것으로, 시장의 <strong>"공포 지수"</strong>로 불립니다.<br><br>
       <strong>해석 기준 (역사적 평균 ~19):</strong>
       <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -11861,7 +11861,7 @@ const SENTIMENT_GUIDES = {
     dataPath: 'sentiment.vkospi',
     color: '#f5a623',
     guide: `
-      <strong style="color:var(--c-warn);">KSVKOSPI (V-KOSPI 200) 란?</strong><br>
+      <strong style="color:var(--c-warn);">KSVKOSPI (V-KOSPI 200)란?</strong><br>
       한국거래소(KRX) 가 정식 발표하는 KOSPI 200 옵션의 30일 내재변동성. 한국 시장의 <strong>변동성/공포 지수</strong>로, VIX의 한국판입니다. 네이버에서 보는 finance.naver.com/sise/sise_index.naver?code=KSVKOSPI 과 동일.<br><br>
       <strong>해석 기준 (역사적 평균 ~17):</strong>
       <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -11875,13 +11875,13 @@ const SENTIMENT_GUIDES = {
     `,
   },
   move: {
-    title: 'MOVE Index (미국채 옵션 변동성)',
+    title: 'MOVE Index (미국 국채 옵션 변동성)',
     unit: '지수',
     source: 'ICE BofA / Yahoo Finance',
     dataPath: 'sentiment.move',
     color: '#b6c4ff',
     guide: `
-      <strong style="color:var(--c-primary);">MOVE Index 란?</strong><br>
+      <strong style="color:var(--c-primary);">MOVE Index란?</strong><br>
       미국 국채 옵션의 내재변동성. 채권시장의 <strong>"VIX"</strong>로, 금리 변동성과 통화정책 불확실성을 측정합니다.<br><br>
       <strong>해석 기준 (역사적 평균 ~80):</strong>
       <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -11901,7 +11901,7 @@ const SENTIMENT_GUIDES = {
     dataPath: 'economicIndicators.us.hy_spread',
     color: window.CDN,
     guide: `
-      <strong style="color:var(--c-down);">HY Spread 란?</strong><br>
+      <strong style="color:var(--c-down);">HY Spread란?</strong><br>
       미국 하이일드(투기등급) 회사채 수익률과 동일 만기 국채 수익률의 차이. 신용시장의 <strong>위험 프리미엄</strong>을 측정합니다.<br><br>
       <strong>해석 기준 (역사적 평균 ~5%p):</strong>
       <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -11921,7 +11921,7 @@ const SENTIMENT_GUIDES = {
     dataPath: 'sentiment.fear_greed',
     color: window.CUP,
     guide: `
-      <strong style="color:var(--c-up);">Fear &amp; Greed Index 란?</strong><br>
+      <strong style="color:var(--c-up);">Fear &amp; Greed Index란?</strong><br>
       CNN Money 가 7가지 시장 지표(주가 모멘텀·강도·폭·풋콜비율·정크본드 수요·시장 변동성·안전자산 수요)를 종합한 <strong>시장 심리 지표</strong>. 0~100 점수로 표현됩니다.<br><br>
       <strong>해석 기준:</strong>
       <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -11941,7 +11941,7 @@ const SENTIMENT_GUIDES = {
 // ============================
 const MACRO_GUIDES = {
   // ──────── 거시경제 ────────
-  cpi: `<strong style="color:var(--c-down);">CPI (소비자물가지수) 란?</strong><br>
+  cpi: `<strong style="color:var(--c-down);">CPI (소비자물가지수)란?</strong><br>
     가계가 소비하는 상품·서비스 가격의 변동을 측정. 인플레이션의 핵심 지표.<br><br>
     <strong>해석 기준 (전년 대비, 한국은행·연준 목표 2%):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -11953,8 +11953,8 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> Fed/한은 통화정책 결정의 1순위 지표. 근원 CPI(에너지/식품 제외)와 함께 봐야 정확.`,
 
-  gdp: `<strong style="color:var(--c-up);">GDP 성장률 이란?</strong><br>
-    국내총생산의 전년동기 또는 전기 대비 변화율. 경제 활동의 규모를 측정.<br><br>
+  gdp: `<strong style="color:var(--c-up);">GDP 성장률이란?</strong><br>
+    국내총생산의 전년 대비 또는 전기 대비 변화율. 경제 활동의 규모를 측정.<br><br>
     <strong>해석 기준 (전년 대비):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
       <li><span style="color:var(--ind-neg);">● -2% 이하</span>: 심각한 경기침체 (recession)</li>
@@ -11965,7 +11965,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 분기별 발표. 한국 잠재성장률 ~2.0%, 그 이하면 경기 둔화 신호.`,
 
-  unemployment: `<strong style="color:var(--c-warn);">실업률 이란?</strong><br>
+  unemployment: `<strong style="color:var(--c-warn);">실업률이란?</strong><br>
     경제활동인구 중 실업자 비율. 노동시장 건강성과 경기 사이클을 반영.<br><br>
     <strong>해석 기준 (한국 자연실업률 ~3%, 미국 ~4.5%):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -11977,7 +11977,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> Sahm Rule. 실업률 3M평균이 12개월 최저치 대비 +0.5%p 이상 상승 시 침체 신호.`,
 
-  base_rate: `<strong style="color:var(--c-primary);">기준금리 (정책금리) 란?</strong><br>
+  base_rate: `<strong style="color:var(--c-primary);">기준금리 (정책금리)란?</strong><br>
     중앙은행이 시중은행에 적용하는 금리. 통화정책의 핵심 도구.<br><br>
     <strong>해석 기준 (중립금리: 한국 ~2.5%, 미국 ~3%):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -11989,7 +11989,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 채권시장, 환율, 부동산, 주식 전반에 영향. 금리 인상기 = 채권가격 하락 / 인하기 = 채권가격 상승.`,
 
-  hpi: `<strong style="color:var(--c-up);">주택가격지수 (HPI) 란?</strong><br>
+  hpi: `<strong style="color:var(--c-up);">주택가격지수 (HPI)란?</strong><br>
     주택 매매가격의 시계열 변화. 한국 R-ONE은 2021.6=100 기준, 미국 Case-Shiller는 1990=100 기준.<br><br>
     <strong>해석:</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12000,7 +12000,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 주담대 금리, 가계부채, 인구 변화와 함께 종합 판단. 한국 2022년 정점 후 -10% 조정 → 2024년 회복.`,
 
-  mortgage_rate: `<strong style="color:var(--c-down);">모기지 / 주담대 금리 이란?</strong><br>
+  mortgage_rate: `<strong style="color:var(--c-down);">모기지 / 주담대 금리란?</strong><br>
     주택구입자금 대출의 평균 금리. 한국 신규 주담대, 미국 30년 고정 모기지가 대표.<br><br>
     <strong>해석 기준:</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12013,7 +12013,7 @@ const MACRO_GUIDES = {
 
   vix: SENTIMENT_GUIDES.vix.guide,
 
-  trade_count: `<strong style="color:var(--c-up);">주택 거래량 (매매) 란?</strong><br>
+  trade_count: `<strong style="color:var(--c-up);">주택 거래량 (매매)란?</strong><br>
     월간 신고된 부동산 매매계약 건수. 시장 활성도와 수요·공급 균형을 판단하는 1차 지표.<br><br>
     <strong>해석 기준 (한국 전국 월간):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12025,7 +12025,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 가격지수에 약 3개월 선행. 거래량 ↓ + 가격 ↓ = 침체 진입, 거래량 ↑ + 가격 보합 = 회복 신호. 자료: 국토교통부 실거래가공개시스템.`,
 
-  permit: `<strong style="color:var(--c-warn);">주택 인허가 (Permits) 란?</strong><br>
+  permit: `<strong style="color:var(--c-warn);">주택 인허가 (Permits)란?</strong><br>
     정부가 발급한 신규 주택 건설 허가 건수. 향후 1~3년 후 공급량을 예측하는 선행지표.<br><br>
     <strong>해석 기준 (한국 연간):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12036,7 +12036,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 미분양과 함께 보면 정확. 인허가 ↓ + 미분양 ↑ = 단기 공급과잉, 인허가 ↓ + 미분양 ↓ = 향후 가격 상승 압력. 자료: 국토교통부.`,
 
-  start: `<strong style="color:var(--c-primary);">주택 착공 (Starts) 란?</strong><br>
+  start: `<strong style="color:var(--c-primary);">주택 착공 (Starts)란?</strong><br>
     실제 공사가 시작된 신규 주택의 건설 호수. 인허가보다 더 확실한 공급 선행지표 (1~2년 후 입주).<br><br>
     <strong>해석 기준 (한국 연간):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12047,7 +12047,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 미국은 'Housing Starts' (FRED: HOUST) 로 발표. 인허가 → 착공 → 준공 (입주) 순으로 약 12~18개월 시차. 자료: 국토교통부.`,
 
-  current_account: `<strong style="color:var(--c-up);">경상수지 란?</strong><br>
+  current_account: `<strong style="color:var(--c-up);">경상수지란?</strong><br>
     국가의 대외 거래 결과. 상품·서비스 수출입 + 본원·이전소득 합산. 흑자/적자가 환율·외환보유고 결정 요인.<br><br>
     <strong>해석 기준 (한국 월간, 억 달러):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12059,7 +12059,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 흑자 지속 = 원화 강세 압력, 적자 지속 = 원화 약세 압력. 한국은 12개월 누적 600~700억 달러 흑자가 정상. 자료: 한국은행 ECOS.`,
 
-  exports: `<strong style="color:var(--ind-pos);">수출 (월간 무역수지) 란?</strong><br>
+  exports: `<strong style="color:var(--ind-pos);">수출 (월간 무역수지)란?</strong><br>
     당월 상품 수출 총액. 한국 경제는 GDP의 ~40% 가 수출 → 핵심 경기 지표.<br><br>
     <strong>해석 기준 (한국 월간, 억 달러):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12071,7 +12071,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 반도체 비중 약 20~25%. 전년 대비 (전년 대비) 와 함께 보면 추세 판단. 무역수지 (수출-수입) 흑자 = 원화 강세 요인. 자료: 산업통상자원부 / 관세청.`,
 
-  ip: `<strong style="color:var(--c-warn);">산업생산지수 (IP) 란?</strong><br>
+  ip: `<strong style="color:var(--c-warn);">산업생산지수 (IP)란?</strong><br>
     광공업(제조업+광업) 생산활동 수준. 2020 = 100 기준. 경기변동의 동행지표.<br><br>
     <strong>해석 기준 (전년 대비):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12083,7 +12083,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 제조업 PMI, 수출, GDP 와 동조. 한국은 제조업 비중 ~27% (선진국 평균 15% 대비 高). 자료: 통계청 / 한국은행 ECOS.`,
 
-  retail: `<strong style="color:var(--c-up);">소매판매액지수 란?</strong><br>
+  retail: `<strong style="color:var(--c-up);">소매판매액지수란?</strong><br>
     소매업체의 매출액 변동. 가계 소비 지출 = GDP의 ~50%. 내수 경기 핵심 지표.<br><br>
     <strong>해석 기준 (전년 대비):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12095,7 +12095,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 고용·임금·심리지표와 연동. 명목 지수와 실질 지수 (인플레 제외)를 함께 봐야 정확. 자료: 통계청 / 한국은행 ECOS.`,
 
-  pir: `<strong style="color:var(--c-down);">PIR (Price-to-Income Ratio) 이란?</strong><br>
+  pir: `<strong style="color:var(--c-down);">PIR (Price-to-Income Ratio)란?</strong><br>
     중위 주택가격 ÷ 가구 중위소득. 가구 평균소득으로 주택을 사는데 몇 년 걸리는지의 배수.<br><br>
     <strong>해석 기준 (서울 기준):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12107,7 +12107,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 한국 전국 평균 ~10배, 서울 ~19배 → 서울 양극화 심화. 자료: KB부동산 / 통계청 가계금융복지.`,
 
-  household_debt: `<strong style="color:var(--c-down);">가계신용 (가계부채) 란?</strong><br>
+  household_debt: `<strong style="color:var(--c-down);">가계신용 (가계부채)란?</strong><br>
     가계가 진 모든 빚. 은행·비은행 대출 + 신용카드 미결제 잔액. GDP 대비 비율로 평가.<br><br>
     <strong>해석 기준 (GDP 대비):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12118,7 +12118,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 한국은 부동산 담보대출이 ~60%. 금리 인상 시 가계의 이자부담 ↑ → 소비 위축. 자료: 한국은행 ECOS.`,
 
-  pmi: `<strong style="color:var(--c-primary);">제조업 PMI 란?</strong><br>
+  pmi: `<strong style="color:var(--c-primary);">제조업 PMI란?</strong><br>
     구매관리자지수. 신규수주·생산·고용·재고·납기 5개 항목 가중평균. 50 기준.<br><br>
     <strong>해석 기준 (S&P Global / ISM):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12130,7 +12130,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 50 기준선 돌파/하향이 추세 전환 시그널. 매월 1일 첫 영업일 발표 (가장 빠른 경기지표). 자료: S&P Global / ISM.`,
 
-  m2: `<strong style="color:var(--c-primary);">M2 통화량 이란?</strong><br>
+  m2: `<strong style="color:var(--c-primary);">M2 통화량이란?</strong><br>
     M1 (현금+요구불예금) + 저축성예금 + MMF + 단기금융상품. 시중 유동성의 폭넓은 측정치.<br><br>
     <strong>해석 (전년 대비):</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12141,7 +12141,7 @@ const MACRO_GUIDES = {
     </ul>
     <strong style="color:var(--c-primary);">활용:</strong> 인플레이션 선행지표. M2 ↑ → 12~18개월 후 인플레 ↑. Fed/한은의 양적완화·긴축 효과를 가시화. 자료: Fed (FRED: M2SL) / 한국은행 ECOS.`,
 
-  dxy: `<strong style="color:var(--c-up);">달러 인덱스 (DXY) 란?</strong><br>
+  dxy: `<strong style="color:var(--c-up);">달러 인덱스 (DXY)란?</strong><br>
     미 달러 vs 6개 주요통화 (유로 57.6%, 엔 13.6%, 파운드 11.9%, CAD/SEK/CHF) 의 가중 환율. 글로벌 달러 강세 측정.<br><br>
     <strong>해석 기준:</strong>
     <ul style="margin:4px 0 4px 16px;padding:0;line-height:1.8;">
@@ -12268,7 +12268,7 @@ function _renderReHistChartSentiment(guide) {
       const isSentimentClientKey = ['vkospi','move','fear_greed'].some(k => (guide.dataPath||'').endsWith(k));
       if(isVkospi && node?.value != null && (!_isValidVkospi(node.value) || !_vkospiXvalid)) {
         const _xMsg = !_isValidVkospi(node.value) ? `합리적 범위 벗어남(${node.value})`
-          : `VIX(${_vkospiVix.toFixed(1)}) 대비 비율 이상(${(node.value/_vkospiVix).toFixed(2)}x. 스크래핑 오염 의심)`;
+          : `VIX(${_vkospiVix.toFixed(1)}) 대비 비율 이상(${(node.value/_vkospiVix).toFixed(2)}배, 수집 오류 의심)`;
         noteEl.innerHTML = `<span style="color:var(--c-down,var(--c-error));">VKOSPI ${_xMsg}</span>: 다음 갱신에서 자동 보정`;
       } else if(valIsValid) {
         noteEl.innerHTML = `<span style="color:var(--c-primary);">⟳ 시계열 데이터 수집 중…</span> &nbsp; <span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">현재값: ${node.value} (${guide.source})</span>`;
@@ -12278,19 +12278,19 @@ function _renderReHistChartSentiment(guide) {
         }
       } else if(isSentimentClientKey) {
         // 합성 fallback 제거 이후: 페치 모두 실패 시 명확한 안내
-        noteEl.innerHTML = `<span style="color:var(--c-down,var(--c-error));">데이터 갱신 실패. 잠시 뒤 새로고침 해주세요</span> <a href="javascript:void(0)" onclick="(function(){var b=event.target;b.textContent='⟳ 불러오는 중…';fetchSentimentClient().then(applySentimentClient).then(function(){b.textContent='✓ 갱신 시도 완료';}).catch(function(){b.textContent='✗ 실패';});})()" style="color:var(--c-primary);text-decoration:underline;">다시 시도</a>`;
+        noteEl.innerHTML = `<span style="color:var(--c-down,var(--c-error));">데이터 갱신 실패. 잠시 뒤 새로고침해 주세요</span> <a href="javascript:void(0)" onclick="(function(){var b=event.target;b.textContent='⟳ 불러오는 중…';fetchSentimentClient().then(applySentimentClient).then(function(){b.textContent='✓ 갱신 시도 완료';}).catch(function(){b.textContent='✗ 실패';});})()" style="color:var(--c-primary);text-decoration:underline;">다시 시도</a>`;
         // 자동으로 1회 재시도
         if(typeof fetchSentimentClient === 'function') {
           fetchSentimentClient().then(applySentimentClient).catch(()=>{});
         }
       } else {
-        noteEl.textContent = '시계열 데이터 없음. 데이터 갱신 시 자동 표시됩니다.';
+        noteEl.textContent = '기간별 데이터가 아직 없습니다. 데이터가 모이면 자동으로 표시됩니다.';
       }
     }
     // 빈 차트 영역에 안내문을 가운데 표시 (큰 흰 여백 대신) — note 내용을 그대로 노출
     _setReHistEmpty(
       `<div style="font-size:var(--font-size-2xl);opacity:.5;margin-bottom:6px;"></div>` +
-      `<div style="max-width:340px;">${(noteEl && noteEl.innerHTML) || '시계열 데이터 없음'}</div>`
+      `<div style="max-width:340px;">${(noteEl && noteEl.innerHTML) || '기간별 데이터 없음'}</div>`
     );
     return;
   }
@@ -13175,7 +13175,7 @@ function applyRealData(d) {
   // 매매·전세 둘 다 R-ONE 이 1차 소스 (실패 시 ECOS 폴백). 라벨 일관성 유지.
   const reDiag = (d.diagnostics || {}).realestate_kr || {};
   const reMissingHint = (reDiag.rone_tried && !reDiag.rone_ok && !reDiag.ecos_ok && !reDiag.fred_ok)
-    ? '데이터 갱신 대기 중 (자동 재시도)'
+    ? '데이터 갱신 대기 중 (자동 다시 시도)'
     : (reDiag.rone_tried ? '데이터 갱신 대기 중' : '데이터 준비 중');
   // KPI 카드는 '변동률(전기比 %)' 을 헤드라인으로 표시 (사용자가 부동산원/R-ONE 사이트에서
   // 보는 값). 소스가 '지수' 시리즈(FRED BIS·R-ONE 지수)면 chg(%) 를 헤드라인으로 쓰고 지수
@@ -13493,7 +13493,7 @@ function renderDataFreshness() {
     dt.toLocaleString('ko-KR', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}) +
     ' 수집' + ageTxt + _sessionBasisHtml() + _tossChipHtml() + _healthChipHtml();
   const host = document.getElementById('dataSourceInfo');
-  if(host) host.title = ageH > 26 ? '데이터 수집 파이프라인이 멈춰 있을 수 있습니다. 설정 > 시스템 진단 확인' : '';
+  if(host) host.title = ageH > 26 ? '데이터 수집이 멈춰 있을 수 있습니다. 설정 > 시스템 진단을 확인하세요.' : '';
   try { applyWidgetFreshChips(); } catch(_) {}   // Phase 3 — 위젯 타이틀 옆 신선도 칩
 }
 
@@ -13514,7 +13514,7 @@ function _tossChipHtml() {
   const src = (t.supplied && t.supplied.length)
     ? ' · 토스 제공: ' + t.supplied.join(', ') : ' · 전 항목 다른 자료 대체';
   const tip = label + ': ' + age + (t.reason ? ' · ' + t.reason : '') + src +
-              '. 클릭하면 시스템 진단';
+              '. 누르면 시스템 진단';
   return ' <button type="button" class="health-chip btn-plain btn-inline"' +
     ' onclick="showPage(\'settings\');setTimeout(runDiagnostics,300);"' +
     ` title="${tip.replace(/"/g, '&quot;')}"` +
@@ -13542,7 +13542,7 @@ function _healthChipHtml() {
                  s.missing ? '누락 ' + s.missing : '',
                  suspect ? '검증 필요 ' + suspect : ''].filter(Boolean).join(' · ');
   return ' <button type="button" class="health-chip btn-plain btn-inline" onclick="showPage(\'settings\');setTimeout(runDiagnostics,300);"' +
-    ` title="정상 ${s.ok} · 보존 ${s.preserved} · 지연 ${s.stale} · 실패 ${s.failed} · 누락 ${s.missing || 0} · 검증 필요 ${suspect}. 클릭하면 시스템 진단"` +
+    ` title="정상 ${s.ok} · 보존 ${s.preserved} · 지연 ${s.stale} · 실패 ${s.failed} · 누락 ${s.missing || 0} · 검증 필요 ${suspect}. 누르면 시스템 진단"` +
     ` style="color:${col};border:1px solid ${col};border-radius:var(--r-xs);padding:0 6px;margin-left:6px;cursor:pointer;font-size:var(--font-size-xs);">` +
     `${label}</button>`;
 }
@@ -13806,7 +13806,7 @@ async function _checkWorkerPipelineHealth() {
     if (lf && lf.t && (Date.now() - lf.t) < 24 * 3600 * 1000) {
       let when = '';
       try { when = new Date(lf.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }); } catch (_) {}
-      sub = ' · 최근 24시간 내 알림 발송 실패 감지' + (when ? ' (마지막 ' + when + ')' : '') + '. 카카오 알림이 누락될 수 있어요.';
+      sub = ' · 최근 24시간 내 알림 발송 실패 감지' + (when ? ' (마지막 ' + when + ')' : '') + '. 카카오톡 알림이 누락될 수 있습니다.';
     }
     pipe.innerHTML = '<div class="seed-page-banner__root seed-page-banner__root--tone_warning-variant_weak halt-banner sidecar">'
       + '<div class="seed-page-banner__content"><span class="seed-page-banner__description">' + msg + sub + '</span></div>'
@@ -14587,7 +14587,7 @@ function onNpsTrendClick(evt) {
   if(npsMeasureStart === null) {
     npsMeasureStart = idx;
     const info = document.getElementById('npsMeasureInfo');
-    if(info) info.textContent = `시작: ${label} 선택됨. 끝 연도를 클릭하세요.`;
+    if(info) info.textContent = `시작: ${label} 선택됨. 끝 연도를 누르세요.`;
   } else {
     const endIdx = idx;
     const startIdx = Math.min(npsMeasureStart, endIdx);
@@ -14607,7 +14607,7 @@ function onNpsTrendClick(evt) {
       result.style.display = 'block';
     }
     const info = document.getElementById('npsMeasureInfo');
-    if(info) info.textContent = '시작 연도를 클릭하고, 끝 연도를 클릭하면 구간별 증감률이 표시됩니다.';
+    if(info) info.textContent = '시작 연도를 누르고 끝 연도를 다시 누르면 구간별 증감률이 표시됩니다.';
     npsMeasureStart = null;
   }
 }
@@ -14663,7 +14663,7 @@ function openNote(id) {
 function saveNote() {
   const authorEl = document.getElementById('noteAuthor');
   const author   = (authorEl ? authorEl.value : '').trim();
-  if(!author) { alert('작성자를 입력해주세요 (필수 항목)'); if(authorEl) authorEl.focus(); return; }
+  if(!author) { alert('작성자를 입력해 주세요 (필수 항목)'); if(authorEl) authorEl.focus(); return; }
   const id  = curNoteId || ('note_'+Date.now());
   const idx = notes.findIndex(n=>n.id===id);
   const sections = {};
@@ -15307,14 +15307,14 @@ async function merblogSearch(){
       (p.fullText||'').toLowerCase().includes(ql));
     if(sort==='date') hits = hits.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
     _merRawResults = hits;
-    _merSnapMeta = `저장값 ${hits.length}건 (전체기간은 '라이브' 체크). ${snap.posts?snap.posts.length:0}개 글 색인.`;
+    _merSnapMeta = `저장값 ${hits.length}건 (전체 기간은 '실시간' 체크). ${snap.posts?snap.posts.length:0}개 글 색인.`;
     merblogPopulateCats(hits);
     merblogApplyAndRender();
     return;
   }
   // 라이브(Worker) — 네이버 검색 API는 size 파라미터를 무시하고 페이지당 약 20건만 반환하므로
   // 정확한 건수를 약속하지 않고 totalCount 기준으로 안내한다.
-  status.textContent = '네이버 전체기간 검색 중…';
+  status.textContent = '네이버 전체 기간 검색 중…';
   try{
     const base = _cfProxyBase();
     if(!base) throw new Error('알림 서버 연결 안 됨');
@@ -15327,7 +15327,7 @@ async function merblogSearch(){
     merblogPopulateCats(_merRawResults);
     merblogApplyAndRender();
   }catch(e){
-    status.textContent = '라이브 검색 실패: '+e.message+' (저장값으로 다시 시도해주세요)';
+    status.textContent = '실시간 검색 실패: '+e.message+' (저장값으로 다시 시도해 주세요)';
   }
 }
 
@@ -15423,7 +15423,7 @@ async function merblogToggleFull(logNo, btn){
     const r = await fetch(`${base}/merblog?ids=${encodeURIComponent(String(logNo))}`);
     const d = await r.json();
     const hit = (d.posts||[]).find(p=>String(p.logNo)===String(logNo));
-    const txt = hit && hit.fullText ? hit.fullText : '(원문 불러오기 실패. 원글↗ 링크를 이용해주세요)';
+    const txt = hit && hit.fullText ? hit.fullText : '(원문 불러오기 실패. 원글↗ 링크를 이용해 주세요)';
     if(post) post.fullText = txt;   // 캐시(다운로드에도 반영)
     box.textContent = txt; box.style.display='block'; btn.textContent='원문 접기';
   }catch(e){
@@ -15436,7 +15436,7 @@ async function merblogEnsureFull(posts, onProgress){
   const missing = posts.filter(p=>p && !p.fullText && p.logNo);
   if(!missing.length) return;
   const base = _cfProxyBase();
-  if(!base) throw new Error('알림 서버 연결 안 됨. 원문 자동 로드 불가. 원글↗ 링크를 이용해주세요');
+  if(!base) throw new Error('알림 서버 연결 안 됨. 원문 자동 로드 불가. 원글↗ 링크를 이용해 주세요');
   for(let i=0;i<missing.length;i+=10){
     const batch = missing.slice(i,i+10);
     if(onProgress) onProgress(Math.min(i+batch.length, missing.length), missing.length);
@@ -15509,7 +15509,7 @@ function econLeadSet(pageId, html) {
   }
   if (p.innerHTML !== html) p.innerHTML = html;
 }
-var _LEAD_NODATA = '<b>자료 없음</b>. 시세 자료가 오면 이 줄이 오늘의 상태를 한 문장으로 말한다';
+var _LEAD_NODATA = '<b>자료 없음</b>. 시세 자료가 들어오면 오늘의 시장 상태를 한 문장으로 보여 줍니다.';
 function _leadEsc(s) { return (typeof escapeHtml === 'function') ? escapeHtml(String(s == null ? '' : s)) : String(s == null ? '' : s); }
 function _leadPct(v, d) { if (v == null || isNaN(+v)) return ''; var n = +v; return (n > 0 ? '▲' : n < 0 ? '▼' : '') + Math.abs(n).toFixed(d == null ? 2 : d) + '%'; }
 function _leadNum(v, d) { if (v == null || isNaN(+v)) return '—'; return (+v).toLocaleString('ko-KR', { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d }); }
@@ -15532,7 +15532,7 @@ function _leadDashboard() {
   var head = r ? '시장 리스크 <b>' + (RL[r.light] || '') + ' ' + Math.round(r.score) + '</b>' : '시장 리스크 <b>자료 없음</b>';
   var chg = function (s) { return s && s !== '—' ? ' ' + _leadEsc(s.replace(/\s+/g, '')) : ''; };
   var consSub = ''; try { consSub = _leadConsSurprise(); } catch (_) {}
-  return head + '. KOSPI <b>' + _leadEsc(kospi) + '</b>' + chg(kchg) + ', 원/달러 <b>' + _leadEsc(fx) + '</b>' + chg(fchg) + (rate && rate !== '—' ? ', 기준금리 ' + _leadEsc(rate) : '') + consSub;
+  return head + '. KOSPI <b>' + _leadEsc(kospi) + '</b>' + chg(kchg) + ', 원·달러 <b>' + _leadEsc(fx) + '</b>' + chg(fchg) + (rate && rate !== '—' ? ', 기준금리 ' + _leadEsc(rate) : '') + consSub;
 }
 
 // 주식시장 — 지수 6개의 방향 집계 + 대표 둘
@@ -15583,7 +15583,7 @@ function _leadMarket() {
     if (typeof fxPairs === 'undefined') return null;
     var p = fxPairs[(typeof fxCurrentPair !== 'undefined' ? fxCurrentPair : 0) || 0];
     if (!p || !p.cur || !(p.pct || p.pct === 0) || !_latestDataForIndicators) return null;
-    var NAME = { 'USD/KRW': '달러/원', 'EUR/KRW': '유로/원', 'JPY/KRW': '엔/원(100엔)', 'EUR/USD': '유로/달러', 'USD/JPY': '달러/엔' };
+    var NAME = { 'USD/KRW': '원·달러', 'EUR/KRW': '유로/원', 'JPY/KRW': '엔/원(100엔)', 'EUR/USD': '유로/달러', 'USD/JPY': '달러/엔' };
     var cur = parseFloat(String(p.cur).replace(/,/g, '')) * (p.displayMult || 1);
     var curTxt = cur < 10 ? cur.toFixed(4) : cur.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     var range = (typeof econRange52 === 'function') ? econRange52('history.fx.' + p.pair.replace('/', ''), p.cur) : null;
@@ -15609,7 +15609,7 @@ function _leadMarket() {
     if (!gk || !gu || !/\d/.test(gk.y10 || '') || !/\d/.test(gu.y10 || '')) return null;
     var sp = parseFloat(gu.y10) - parseFloat(gk.y10);
     var curveK = parseFloat(gk.spread);
-    return '국고채 10년 <b>' + _leadEsc(gk.y10) + '</b> · 미 국채 10년 <b>' + _leadEsc(gu.y10) + '</b>: 한미 10년 차 ' + (isFinite(sp) ? sp.toFixed(2) + '%p' : '—') +
+    return '국고채 10년 <b>' + _leadEsc(gk.y10) + '</b> · 미국 국채 10년 <b>' + _leadEsc(gu.y10) + '</b>: 한미 10년 차 ' + (isFinite(sp) ? sp.toFixed(2) + '%p' : '—') +
       (isFinite(curveK) ? ', 한국 장단기(10년−2년) ' + (curveK < 0 ? '역전 ' : '') + gk.spread + '%p' : '');
   }
   if (tab === 'commodity') {
