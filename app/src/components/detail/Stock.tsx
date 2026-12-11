@@ -297,7 +297,7 @@ export default function StockDetail({ id }: { id: string }) {
           : merEl(true)
     const up = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
     return (
-      <div className="flex flex-col">
+      <div className="flex flex-col max-pc:overflow-x-clip max-pc:[overflow-clip-margin:20px]">
         <Card top className="max-pc:pt-4">
           <header>
             <div className="flex items-start gap-2">
@@ -307,7 +307,7 @@ export default function StockDetail({ id }: { id: string }) {
               </div>
               <button type="button" onClick={() => setSheet('stock')} aria-label={`${name} 알림 설정`} title="알림 설정"
                 className="size-10 -mt-1 shrink-0 inline-flex items-center justify-center border-0 bg-transparent text-ink-1 cursor-pointer"><BellPlus size={24} aria-hidden /></button>
-              <WatchStar on={watch.has(id)} onToggle={() => watch.toggle(id)} label={name} size={24} className="-mt-1 -mr-2" />
+              <WatchStar on={watch.has(id)} onToggle={() => watch.toggle(id)} label={name} size={24} className="-mt-1 w-8! justify-end" />
             </div>
             <div className="mt-1"><NumBlock value={price} decimals={decimals} size="L" unit={kr ? '원' : undefined} /></div>
             {price != null && <p className={`m-0 mt-0.5 num text-16 font-medium leading-[22px] ${up}`}>{changeLine(chg, pct, decimals, kr ? '원' : '달러')}</p>}
