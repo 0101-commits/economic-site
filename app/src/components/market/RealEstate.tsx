@@ -122,7 +122,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
     ],
     capital: [
       cls => (
-        <Panel className={cls} title={`수도권 아파트 ${kindLabel}가격지수`} source="기간 시작 = 100" state={vw?.regions?.seriesState}>
+        <Panel className={cls} title={`수도권 아파트 ${kindLabel}가격지수`} source="첫날 = 100" state={vw?.regions?.seriesState}>
           {capLines.length ? (
             <>
               <LineChart key={kind} label={`${capLines.map(l => l.name).join('·')} 아파트 ${kindLabel}가격지수(기간 시작 100)`}
