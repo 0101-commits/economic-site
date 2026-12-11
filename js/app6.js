@@ -350,7 +350,7 @@ function pfBriefRender() {
     var one = pfMerOneLiner(mer);
     box.innerHTML = one
       ? '"' + pfEsc(one.text) + '" <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);">— ' + pfEsc(one.title) + ' · ' + one.date + ' · <a href="' + pfEsc(one.url) + '" target="_blank" rel="noopener" style="color:var(--c-primary);">원문 ↗</a></span>'
-      : '최근 글에서 한줄 코멘트를 찾지 못했습니다. <a href="?p=merblog" style="color:var(--c-primary);">글 찾기 →</a>';
+      : '최근 글에서 한 줄 코멘트를 찾지 못했습니다. <a href="?p=merblog" style="color:var(--c-primary);">글 찾기 →</a>';
   });
 }
 function _pfBriefCalendarHtml(d, agg) {
@@ -384,7 +384,7 @@ function _pfBriefChartMode(d) {
   }
   var vkScore = chg5(_pfHistTail(((d.sentiment || {}).vkospi || {}).history, 10));
   var fxScore = chg5(_pfHistTail(((d.history || {}).fx || {}).USDKRW, 10)) * 3;
-  return fxScore > vkScore ? { key: 'fx', title: '달러원 환율' } : { key: 'vk', title: 'VKOSPI' };
+  return fxScore > vkScore ? { key: 'fx', title: '원·달러 환율' } : { key: 'vk', title: 'VKOSPI' };
 }
 function _pfBriefChartRender(d, mode) {
   var cv = document.getElementById('pfBriefChartCanvas'); if (!cv || typeof Chart === 'undefined') return;
@@ -847,7 +847,7 @@ async function pfStockOpen(spec, keep) {
   _pfStockCur = spec;
   if (_pfActiveTab !== 'stock') pfShowTab('stock');
   var body = document.getElementById('pfStockBody'); if (!body) return;
-  if (!keep) body.innerHTML = '<div style="color:var(--c-txt-muted);font-size:var(--font-size-sm);padding:16px 4px;">' + pfEsc(spec.name || spec.symbol) + ' 데이터 로딩 중…</div>';
+  if (!keep) body.innerHTML = '<div style="color:var(--c-txt-muted);font-size:var(--font-size-sm);padding:16px 4px;">' + pfEsc(spec.name || spec.symbol) + ' 데이터 불러오는 중…</div>';
   var held = null;
   (pfState && pfState.items || []).forEach(function (i) { if (i.symbol === spec.symbol && i.market === spec.market) held = i; });
   // 시세 + 일봉 병렬
@@ -999,8 +999,8 @@ function _pfMcapFmt(v) {
 function _pfShFmt(v) {
   if (v == null || !isFinite(v)) return '-';
   var a = Math.abs(v), s = v < 0 ? '-' : '+';
-  if (a >= 1e8) return s + (a / 1e8).toFixed(1) + '억주';
-  if (a >= 1e4) return s + (a / 1e4).toFixed(1) + '만주';
+  if (a >= 1e8) return s + (a / 1e8).toFixed(1) + '억 주';
+  if (a >= 1e4) return s + (a / 1e4).toFixed(1) + '만 주';
   return s + Math.round(a).toLocaleString() + '주';
 }
 function _pfFlowsRender(spec, q) {
