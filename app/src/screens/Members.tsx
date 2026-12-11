@@ -122,17 +122,17 @@ export default function Members() {
                       <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); rename(m) }}>
                         <input value={name} onChange={e => setName(e.target.value)} maxLength={20} aria-label="새 이름" className={`${INPUT} flex-1 basis-40`} />
                         <button type="submit" disabled={busy} className={BTN}>바꾸기</button>
-                        <button type="button" disabled={busy} className={BTN2} onClick={() => { setStep(null); setName('') }}>그만두기</button>
+                        <button type="button" disabled={busy} className={BTN2} onClick={() => { setStep(null); setName('') }}>취소</button>
                       </form>
                     )}
                     {(s === 'rekey' || s === 'delete') && (
                       <div className="flex flex-col gap-2">
                         <p role="alert" className="m-0 text-13 text-ink-2">
-                          {s === 'rekey' ? '옛 앱키는 바로 막힙니다. 보유는 옛 앱키로 잠겨 있어, 새 앱키로 들어온 뒤 내 자산에서 옛 앱키를 한 번 넣어야 열립니다. 옛 앱키를 모르면 그 자리에서 이 기기 보유로 새로 잠글 수 있습니다.' : `${m.name}의 관심 · 알림 조건 · 보유 · 폰 알림이 모두 지워집니다.`}
+                          {s === 'rekey' ? '옛 앱키는 바로 막힙니다. 보유는 옛 앱키로 잠겨 있어, 새 앱키로 들어온 뒤 내 자산에서 옛 앱키를 한 번 넣어야 열립니다. 옛 앱키를 모르면 그 자리에서 이 기기 보유로 새로 잠글 수 있습니다.' : `${m.name}의 관심, 알림 조건, 보유, 폰 알림이 모두 지워집니다.`}
                         </p>
                         <div className="flex gap-2">
                           <button type="button" disabled={busy} className={BTN} onClick={() => (s === 'rekey' ? rekey(m) : del(m))}>{busy ? '처리 중' : s === 'rekey' ? '새 앱키 만들기' : '지우기'}</button>
-                          <button type="button" disabled={busy} className={BTN2} onClick={() => setStep(null)}>그만두기</button>
+                          <button type="button" disabled={busy} className={BTN2} onClick={() => setStep(null)}>취소</button>
                         </div>
                       </div>
                     )}
@@ -150,7 +150,7 @@ export default function Members() {
             <form className="flex flex-wrap gap-2" onSubmit={e => { e.preventDefault(); add() }}>
               <input value={name} onChange={e => setName(e.target.value)} maxLength={20} placeholder="이름(1~20자)" aria-label="새 멤버 이름" autoFocus className={`${INPUT} flex-1 basis-40`} />
               <button type="submit" disabled={busy} className={BTN}>{busy ? '만드는 중' : '앱키 발급'}</button>
-              <button type="button" disabled={busy} className={BTN2} onClick={() => { setAdding(false); setName('') }}>그만두기</button>
+              <button type="button" disabled={busy} className={BTN2} onClick={() => { setAdding(false); setName('') }}>취소</button>
             </form>
           )}
           {err?.uid === '' && <p role="alert" className="m-0 text-13 text-warn">{err.text}</p>}

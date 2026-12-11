@@ -11,15 +11,15 @@ export function adminErrText(r: { status: number; error?: string }): string {
     case 'owner_only': return '마스터만 할 수 있습니다.'
     case 'not_migrated': return '멤버 기능이 아직 준비되지 않았습니다.'
     case 'bad_name': return '이름은 1~20자로 적어 주세요.'
-    case 'bad_patch': return '바꿀 내용이 맞지 않습니다.'
+    case 'bad_patch': return '입력한 내용을 확인한 뒤 다시 시도해 주세요.'
     case 'owner_unpausable': return '마스터는 멈출 수 없습니다.'
   }
-  if (r.status === 0) return 'ecom에 닿지 못했습니다. 잠시 뒤 다시 해 보세요.'
+  if (r.status === 0) return 'ecom에 연결하지 못했습니다. 잠시 뒤 다시 시도해 보세요.'
   if (r.status === 404) return '그런 멤버가 없습니다. 목록을 다시 불러옵니다.'
-  if (r.status === 429) return '요청이 많습니다. 1분 뒤 다시 하세요.'
+  if (r.status === 429) return '요청이 많습니다. 1분 뒤 다시 시도하세요.'
   if (r.status === 401) return '앱키가 맞지 않습니다. 앱키로 다시 들어와 주세요.'
   if (r.status === 403) return '이 앱키로는 할 수 없습니다(멈춤 상태이거나 마스터가 아닙니다).'
-  return `ecom이 받지 않았습니다(${r.error ?? r.status}).`
+  return `요청을 처리하지 못했습니다(${r.error ?? r.status}).`
 }
 
 /** 마지막 접속 — 오늘이면 「오늘」, 아니면 「M/D」, 값이 없으면 「없음」. day 는 'YYYY-MM-DD'(한국 날짜), today 도 같은 모양. */

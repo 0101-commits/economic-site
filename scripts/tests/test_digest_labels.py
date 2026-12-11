@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import send_kakao_digest as K  # noqa: E402
 
 # 주간 리포트(일요일)는 build_weekly_parts 가 따로 만든다 — SLOT_BLOCKS 밖이다.
-WEEKLY = {"주간증시", "주간환율", "주간원자재", "다음주"}
+WEEKLY = {"주간증시", "주간환율", "주간원자재", "다음 주"}
 
 
 def _produced():
@@ -44,10 +44,10 @@ def test_desc_labels_are_produced():
 
 def test_desc_labels_reach_the_headline():
     """라벨이 맞아도 헤드라인에 실제로 올라가는지까지 본다."""
-    blocks = [("국내증시", "코스피 1▲1%"), ("환율", "달러-원 2▼1%"), ("심리", "공포탐욕 50")]
+    blocks = [("국내증시", "코스피 1▲1%"), ("환율", "달러-원 2▼1%"), ("심리", "공포·탐욕 지수 50")]
     desc, items = K.build_feed_parts(blocks)
     assert "코스피" in desc and "달러-원" in desc
-    assert "공포탐욕" not in desc
+    assert "공포·탐욕" not in desc
     assert len(desc.split("\n")) <= K.DESC_MAX
 
 

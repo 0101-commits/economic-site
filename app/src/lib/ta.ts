@@ -11,7 +11,7 @@ export type Cycle = 'D' | 'W' | 'M'
 export type Span = '1w' | '3m' | '1y' | '5y'
 
 export const SPANS: readonly { key: Span; label: string }[] = [
-  { key: '1w', label: '1주' }, { key: '3m', label: '3달' }, { key: '1y', label: '1년' }, { key: '5y', label: '5년' },
+  { key: '1w', label: '1주' }, { key: '3m', label: '3개월' }, { key: '1y', label: '1년' }, { key: '5y', label: '5년' },
 ]
 export const CYCLES: readonly { key: Cycle; label: string }[] = [{ key: 'D', label: '일' }, { key: 'W', label: '주' }, { key: 'M', label: '월' }]
 /** 이동평균 4선(기획 판 2 과제 8 — 5 · 20 · 60 · 120). 색은 tokens.css --c-ma5 … --c-ma120. */

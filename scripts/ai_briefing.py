@@ -251,14 +251,14 @@ def _md_dow(iso):
 def rule_based_lines(snap):
     """LLM 없이 데이터에서 직접 3줄 요약 조립 — 항상 동작하는 폴백."""
     k, s, n = snap.get("KOSPI") or {}, snap.get("S&P500") or {}, snap.get("NASDAQ") or {}
-    line1 = (f"증시 — KOSPI {_num(k.get('price'))} ({_chg(k.get('change'))}), "
+    line1 = (f"증시 — 코스피 {_num(k.get('price'))} ({_chg(k.get('change'))}), "
              f"S&P500 {_num(s.get('price'))} ({_chg(s.get('change'))}), "
              f"나스닥 {_num(n.get('price'))} ({_chg(n.get('change'))})")
 
     fxk = snap.get("USDKRW") or {}
     rate = snap.get("미국기준금리")
     vix = snap.get("VIX")
-    line2 = (f"환율·금리 — 원/달러 {_num(fxk.get('rate'))}원 ({_chg(fxk.get('change'))}), "
+    line2 = (f"환율·금리 — 원·달러 {_num(fxk.get('rate'))}원 ({_chg(fxk.get('change'))}), "
              f"미국 기준금리 {_fed_range(rate) if snap.get('미국기준금리범위') else f'{_num(rate)}%'}" + (f", VIX {_num(vix)}" if vix is not None else ""))
 
     wti, gold = snap.get("WTI") or {}, snap.get("Gold") or {}
@@ -266,7 +266,7 @@ def rule_based_lines(snap):
     parts3 = [f"원자재·심리 — WTI ${_num(wti.get('price'))} ({_chg(wti.get('change'))}), "
               f"금 ${_num(gold.get('price'))} ({_chg(gold.get('change'))})"]
     if fg_v is not None:
-        parts3.append(f"공포탐욕 {_num(fg_v, 0)}({fg_l or '—'})")
+        parts3.append(f"공포·탐욕 지수 {_num(fg_v, 0)}({fg_l or '—'})")
     if snap.get("upcoming"):
         parts3.append("주요 일정: " + ", ".join(snap["upcoming"]))
     line3 = ", ".join(parts3)
@@ -571,7 +571,7 @@ def build_sources(d, snap, now=None):
         add("지표", f"미국 기준금리 {rate_txt}", "미국기준금리")
     if _isnum(snap.get("한국기준금리")):
         gap = snap.get("한미기준금리차")
-        add("지표", f"한국 기준금리 {_num(snap['한국기준금리'])}%" + (f" · 한미 차 {_signed_pp(gap)}" if _isnum(gap) else ""),
+        add("지표", f"한국 기준금리 {_num(snap['한국기준금리'])}%" + (f" · 한미 금리차 {_signed_pp(gap)}" if _isnum(gap) else ""),
             "한국기준금리")
     if _isnum(snap.get("HY스프레드")):
         wk = snap.get("HY스프레드_전주대비")

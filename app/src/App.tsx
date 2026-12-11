@@ -100,7 +100,7 @@ function Shell() {
   // 새 화면 판(과제 9): 사이트에 다른 판이 올라 있으면 띠. 누를 때만 새로고침하고, 닫으면 그 판 동안은 다시 띄우지 않는다.
   const newBuild = useNewBuild()
   const [shut, setShut] = useState('')
-  const gearDot = failed ? '일부 자료를 받지 못했어요' : undefined
+  const gearDot = failed ? '일부 자료를 받지 못했습니다' : undefined
   const alertDot = unseen ? '안 읽은 알림 있음' : undefined
   // 오른쪽 레일(components/Rail.tsx): 980 이상 56px 줄, 1440 이상 펼치면 패널 300px 더 — 본문은 그만큼 오른쪽을 비운다(가로 넘침 0)
   const rail = useRail()
@@ -145,7 +145,7 @@ function Shell() {
       {halt && !welcome && (
         <Link to="/market?a=kr&v=halts&m=all" className="block bg-accent-soft border-b border-line no-underline pc:bg-warn/10">
           <span className="mx-auto max-w-[1366px] px-(--pad-x) pc:px-6 py-2 flex items-center gap-2 text-13 text-ink-1 pc:text-warn">
-            <Pill tone="x">매매중단</Pill><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{halt}</span><ChevronRight size={16} aria-hidden className="shrink-0 text-ink-3" />
+            <Pill tone="x">매매 중단</Pill><span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{halt}</span><ChevronRight size={16} aria-hidden className="shrink-0 text-ink-3" />
           </span>
         </Link>
       )}
@@ -164,7 +164,7 @@ function Shell() {
         <div className="bg-card border-b border-line">
           <div role="status" className="mx-auto max-w-[1366px] px-(--pad-x) pc:px-6 py-2 flex flex-wrap items-center gap-2 text-13 text-ink-1">
             <RotateCw size={16} aria-hidden className="shrink-0 text-ink-3" />
-            <span className="min-w-0 flex-1">새 화면이 나왔습니다</span>
+            <span className="min-w-0 flex-1">새 버전이 나왔습니다</span>
             <button type="button" onClick={() => location.reload()} className="h-8 px-3 rounded-btn text-13 font-bold bg-accent text-on-accent border border-accent cursor-pointer">새로고침</button>
             <button type="button" onClick={() => setShut(newBuild)} className="h-8 px-3 rounded-btn text-13 border-0 bg-ink-1/6 text-ink-2 hover:text-ink-1 cursor-pointer">닫기</button>
           </div>

@@ -49,7 +49,7 @@ test('bottomTabOf · showTopTabs: 아래 탭 5 켜짐과 폰 위 탭 바', () =>
 })
 
 test('탭 이름 · 주소: 위 7 · 아래 5, 가는 주소는 켜는 주소와 맞는다', () => {
-  assert.deepEqual(TOP_TABS.map(t => t.label), ['마켓', '관심', '국내', '해외', '지표', '뉴스', '발견'])
+  assert.deepEqual(TOP_TABS.map(t => t.label), ['시장', '관심', '국내', '해외', '지표', '뉴스', '발견'])
   assert.deepEqual(BOTTOM_TABS.map(t => t.label), ['시장', '렌즈', '알림', '내 자산', '설정'])
   for (const t of TOP_TABS) {
     const [p, q = ''] = t.to.split('?')

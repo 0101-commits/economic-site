@@ -264,7 +264,7 @@ def test_hero_button_only_for_verified_links():
     assert b and "코스피" in b["title"]
     assert b["link"]["web_url"].startswith("https://finance.naver.com")
     us = skd._hero_button(skd.card_links(data, "h20", False, now))  # us_pre → US10Y
-    assert us and "미국채" in us["title"], us
+    assert us and "미국 10년" in us["title"], us
     assert "US10YT=RR" in us["link"]["web_url"], us
     assert skd._hero_button([]) is None                             # 목록이 비면 버튼 없음
 

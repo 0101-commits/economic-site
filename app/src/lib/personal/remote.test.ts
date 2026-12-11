@@ -168,7 +168,7 @@ test('keyChangeText: 바뀜은 빈 글 · 답을 잃은 0 · -1 은 새 앱키�
   assert.equal(keyChangeText({ status: 0 }), keyChangeText({ status: -1 }))
   assert.match(keyChangeText({ status: 400, error: 'weak_new_key' }), /12자 이상/)
   assert.equal(keyChangeText({ status: 401 }), '지금 앱키가 맞지 않습니다.')
-  assert.equal(keyChangeText({ status: 502, error: 'kv_write_failed' }), 'ecom이 받지 않았습니다(kv_write_failed).')
+  assert.equal(keyChangeText({ status: 502, error: 'kv_write_failed' }), '요청을 처리하지 못했습니다(kv_write_failed).')
 })
 
 test('blankLocal: 관심 · 조건 · 시나리오가 없고 설정도 기본값일 때만 빈 기기(칸 순서 무관)', () => {
@@ -206,7 +206,7 @@ test('aiAsk: 키 해시는 본문 keyHash(Worker 가 보는 곳), 질문은 300�
     assert.equal(aiErrText(await aiAsk(hash, 'q', {})), '요청이 많습니다. 1분 뒤 다시 물어보세요.')   // 본문 없는 429
     assert.match(aiErrText(await aiAsk(hash, 'q', {})), /답을 받지 못했습니다/)                       // 빈 답은 실패
   } finally { globalThis.fetch = real }
-  assert.match(aiErrText({ status: 0, error: 'network' }), /닿지 못했습니다/)
+  assert.match(aiErrText({ status: 0, error: 'network' }), /연결하지 못했습니다/)
 })
 
 test('aiErrText: 멤버 하루 상한(429 ai_quota) · 멈춘 키(403 paused)', () => {

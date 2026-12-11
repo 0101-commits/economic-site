@@ -85,14 +85,14 @@ function Security() {
   const [note, setNote] = useState('')
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (!/^\d{6}$/.test(p1)) { setNote('새 PIN 은 숫자 6자리입니다.'); return }
+    if (!/^\d{6}$/.test(p1)) { setNote('새 PIN은 숫자 6자리입니다.'); return }
     if (p1 !== p2) { setNote('새 PIN 두 번 입력이 서로 다릅니다.'); return }
     setBusy(true)
     try {
-      if (has && !(await checkPin(cur))) { const w = waitMs(); setNote(w ? `PIN 을 여러 번 틀렸습니다 · ${Math.ceil(w / 1000)}초 뒤 다시` : '지금 PIN 이 맞지 않습니다.'); return }
+      if (has && !(await checkPin(cur))) { const w = waitMs(); setNote(w ? `PIN을 여러 번 틀렸습니다 · ${Math.ceil(w / 1000)}초 뒤 다시` : '지금 PIN이 맞지 않습니다.'); return }
       await setPin(p1)
-      setHas(true); setCur(''); setP1(''); setP2(''); setNote(has ? 'PIN 을 바꿨습니다.' : 'PIN 을 켰습니다. 내 자산은 이 PIN 으로 엽니다.')
-    } catch { setNote('이 환경(https 아님)에서는 잠금을 쓸 수 없습니다.') } finally { setBusy(false) }
+      setHas(true); setCur(''); setP1(''); setP2(''); setNote(has ? 'PIN을 바꿨습니다.' : 'PIN을 켰습니다. 내 자산은 이 PIN으로 엽니다.')
+    } catch { setNote('보안 연결(https)이 아닌 주소에서는 잠금을 쓸 수 없습니다. https 주소로 접속하세요.') } finally { setBusy(false) }
   }
   const pinInput = (v: string, set: (s: string) => void, label: string) => (
     <Field label={label}><input type="password" inputMode="numeric" autoComplete="off" maxLength={6} className={INPUT} value={v} onChange={e => set(e.target.value.replace(/\D/g, ''))} /></Field>
@@ -157,7 +157,7 @@ function MyData({ onRestored }: { onRestored: () => void }) {
               <Field label="파일 암호 · 10자 이상"><input type="password" autoComplete="new-password" className={INPUT} value={p1} onChange={e => setP1(e.target.value)} /></Field>
               <Field label="한 번 더"><input type="password" autoComplete="new-password" className={INPUT} value={p2} onChange={e => setP2(e.target.value)} /></Field>
             </div>
-            <p className="m-0 text-13 text-ink-3">파일 암호를 잊으면 이 파일은 못 엽니다. 이 화면은 암호를 저장하지 않고, 잠금 PIN 과 같은 암호는 받지 않습니다.</p>
+            <p className="m-0 text-13 text-ink-3">파일 암호를 잊으면 이 파일은 못 엽니다. 이 화면은 암호를 저장하지 않고, 잠금 PIN과 같은 암호는 받지 않습니다.</p>
           </>
         )}
         {note && <p role="status" className="m-0 text-13 text-ink-3">{note}</p>}
@@ -169,11 +169,11 @@ function MyData({ onRestored }: { onRestored: () => void }) {
         {step === 0 && <button type="button" className={BTN2} onClick={() => setStep(1)}>이 기기 자료 지우기</button>}
         {step === 1 && (
           <div className="flex flex-col gap-2">
-            <p className="m-0 text-13 text-ink-1">지울 것: 보유 종목 · 하루 평가 기록 · 입출금·배당 기록 · 관심 · 알림 조건 · 표시 설정 · 렌즈 시나리오 · 최근 검색 · 이 기기의 앱키 기록 · 옛 화면에 남은 앱키와 암호.</p>
-            <p className="m-0 text-13 text-ink-3">옛 화면도 같은 보유·하루 평가 기록·입출금·배당 기록을 쓰므로 거기서도 사라집니다. 잠금 PIN 은 남깁니다. 이 기기에서 나가고 폰 알림도 끊습니다(ecom에 저장된 것은 남습니다).</p>
+            <p className="m-0 text-13 text-ink-1">지울 것: 보유 종목, 하루 평가 기록, 입출금·배당 기록, 관심, 알림 조건, 표시 설정, 렌즈 시나리오, 최근 검색, 이 기기의 앱키 기록, 옛 화면에 남은 앱키와 암호.</p>
+            <p className="m-0 text-13 text-ink-3">옛 화면도 같은 보유·하루 평가 기록·입출금·배당 기록을 쓰므로 거기서도 사라집니다. 잠금 PIN은 남깁니다. 이 기기에서 나가고 폰 알림도 끊습니다(ecom에 저장된 것은 남습니다).</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={BTN2} onClick={() => setStep(2)}>계속</button>
-              <button type="button" className={BTN2} onClick={() => setStep(0)}>그만두기</button>
+              <button type="button" className={BTN2} onClick={() => setStep(0)}>취소</button>
             </div>
           </div>
         )}
@@ -182,7 +182,7 @@ function MyData({ onRestored }: { onRestored: () => void }) {
             <p role="alert" className="m-0 text-13 font-bold text-warn">되돌릴 수 없습니다. 정말 지울까요?</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={BTN} onClick={async () => { if (await wipeDevice(getKeyHash)) { disableSync(); location.reload() } else setStep(0) }}>지우기</button>
-              <button type="button" className={BTN2} onClick={() => setStep(0)}>그만두기</button>
+              <button type="button" className={BTN2} onClick={() => setStep(0)}>취소</button>
             </div>
           </div>
         )}
@@ -225,7 +225,7 @@ function Restore({ onDone }: { onDone: () => void }) {
     const f = e.target.files?.[0], n = ++seq.current
     setGot(null); setNeedPass(false); setPass(''); setSure(false); setMsg(''); setText(''); setBusy(false)
     if (!f) return
-    if (f.size > MAX_BYTES) { setMsg('파일이 너무 큽니다(2MB 넘음). 이 화면에서 내려받은 파일이 아닙니다.'); return }
+    if (f.size > MAX_BYTES) { setMsg('파일이 너무 큽니다(2MB 초과). 「내 자료 내려받기」로 받은 파일을 선택하세요.'); return }
     const t = await f.text()
     if (n !== seq.current) return
     setText(t)
@@ -240,7 +240,7 @@ function Restore({ onDone }: { onDone: () => void }) {
     const ok = got ? writeMyData(got) : false
     if (ok && got?.portfolio) queueHoldSync()   // 보유는 「이 기기에서 바꿈」으로 적혔다(store.writeMyData) — 2초 뒤 다른 기기로
     reset()
-    setMsg(ok ? '이 기기를 파일 내용으로 덮었습니다.' : '일부를 저장하지 못했습니다(저장 공간이 모자라거나 막힘).')
+    setMsg(ok ? '이 기기를 파일 내용으로 덮었습니다.' : '일부를 저장하지 못했습니다(저장 공간이 모자라거나 막힘). 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.')
     onDone()
   }
   const c = got && countOf(got)
@@ -268,14 +268,14 @@ function Restore({ onDone }: { onDone: () => void }) {
           ].filter(Boolean).join(' · ')}</p>
           <p className="m-0 text-13 text-ink-3">{got.at ? `${kstDay(Date.parse(got.at))} 내려받음` : '내려받은 날짜 모름'}</p>
           {!got.legacy && kept.length > 0 && <p className="m-0 text-13 text-ink-3">이 파일에 없어서 그대로 두는 것: {kept.join(' · ')}</p>}
-          {got.legacy && <p className="m-0 text-13 text-ink-3">옛 화면 백업 — 보유 · 하루 평가 기록만 가져옵니다. 노트 · 스터디 · 홈 배치 같은 나머지는 옛 화면 「설정 › 데이터 백업·복구」에서 복원하세요.</p>}
-          {linked && <p className="m-0 text-13 text-warn">덮으면 관심 · 알림 조건 · 설정 · 보유가 같은 앱키로 들어온 다른 기기에서도 곧 이 파일 것으로 바뀝니다.</p>}
+          {got.legacy && <p className="m-0 text-13 text-ink-3">옛 화면 백업 — 보유, 하루 평가 기록만 가져옵니다. 노트, 스터디, 홈 배치 같은 나머지는 옛 화면 「설정 › 데이터 백업·복구」에서 복원하세요.</p>}
+          {linked && <p className="m-0 text-13 text-warn">덮으면 관심, 알림 조건, 설정, 보유가 같은 앱키로 들어온 다른 기기에서도 곧 이 파일 것으로 바뀝니다.</p>}
           {!sure ? <button type="button" className={`${BTN2} self-start`} onClick={() => setSure(true)}>이 기기를 이 파일로 덮기</button> : (
             <div className="flex flex-col gap-2">
               <p role="alert" className="m-0 text-13 font-bold text-warn">이 기기의 {what} 모두 파일 내용으로 바뀝니다. 되돌릴 수 없습니다.</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={BTN} onClick={apply}>덮기</button>
-                <button type="button" className={BTN2} onClick={reset}>그만두기</button>
+                <button type="button" className={BTN2} onClick={reset}>취소</button>
               </div>
             </div>
           )}
@@ -364,7 +364,7 @@ function Kakao({ s, setS }: { s: S; setS: (k: Partial<S>) => void }) {
               <button type="button" className={BTN2} onClick={() => setS({ kakaoRecipients: rcp.filter((_, j) => j !== i) })}>빼기</button>
             </div>
           ))}
-          {rcp.length < 5 && <button type="button" className={`${BTN2} self-start`} onClick={() => setS({ kakaoRecipients: [...rcp, { uuid: '', name: '', briefOnly: false }] })}>받는 사람 더하기</button>}
+          {rcp.length < 5 && <button type="button" className={`${BTN2} self-start`} onClick={() => setS({ kakaoRecipients: [...rcp, { uuid: '', name: '', briefOnly: false }] })}>받는 사람 추가</button>}
         </div>
       )}
     </div>

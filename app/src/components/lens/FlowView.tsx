@@ -88,7 +88,7 @@ export default function FlowView({ b }: { b: LensBundle }) {
       <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-start">
         <Panel className="pc:col-span-6" title={`${monthWord(sel)} 요인 점수`} unit="언급 수">
           <p className="m-0 mb-3 text-13 text-ink-2">
-            지배 요인 <b className="text-ink-1">{dom}</b>
+            주된 요인 <b className="text-ink-1">{dom}</b>
             {prev && (prev === dom ? ' · 지난달과 같음' : ` · 지난달 ${prev}에서 바뀜`)}
             {sel === now && <> · 이번 달은 집계 중(언급 <span className="num">{total}</span>건)</>}
           </p>

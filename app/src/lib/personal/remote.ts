@@ -185,7 +185,7 @@ export async function syncKeyChange(currentKey: string, newKey: string): Promise
 const KEY_LOST_REPLY = 'ecom의 답을 확인하지 못했습니다. 앱키가 바뀌었을 수 있으니 잠시 뒤 새 앱키로 다시 들어와 보세요. 들어와지지 않으면 지금 앱키 그대로입니다.'
 const KEY_ERR: Record<number, string> = {
   401: '지금 앱키가 맞지 않습니다.',
-  429: '요청이 많습니다. 1분 뒤 다시 하세요.',
+  429: '요청이 많습니다. 1분 뒤 다시 시도하세요.',
   503: '앱키가 아직 설정되지 않았습니다. 모임 운영자에게 문의해 주세요.',
   0: KEY_LOST_REPLY,
   [-1]: KEY_LOST_REPLY,
@@ -194,7 +194,7 @@ const KEY_ERR: Record<number, string> = {
 export function keyChangeText(r: KeyChange): string {
   if (r.status === 200) return ''
   if (r.error === 'weak_new_key') return '새 앱키를 받지 못했습니다. 12자 이상, 지금 앱키와 다른 앱키를 쓰세요.'
-  return KEY_ERR[r.status] ?? `ecom이 받지 않았습니다(${r.error ?? r.status}).`
+  return KEY_ERR[r.status] ?? `요청을 처리하지 못했습니다(${r.error ?? r.status}).`
 }
 
 // ── /me · /admin/* · /fired (회원) ───────────────────────────
@@ -299,9 +299,9 @@ const AI_ERR: Record<string, string> = {
   rate_limited: '요청이 많습니다. 1분 뒤 다시 물어보세요.',
   unauthorized: '앱키가 맞지 않습니다. 앱키로 다시 들어와 주세요.',
   sync_key_not_configured: '앱키가 아직 설정되지 않아 지금은 물을 수 없습니다.',
-  no_ai_available: 'ecom에 AI 엔진이 설정되지 않아 지금은 물을 수 없습니다.',
-  forbidden_origin: '이 주소에서는 물을 수 없습니다.',
-  network: 'ecom에 닿지 못했습니다. 잠시 뒤 다시 물어보세요.',
+  no_ai_available: 'AI 질문 기능이 아직 준비되지 않아 지금은 물을 수 없습니다.',
+  forbidden_origin: '이 주소에서는 질문할 수 없습니다.',
+  network: 'ecom에 연결하지 못했습니다. 잠시 뒤 다시 물어보세요.',
 }
 /** 질문 실패 → 화면 글. 429 는 본문 없이 올 수도 있어 상태로도 고른다. */
 export const aiErrText = (r: AiReply) =>

@@ -269,7 +269,7 @@ def test_stage_up_crossing_and_escalation():
 # ---- C5 공포탐욕 ----
 def test_band_enter_fear():
     h = hits(ctx(), "C5")
-    assert [(x.dir, x.fields["band_ko"], x.fields["prev"]) for x in h] == [("down", "극단 공포", 28.0)]
+    assert [(x.dir, x.fields["band_ko"], x.fields["prev"]) for x in h] == [("down", "극단적 공포", 28.0)]
     c = ctx()
     c.strip("fear_greed")["change"] = -1.0                  # 23 → 22: 이미 띠 안
     assert hits(c, "C5") == []
@@ -290,7 +290,7 @@ def test_vkospi_relative_entry_and_min_history():
 def test_rate_jump_bp():
     h = hits(ctx(), "C7")
     assert [(x.target, x.dir, x.fields["chg_bp"], x.fields["asof_md"]) for x in h] == [("kr10y", "up", 12, "10/2")]
-    assert h[0].fields["peer"] == "일본 국채 30Y" and h[0].fields["peer_chg"] == "+3bp"
+    assert h[0].fields["peer"] == "일본 국채 30년" and h[0].fields["peer_chg"] == "+3bp"
     c = ctx()
     c.data["yieldCurve"]["kr"]["series"][0]["data"][-1]["value"] = 4.35   # +5bp
     assert hits(c, "C7") == []

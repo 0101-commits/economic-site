@@ -44,7 +44,7 @@ export function UsageTable() {
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Block title="화면별 연 횟수"><Rows rows={screens} empty="연 화면이 아직 없습니다." /></Block>
-        <Block title="많이 누른 보기 5"><Rows rows={views} empty="누른 범위 · 보기 · 목차가 아직 없습니다." /></Block>
+        <Block title="많이 누른 보기 5"><Rows rows={views} empty="누른 범위, 보기, 목차가 아직 없습니다." /></Block>
         <Block title="접은 패널"><Rows rows={folds} empty="접은 패널이 없습니다." /></Block>
         <Block title="한 번도 안 연 화면">
           {never.length ? <p className="m-0 text-13 text-ink-1">{never.join(', ')}</p> : <p className="m-0 text-13 text-ink-3">모든 화면을 한 번 이상 열었습니다.</p>}

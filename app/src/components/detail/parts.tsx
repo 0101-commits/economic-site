@@ -32,7 +32,7 @@ export function useCmp(id: string): [string, (next: string) => void, Cmp | null]
 }
 
 /**
- * 흐름 패널: 기간 차트(주소 p) + 52주 범위. cmp 가 오면 두 선을 그 기간 첫 날 = 100 으로 바꿔 겹치고(전일선 · 기준선은 빼고),
+ * 흐름 패널: 기간 차트(주소 p) + 52주 범위. cmp 가 오면 두 선을 그 기간 첫날 = 100 으로 바꿔 겹치고(전일선 · 기준선은 빼고),
  * 머리에 두 선 이름 범례와 「겹침 끄기」. fail = 시계열을 못 받았을 때 차트 대신 한 줄.
  */
 export function FlowPanel({ name, short, pts, decimals, value, base, limit, cmp, onCmpOff, fail, className, title = '흐름', noRange, unit, tailDash, tall }: {
@@ -52,7 +52,7 @@ export function FlowPanel({ name, short, pts, decimals, value, base, limit, cmp,
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-13">
             <span className="inline-flex items-center gap-1.5 text-ink-1"><span aria-hidden className="w-4 h-0.5 bg-ink-1" />{name}</span>
             <span className="inline-flex items-center gap-1.5 text-ink-2"><span aria-hidden className="w-4 h-0.5 bg-ink-3" />{cmp!.name}</span>
-            <span className="text-12 text-ink-3">첫 날 = 100</span>
+            <span className="text-12 text-ink-3">첫날 = 100</span>
             <button type="button" onClick={onCmpOff} className="ml-auto h-8 px-2 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-2 hover:text-ink-1 cursor-pointer whitespace-nowrap">겹침 끄기</button>
           </div>
           <LineChart tall={tall} label={`${name} · ${cmp!.name} 겹침`} name={short ?? name} periods={ov.main} compare={[{ name: cmp!.short ?? cmp!.name, periods: ov.other }]}

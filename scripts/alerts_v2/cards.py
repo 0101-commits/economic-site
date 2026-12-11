@@ -234,7 +234,7 @@ def _flow_bars(plt, fig, pts, box) -> None:
     for sp in ax.spines.values():
         sp.set_visible(False)
     ax.tick_params(length=0)
-    ax.text(0.012, 1.045, "최근 영업일 외국인 순매수(억)", transform=ax.transAxes, color=dc.MUT,
+    ax.text(0.012, 1.045, "최근 영업일 외국인 순매수(억 원)", transform=ax.transAxes, color=dc.MUT,
             fontsize=dc._fs(16, True), va="bottom")
     lo, hi = min(vals + [0]), max(vals + [0])
     pad = (hi - lo) * 0.18 or 1.0
@@ -269,7 +269,7 @@ def _draw_event(plt, fig, row: dict, ctx) -> None:
     if isinstance(row.get("z"), (int, float)):
         cells.append(dc._cell("세기", f"{abs(row['z']):.1f}σ", "평소 변동의 배수"))
     if isinstance(row.get("line"), (int, float)):
-        cells.append(dc._cell("선", dc._fmt(row["line"])))
+        cells.append(dc._cell("기준선", dc._fmt(row["line"])))
     if stale:
         cells.append(dc._cell("기준", _md(row.get("asOf"))))
     top = 0.60                                       # 큰 숫자(기준선 0.70) 아래로 차트 제목이 붙지 않게
@@ -288,14 +288,14 @@ def _draw_event(plt, fig, row: dict, ctx) -> None:
     if cells:
         dc._draw_cells(fig, [cells], (0.03, 0.065, 0.94, 0.15), (18, 26, 15), square=True)
     src = _source(row, ctx)
-    fig.text(0.03, 0.022, " · ".join(x for x in (f"출처 {src}" if src else "", f"알림 사전 {row.get('event')}") if x),
+    fig.text(0.03, 0.022, " · ".join(x for x in (f"출처 {src}" if src else "",) if x),
              color=dc.FAINT, fontsize=dc._fs(13, True))
 
 
 def _draw_bundle(plt, fig, rows: list[dict], ctx) -> None:
     if not rows:
         raise ValueError("묶음 카드: 행이 없다")
-    dc._head(fig, f"하루 최대를 넘은 알림 {len(rows)}건", _hhmm(max(str(r.get("ts") or "") for r in rows)), fs_t=FS_TITLE)
+    dc._head(fig, f"하루 한도 넘은 알림 {len(rows)}건", _hhmm(max(str(r.get("ts") or "") for r in rows)), fs_t=FS_TITLE)
     fs, fl = dc._fs(24, True), dc._fs(FS_LABEL, True)
     for i, r in enumerate(rows[:BUNDLE_MAX]):
         y = 0.84 - i * 0.125
@@ -305,7 +305,7 @@ def _draw_bundle(plt, fig, rows: list[dict], ctx) -> None:
                                   lw=0.8, alpha=0.35))
     if len(rows) > BUNDLE_MAX:
         fig.text(0.03, 0.095, f"+{len(rows) - BUNDLE_MAX}", color=dc.MUT, fontsize=dc._fs(26, True), fontweight="bold")
-    fig.text(0.03, 0.022, "ecom · 받은 알림에서 전체 보기", color=dc.FAINT, fontsize=dc._fs(13, True))
+    fig.text(0.03, 0.022, "ecom · 알림 기록에서 전체 보기", color=dc.FAINT, fontsize=dc._fs(13, True))
 
 
 # ---------- 브리핑 카드 ----------

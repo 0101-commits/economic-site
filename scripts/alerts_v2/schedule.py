@@ -214,7 +214,7 @@ def plan(decisions: list[Decision], ledger, ctx, settings: dict | None = None,
             rung += 1
 
     if bundle:
-        title = f"하루 최대를 넘은 알림 {len(bundle)}건"          # 폭 18 안(용어 정제 2차 B) — 「알림 N건 더 · …」 대신
+        title = f"하루 한도 넘은 알림 {len(bundle)}건"          # 폭 18 안(용어 정제 2차 B) — 「알림 N건 더 · …」 대신
         brow = {
             "key": f"BUNDLE:{now.date().isoformat()}:{now.strftime('%H%M')}",
             "event": "BUNDLE", "target": "bundle", "dir": "new", "level": "alert",

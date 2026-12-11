@@ -63,7 +63,7 @@ def push_text(title: str, lines: list, slot: str) -> tuple[str, str]:
     """폰 알림 한 통 — 제목 폭 18칸(「아침 브리핑 · S&P 500 −4.4%」) · 본문 폭 20칸 한 줄(「평소의 5.1배 · 외국인 5일째」).
     카톡 제목(「11/6(금) 아침 · S&P500 -4.4%(평소 5.1배) · 외국인 5일째」)의 사실 조각을 다시 짠다 — 날짜는 알림 시각이 말한다."""
     def norm(s: str) -> str:
-        s = s.replace("S&P500", "S&P 500").replace("미국채", "미 국채")
+        s = s.replace("S&P500", "S&P 500")
         return re.sub(r"(?<![\w])-(?=\d)", compose.MINUS, s).strip()
     facts, ratios = [], []
     for f in str(title or "").split(" · ")[1:]:
@@ -571,12 +571,12 @@ def _kakao(out: dict, slot: str, log=print) -> bool:
             return bool(k.send_card(ses["token"], kak["title"] or out["title"], kak["desc"], png=kak["png"],
                                     dims=kak["dims"], uuids=ses["uuids"], buttons=buttons,
                                     items=[k.kakao_item(lab, v) for lab, v in kak["rows"]],
-                                    kind=f"브리핑 {SLOTS[slot][1]}", link_url=k.hero_link(out["links"])))
+                                    kind=f"{SLOTS[slot][1]} 브리핑", link_url=k.hero_link(out["links"])))
         # 설명 = AI 한 문장만 — 수급 · 휴장 · 바뀐 것 · 사건 수는 카드가 이미 말한다(그림 · 글 중복 제거)
         return bool(k.send_card(ses["token"], out["title"], out.get("caption") or "",
                                 png=out["card_png"], uuids=ses["uuids"], buttons=buttons,
                                 items=[k.kakao_item(lab, v) for lab, v in out["items"]],
-                                kind=f"브리핑 {SLOTS[slot][1]}", link_url=k.hero_link(out["links"])))
+                                kind=f"{SLOTS[slot][1]} 브리핑", link_url=k.hero_link(out["links"])))
     except SystemExit:
         return False
     except Exception as e:                             # noqa: BLE001

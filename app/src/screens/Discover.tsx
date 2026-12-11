@@ -26,7 +26,7 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
 
 const LENS_WAYS: { to: string; label: string; note: string; icon: LucideIcon }[] = [
   { to: '/lens', label: '만약에', note: '한 지표가 움직이면 어디로 번지나', icon: GitBranch },
-  { to: '/lens?m=chain', label: '사슬', note: '글이 짚은 전이 경로 10개', icon: RouteIcon },
+  { to: '/lens?m=chain', label: '사슬', note: '글이 짚은 연결 경로 10개', icon: RouteIcon },
   { to: '/lens?m=flow', label: '흐름', note: '달마다 시장을 이끈 요인', icon: Waves },
 ]
 const RANKS = [{ key: 'up', label: '상승' }, { key: 'down', label: '하락' }, { key: 'amount', label: '거래대금' }] as const
@@ -57,7 +57,7 @@ export default function Discover() {
   const volPick = volOn ? topAll.slice(0, 20).map(s => ({ code: s.code, kr: isKrStock(s.code) })) : null
   const many = useSeriesMany(volPick)
 
-  if (home === 'err') return <p className="m-0 text-15 text-ink-2">자료를 불러오지 못했습니다.</p>
+  if (home === 'err') return <p className="m-0 text-15 text-ink-2">자료를 불러오지 못했어요.</p>
   if (!home) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
   const reasons = (home as HomeBundle & { reasons?: unknown }).reasons
   const today = kstDay()
@@ -106,7 +106,7 @@ export default function Discover() {
 
       <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
         {/* 왜 많이 움직였을까요 — 순위마다 이유 한 줄 */}
-        <Panel className="pc:col-span-7 pc:h-full" title="왜 많이 움직였을까요" asOf={at?.asOf} state={at?.state}
+        <Panel className="pc:col-span-7 pc:h-full" title="왜 움직였나" asOf={at?.asOf} state={at?.state}
           tools={<Switch on={hideLev} onChange={setHideLev} label="레버리지 · 인버스 숨김" />}>
           <div className="flex flex-col gap-3">
             <SegBar label="순위" options={RANKS} value={rank} onChange={setRank} />
@@ -114,7 +114,7 @@ export default function Discover() {
               ? <RankTable label={`${RANKS.find(o => o.key === rank)!.label} 순위`} cols={cols} rows={rows} rowKey={r => r.code} onPick={r => nav(`/i/${r.code}`)}
                   lead={r => star(r.code, r.name)}
                   note={r => reasonOf(reasons, r.code, today)?.line ?? fact(r)} />
-              : <p className="m-0 text-13 text-ink-3">{dom || rank === 'amount' ? '순위 자료가 없습니다.' : '불러오는 중'}</p>}
+              : <p className="m-0 text-13 text-ink-3">{dom || rank === 'amount' ? '순위 자료가 없어요.' : '불러오는 중'}</p>}
           </div>
         </Panel>
 

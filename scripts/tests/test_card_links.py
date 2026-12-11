@@ -55,7 +55,7 @@ def test_hero_follows_the_day_focus():
     assert K.hero_link(links) == N.NAVER_LINKS["USDKRW"]
     btn = K._hero_button(links)
     assert btn and btn["link"]["web_url"] == N.NAVER_LINKS["USDKRW"]
-    assert "달러-원" in btn["title"]
+    assert "원·달러" in btn["title"]
 
 
 def test_every_link_is_that_indicators_page():
@@ -78,7 +78,7 @@ def test_us_pre_photo_opens_the_treasury_chart():
     assert K.hero_link(links) == N.NAVER_LINKS["US10Y"]
     assert "US10YT=RR" in K.hero_link(links)
     btn = K._hero_button(links)
-    assert btn and "미국채" in btn["title"], btn
+    assert btn and "미국 10년" in btn["title"], btn
     assert K.kakao_link(K.hero_link(links)) == f"{K.DASHBOARD_URL}go.html?k=US10Y"
 
 
@@ -237,7 +237,7 @@ def test_link_buttons_follow_card_order():
     """버튼 순서 = 카드 읽는 순서(주인공 먼저)."""
     links = K.card_links(DATA, "h12", False, NOW, focus_key="USDKRW")
     labs = [lab for lab, _u in K._dc_link_buttons(links)]
-    assert "달러-원" in labs[0], labs
+    assert "원·달러" in labs[0], labs
 
 
 def test_senders_do_not_use_the_dropdown():
