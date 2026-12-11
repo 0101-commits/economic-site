@@ -2236,7 +2236,7 @@ def _system_notice(text):
 
 
 def send_card(access_token, title, caption, png=None, uuids=None, buttons=None,
-              fallback_png=None, items=None, kind="", text=None, link_url=None, photo=True):
+              fallback_png=None, items=None, kind="", text=None, link_url=None, photo=True, dims=None):
     """카톡 한 통 — 카드 이미지가 본문(기획 v3 I1). 모든 카카오 발송의 단일 진입점.
 
     3단 폴백(I7): ① 카드 PNG → ② fallback_png(슬롯 라인 차트 등) → ③ 텍스트(제목+캡션).
@@ -2245,6 +2245,7 @@ def send_card(access_token, title, caption, png=None, uuids=None, buttons=None,
 
     buttons = [(라벨, url)] 최대 2개(카카오 상한, 라벨 8자). 기본 = 대시보드 1개.
     link_url = 사진을 눌렀을 때 갈 곳(없으면 대시보드) — 카드가 말하는 지표의 네이버 페이지.
+    dims = 카드 PNG 의 표시 비율(폭, 높이) — 없으면 정사각 CHART_PX. 브리핑 넓은 그림은 (800, 400)(2026-12-11 P0 실기기 확인).
     반환 True/False. 텍스트 폴백까지 실패하면 send_memo 가 SystemExit 를 던진다(호출측이 잡음)."""
     btns = [kakao_button(t, u) for t, u in (buttons or [])][:2] or None
     if not photo:
@@ -2261,12 +2262,13 @@ def send_card(access_token, title, caption, png=None, uuids=None, buttons=None,
         image_url = kakao_upload_image(access_token, cand)
         if not image_url:
             continue
-        if send_feed(access_token, title, caption, image_url, items=items,
+        size = (dims or CHART_PX) if cand is png else CHART_PX
+        if send_feed(access_token, title, caption, image_url, items=items, dims=size,
                      uuids=uuids, buttons=btns, link_url=link_url):
             return True
         if items:                                     # 행 거부 — 행 내용을 설명에 합쳐 재시도
             merged = "\n".join([caption] + [f"{it['item']} {it['item_op']}" for it in items])
-            if send_feed(access_token, title, merged, image_url, items=None,
+            if send_feed(access_token, title, merged, image_url, items=None, dims=size,
                          uuids=uuids, buttons=btns, link_url=link_url):
                 return True
     if png or fallback_png:
