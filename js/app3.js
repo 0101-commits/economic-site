@@ -1750,13 +1750,13 @@ function cmpRender() {
       plugins: {
         legend: { display: true, labels: { color: tc.txt, usePointStyle: true, pointStyle: 'line', font: { size: 11 } } },
         ...(norm ? { tooltip: { callbacks: { label: c =>
-          `${c.dataset.label}: ${c.parsed.y == null ? '-' : c.parsed.y.toFixed(2)} (시작=100, ${(c.parsed.y - 100) >= 0 ? '+' : ''}${(c.parsed.y - 100).toFixed(2)}%)` } } } : {}),
+          `${c.dataset.label}: ${c.parsed.y == null ? '-' : c.parsed.y.toFixed(2)} (첫날 = 100, ${(c.parsed.y - 100) >= 0 ? '+' : ''}${(c.parsed.y - 100).toFixed(2)}%)` } } } : {}),
       },
       // 축 타이틀에 지표명 명기 — 축-시리즈 매칭이 색상 단독 의존에서 벗어남 (색각 이상·인쇄 대응)
       scales: norm ? {
         x: { ticks: { color: tc.txt, maxTicksLimit: 10, font: { size: 10 } }, grid: { color: tc.grid } },
         yA: { position: 'left', ticks: { color: tc.txt, font: { size: 10 } }, grid: { color: tc.grid },
-              title: { display: true, text: '지수화 (시작=100)', color: tc.txt, font: { size: 10 } } },
+              title: { display: true, text: '지수화 (첫날 = 100)', color: tc.txt, font: { size: 10 } } },
       } : {
         x: { ticks: { color: tc.txt, maxTicksLimit: 10, font: { size: 10 } }, grid: { color: tc.grid } },
         // _fixedTickColor — 테마 전환(rebuildChartsForTheme) 시에도 데이터셋과 같은 색 유지
@@ -1782,7 +1782,7 @@ function cmpRender() {
       const lastIdx = arr => { for(let i = arr.length - 1; i >= 0; i--) if(arr[i] != null) return arr[i]; return null; };
       const na = lastIdx(dataA), nb = lastIdx(dataB);
       const chg = v => v == null ? '-' : `${(v - 100) >= 0 ? '+' : ''}${(v - 100).toFixed(2)}%`;
-      info.innerHTML = `⚖ 지수화 모드 (구간 시작=100). <span style="color:${CMP_COLOR_A};">● ${escapeHtml(labA)}</span> ${chg(na)} &nbsp;·&nbsp; <span style="color:${CB};">● ${escapeHtml(labB)}</span> ${chg(nb)}`;
+      info.innerHTML = `⚖ 지수화 모드 (첫날 = 100). <span style="color:${CMP_COLOR_A};">● ${escapeHtml(labA)}</span> ${chg(na)} &nbsp;·&nbsp; <span style="color:${CB};">● ${escapeHtml(labB)}</span> ${chg(nb)}`;
     } else {
       info.innerHTML = `<span style="color:${CMP_COLOR_A};">● ${escapeHtml(labA)}</span> ${fmt(la.v)} (${la.d}) &nbsp;·&nbsp; <span style="color:${CB};">● ${escapeHtml(labB)}</span> ${fmt(lb.v)} (${lb.d})`;
     }
