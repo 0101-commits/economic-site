@@ -147,7 +147,7 @@ async function _rateLimited(env, limiter, request, failClosed) {
       console.log('[ratelimit] ' + limiter + ' 바인딩 미설정 — fail-closed 503 차단 ' +
                   '(wrangler.jsonc 의 ratelimits 블록 활성화 필요)');
       return jsonResponse({ error: 'rate_limiter_unavailable',
-                            message: '레이트리밋이 설정되지 않아 일시적으로 차단됩니다.' }, 503);
+                            message: '요청 과다 방지 설정이 없어 일시적으로 차단됩니다.' }, 503);
     }
     return null;   // fail-open — GET 프록시는 가용성 우선
   }
@@ -159,7 +159,7 @@ async function _rateLimited(env, limiter, request, failClosed) {
   } catch (e) {
     if (failClosed) {
       console.log('[ratelimit] ' + limiter + ' 평가 오류 — fail-closed 503:', String((e && e.message) || e));
-      return jsonResponse({ error: 'rate_limiter_error', message: '레이트리밋 처리 오류로 일시 차단됩니다.' }, 503);
+      return jsonResponse({ error: 'rate_limiter_error', message: '요청 과다 확인 중 오류가 생겨 일시적으로 차단됩니다. 잠시 후 다시 시도하세요.' }, 503);
     }
     return null;   // fail-open (오류 시에도 GET 은 가용성 우선)
   }
@@ -451,7 +451,7 @@ async function handleFlows(request) {
   } catch (e) { rows = null; }
   if (rows == null) {
     if (hit) return _flowsReply(hit.body, now + 5 * 60e3, now, true);
-    return jsonResponse({ error: 'upstream_failed', message: '원천에서 수급 자료를 받지 못했습니다.' }, 502);
+    return jsonResponse({ error: 'upstream_failed', message: '수급 자료를 받지 못했습니다. 잠시 후 다시 시도하세요.' }, 502);
   }
   const last = rows.length ? rows[rows.length - 1].d : null;
   const until = flowsUntil(last, now);
@@ -2348,18 +2348,18 @@ const DISCORD_ASSET_LINKS = {
   Nikkei: ['닛케이', 'https://finance.naver.com/world/sise.naver?symbol=NII@NI225'],
   SOX: ['SOX 반도체', 'https://finance.naver.com/world/sise.naver?symbol=NAS@SOX'],
   Shanghai: ['상하이', 'https://finance.naver.com/world/sise.naver?symbol=SHS@000001'],
-  USDKRW: ['달러-원', 'https://finance.naver.com/marketindex/exchangeDetail.naver?marketindexCd=FX_USDKRW'],
-  USDJPY: ['달러-엔', 'https://finance.naver.com/marketindex/worldExchangeDetail.naver?marketindexCd=FX_USDJPY'],
-  EURUSD: ['유로-달러', 'https://finance.naver.com/marketindex/worldExchangeDetail.naver?marketindexCd=FX_EURUSD'],
+  USDKRW: ['원·달러', 'https://finance.naver.com/marketindex/exchangeDetail.naver?marketindexCd=FX_USDKRW'],
+  USDJPY: ['달러·엔', 'https://finance.naver.com/marketindex/worldExchangeDetail.naver?marketindexCd=FX_USDJPY'],
+  EURUSD: ['유로·달러', 'https://finance.naver.com/marketindex/worldExchangeDetail.naver?marketindexCd=FX_EURUSD'],
   Gold: ['금', 'https://finance.naver.com/marketindex/worldGoldDetail.naver?marketindexCd=CMDT_GC'],
   Silver: ['은', 'https://finance.naver.com/marketindex/worldGoldDetail.naver?marketindexCd=CMDT_SI'],
   Copper: ['구리', 'https://stock.naver.com/marketindex/metals/HGcv1/price'],
   WTI: ['WTI', 'https://finance.naver.com/marketindex/worldOilDetail.naver?marketindexCd=OIL_CL'],
   Brent: ['브렌트', 'https://finance.naver.com/marketindex/worldOilDetail.naver?marketindexCd=OIL_BRT'],
   NatGas: ['천연가스', 'https://finance.naver.com/marketindex/worldOilDetail.naver?marketindexCd=CMDT_NG'],
-  US10Y: ['미국채 10Y', 'https://stock.naver.com/marketindex/bond/US10YT=RR/price'],
-  KR10Y: ['한국채 10Y', 'https://stock.naver.com/marketindex/bond/KR10YT=RR/price'],
-  EU10Y: ['유로 10Y', 'https://stock.naver.com/marketindex/bond/DE10YT=RR/price'],
+  US10Y: ['미국 10년', 'https://stock.naver.com/marketindex/bond/US10YT=RR/price'],
+  KR10Y: ['한국 10년', 'https://stock.naver.com/marketindex/bond/KR10YT=RR/price'],
+  EU10Y: ['유로 10년', 'https://stock.naver.com/marketindex/bond/DE10YT=RR/price'],
   DXY: ['달러인덱스', 'https://stock.naver.com/marketindex/exchange/.DXY/price'],
 };
 // 지표별 네이버 증권 딥링크(기획 c661d5b0 v3) — scripts/notify_discord.NAVER_LINKS 와

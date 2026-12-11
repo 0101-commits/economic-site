@@ -44,7 +44,7 @@ def test_select_labels_have_direction_emoji():
     labels = [lab for lab, _k, _u in skd.card_links(_digest_data(), "h09", False, now)]
     assert "📈 코스피" in labels
     assert "⏬ 코스닥" in labels
-    assert "➖ 달러-원" in labels
+    assert "➖ 원·달러" in labels
     assert not [l for l in labels if "%" in l], labels      # 숫자는 카드가 한 번만 말한다
     assert not [l for l in labels if "S&P500" in l], labels
 

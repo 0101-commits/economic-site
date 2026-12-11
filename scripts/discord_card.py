@@ -534,7 +534,7 @@ def _us_yield_line(d, now=None):
 _ASSETS = [("코스피", "KOSPI", "indices", "KOSPI"), ("코스닥", "KOSDAQ", "indices", "KOSDAQ"),
            ("S&P500", "S&P500", "indices", "SP500"), ("나스닥", "NASDAQ", "indices", "NASDAQ"),
            ("닛케이", "Nikkei", "indices", "Nikkei"), ("SOX 반도체", "SOX", "indices", "SOX"),
-           ("달러-원", "USD/KRW", "fx", "USDKRW"), ("달러-엔", "USD/JPY", "fx", "USDJPY"),
+           ("원·달러", "USD/KRW", "fx", "USDKRW"), ("달러·엔", "USD/JPY", "fx", "USDJPY"),
            ("금", "Gold", "commodities", "Gold"), ("구리", "Copper", "commodities", "Copper"),
            ("WTI", "WTI", "commodities", "WTI"), ("천연가스", "NatGas", "commodities", "NatGas"),
            ("밀", "Wheat", "commodities", "Wheat"), ("옥수수", "Corn", "commodities", "Corn"),
@@ -545,11 +545,11 @@ _ASSETS = [("코스피", "KOSPI", "indices", "KOSPI"), ("코스닥", "KOSDAQ", "
 # weekly_rows 가 이 순서를 읽는다). 편성표는 아래 카탈로그의 키를 참조만 하므로
 # 두 기능은 편성이 어떻게 바뀌든 무영향.
 _EXTRA = [("달러인덱스", "Dollar Idx", "macro", "DXY"),
-          ("유로-달러", "EUR/USD", "fx", "EURUSD"),
+          ("유로·달러", "EUR/USD", "fx", "EURUSD"),
           ("상하이", "Shanghai", "indices", "Shanghai"),
-          ("미국채 10Y", "UST 10Y", "yield", "US10Y"),
-          ("한국채 10Y", "KTB 10Y", "yield", "KR10Y"),
-          ("유로 10Y", "Bund 10Y", "yield", "EU10Y")]
+          ("미국 10년", "UST 10Y", "yield", "US10Y"),
+          ("한국 10년", "KTB 10Y", "yield", "KR10Y"),
+          ("유로 10년", "Bund 10Y", "yield", "EU10Y")]
 _CATALOG = {key: (ko, en, cat) for ko, en, cat, key in _ASSETS + _EXTRA}
 # 등락 강도가 포화하는 폭 — 카테고리별. 금리는 bp 단위라 스케일이 다르다.
 _SAT = {"fx": 1.0, "yield": 15.0, "macro": 0.8}   # 금리는 bp — 15bp 하루면 주식 3% 급
@@ -1153,7 +1153,7 @@ def _board_wide(plt, d, now, prof, cal, note="", badge=""):
     fig.patch.set_facecolor(BG)
     # 제목에서 '18시'를 뺐다(2026-09-24 A1) — 시각은 footer 가 분 단위로 이미 말하고,
     # 제목 자리는 '어느 시장 국면인가'(편성 이름)가 쓴다.
-    _t = _L(f"{now.month}/{now.day} {prof['title']} 시황 보드",
+    _t = _L(f"{now.month}/{now.day} {prof['title']} 브리핑",
             f"{now.month}/{now.day} Market Board · {prof['title']}")
     _head(fig, _t, _meta_line(d, cal, badge), fs_t=19, fs_m=11, y=0.945, square=False)
     _draw_tiles(fig, d, grid, (0.03, 0.44, 0.94, 0.46), fs, now=now)
@@ -1426,7 +1426,7 @@ def _close_stack(movers, alerts_cnt, fired_names, cal):
         for r in (lose or [])[:3]:
             stack.append((f"▼ {str(r.get('name'))[:10]} {abs(_f(r.get('chg')) or 0):.1f}%", DN_TXT))
     if alerts_cnt is not None:
-        stack.append((_L(f"오늘 발동 알림 {alerts_cnt}건", f"alerts fired today: {alerts_cnt}"), MUT))
+        stack.append((_L(f"오늘 울린 알림 {alerts_cnt}건", f"alerts fired today: {alerts_cnt}"), MUT))
         if fired_names:
             stack.append((" · ".join(str(n) for n in fired_names[:6]), INK))
     if cal:
@@ -1468,7 +1468,7 @@ def close_report(items, now, alerts_cnt=None, cal="", intraday=None, investor=No
         fig.patch.set_facecolor(BG)
         # 제목·상단 분면의 '인치' 위치는 높이와 무관하게 같다(위에서부터 재는 값) — 비율로
         # 고정하면 캔버스가 짧아질 때 제목이 위로 튀거나 분면이 footer 를 파고든다.
-        fig.text(0.03, 1 - 0.333 / hgt, _L(f"{now.month}/{now.day} 장 마감 리포트",
+        fig.text(0.03, 1 - 0.333 / hgt, _L(f"{now.month}/{now.day} 마감 브리핑",
                                            f"{now.month}/{now.day} Market Close"),
                  color=INK, fontsize=18, fontweight="bold")
         _ty, _th = 1 - 3.367 / hgt, 2.553 / hgt       # 상단 분면 y·높이(인치 환산 고정)
@@ -1538,7 +1538,7 @@ def close_report(items, now, alerts_cnt=None, cal="", intraday=None, investor=No
             for s in ax3.spines.values():
                 s.set_visible(False)
             ax3.tick_params(length=0)
-            fig.text(0.115, 0.435, _L("투자자 순매수(코스피, 억원)", "net buy (KOSPI, 0.1bn KRW)")
+            fig.text(0.115, 0.435, _L("코스피 투자자 순매수(억 원)", "net buy (KOSPI, 0.1bn KRW)")
                      + (f" · {inv.get('date')}" if inv.get("date") else "")
                      + (f" {inv.get('reason')}" if inv.get("reason") else ""),
                      color=MUT, fontsize=12)
@@ -1717,7 +1717,7 @@ def weekly(d, now, next_week="", shape="wide"):
         fig.patch.set_facecolor(BG)
         _pl = week_period(now)
         fig.text(0.03, 0.945,
-                 _L(f"주간 리포트 — {_pl} 수익률", f"Weekly — {_pl} returns"),
+                 _L(f"주간 브리핑 — {_pl} 수익률", f"Weekly — {_pl} returns"),
                  color=INK, fontsize=18, fontweight="bold")
         ax = fig.add_axes([0.16, 0.185, 0.58, 0.70])
         ax.set_facecolor(BG)
@@ -1776,7 +1776,7 @@ def _weekly_square(plt, d, now, rows, next_week):
     카톡 주간 슬롯이 옛 2티커 라인 차트로 나가던 것을 대체한다. '지금 시각 타일'이
     주간 본문과 어긋나던 문제는 타일을 없애는 대신 주간 수치(최고·최저·수급)로 바꿔 푼다."""
     _pl = week_period(now)
-    fig = _sq_fig(plt, _L(f"주간 리포트 · {_pl}", f"Weekly · {_pl}"),
+    fig = _sq_fig(plt, _L(f"주간 브리핑 · {_pl}", f"Weekly · {_pl}"),
                   _L("주간 종가 기준", "weekly close"))
     best, worst = rows[-1], rows[0]
     cells = [[_cell(_L("최고", "best"), best[0], f"{best[2]:+.2f}%", best[2]),
@@ -1829,7 +1829,7 @@ def swing(name, price, pct, thr_pct, xs, ys, prev, now, resume="", src="", shape
             diff = price - prev
             fig.text(0.03, 0.47, f"{_fmt(price)}  {'▲' if diff >= 0 else '▼'}{abs(diff):,.1f}",
                      color=INK, fontsize=17)
-        sub = why or _L(f"임계 ±{abs(thr_pct):.1f}% {'상향' if pct > 0 else '하향'} 돌파",
+        sub = why or _L(f"기준 ±{abs(thr_pct):.1f}% {'위로' if pct > 0 else '아래로'} 돌파",
                         f"threshold ±{abs(thr_pct):.1f}% crossed")
         if resume:
             sub += " · " + resume
@@ -1875,7 +1875,7 @@ def _swing_square(plt, name, price, pct, thr_pct, xs, ys, prev, now, resume, src
     fig = _sq_fig(plt, _L(f"시장 급변 · {str(name)[:14]}", f"Market Swing · {str(name)[:14]}"),
                   now.strftime("%m/%d %H:%M"))
     fig.text(0.03, 0.845, f"{pct:+.2f}%", color=col, fontsize=_fs(56, True), fontweight="bold")
-    sub = why or _L(f"임계 ±{abs(thr_pct):.1f}% {'상향' if pct > 0 else '하향'} 돌파",
+    sub = why or _L(f"기준 ±{abs(thr_pct):.1f}% {'위로' if pct > 0 else '아래로'} 돌파",
                     f"threshold ±{abs(thr_pct):.1f}% crossed")
     if resume:
         sub += " · " + str(resume)
@@ -1887,7 +1887,7 @@ def _swing_square(plt, name, price, pct, thr_pct, xs, ys, prev, now, resume, src
     if prev:
         cells[0].append(_cell(_L("전일", "prev"), _fmt(prev),
                               (_fmt_diff(price - prev) if price is not None else ""), None))
-        cells[0].append(_cell(_L("임계선", "threshold"), _fmt(thr_v),
+        cells[0].append(_cell(_L("기준선", "threshold"), _fmt(thr_v),
                               f"±{abs(thr_pct):.1f}%", None))
     _draw_cells(fig, cells, (0.03, 0.60, 0.94, 0.145), (18, 24, 18), square=True,
                 note_inline=True)
@@ -2095,7 +2095,7 @@ def _preview(argv):
             vs = _hist(d, hc, hk)
             base = datetime.datetime(now.year, now.month, now.day)
             hero = ([base + datetime.timedelta(days=i) for i in range(len(vs))],
-                    vs, (vs[0] if vs else None), "일봉 30D")
+                    vs, (vs[0] if vs else None), "30일 일봉")
         p = board(d, now, profile=k, shape=shape, hero=hero)
         if not p:
             print(f"{k}: 렌더 실패")

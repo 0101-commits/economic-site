@@ -214,7 +214,7 @@ def test_morning_rows_tags_and_correction(real_ctx, tmp_path):
     assert kak["title"].startswith("정정: ") and "4.25%" in kak["title"] and "예상대로" in kak["title"]
     assert kak["desc"] == "04:06 알림 4.00%는 틀린 값"
     labels = [c["label"] for c in kak["spec"]["cols"]]
-    assert labels == ["S&P 500 12/9", "외국인 12/9 확정", "원달러"], labels
+    assert labels == ["S&P 500 12/9", "외국인 12/9 확정", "원·달러"], labels
     _check_text(kak)
     ctx2 = _ctx(real_ctx, MORNING, [dict(ev, act="4.00%"), nxt], US_STRIPS, _flows(dt.date(2026, 12, 9)))
     kak2 = briefing.build("morning", ctx2, led, None)["kakao"]
@@ -318,7 +318,7 @@ def test_image_failure_falls_back_to_rows(real_ctx, tmp_path, monkeypatch):
     kak = briefing.build("morning", ctx, Ledger(day=MORNING.date(), root=str(tmp_path)), None)["kakao"]
     assert kak["png"] is None and kak["title"].startswith("S&P 500") and "+0.02%" in kak["title"]
     labs = [a for a, _ in kak["rows"]]
-    assert labs[:2] == ["외국인", "원달러"] and len(kak["rows"]) == 5 and all(board.row_ok(a, b) for a, b in kak["rows"])
+    assert labs[:2] == ["외국인", "원·달러"] and len(kak["rows"]) == 5 and all(board.row_ok(a, b) for a, b in kak["rows"])
     assert kak["desc"] == "오늘 15:20 선물·옵션 동시만기"
 
 

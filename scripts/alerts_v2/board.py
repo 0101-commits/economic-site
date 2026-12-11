@@ -111,7 +111,7 @@ def actions(ctx) -> list[dict]:
                 pass
         typ = h.get("type")
         kind = (f"{'매도' if h.get('direction') != 'up' else '매수'} 사이드카" if typ == "sidecar"
-                else f"서킷 {h.get('stage') or 1}단계")
+                else f"서킷브레이커 {h.get('stage') or 1}단계")
         pct = h.get("basePct")
         out.append({"at": at.astimezone(KST).strftime("%H:%M"), "market": h.get("market"), "kind": kind,
                     "pct": pct, "base": "선물" if typ == "sidecar" else "지수"})
@@ -267,7 +267,7 @@ def _fx_col(ctx, today) -> dict | None:
         return None
     _nm, val, _txt, c, day = q
     s = ctx.strip("usdkrw") or {}
-    return {"label": _tagged("원달러", day, today), "big": val, "chg": None, "sub": _signed(c) if c is not None else "",
+    return {"label": _tagged("원·달러", day, today), "big": val, "chg": None, "sub": _signed(c) if c is not None else "",
             "day": day, "chart": {"kind": "line", "chg": c, "vals": _closes(ctx, "usdkrw", s.get("value"), day)}}
 
 

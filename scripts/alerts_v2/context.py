@@ -33,7 +33,7 @@ ALIASES = {
 LENS_ALIASES = {"jgb10y": "jp10y", "jgb30y": "jp30y"}
 # 레지스트리에 행이 없는 대상의 가상 행 — 사전이 쓰는데(C1 기본 켜짐 · C7 대상) build_indicators 가 만들지 않는다.
 EXTRA_ROWS = {
-    "jp30y": {"id": "jp30y", "label": "일본 국채 30Y", "short": "일본 국채 30Y", "unit": "%", "decimals": 3,
+    "jp30y": {"id": "jp30y", "label": "일본 국채 30년", "short": "일본 국채 30년", "unit": "%", "decimals": 3,
               "dataPath": "yieldCurve.jp:30Y"},
 }
 FRESH_STATES = ("live", "prev", "stale", "kept", "missing")    # 번들 신선도 5종(meta.json states)

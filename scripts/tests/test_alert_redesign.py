@@ -110,7 +110,7 @@ def test_stale_yield_change_not_in_headline(monkeypatch):
 def test_period_labels_share_one_format():
     assert dc.period_label("2026-09-17", "2026-09-23") == "9/17~9/23"
     wk = k.build_weekly_parts({"history": {"indices": {"KOSPI": _hist()}}}, NOW)[0]
-    assert wk == f"주간 시황 {dc.week_period(NOW)}"
+    assert wk == f"주간 브리핑 {dc.week_period(NOW)}"
 
 
 # ── G7 버튼 라벨 ────────────────────────────────────────────────────────────
