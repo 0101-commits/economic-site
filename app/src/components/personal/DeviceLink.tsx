@@ -2,7 +2,7 @@
 // 설정 · 보유는 앱키로 들어온 기기끼리 저절로 맞춘다(lib/personal/sync.ts — 고를 범위도 맞추는 단추도 없다). 폰 알림은 lib/push.ts. 앱키 칸은 autocomplete="new-password"(B13).
 import { useEffect, useState, type FormEvent } from 'react'
 import { BTN, BTN2, Field, INPUT, Switch } from './bits'
-import { pushCount, pushSubscribed, pushSupported, subscribePush, unsubscribePush } from '../../lib/push'
+import { pushCount, pushDiagText, pushSubscribed, pushSupported, readPushDiag, subscribePush, unsubscribePush } from '../../lib/push'
 import { changeKey, getKeyHash, useSyncStatus } from '../../lib/personal/sync'
 
 const PUSH_MAX = 5   // Worker PUSH_MAX 와 같은 값 — 넘으면 가장 먼저 켠 기기가 빠진다
@@ -51,7 +51,9 @@ export function PushScope() {
   const [n, setN] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
+  const [diag, setDiag] = useState(() => pushDiagText(readPushDiag()))
   useEffect(() => {
+    setDiag(pushDiagText(readPushDiag()))
     if (supported && Notification.permission === 'denied') setMsg('알림이 막혀 있습니다. 브라우저 사이트 설정에서 풀어야 합니다.')
     pushSubscribed().then(setOn, () => {})
     pushCount(getKeyHash).then(setN, () => {})
@@ -72,6 +74,7 @@ export function PushScope() {
         : <p className="m-0 text-13 text-ink-2">이 브라우저는 폰 알림을 받을 수 없습니다. 아이폰은 Safari 공유 메뉴의 「홈 화면에 추가」로 연 앱에서만 켤 수 있습니다.</p>}
       <p className={NOTE}>받는 기기 <span className="num">{n ?? '—'}/{PUSH_MAX}</span> · {PUSH_MAX}대를 넘으면 가장 먼저 켠 기기가 빠집니다.</p>
       {msg && <p role="status" className="mt-1 mb-0 text-13 text-ink-2">{msg}</p>}
+      <p className={NOTE}>점검 · {diag}</p>
     </li>
   )
 }
