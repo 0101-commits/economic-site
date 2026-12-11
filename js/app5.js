@@ -20,9 +20,9 @@ window.runDiagnostics = async function () {
 
   /* 1) 차트 라이브러리 로드 */
   rows.push(_row(typeof Chart !== 'undefined' ? 'ok' : 'err', '차트 라이브러리',
-    'Chart.js ' + (typeof Chart !== 'undefined' ? _esc(Chart.version || '로드됨') : '미로드. CDN 차단 여부 확인')));
+    'Chart.js ' + (typeof Chart !== 'undefined' ? _esc(Chart.version || '로드됨') : '불러오지 못했습니다. 네트워크 차단 설정을 확인하세요.')));
   rows.push(_row(typeof LightweightCharts !== 'undefined' ? 'ok' : 'warn', '차트 라이브러리',
-    'Lightweight Charts ' + (typeof LightweightCharts !== 'undefined' ? '로드됨' : '미로드. 종목 상세 차트만 영향')));
+    'Lightweight Charts ' + (typeof LightweightCharts !== 'undefined' ? '로드됨' : '불러오지 못했습니다. 종목 상세 차트만 영향')));
 
   /* 2) 메뉴 라우팅 무결성 — 사이드바의 모든 showPage 대상 페이지 존재 확인 */
   try {
@@ -33,9 +33,9 @@ window.runDiagnostics = async function () {
       if (m && !document.getElementById('page-' + m[1])) missing.push(m[1]);
     });
     rows.push(missing.length
-      ? _row('err', '메뉴 라우팅', '대상 페이지 누락: ' + _esc(missing.join(', ')))
-      : _row('ok', '메뉴 라우팅', items.length + '개 메뉴 → 페이지 매핑 정상'));
-  } catch (e) { rows.push(_row('err', '메뉴 라우팅', '검사 실패: ' + _esc(e.message))); }
+      ? _row('err', '메뉴 연결', '연결된 화면 없음: ' + _esc(missing.join(', ')))
+      : _row('ok', '메뉴 연결', items.length + '개 메뉴 → 화면 연결 정상'));
+  } catch (e) { rows.push(_row('err', '메뉴 연결', '검사 실패: ' + _esc(e.message))); }
 
   /* 3) 클릭 핸들러 무결성 — onclick 이 참조하는 전역 함수의 정의 여부 (깨진 버튼 사전 탐지) */
   try {
@@ -48,9 +48,9 @@ window.runDiagnostics = async function () {
     var names = Object.keys(fns);
     var broken = names.filter(function (f) { return typeof window[f] !== 'function'; });
     rows.push(broken.length
-      ? _row('err', '클릭 핸들러', '미정의 함수 ' + broken.length + '개: ' + _esc(broken.slice(0, 10).join(', ')))
-      : _row('ok', '클릭 핸들러', names.length + '개 참조 함수 모두 정의됨'));
-  } catch (e) { rows.push(_row('err', '클릭 핸들러', '검사 실패: ' + _esc(e.message))); }
+      ? _row('err', '버튼 동작', '빠진 기능 ' + broken.length + '개: ' + _esc(broken.slice(0, 10).join(', ')))
+      : _row('ok', '버튼 동작', names.length + '개 연결 기능 모두 정상'));
+  } catch (e) { rows.push(_row('err', '버튼 동작', '검사 실패: ' + _esc(e.message))); }
 
   /* 4) 데이터 신선도 — data_meta.json(약 70B 경량 프로브) 기준.
         수집 워크플로가 장중 10분 주기이므로 2시간 내=정상, 26시간 내=주의, 초과=오류 */
@@ -61,7 +61,7 @@ window.runDiagnostics = async function () {
     var lvl = ageH < 2 ? 'ok' : ageH < 26 ? 'warn' : 'err';
     rows.push(_row(lvl, '데이터 신선도', '서버 데이터 생성 ' + ageH.toFixed(1) + '시간 전 (' + _esc(new Date(meta.lastUpdated).toLocaleString('ko-KR')) + ')' + (lvl !== 'ok' ? '. 데이터 수집 상태 확인 권장' : '')));
   } catch (_) {
-    rows.push(_row('err', '데이터 신선도', '데이터 갱신 실패. 잠시 뒤 새로고침 해주세요'));
+    rows.push(_row('err', '데이터 신선도', '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요'));
   }
   if (meta) {
     if (window._lastRealDataTs && window._lastRealDataTs === meta.lastUpdated)
@@ -69,7 +69,7 @@ window.runDiagnostics = async function () {
     else if (window._lastRealDataTs)
       rows.push(_row('warn', '화면 데이터', '화면 데이터가 서버 최신본과 다릅니다. 새로고침 권장'));
     else
-      rows.push(_row('warn', '화면 데이터', '실데이터 미로드. 예시(Mock) 데이터 표시 중'));
+      rows.push(_row('warn', '화면 데이터', '실제 데이터를 불러오지 못해 예시 데이터를 표시하고 있습니다'));
   }
 
   /* 5) 수집 파이프라인 상태 — fetch_data.py 가 data.json 에 기록한 diagnostics 키 노출 */
@@ -80,7 +80,7 @@ window.runDiagnostics = async function () {
       var notes = [];
       if (dg.pykrxAvailable === false) notes.push('거래소 자료 사용 불가. 국내 시세를 다른 자료로 대체');
       if (dg.krxLoginAvailable === false) notes.push('KRX 로그인 미설정. 투자자별 매매동향이 제한될 수 있음');
-      if (dg.realestate_kr && dg.realestate_kr.rone_ok === false) notes.push('부동산 통계: 데이터 갱신 실패. 잠시 뒤 새로고침 해주세요');
+      if (dg.realestate_kr && dg.realestate_kr.rone_ok === false) notes.push('부동산 통계: 데이터 갱신 실패. 잠시 뒤 새로고침해 주세요');
       rows.push(_row(notes.length ? 'warn' : 'ok', '수집 파이프라인',
         notes.length ? _esc(notes.join(' · ')) : '주요 수집 출처 정상 (KRX·부동산·청약 OK)'));
     } else {
@@ -106,7 +106,7 @@ window.runDiagnostics = async function () {
           if (chg > jumpPct) { issues.push(label + ': 일간 ' + chg.toFixed(1) + '% 급변. 수집 오류 의심'); break; }
         }
         var nulls = seq.slice(-30).filter(function (p) { return !(p && typeof p.close === 'number' && isFinite(p.close)); }).length;
-        if (nulls) issues.push(label + ': 최근 30포인트 중 결측 ' + nulls + '건');
+        if (nulls) issues.push(label + ': 최근 30개 값 중 빈 값 ' + nulls + '건');
       };
       var hist = d2.history || {};
       checkSeries('KOSPI', (hist.indices || {}).KOSPI, 5, 12);
@@ -120,7 +120,7 @@ window.runDiagnostics = async function () {
       if (_h && _h.items) {
         var bad = _h.items.filter(function (i) { return i.state === 'stale' || i.state === 'failed' || i.state === 'missing'; });
         bad.slice(0, 25).forEach(function (i) {
-          issues.push((i.state === 'failed' ? '수집 실패' : i.state === 'missing' ? '데이터 없음(키 실종)' : '갱신 지연') + ': ' + i.path +
+          issues.push((i.state === 'failed' ? '수집 실패' : i.state === 'missing' ? '데이터 없음(항목 빠짐)' : '갱신 지연') + ': ' + i.path +
             (i.state === 'missing' ? '' :
              ' (기준일 ' + (i.asOf || '알 수 없음') + ', ' + i.ageDays + '일 경과 / 허용 ' + i.sla + '일)'));
         });
@@ -141,9 +141,9 @@ window.runDiagnostics = async function () {
     else {
       var wr = await fetch(base + '/discord/health', { signal: AbortSignal.timeout(8000) });
       rows.push(_row(wr.status < 500 ? 'ok' : 'warn', '알림 서버',
-        _esc(base.replace(/^https?:\/\//, '')) + ' 응답 HTTP ' + wr.status + (wr.status < 500 ? ': 도달 정상' : ': 서버 오류')));
+        _esc(base.replace(/^https?:\/\//, '')) + ' 응답 HTTP ' + wr.status + (wr.status < 500 ? ': 연결 정상' : ': 서버 오류')));
     }
-  } catch (_) { rows.push(_row('err', '알림 서버', '알림 서버 연결 실패. 잠시 뒤 새로고침 해주세요')); }
+  } catch (_) { rows.push(_row('err', '알림 서버', '알림 서버 연결 실패. 잠시 뒤 새로고침해 주세요')); }
 
   /* 8) 외부 링크 상태 — CI 주간 점검 결과(link_status.json) 표시. 없으면 인벤토리만.
         (브라우저 직접 검사는 CORS 의 opaque 응답으로 상태코드 판정이 불가능 — §0.3 #3) */

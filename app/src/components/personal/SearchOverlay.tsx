@@ -228,9 +228,9 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
             )}
             {(topHits.length > 0 || indHits.length > 0) && (
               <section>
-                <h2 className="m-0 mb-1 flex items-baseline gap-2 text-14 font-bold text-ink-3">거래대금 많은 종목 <AsOfBadge asOf={top?.asOf} state={top?.state} liveUntil={top?.liveUntil} /></h2>
-                <TopTabs label="거래대금 많은 종목 보기" options={[{ key: 'kr', label: '국내' }, { key: 'ind', label: '지표' }] as const} value={topTab} onChange={setTopTab} />
-                <HitList hits={shownTop} onPick={pick} label="거래대금 많은 종목" vals={vals} act={act} start={issueHits.length} watch={watch} />
+                <h2 className="m-0 mb-1 flex items-baseline gap-2 text-14 font-bold text-ink-3">거래대금 상위 종목 <AsOfBadge asOf={top?.asOf} state={top?.state} liveUntil={top?.liveUntil} /></h2>
+                <TopTabs label="거래대금 상위 종목 보기" options={[{ key: 'kr', label: '국내' }, { key: 'ind', label: '지표' }] as const} value={topTab} onChange={setTopTab} />
+                <HitList hits={shownTop} onPick={pick} label="거래대금 상위 종목" vals={vals} act={act} start={issueHits.length} watch={watch} />
               </section>
             )}
             <p className="m-0 text-13 text-ink-3">입력하면 상장 종목 전체와 지표에서 찾아요</p>

@@ -225,14 +225,29 @@ def test_yoy_guard_over_50pct():
     m = bb.meta(data, MER, {}, NOW, b)
     assert any("cpi_kr 전년비 60.0% — 원본 이력 확인 필요" in (i.get("note") or "") for i in m["health"]["issues"])
     # 거시 띠의 수출 칸 = 절대값(억달러·월), 전년비는 note 로만
-    ex = _item(bundles()["market-macro"], "exports_kr")
-    assert ex["value"] == DATA["economicIndicators"]["kr"]["exports_kr"]["value"] and ex["scale"] == 1e8
+    settled = _settled_exports(json.loads(json.dumps(DATA)))
+    ex = _item(bb.build_all(settled, MER, NOW)["market-macro"], "exports_kr")
+    assert ex["value"] == settled["economicIndicators"]["kr"]["exports_kr"]["value"] and ex["scale"] == 1e8
     assert ex["label"] == "한국 수출(억달러·월)" and len(ex["asOf"]) == 7 and "전년비" in ex["note"]
+
+
+def _settled_exports(data):
+    """수출 칸을 마지막 확정 달로 되돌린다. 매달 11일께부터 관세청 「1~10일 잠정」이 period 만 새 달로 올리고
+    history 에는 넣지 않는다(direct_sources.merge_customs_exports) — 그 기간엔 이력에 period 가 없어 전년비가 비는 게
+    맞는 동작이다. 전년비 가드를 보는 시험이 날짜에 따라 깨지지 않게 시험 사본에서만 확정 달로 맞춘다(2026-12-11)."""
+    ex = data["economicIndicators"]["kr"]["exports_kr"]
+    hist = ex.get("history") or {}
+    if hist and ex.get("period") not in hist:
+        k = max(hist)
+        ex.update(period=k, value=hist[k])
+        for f in ("kind", "final_period"):
+            ex.pop(f, None)
+    return data
 
 
 def _exports_case(idx_yoy):
     """수출 전년비 +60% 로 만들고, 같은 달 수출금액지수 전년비를 idx_yoy(%) 로 둔다(None 이면 지수 계열을 지운다)."""
-    data = json.loads(json.dumps(DATA))
+    data = _settled_exports(json.loads(json.dumps(DATA)))
     kr = data["economicIndicators"]["kr"]
     ex = kr["exports_kr"]
     k = ex["period"]                                               # 'YYYY-MM-DD'
@@ -653,7 +668,7 @@ def _official_exports(data, period_month, a):
 
 def test_yoy_guard_official_cross_check_passes_real_surge():
     """지수 대조(10%p)가 어긋나도(지수 +107.6% vs 통관 +93.9%) 공식 발표 전년비와 2%p 안이면 실제 값으로 본다."""
-    data = json.loads(json.dumps(DATA))
+    data = _settled_exports(json.loads(json.dumps(DATA)))
     kr = data["economicIndicators"]["kr"]
     k = kr["exports_kr"]["period"]
     kr["exports_kr"]["history"][str(int(k[:4]) - 1) + k[4:]] = kr["exports_kr"]["history"][k] / 1.939

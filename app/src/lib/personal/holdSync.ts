@@ -90,7 +90,7 @@ export function makeHoldSync(d: HoldDeps) {
     if (r.status === 401) { d.lost?.(h); return OK }
     if (r.status === 0 || r.status === 429 || r.status >= 500) return st('wait')
     if (r.status === 413) return st('error', HOLD_TEXT.tooBig)
-    return st('error', `보유를 저장하지 못했습니다(${r.error ?? r.status}).`)
+    return st('error', `보유를 저장하지 못했습니다(${r.error ?? r.status}). 잠시 뒤 다시 시도하세요.`)
   }
 
   /**

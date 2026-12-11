@@ -367,8 +367,8 @@ def _fg_label(v):
     v = _f(v)
     if v is None:
         return ""
-    return ("극도공포" if v < 25 else "공포" if v < 45 else
-            "중립" if v < 55 else "탐욕" if v < 75 else "극도탐욕")
+    return ("극단적 공포" if v < 25 else "공포" if v < 45 else
+            "중립" if v < 55 else "탐욕" if v < 75 else "극단적 탐욕")
 
 
 def _stale_tag(s, now):
@@ -387,7 +387,7 @@ def _stale_tag(s, now):
 # 금리·유로달러는 본문에서 지표 이름이 다르거나(미국채10Y) 없으므로 여기 없다.
 _CARD_DUP_LABEL = {"KOSPI": "코스피", "KOSDAQ": "코스닥", "SP500": "S&P", "NASDAQ": "나스닥",
                    "SOX": "SOX", "Nikkei": "닛케이", "Shanghai": "상하이",
-                   "USDKRW": "달러-원", "USDJPY": "달러-엔", "WTI": "WTI",
+                   "USDKRW": "원·달러", "USDJPY": "달러·엔", "WTI": "WTI",
                    "NatGas": "천연가스", "Gold": "금", "Copper": "구리"}
 
 
@@ -436,7 +436,7 @@ PROVISIONAL_FLOW_SLOTS = ("h12",)
 
 # 알림 제목의 슬롯 이름(2026-09-24 A1) — 제목에서 '18시'를 빼고 이 이름을 쓴다.
 SLOT_NAME = {"h07": "개장 전", "h09": "개장", "h12": "장중", "h19": "저녁",
-             "h22": "미국장", "h11": "주말", "close": "마감"}
+             "h22": "미국 개장", "h11": "주말", "close": "마감"}
 TITLE_MAX = 48          # 폰 알림 미리보기 한 줄 폭 — 넘는 사실은 뒤에서부터 뺀다
 
 
@@ -506,7 +506,7 @@ def build_digest_parts(d, drop=(), slot=None):
     asia = [p for p in (ip("닛케이", "Nikkei"), ip("상하이", "Shanghai")) if p]
     if asia:
         blocks.append(("아시아", " ".join(asia)))
-    fxs = [p for p in (fxp("달러-원", "USDKRW"), fxp("달러-엔", "USDJPY")) if p]
+    fxs = [p for p in (fxp("원·달러", "USDKRW"), fxp("달러·엔", "USDJPY")) if p]
     if fxs:
         blocks.append(("환율", " ".join(fxs)))
     # 금리 — 미·한 10년물과 그 차이. 한미 금리차는 환율 방향을 읽는 기본 재료인데
@@ -524,11 +524,11 @@ def build_digest_parts(d, drop=(), slot=None):
     us10, kr10 = _y10("us"), _y10("kr")
     rate = []
     if us10 is not None:
-        rate.append(f"미국채10Y {us10:.2f}%")
+        rate.append(f"미국 10년 {us10:.2f}%")
     if kr10 is not None:
-        rate.append(f"한국채10Y {kr10:.2f}%")
+        rate.append(f"한국 10년 {kr10:.2f}%")
     if us10 is not None and kr10 is not None:
-        rate.append(f"한미차 {(us10 - kr10) * 100:+.0f}bp")
+        rate.append(f"한미 금리차 {(us10 - kr10) * 100:+.0f}bp")
     _us2 = next((_f(x.get("value")) for se in ((yc.get("us") or {}).get("series") or [])
                  if se.get("tenor") == "2Y"
                  for x in reversed(se.get("data") or []) if _f(x.get("value")) is not None), None)
@@ -539,7 +539,7 @@ def build_digest_parts(d, drop=(), slot=None):
     pl = []
     fg = sent.get("fear_greed")
     if fg and fg.get("value") is not None:
-        pl.append(f"공포탐욕 {int(_f(fg['value']))}({_fg_label(fg['value'])}){_stale_tag(fg.get('as_of'), now)}")
+        pl.append(f"공포·탐욕 지수 {int(_f(fg['value']))}({_fg_label(fg['value'])}){_stale_tag(fg.get('as_of'), now)}")
     vix = us.get("vix")
     vix_v = _f(vix.get("value")) if vix else None
     if vix_v is not None:
@@ -637,7 +637,7 @@ def build_weekly_parts(d, now):
                    ("S&P", _wk_pct(hi.get("SP500"), now)), ("나스닥", _wk_pct(hi.get("NASDAQ"), now))])
     if not eq:
         return None, None                            # 증시 주간 변화조차 없으면 주간 모드 포기
-    fxl = _wk_line([("달러-원", _wk_pct(hf.get("USDKRW"), now)), ("달러-엔", _wk_pct(hf.get("USDJPY"), now))])
+    fxl = _wk_line([("원·달러", _wk_pct(hf.get("USDKRW"), now)), ("달러·엔", _wk_pct(hf.get("USDJPY"), now))])
     cml = _wk_line([("금", _wk_pct(hc.get("Gold"), now)), ("WTI", _wk_pct(hc.get("WTI"), now)),
                     ("구리", _wk_pct(hc.get("Copper"), now))])
     blocks = [("주간증시", eq)]
@@ -667,9 +667,9 @@ def build_weekly_parts(d, now):
             evs.append((-(ev.get("stars") or 0), ed, str(ev.get("name", "")).strip()))
     evs.sort()
     if evs:
-        blocks.append(("다음주", " · ".join(f"{ed.month}/{ed.day} {name}" for _, ed, name in evs[:3])))
+        blocks.append(("다음 주", " · ".join(f"{ed.month}/{ed.day} {name}" for _, ed, name in evs[:3])))
     import discord_card as _dc
-    title = f"주간 시황 {_dc.week_period(now)}"      # 카드 제목과 같은 함수(A8)
+    title = f"주간 브리핑 {_dc.week_period(now)}"      # 카드 제목과 같은 함수(A8)
     return title, blocks
 
 
@@ -683,7 +683,7 @@ def _pack(prefix, lines, limit):
     msg, left = prefix, len(lines)
     for ln in lines:
         add = ln if not msg else "\n" + ln
-        tail = len(f" 외 {left - 1}항목") if left > 1 else 0
+        tail = len(f" 외 {left - 1}건") if left > 1 else 0
         if len(msg) + len(add) + tail <= limit:
             msg += add
             left -= 1
@@ -691,7 +691,7 @@ def _pack(prefix, lines, limit):
         return msg
     # 한 줄도 못 들어간 경우엔 위 예약이 돌지 않았으므로 여기서 다시 한도를 맞춘다
     # (prefix 가 한도에 가까운 호출 — 실측 _pack('P'*195, ['abcdefghij'], 200) → 201자).
-    tail = f" 외 {left}항목"
+    tail = f" 외 {left}건"
     if len(msg) + len(tail) > limit:
         msg = msg[:max(0, limit - len(tail))]
     return msg + tail
@@ -979,7 +979,7 @@ def _intraday_chain(symbol):
         return xs, ys, prev, ""
     xs, ys, prev = _daily7(symbol)
     if ys:
-        return xs, ys, prev, "일봉 7D"
+        return xs, ys, prev, "7일 일봉"
     return [], [], None, ""
 
 
@@ -998,7 +998,7 @@ def _session_chain(symbol):
         return xs, ys, prev, "1분봉 최근"
     xs, ys, prev = _daily7(symbol)
     if ys:
-        return xs, ys, prev, "일봉 7D"
+        return xs, ys, prev, "7일 일봉"
     return [], [], None, ""
 
 
@@ -1106,14 +1106,14 @@ def focus_field(data, key, z, extra=0):
             return None
         ko = (discord_card._CATALOG.get(key) or (key,))[0]
         lines = [f"**{ko}** 평소의 {abs(z):.1f}배 움직임"
-                 + (f" · 오늘 이례 {extra + 1}건" if extra else "")]
+                 + (f" · 오늘 큰 움직임 {extra + 1}건" if extra else "")]
         ch = focus_chain(key)
         if ch:
             lines.append(f"↳ {ch[1]}  _({ch[0]})_")
         nw = focus_news(data, key)
         if nw:
             lines.append(f"📰 [{nw[0]}]({nw[1]})" if nw[1] else f"📰 {nw[0]}")
-        return ("🔎 오늘의 이례", "\n".join(lines), False) if len(lines) > 1 else None
+        return ("🔎 오늘의 큰 움직임", "\n".join(lines), False) if len(lines) > 1 else None
     except Exception as e:                                   # noqa: BLE001
         print(f"[digest] 이례 필드 생성 실패({e})")
         return None
@@ -1861,7 +1861,7 @@ def build_slot_chart_png(d, slot, weekend, out_path="/tmp/kakao_chart.png"):
         import discord_card
         discord_card._setup()
         ko = {k: v[0] for k, v in discord_card._CATALOG.items()}
-        ko.setdefault("JP10Y", "일본채 10Y")   # 재무성 CSV 직접 수집 — 카탈로그엔 없다
+        ko.setdefault("JP10Y", "일본 10년")   # 재무성 CSV 직접 수집 — 카탈로그엔 없다
     except Exception as e:
         print(f"[chart] 한글 폰트 설정 생략({e}) — 영문 라벨 유지")
     h = d.get("history", {}) or {}
@@ -2199,7 +2199,7 @@ def send_chart_feed(access_token, data, title, blocks, slot, weekend, uuids=None
         buttons.append((btn["title"], btn["link"]["web_url"]))
     buttons.append(("대시보드 보기", DASHBOARD_URL))
     return send_card(access_token, title, desc, png=png, uuids=uuids, buttons=buttons,
-                     items=items, kind="정기 시황", text=text, link_url=hero_link(links))
+                     items=items, kind="정기 브리핑", text=text, link_url=hero_link(links))
 
 
 def send_memo(access_token, text, with_button=True, uuids=None):
@@ -2530,7 +2530,7 @@ def _verified_investor(market="KOSPI"):
 def _investor_row(inv):
     """텍스트 필드용 수급 한 줄 — (라벨, 값, inline). 수급이 없으면(None) '집계 중'."""
     if not inv:
-        return ("투자자 수급", "집계 중(확정 전)", False)
+        return ("투자자 수급", "집계 중", False)
     asof = " ".join(x for x in (str(inv.get("date") or "")[5:], inv.get("reason") or "") if x)
     return ("투자자 수급(코스피)",
             f"외국인 {inv['foreign']:+,.0f}억 · 기관 {inv['inst']:+,.0f}억"
@@ -2574,8 +2574,8 @@ def _send_close_report(data):
     kr = fx.get("USDKRW") or {}
     v = _f(kr.get("rate"))
     if v is not None:
-        rows.append(("달러-원", f"{v:,.1f} {_a1(kr.get('change'))}".strip(), True))
-        citems.append(("달러-원", v, _f(kr.get("change"))))
+        rows.append(("원·달러", f"{v:,.1f} {_a1(kr.get('change'))}".strip(), True))
+        citems.append(("원·달러", v, _f(kr.get("change"))))
     cnt = None
     try:
         sp = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "alerts_state.json")
@@ -2584,7 +2584,7 @@ def _send_close_report(data):
         today = now.strftime("%Y%m%d")
         cnt = sum(1 for k, r in st.items()
                   if not k.startswith("_") and isinstance(r, dict) and r.get("date") == today)
-        rows.append(("오늘 발동 알림", f"{cnt}건", True))
+        rows.append(("오늘 울린 알림", f"{cnt}건", True))
     except Exception:
         pass                                          # 이력 파일 없으면 필드 생략
     # 트래킹 종목 외국인 수급 한 줄 (data.stockFlows — 토스 PC 스냅샷, 단위 주수).
@@ -2602,7 +2602,7 @@ def _send_close_report(data):
 
             def _shfmt(v):
                 a = abs(v)
-                return (f"{a / 1e4:,.1f}만주" if a >= 1e4 else f"{a:,.0f}주")
+                return (f"{a / 1e4:,.1f}만 주" if a >= 1e4 else f"{a:,.0f}주")
             _parts = []
             if _fl[-1][1] > 0:
                 _parts.append(f"매수 {_fl[-1][0]} +{_shfmt(_fl[-1][1])}")
@@ -2672,7 +2672,7 @@ def _send_close_report(data):
         png=png, title=f"🔔 {_ctitle}",
         url=hero_link(_links) or DASHBOARD_URL + "?p=market", color=color,
         fields=None if png else rows,
-        footer=f"시세 {now.strftime('%H:%M')} 기준(발송 직전 보정) · 무료 시세 지연 가능",
+        footer=f"시세 {now.strftime('%H:%M')} 기준 · 무료 시세 지연 가능",
         timestamp=True, thread_name=_dc_thread_name(now),
         # 지표 링크는 URL 버튼 1행 — 드롭다운(goto_link)은 Interactions 왕복이 필요해
         # 그 경로가 죽으면 링크가 전부 죽는다(2026-09-22 실측).
@@ -2849,7 +2849,7 @@ def main():
                 _dc_png = _build_kakao_card(
                     data, datetime.datetime.now(KST), slot, weekend,
                     weekly=_weekly_mode,
-                    next_week=(next((v for lab, v in blocks if lab == "다음주"), "")
+                    next_week=(next((v for lab, v in blocks if lab == "다음 주"), "")
                                if _weekly_mode else ""),
                     focus=_focus[:2] if _focus[0] else None, seen=_seen)
                 _card_ok = bool(_dc_png)             # 편성표 카드가 실제로 그려졌나(중복 제거 조건)
@@ -2867,7 +2867,7 @@ def main():
                 _dc_now = datetime.datetime.now(KST)
                 if _weekly_mode:
                     # 다음 주 일정은 build_weekly_parts 의 '다음주' 블록 재사용(단일 원천).
-                    _nw = next((v for lab, v in blocks if lab == "다음주"), "")
+                    _nw = next((v for lab, v in blocks if lab == "다음 주"), "")
                     _card_png = discord_card.weekly(data, _dc_now, next_week=_nw)
                 else:
                     # 슬롯별 편성(2026-08-25) — 07시엔 한국·일본장이, 14시엔 미국장이
@@ -2904,7 +2904,7 @@ def main():
             if _nf and _nf[1]:
                 _fields = (_fields or []) + [_nf]
             if _rp:
-                _fields = (_fields or []) + [("📍 위치", _rp, True)]
+                _fields = (_fields or []) + [("📍 52주 위치", _rp, True)]
             # 수급은 카드 타일이 아니다 — 카드가 본문일 때도 필드로 싣는다(종전엔 빠졌다).
             _flow = dict(blocks).get("수급")
             if _card_png and _flow:
@@ -2920,7 +2920,7 @@ def main():
                 url=hero_link(_links) or DASHBOARD_URL,
                 color=_dc_color,
                 fields=_fields,
-                footer=f"시세 {datetime.datetime.now(KST).strftime('%H:%M')} 기준(발송 직전 보정) · 무료 시세 지연 가능",
+                footer=f"시세 {datetime.datetime.now(KST).strftime('%H:%M')} 기준 · 무료 시세 지연 가능",
                 timestamp=True, thread_name=_dc_thread_name(datetime.datetime.now(KST)),
                 buttons=[_dc_link_buttons(_links), _dc_buttons()])
         except Exception as _dce:

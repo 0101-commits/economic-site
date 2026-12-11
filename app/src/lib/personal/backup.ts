@@ -38,8 +38,8 @@ async function aesKey(pass: string, salt: Uint8Array<ArrayBuffer>) {
 /** 파일 암호 검사. '' = 통과. isPin = 잠금 PIN 과 같은지(lib/pin.ts samePin — 실패 셈을 올리지 않는다). 공백 뺀 값도 견준다. */
 export async function passIssue(p1: string, p2: string, isPin: (p: string) => Promise<boolean>): Promise<string> {
   if (p1.trim().length < 10) return '파일 암호는 10자 이상이어야 합니다.'
-  if (p1 !== p2) return '파일 암호 두 번 입력이 서로 다릅니다.'
-  for (const p of new Set([p1, p1.trim()])) if (await isPin(p)) return '잠금 PIN 과 다른 암호를 쓰세요.'
+  if (p1 !== p2) return '두 번 넣은 파일 암호가 서로 다릅니다.'
+  for (const p of new Set([p1, p1.trim()])) if (await isPin(p)) return '잠금 PIN과 다른 암호를 쓰세요.'
   return ''
 }
 
@@ -65,14 +65,14 @@ const fail = (msg: string) => new Error(msg)
  * 암호가 틀리면(GCM 인증 실패) Error('wrong-pass') — 이 둘만 화면이 따로 다룬다.
  */
 export async function readFile(text: string, pass?: string): Promise<Loaded> {
-  if (new TextEncoder().encode(text).length > MAX_BYTES) throw fail('파일이 너무 큽니다(2MB 넘음). 이 화면에서 내려받은 파일이 아닙니다.')
+  if (new TextEncoder().encode(text).length > MAX_BYTES) throw fail('파일이 너무 큽니다(2MB 초과). 「내 자료 내려받기」로 받은 파일을 선택하세요.')
   let doc: any
-  try { doc = JSON.parse(text) } catch { throw fail('올바른 백업 파일이 아니거나 손상됐습니다.') }
-  if (!isObj(doc)) throw fail('올바른 백업 파일이 아니거나 손상됐습니다.')
+  try { doc = JSON.parse(text) } catch { throw fail('올바른 백업 파일이 아니거나 손상됐습니다. 「내 자료 내려받기」로 받은 파일을 다시 선택하세요.') }
+  if (!isObj(doc)) throw fail('올바른 백업 파일이 아니거나 손상됐습니다. 「내 자료 내려받기」로 받은 파일을 다시 선택하세요.')
   if (doc.schema === 'econ-terminal-backup') return legacy(doc)
   // format 이 없는 것은 이 판 전에 새 화면에서 내려받은 파일이다(모양은 같다)
-  if (doc.format !== FORMAT && !(doc.format === undefined && 'portfolio' in doc && 'prefs' in doc)) throw fail('이 화면에서 내려받은 파일이 아닙니다.')
-  if (doc.version !== undefined && doc.version !== 1) throw fail('이 화면이 모르는 판의 파일입니다.')
+  if (doc.format !== FORMAT && !(doc.format === undefined && 'portfolio' in doc && 'prefs' in doc)) throw fail('이 화면에서 내려받은 파일이 아닙니다. 「내 자료 내려받기」로 받은 파일을 선택하세요.')
+  if (doc.version !== undefined && doc.version !== 1) throw fail('이 화면이 지원하지 않는 버전의 파일입니다.')
   if (doc.locked === true) {
     unknownKeys(doc, LOCK_KEYS)
     if (!pass) throw fail('need-pass')
@@ -91,7 +91,7 @@ export async function readFile(text: string, pass?: string): Promise<Loaded> {
     return out.length || !v.length ? out : undefined
   }
   if (!isObj(doc.portfolio) || !Array.isArray(doc.portfolio.items)) throw fail('「보유」 항목이 손상됐습니다.')
-  if (doc.prefs != null && !isObj(doc.prefs)) throw fail('「prefs」 항목이 깨졌습니다.')
+  if (doc.prefs != null && !isObj(doc.prefs)) throw fail('「설정」 항목이 깨졌습니다.')
   const p = doc.prefs != null ? upgradePrefs(doc.prefs) : undefined, th = doc.prefs?.settings?.theme
   return {
     at: typeof doc.exportedAt === 'string' && !Number.isNaN(Date.parse(doc.exportedAt)) ? doc.exportedAt : null,

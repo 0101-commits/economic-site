@@ -67,7 +67,7 @@ export function WatchTable({ ids, items, extra }: { ids: string[]; items: Map<st
               <td className="px-1 text-right num text-ink-2 whitespace-nowrap">{won(r.amount) ?? ''}</td>
               <td className="px-1 text-right whitespace-nowrap">
                 {r.pos != null && (
-                  <span className="inline-flex items-center gap-1.5" title={`52주 저가에서 고가까지 중 ${Math.round(r.pos)}% 자리`}>
+                  <span className="inline-flex items-center gap-1.5" title={`52주 최저에서 최고까지 중 ${Math.round(r.pos)}% 위치`}>
                     <span aria-hidden className="relative inline-block w-12 h-1 rounded-full bg-ink-1/10">
                       <span className="absolute top-1/2 -translate-y-1/2 size-2 rounded-full bg-ink-1" style={{ left: `calc(${r.pos}% - 4px)` }} />
                     </span>

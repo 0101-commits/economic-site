@@ -12,7 +12,7 @@ test_card_layout.py 는 '겹치지 않는가'를 본다. 이 파일은 '읽히�
   축소 판독   정사각 카드의 글자 하한(SQ_MIN_FS)이 지켜지고 주 숫자가 9px 이상인가
   강도 대비   0.2% 칸과 2.0% 칸의 배경이 구별되나 / 0.2% 칸이 흰 바탕에 가깝나
   여백        캔버스를 4등분했을 때 잉크가 없는 구간이 없나
-  잘림 고지   200자 한도로 줄이 빠지면 '외 N항목'이 남나
+  잘림 고지   200자 한도로 줄이 빠지면 '외 N건'이 남나
 
 실행: python scripts/tests/test_readability.py  (matplotlib 없으면 렌더 검사만 건너뜀)
 """
@@ -122,7 +122,7 @@ def gate_feed_body_excludes_card_tiles(kakao):
         head_labels = [lab for lab, v in blocks if v and lab in kakao.DESC_LABELS]
         check("헤드라인은 증시·환율 뿐", all(l in kakao.DESC_LABELS for l in head_labels)
               and desc.count("\n") + 1 == len(head_labels), f"헤드라인={head_labels}")
-        check("심리는 헤드라인에 없다", "공포탐욕" not in desc, desc[:40])
+        check("심리는 헤드라인에 없다", "공포·탐욕" not in desc, desc[:40])
         # 블록이 통째로 사라져도 되는 경우는 '그 안의 지표가 전부 카드 타일일 때' 뿐이다.
         # (라벨 목록을 손으로 적어 두면 편성 개편 때마다 게이트가 조용히 썩는다 —
         #  실제로 "증시"가 "국내증시"로 갈린 뒤 이 줄이 통과만 하고 있었다.)
@@ -243,13 +243,13 @@ def gate_truncation_is_announced(kakao):
     blocks = [(f"블록{i}", f"지표{i} " + "9" * 40) for i in range(6)]
     msg = kakao.build_text_message("제목", blocks)
     check("200자 한도 준수", len(msg) <= kakao.TEXT_LIMIT, f"{len(msg)}자")
-    check("생략 고지 표시", "외 " in msg and "항목" in msg, msg[-14:])
+    check("생략 고지 표시", "외 " in msg and "건" in msg, msg[-14:])
     full = kakao.build_text_message("제목", [("증시", "코스피 3,150▲1.2%")])
-    check("다 들어가면 고지 없음", "항목" not in full, full)
+    check("다 들어가면 고지 없음", "외 " not in full, full)
     # 경계 — prefix 가 한도에 거의 찬 경우에도 꼬리표가 한도를 넘기지 않는다.
     edge = kakao._pack("P" * 195, ["abcdefghij"], 200)
     check("꼬리표 경계 한도 준수", len(edge) <= 200, f"{len(edge)}자")
-    check("꼬리표 경계 고지 유지", edge.endswith("외 1항목"), edge[-12:])
+    check("꼬리표 경계 고지 유지", edge.endswith("외 1건"), edge[-12:])
 
 
 # ── 렌더 헬퍼 ─────────────────────────────────────────────────────────────

@@ -91,7 +91,7 @@ function OldBody({ title, hint, open: init, children }: { title: string; hint: s
 function IndicatorList({ rows, name }: { rows: StripItem[]; name: string }) {
   return rows.length
     ? <More rows={rows} name={name} unit="개">{shown => <ul className="m-0 p-0 list-none">{shown.map(it => <IndicatorRow key={it.id} item={it} to={`/i/${it.id}`} />)}</ul>}</More>
-    : <p className="m-0 py-4 text-13 text-ink-3">자료가 없어요</p>
+    : <p className="m-0 py-4 text-13 text-ink-3">자료가 없습니다.</p>
 }
 
 export default function MarketPhone() {
@@ -164,7 +164,7 @@ export default function MarketPhone() {
               {home && openToday && <div className="mt-3 -mx-5"><TodayCard home={home} /></div>}
             </Card>
             {inv?.today && (
-              <Card title="투자자 동향" more={{ to: '/market?a=flow', label: inv.asOf ? `${inv.market === 'KOSPI' ? '코스피' : inv.market ?? ''} ${inv.asOf.slice(5).replace('-', '. ')} 기준` : '수급' }}>
+              <Card title="투자자별 순매수" more={{ to: '/market?a=flow', label: inv.asOf ? `${inv.market === 'KOSPI' ? '코스피' : inv.market ?? ''} ${inv.asOf.slice(5).replace('-', '. ')} 기준` : '수급' }}>
                 <InvestorBars today={inv.today} unit={inv.unit ?? '억원'} />
               </Card>
             )}

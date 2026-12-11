@@ -788,9 +788,9 @@ def band_enter(ctx: Context, ev: dict) -> list[Hit]:
         if prev is None or fresh == "missing":
             continue
         if low is not None and v < low and not prev < low:
-            d, band, rule = "down", "극단 공포", f"{_tidy(low)} 이상으로 돌아오면 해제"
+            d, band, rule = "down", "극단적 공포", f"{_tidy(low)} 이상으로 돌아오면 해제"
         elif high is not None and v > high and not prev > high:
-            d, band, rule = "up", "극단 탐욕", f"{_tidy(high)} 이하로 내려오면 해제"
+            d, band, rule = "up", "극단적 탐욕", f"{_tidy(high)} 이하로 내려오면 해제"
         else:
             continue
         hits.append(Hit(target=t, dir=d, value=v, unit=_unit(ctx, t), asOf=day, fresh=fresh, chg=_r(chg, 2),

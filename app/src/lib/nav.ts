@@ -5,7 +5,7 @@ import { isKrStock, isStockId } from './detail.ts'
 
 export type TopKey = 'market' | 'watch' | 'kr' | 'global' | 'ind' | 'news' | 'discover'
 export const TOP_TABS: readonly { key: TopKey; label: string; to: string }[] = [
-  { key: 'market', label: '마켓', to: '/' },
+  { key: 'market', label: '시장', to: '/' },
   { key: 'watch', label: '관심', to: '/watch' },
   { key: 'kr', label: '국내', to: '/market' },
   { key: 'global', label: '해외', to: '/market?a=global' },

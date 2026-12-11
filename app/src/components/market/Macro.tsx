@@ -79,9 +79,9 @@ const calCols = (today: string): Col<CalEv>[] => [
       {e.name}{e.ref && <span className="ml-1 num text-12 text-ink-3">{refLabel(e.ref)}</span>}{!!e.stars && <span className="ml-1.5 text-12 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
     </>
   ) },
-  { key: 'prev', label: '지난 값', get: e => e.prev, num: true },
+  { key: 'prev', label: '직전', get: e => e.prev, num: true },
   { key: 'fore', label: '컨센서스', get: e => e.fore, num: true, role: 'change', render: e => (e.fore == null ? null : <><span className="md:hidden text-ink-3">컨센서스 </span>{e.fore}</>) },
-  { key: 'act', label: '발표', get: e => e.act, num: true, role: 'value', render: e => (e.act != null ? <span className={`font-bold ${BEAT[String(e.beat)] ?? 'text-ink-1'}`}>{e.act}</span>
+  { key: 'act', label: '발표값', get: e => e.act, num: true, role: 'value', render: e => (e.act != null ? <span className={`font-bold ${BEAT[String(e.beat)] ?? 'text-ink-1'}`}>{e.act}</span>
     : uncollected(e, today) ? <span className="text-13 text-ink-3">미수집</span> : null) },
 ]
 
@@ -136,7 +136,7 @@ function CalendarPanel({ className, events, today }: { className: string; events
               )
             })}
           </ol>
-          {ym === lo && <p className="m-0 mt-1 text-12 text-ink-3">이 달은 <span className="num">{shortDate(dates[0])}</span>부터 실려 있습니다.</p>}
+          {ym === lo && <p className="m-0 mt-1 text-12 text-ink-3">이달은 <span className="num">{shortDate(dates[0])}</span>부터 실려 있어요.</p>}
         </div>
         <div className="flex items-center gap-2 text-13 text-ink-2">
           <span>{day ? `${shortDate(day)} 일정` : `${+ym.slice(5)}월 일정`} <span className="num">{rows.length}</span>건</span>
@@ -170,7 +170,7 @@ export default function Macro({ b, selId, setS }: BodyProps<MacroBundle>) {
 
   const cardPanel = (cls: string) => (
     <Panel className={cls} title={`${VIEWS.find(o => o.key === v)!.label} · 나라 ${nations} · 지표 ${cards.length}`}>
-      <More key={v} rows={cards} name="거시 카드" unit="개">{shown => (
+      <More key={v} rows={cards} name="거시 지표" unit="개">{shown => (
         <ul className="m-0 p-0 list-none grid grid-cols-1 sm:grid-cols-2 gap-2">
           {shown.map(it => <li key={it.id}><MacroCard it={it} on={sel?.id === it.id} onPick={() => setS(it.id)} events={b.views?.calendar} /></li>)}
         </ul>

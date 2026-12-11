@@ -28,7 +28,7 @@ export default function NewsTab() {
   return (
     <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
       <Card top className="pc:col-span-8" title={head}>
-        {b === 'err' ? <p className="m-0 text-15 text-ink-2">뉴스를 불러오지 못했어요.</p>
+        {b === 'err' ? <p className="m-0 text-15 text-ink-2">뉴스를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.</p>
           : !ok ? <p className="m-0 text-15 text-ink-3">불러오는 중</p> : (
             <div className="flex flex-col gap-2">
               <div className="pc:hidden"><SegBar scroll label="뉴스 묶음" options={groups} value={n} onChange={setN} /></div>

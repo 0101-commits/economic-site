@@ -75,7 +75,7 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
     const p = readPrefs()
     const next = applyStockForm(p.alerts, id, form, cur, kinds)
     if (typeof next === 'string') { setErr(next); return }
-    if (!writePrefs({ ...p, alerts: next })) { setErr('이 기기에 저장하지 못했습니다. 시크릿 창이거나 저장 공간이 찼습니다.'); return }
+    if (!writePrefs({ ...p, alerts: next })) { setErr('이 기기에 저장하지 못했습니다. 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.'); return }
     window.dispatchEvent(new StorageEvent('storage', { key: storeKey('econPrefsV1') }))
     setErr(''); setForm(readStockForm(next, id)); setSavedAt(Date.now())
   }
@@ -129,7 +129,7 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
       )}
       {(quiet || offFam) && kinds.length > 0 && (
         <p className="m-0 mt-3 text-13 text-warn">
-          {quiet ? `알림 양이 「${pkgName}」이라 공시, 뉴스, 수급, 거래소 지정은 기록에만 남아요. ` : '꺼 둔 알림 종류가 있어 일부 줄은 기록에만 남아요. '}
+          {quiet ? `알림 양이 「${pkgName}」이라 공시, 뉴스, 수급, 거래소 지정은 기록에만 남아요. ` : '꺼 둔 알림 종류가 있어 일부 항목은 기록에만 남아요. '}
           <Link to="/alerts?v=cond" className="text-ink-2 hover:text-ink-1">알림 설정</Link>
         </p>
       )}

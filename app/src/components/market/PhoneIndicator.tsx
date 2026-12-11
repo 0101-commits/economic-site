@@ -64,7 +64,7 @@ export default function PhoneIndicator({ id, name, reg, item, v, c, decimals, un
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2 text-13">
                 <span className="inline-flex items-center gap-1.5 text-ink-1"><span aria-hidden className="w-4 h-0.5 bg-ink-1" />{name}</span>
                 <span className="inline-flex items-center gap-1.5 text-ink-2"><span aria-hidden className="w-4 h-0.5 bg-ink-3" />{cmp!.name}</span>
-                <span className="text-12 text-ink-3">첫 날 = 100</span>
+                <span className="text-12 text-ink-3">첫날 = 100</span>
                 <button type="button" onClick={onCmpOff} className="ml-auto h-8 px-2 rounded-btn border-0 bg-ink-1/6 text-13 text-ink-2 hover:text-ink-1 cursor-pointer whitespace-nowrap">겹침 끄기</button>
               </div>
               <LineChart label={`${name} · ${cmp!.name} 겹침`} name={reg?.short ?? name} periods={ov.main} compare={[{ name: cmp!.short ?? cmp!.name, periods: ov.other }]} period={p} onPeriod={setP} decimals={1} />

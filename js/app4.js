@@ -59,7 +59,7 @@ async function loadAlertHistory(manual) {
   if(manual) el.textContent = '불러오는 중…';
   try {
     const r = await fetch('./alerts_state.json?_=' + Date.now(), { cache: 'no-store' });
-    if(!r.ok) { el.textContent = '이력 파일 없음. 아직 서버 평가가 실행되지 않았습니다.'; return; }
+    if(!r.ok) { el.textContent = '아직 발송 이력이 없습니다. 서버가 조건을 확인하기 전입니다.'; return; }
     const st = await r.json();
     const byId = {};
     try { ((pfState && pfState.alerts) || []).forEach(a => { if(a && a.id) byId[a.id] = a; }); } catch(_) {}
@@ -80,8 +80,8 @@ async function loadAlertHistory(manual) {
                '. <span style="color:var(--c-txt-muted);">' + when + ' 카카오 발송</span></div>';
       });
     el.innerHTML = rows.length ? rows.join('')
-      : '최근 발송된 알림이 없습니다. (조건 미충족 상태. 평가는 장중 매분 실행 중)';
-  } catch(_) { el.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침 해주세요'; }
+      : '최근 발송된 알림이 없습니다. (조건이 맞지 않는 상태. 서버는 장중 1분마다 확인 중)';
+  } catch(_) { el.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요'; }
 }
 
 function _settingsMarkDirty() {
@@ -113,7 +113,7 @@ window.settingsSetSkin = function (v) {
   delete document.documentElement.dataset.skin;
   if (!window._econSkinNoticed) {
     window._econSkinNoticed = true;
-    try { if (typeof showToast === 'function') showToast('화면 스킨은 없어졌어요. 다크·라이트 테마만 씁니다', 'ok'); } catch (_) {}
+    try { if (typeof showToast === 'function') showToast('화면 스킨은 없어졌습니다. 다크·라이트 테마만 씁니다', 'ok'); } catch (_) {}
   }
 };
 window.settingsToggleInd = function (k, on) {
@@ -340,7 +340,7 @@ window.econPageHook = function (id) {
       if (id === 'realestate') {
         var page = document.getElementById('page-realestate');
         mountGuideBanner(page ? page.querySelector('.widget') : null, 're_range',
-          '<b>구간 수익률 측정</b>: 부동산 가격 차트 위에서 <b>시작점을 클릭</b>하고 <b>끝점을 다시 클릭</b>하면 두 시점 사이 변화율이 자동 계산됩니다.', 'beforebegin');
+          '<b>구간 변화율 측정</b>: 부동산 가격 차트 위에서 <b>시작점을 누르고</b> <b>끝점을 다시 누르면</b> 두 시점 사이 변화율이 자동 계산됩니다.', 'beforebegin');
       }
     } catch (_) {}
   }, 400);
@@ -384,7 +384,7 @@ window.showDataSourceBanner = function () {
   var div = document.createElement('div');
   div.id = 'dataSrcBanner';
   div.innerHTML = '⚠ 데이터 갱신 실패. <b>예시 데이터</b>로 표시 중입니다.' +
-    '<button onclick="retryLoadRealData(this)" class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText">재시도</button>' +
+    '<button onclick="retryLoadRealData(this)" class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText">다시 시도</button>' +
     '<button type="button" class="btn-plain btn-inline" style="cursor:pointer;font-weight:var(--font-weight-bold);padding:0 2px;" onclick="this.parentNode.remove()" title="닫기">✕</button>';
   document.body.appendChild(div);
 };
@@ -399,7 +399,7 @@ window.retryLoadRealData = async function (btn) {
     if (b) b.remove();
     if (typeof showToast === 'function') showToast('서버 데이터 연결 복구. 실데이터로 전환되었습니다.');
   } catch (e) {
-    if (btn) { btn.disabled = false; btn.textContent = '재시도'; }
+    if (btn) { btn.disabled = false; btn.textContent = '다시 시도'; }
     if (typeof showToast === 'function') showToast('아직 연결 불가. 잠시 후 다시 시도하세요.');
   }
 };
@@ -461,7 +461,7 @@ window.exportAllUserData = async function (encrypt) {
       if (!p1) return;
       var p2 = prompt('암호를 한 번 더 입력하세요:');
       if (p1 !== p2) { alert('암호가 일치하지 않습니다.'); return; }
-      if (st) { st.textContent = '암호화 중… (키 유도에 수 초가 걸릴 수 있습니다)'; st.style.color = 'var(--c-txt-dim)'; }
+      if (st) { st.textContent = '암호화하는 중… (몇 초 정도 걸릴 수 있습니다)'; st.style.color = 'var(--c-txt-dim)'; }
       var salt = crypto.getRandomValues(new Uint8Array(16));
       var iv = crypto.getRandomValues(new Uint8Array(12));
       var key = await _deriveKey(p1, salt);
@@ -504,7 +504,7 @@ window.importAllUserData = function (input) {
         var pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: _bytesFromB64(obj.enc.iv) }, key, _bytesFromB64(obj.ciphertext));
         payload = JSON.parse(new TextDecoder().decode(pt));
       }
-      if (!payload || payload.schema !== 'econ-terminal-backup' || !payload.data) throw new Error('형식이 다른 파일입니다 (econ-terminal-backup 아님)');
+      if (!payload || payload.schema !== 'econ-terminal-backup' || !payload.data) throw new Error('복구할 수 없는 파일 형식입니다. 이 사이트에서 내려받은 백업 파일을 선택하세요.');
       var keys = Object.keys(payload.data);
       var pf = null;
       try { pf = JSON.parse(payload.data.portfolioV1 || 'null'); } catch (_) {}
@@ -517,7 +517,7 @@ window.importAllUserData = function (input) {
       });
       location.reload();
     } catch (e) {
-      if (st) { st.textContent = '복구 실패: ' + (e && e.message ? e.message : '암호 불일치 또는 손상된 파일'); st.style.color = window.CDN; }
+      if (st) { st.textContent = '복구 실패: ' + (e && e.message ? e.message : '암호가 맞지 않거나 파일이 손상되었습니다. 암호를 다시 확인하거나 다른 백업 파일을 선택하세요.'); st.style.color = window.CDN; }
       input.value = '';
     }
   };
@@ -562,7 +562,7 @@ window.pfRenderCards = function () {
       '<div class="pf-card-foot">' +
         '<span>평가손익: ' + pnl + '</span>' +
         '<span style="white-space:nowrap;">' +
-          '<button onclick="pfOpenAlerts(\'' + it.id + '\')" title="카카오 알림 설정" style="background:transparent;border:none;cursor:pointer;font-size:var(--font-size-base);">' + (alerts.length ? '🔔' : '🕭') + '</button><span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">' + (alerts.length || '') + '</span> ' +
+          '<button onclick="pfOpenAlerts(\'' + it.id + '\')" title="카카오톡 알림 설정" style="background:transparent;border:none;cursor:pointer;font-size:var(--font-size-base);">' + (alerts.length ? '🔔' : '🕭') + '</button><span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">' + (alerts.length || '') + '</span> ' +
           '<button onclick="pfDeleteItem(\'' + it.id + '\')" title="삭제" style="background:transparent;border:none;cursor:pointer;font-size:var(--font-size-base);color:var(--c-txt-dim);">🗑</button>' +
         '</span>' +
       '</div>' +
@@ -632,7 +632,7 @@ document.addEventListener('DOMContentLoaded', function () {
       } catch(_) {}
       if(icon) icon.classList.remove('spin-anim');
       if(lbl) {
-        if(okCount === 0)                { lbl.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침 해주세요'; lbl.style.color = 'var(--c-down,#ef5350)'; }
+        if(okCount === 0)                { lbl.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요'; lbl.style.color = 'var(--c-down,#ef5350)'; }
         else if(okCount < results.length){ lbl.textContent = okCount + '/' + results.length + ' 갱신됨'; lbl.style.color = 'var(--c-warn,#f0c75e)'; }
         else                             { lbl.textContent = '새로고침 완료'; }
       }
@@ -859,9 +859,9 @@ function pfExportCsv() {
     // mode: unlock(PIN 넣기) · setup(이 기기 PIN 정하기) · forgot(동기화 키로 PIN 지우기)
     function render(mode, note) {
       var m = {
-        unlock: ['잠긴 페이지', name + ' 페이지는 이 기기 PIN 이 필요합니다.', ['PIN'], '확인'],
-        setup:  ['이 기기 PIN 설정', '이 브라우저에서 투자 현황·설정을 열 때 쓸 PIN 을 정하세요. 숫자 6자리, 기기마다 따로 정합니다.', ['새 PIN', 'PIN 한 번 더'], '설정'],
-        forgot: ['PIN 다시 정하기', '동기화 키(처음 받은 키 또는 내가 바꾼 암호)를 넣으세요. 맞으면 이 기기 PIN 을 지우고 새로 정합니다.', ['동기화 키'], '확인'],
+        unlock: ['잠긴 페이지', name + ' 페이지는 이 기기 PIN이 필요합니다.', ['PIN'], '확인'],
+        setup:  ['이 기기 PIN 설정', '이 브라우저에서 투자 현황·설정을 열 때 쓸 PIN을 정하세요. 숫자 6자리, 기기마다 따로 정합니다.', ['새 PIN', 'PIN 한 번 더'], '설정'],
+        forgot: ['PIN 다시 정하기', '동기화 키(처음 받은 키 또는 내가 바꾼 암호)를 넣으세요. 맞으면 이 기기 PIN을 지우고 새로 정합니다.', ['동기화 키'], '확인'],
       }[mode];
       card.innerHTML =
         '<div style="font-size:var(--font-size-md);font-weight:var(--font-weight-semibold);color:var(--c-txt);margin-bottom:6px;">' + m[0] + '</div>' +
@@ -893,17 +893,17 @@ function pfExportCsv() {
         var v = inputs.map(function(i) { return i.value || ''; });
         if(mode === 'setup') {
           if(!/^\d{6}$/.test(v[0])) return fail('숫자 6자리로 정하세요.');
-          if(v[0] !== v[1]) return fail('두 번 넣은 PIN 이 다릅니다.');
+          if(v[0] !== v[1]) return fail('두 번 넣은 PIN이 다릅니다.');
           var salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
           run(pbkdf2Hex(v[0], salt, ITER).then(function(h) {
             localStorage.setItem(PIN_KEY, JSON.stringify({ salt: salt, iter: ITER, hash: h }));
             pass();
-          }), '이 환경(https 아님)에서는 잠금을 쓸 수 없습니다. https 로 접속하세요.');
+          }), '보안 연결(https)이 아닌 주소에서는 잠금을 쓸 수 없습니다. https 주소로 접속하세요.');
         } else if(mode === 'unlock') {
           var p = loadPin();
           if(!p) return render('setup');
           var w = waitMs();
-          if(w > 0) { inputs[0].value = ''; return fail('PIN 을 ' + readFail().n + '번 틀렸습니다. ' + Math.ceil(w / 1000) + '초 뒤 다시 하세요.'); }
+          if(w > 0) { inputs[0].value = ''; return fail('PIN을 ' + readFail().n + '번 틀렸습니다. ' + Math.ceil(w / 1000) + '초 뒤 다시 하세요.'); }
           var n = readFail().n + 1;
           writeFail({ n: n, until: Date.now() + failDelay(n) });
           run(pbkdf2Hex(v[0], p.salt, p.iter).then(function(h) {
@@ -911,20 +911,20 @@ function pfExportCsv() {
             else {
               inputs[0].value = '';
               var w2 = waitMs();
-              fail('PIN 이 맞지 않습니다.' + (w2 > 0 ? ' ' + Math.ceil(w2 / 1000) + '초 뒤 다시 하세요.' : ''));
+              fail('PIN이 맞지 않습니다.' + (w2 > 0 ? ' ' + Math.ceil(w2 / 1000) + '초 뒤 다시 하세요.' : ''));
             }
-          }), '이 환경(https 아님)에서는 잠금 해제를 지원하지 않습니다. https 로 접속하세요.');
+          }), '보안 연결(https)이 아닌 주소에서는 잠금 해제를 지원하지 않습니다. https 주소로 접속하세요.');
         } else {
           if(!v[0].trim()) return fail('동기화 키를 넣으세요.');
           run(checkSyncKey(v[0].trim()).then(function(st) {
             if(st === 200) {
               try { localStorage.removeItem(PIN_KEY); } catch(_) {}
               writeFail(null);
-              render('setup', '동기화 키가 맞습니다. 이 기기 PIN 을 지웠습니다.');
+              render('setup', '동기화 키가 맞습니다. 이 기기 PIN을 지웠습니다.');
             } else if(st === 401) fail('동기화 키가 맞지 않습니다.');
-            else if(st === -2) fail('마스터 키로만 PIN 을 지울 수 있습니다.');
+            else if(st === -2) fail('동기화 키로만 PIN을 지울 수 있습니다.');
             else if(st === 429) fail('시도가 너무 많습니다. 1분 뒤 다시 해 보세요.');
-            else if(st === -1) fail('서버 답을 확인하지 못했습니다. 잠시 뒤 다시 해 보세요.');
+            else if(st === -1) fail('서버 응답을 확인하지 못했습니다. 잠시 뒤 다시 시도하세요.');
             else fail('서버 확인에 실패했습니다 (HTTP ' + st + ').');
           }), '서버에 연결하지 못했습니다. 인터넷 연결을 확인하세요.');
         }
@@ -1154,7 +1154,7 @@ function pfExportCsv() {
   // 화면(+탭·필터)으로 데려간다. 조건은 사람 말로 적는다.
   var PRESETS = [
     { q: '오늘 뭐가 움직였나', cond: '등락률 · 오늘', go: function () { gotoCanonical('market#equity'); } },
-    { q: '금리는 어디로',     cond: '국고·미국채 · 곡선', go: function () { gotoCanonical('market#bond'); } },
+    { q: '금리는 어디로',     cond: '국고·미국 국채 · 곡선', go: function () { gotoCanonical('market#bond'); } },
     { q: '환율 부담',         cond: 'USD/KRW · 최근 추이', go: function () { gotoCanonical('market#fx'); } },
     { q: '원자재 충격',       cond: '에너지·금속 · 재고', go: function () { gotoCanonical('market#commodity'); } },
     { q: '물가 온도',         cond: 'CPI·PPI · 전년 대비', go: function () { showPage('macro', menuItemFor('macro')); setTimeout(function () { try { setMacroCatFilter('물가'); } catch (_) {} }, 400); } },
@@ -1546,7 +1546,7 @@ window.econMakeTablesSortable = function (root) {
       note.className = 'econ-failed';
       note.setAttribute('role', 'status');
       var msg = document.createElement('span');
-      msg.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침 해주세요';
+      msg.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요';
       note.appendChild(msg);
       var widget = cv.closest('.widget');
       var refresh = widget && widget.querySelector('[aria-label*="새로고침"], [title*="새로고침"]');

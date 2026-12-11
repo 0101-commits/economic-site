@@ -31,10 +31,10 @@ test('파일 암호 검사: 10자 미만 · 두 번 입력이 다름 · 잠금 P
   const isPin = async (p: string) => p === PIN
   assert.match(await passIssue('short-9ch', 'short-9ch', isPin), /10자 이상/)
   assert.match(await passIssue('          x', '          x', isPin), /10자 이상/)
-  assert.match(await passIssue(PASS, PASS + '!', isPin), /두 번 입력이 서로 다릅니다/)
+  assert.match(await passIssue(PASS, PASS + '!', isPin), /두 번 넣은 파일 암호가 서로 다릅니다/)
   const pinLike = PIN + '0000'
-  assert.match(await passIssue(pinLike, pinLike, async p => p === pinLike), /PIN 과 다른/)
-  assert.match(await passIssue(` ${pinLike} `, ` ${pinLike} `, async p => p === pinLike), /PIN 과 다른/)
+  assert.match(await passIssue(pinLike, pinLike, async p => p === pinLike), /PIN과 다른/)
+  assert.match(await passIssue(` ${pinLike} `, ` ${pinLike} `, async p => p === pinLike), /PIN과 다른/)
   assert.equal(await passIssue(PASS, PASS, isPin), '')
 })
 
@@ -68,7 +68,7 @@ test('깨진 파일 거절', async () => {
   await bad('{ 깨짐', /손상됐습니다/)
   await bad('[1,2]', /손상됐습니다/)
   await bad(JSON.stringify({ ...ok, extra: 1 }), /모르는 항목.*extra/)
-  await bad(JSON.stringify({ ...ok, version: 2 }), /모르는 판/)
+  await bad(JSON.stringify({ ...ok, version: 2 }), /지원하지 않는 버전/)
   await bad(JSON.stringify({ ...ok, format: 'other' }), /내려받은 파일이 아닙니다/)
   await bad(JSON.stringify({ hello: 1 }), /내려받은 파일이 아닙니다/)
   await bad(JSON.stringify({ ...ok, portfolio: { items: 'x' } }), /보유/)

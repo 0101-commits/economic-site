@@ -65,7 +65,7 @@ function composeClientBriefingLines() {
   const k = idx.KOSPI || {}, s = idx.SP500 || {}, n = idx.NASDAQ || {};
   const line1 = `증시. KOSPI ${num(k.price,'index')} (${chg(k.change)}), S&P500 ${num(s.price,'index')} (${chg(s.change)}), 나스닥 ${num(n.price,'index')} (${chg(n.change)})`;
   const u = fx.USDKRW || {};
-  let line2 = `환율·금리. 원/달러 ${num(u.rate,'fx')}원 (${chg(u.change)})`;
+  let line2 = `환율·금리. 원·달러 ${num(u.rate,'fx')}원 (${chg(u.change)})`;
   const ff = eiUs.ff_rate && eiUs.ff_rate.value;
   const vix = eiUs.vix && eiUs.vix.value;
   if(ff != null) line2 += `, 미국 기준금리 ${num(ff,'rate')}%`;
@@ -145,9 +145,9 @@ function computeRiskScore(d) {
         if(sp != null && Number.isFinite(sp)) add('한국 신용스프레드 (회사채AA- − 국고3Y)', sp, sp.toFixed(2) + '%p', (sp - 0.3) / 1.5 * 100, 0.15, '고정구간 0.3~1.8%p'); } catch(_) {}
   try { const yu = d.yieldCurve && d.yieldCurve.us;
         const slope = (yu && Array.isArray(yu.current) && yu.current[7] != null && yu.current[4] != null) ? (+yu.current[7] - +yu.current[4]) : null;
-        if(slope != null && Number.isFinite(slope)) add('미국채 10Y−2Y 기울기', slope, (slope >= 0 ? '+' : '') + slope.toFixed(2) + '%p', (1.0 - slope) / 2.0 * 100, 0.10, '고정구간 ±1.0%p'); } catch(_) {}
+        if(slope != null && Number.isFinite(slope)) add('미국 10년−2년 기울기', slope, (slope >= 0 ? '+' : '') + slope.toFixed(2) + '%p', (1.0 - slope) / 2.0 * 100, 0.10, '고정구간 ±1.0%p'); } catch(_) {}
   try { const rv = _rollingVol20(((d.history || {}).fx || {}).USDKRW ? d.history.fx.USDKRW.map(p => +p.close) : []);
-        if(rv) add('원/달러 20일 실현변동성', rv[rv.length-1], rv[rv.length-1].toFixed(1) + '%', _pctRank(rv, rv[rv.length-1]), 0.10, '5년 백분위'); } catch(_) {}
+        if(rv) add('원·달러 20일 실현변동성', rv[rv.length-1], rv[rv.length-1].toFixed(1) + '%', _pctRank(rv, rv[rv.length-1]), 0.10, '5년 백분위'); } catch(_) {}
   try { const hy = eiUs.hy_spread;
         if(hy && hy.value != null) add('미 하이일드 스프레드', +hy.value, (+hy.value).toFixed(2) + '%p', _pctRank(_histVals(hy.history), +hy.value), 0.05, '3년 백분위'); } catch(_) {}
   if(!comps.length) return null;
@@ -183,8 +183,8 @@ function renderRiskLight(d) {
     });
   }
   if(chip) {
-    chip.title = `${_RISK_DESC[r.light]} · 종합 ${r.score}점 (0 안정 ~ 100 위험). 클릭: 산출 근거`;
-    chip.setAttribute('aria-label', `시장 리스크 신호등: 현재 ${_RISK_LABELS[r.light]}, 종합 ${Math.round(r.score)}점. 클릭하면 산출 근거를 표시합니다`);
+    chip.title = `${_RISK_DESC[r.light]} · 종합 ${r.score}점 (0 안정 ~ 100 위험). 누르면 산출 근거`;
+    chip.setAttribute('aria-label', `시장 리스크 신호등: 현재 ${_RISK_LABELS[r.light]}, 종합 ${Math.round(r.score)}점. 누르면 산출 근거를 표시합니다`);
   }
   // 메르 리스크 렌즈 칩(P4-2, app7.js) — 시장 실측 신호등과 병렬 표기, 합산하지 않는다.
   try { if(typeof _merRenderMriChip === 'function') _merRenderMriChip(); } catch(_) {}
@@ -317,9 +317,9 @@ function renderBriefStrip(d) {
       `${zc.title}. 최근 1년 분포에서 ${zc.z.toFixed(1)}σ`, `${zc.label} 급변, ${zc.z.toFixed(1)} 시그마`);
   } catch(_) {}
   const fg = sent.fear_greed;
-  if(fg && fg.value != null) chip("showSentimentDetail('fear_greed')", '공포탐욕',
+  if(fg && fg.value != null) chip("showSentimentDetail('fear_greed')", '공포·탐욕',
     `<span class="brief-val">${_bsNum(fg.value,'count')}</span><span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">${escapeHtml(String(fg.rating || ''))}</span>`,
-    'CNN Fear & Greed. 클릭: 상세', `공포탐욕지수 ${_bsNum(fg.value,'count')} ${String(fg.rating || '')}`);
+    'CNN 공포·탐욕 지수. 누르면 자세히 봅니다', `공포·탐욕 지수 ${_bsNum(fg.value,'count')} ${String(fg.rating || '')}`);
   try {
     const daily = (d.investorTrading || {}).daily || [];
     const last = daily[daily.length - 1];
@@ -328,7 +328,7 @@ function renderBriefStrip(d) {
       const fmt = Math.abs(f) >= 10000 ? (f / 10000).toFixed(1) + '조' : _bsNum(f,'count') + '억';
       chip("showPage('investor', menuItemFor('investor'))", '외국인',
         `<span class="brief-val ${f >= 0 ? 'up-txt' : 'down-txt'}">${f >= 0 ? '+' : ''}${fmt}</span>`,
-        `외국인 KOSPI 순매매 ${last.date || ''} (원). 클릭: 주요 투자자`, `외국인 순매매 ${f >= 0 ? '순매수' : '순매도'} ${fmt}원`);
+        `외국인 KOSPI 순매매 ${last.date || ''} (원). 누르면 주요 투자자`, `외국인 순매매 ${f >= 0 ? '순매수' : '순매도'} ${fmt}원`);
     }
   } catch(_) {}
   const nx = _bsNextEvent();
@@ -337,7 +337,7 @@ function renderBriefStrip(d) {
     const dTxt = dLeft === 0 ? '오늘' : dLeft === 1 ? '내일' : `D-${dLeft}`;
     chip("showPage('calendar', menuItemFor('calendar'))", '다음 일정',
       `<span class="brief-val" style="max-width:200px;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(`${nx.e.flag || ''} ${dTxt} · ${nx.e.name}`)}</span>`,
-      `${calDtText(nx.e)} ${nx.e.name} ${'★'.repeat(nx.e.stars || 0)}. 클릭: 경제 캘린더`, `다음 경제 일정: ${dTxt} ${nx.e.name}`);
+      `${calDtText(nx.e)} ${nx.e.name} ${'★'.repeat(nx.e.stars || 0)}. 누르면 경제 일정`, `다음 경제 일정: ${dTxt} ${nx.e.name}`);
   }
   if(chips.length) host.innerHTML = chips.join('');
 }
@@ -349,7 +349,7 @@ function _bsZScoreEvent(d) {
   const CAND = [
     { label: 'KOSPI',    hist: (H.indices || {}).KOSPI,   cur: (d.indices || {}).KOSPI,  onclick: "navigateToDetail('equity')", title: 'KOSPI 일간 변화' },
     { label: 'S&P500',   hist: (H.indices || {}).SP500,   cur: (d.indices || {}).SP500,  onclick: "navigateToDetail('equity')", title: 'S&P 500 일간 변화' },
-    { label: 'USD/KRW',  hist: (H.fx || {}).USDKRW,       cur: (d.fx || {}).USDKRW,      onclick: "navigateToDetail('fx')",     title: '원/달러 일간 변화' },
+    { label: 'USD/KRW',  hist: (H.fx || {}).USDKRW,       cur: (d.fx || {}).USDKRW,      onclick: "navigateToDetail('fx')",     title: '원·달러 일간 변화' },
     { label: 'WTI',      hist: (H.commodities || {}).WTI, cur: (d.commodities || {}).WTI, onclick: "navigateToDetail('commodity')", title: 'WTI 일간 변화' },
   ];
   let best = null;
@@ -471,7 +471,7 @@ async function aiQaAsk() {
   if(!q) { input.focus(); return; }
   const now = Date.now();
   if(now - _aiQaLastTs < 6000) {   // /ai 는 /portfolio 저장과 분당 10회 IP 레이트리밋을 공유 — 과소비 방지
-    if(meta) meta.textContent = '⏳ 전송 간격 6초. 잠시 후 질문해 주세요 · ※ 투자 조언이 아닙니다';
+    if(meta) meta.textContent = '⏳ 6초에 한 번 보낼 수 있습니다. 잠시 후 다시 질문해 주세요 · ※ 투자 조언이 아닙니다';
     return;
   }
   const keyHash = await pfGetSyncKeyHash();
@@ -502,9 +502,9 @@ async function aiQaAsk() {
       const msgMap = {
         rate_limited: '요청이 많습니다. 1분 후 질문해 주세요.',
         unauthorized: '동기화 키가 서버와 일치하지 않습니다. 키를 확인하세요.',
-        sync_key_not_configured: '알림 서버 설정이 필요해 사용할 수 없습니다. 관리자에게 문의해주세요',
-        no_ai_available: 'AI 엔진 설정이 필요해 사용할 수 없습니다. 관리자에게 문의해주세요',
-        forbidden_origin: '이 도메인에서는 사용할 수 없습니다 (GitHub Pages 원본에서 이용).',
+        sync_key_not_configured: '알림 서버 설정이 필요해 사용할 수 없습니다. 관리자에게 문의해 주세요',
+        no_ai_available: 'AI 엔진 설정이 필요해 사용할 수 없습니다. 관리자에게 문의해 주세요',
+        forbidden_origin: '이 주소에서는 사용할 수 없습니다 (기본 사이트 주소에서 이용하세요).',
       };
       out.textContent = '' + (msgMap[code] || '일시적으로 사용할 수 없습니다. 잠시 후 질문해 주세요.');
     }
@@ -973,7 +973,7 @@ function styAddFiles(fileList) {
   const arr = Array.from(fileList || []);
   if(!arr.length) return;
   const big = arr.filter(function(f) { return f.size > STUDY_FILE_WARN; });
-  if(big.length && !confirm('300MB 가 넘는 파일이 ' + big.length + '개 있습니다. 브라우저 저장 공간을 많이 쓰고 느려질 수 있습니다. 계속할까요?')) return;
+  if(big.length && !confirm('300MB가 넘는 파일이 ' + big.length + '개 있습니다. 브라우저 저장 공간을 많이 쓰고 느려질 수 있습니다. 계속할까요?')) return;
 
   let done = 0;
   const metas = [];
@@ -1002,7 +1002,7 @@ function styAddLink() {
   let url = ((uEl || {}).value || '').trim();
   if(!url) { if(uEl) uEl.focus(); return; }
   if(!/^https?:\/\//i.test(url)) url = 'https://' + url;
-  try { new URL(url); } catch(_) { if(typeof showToast === 'function') showToast('올바른 URL 이 아닙니다.'); return; }
+  try { new URL(url); } catch(_) { if(typeof showToast === 'function') showToast('올바른 URL이 아닙니다.'); return; }
   const link = { lid: _styUid('l'), url: url, label: ((lEl || {}).value || '').trim(), addedAt: Date.now() };
   styUpdate(s.id, { links: (s.links || []).concat([link]) });
   if(uEl) uEl.value = ''; if(lEl) lEl.value = '';
@@ -1313,7 +1313,7 @@ async function styAiSummarize() {
       if(typeof showToast === 'function') showToast('AI 초안을 회의록 아래에 추가했습니다. 내용을 검토·수정하세요.', 4000);
     } else {
       apply(_styLocalSummary(s), 'AI 호출 실패 · 규칙 기반 자동 정리');
-      if(typeof showToast === 'function') showToast('AI 를 사용할 수 없어 규칙 기반으로 정리했습니다.', 4000);
+      if(typeof showToast === 'function') showToast('AI를 사용할 수 없어 규칙 기반으로 정리했습니다.', 4000);
     }
   } catch(_) {
     apply(_styLocalSummary(s), 'AI 호출 실패 · 규칙 기반 자동 정리');
@@ -1340,7 +1340,7 @@ async function styExport(withFiles) {
   if(withFiles) {
     const total = store.sessions.reduce(function(n, s) { return n + (s.files || []).reduce(function(m, f) { return m + (f.size || 0); }, 0); }, 0);
     if(total > 500 * 1024 * 1024 && !confirm('첨부 파일 총 ' + _styFmtSize(total) + ' 를 포함합니다. 파일이 매우 커지고 시간이 걸립니다. 계속할까요?')) return;
-    if(typeof showToast === 'function') showToast('파일을 인코딩하는 중… 잠시 기다려 주세요.', 6000);
+    if(typeof showToast === 'function') showToast('파일을 변환하는 중… 잠시 기다려 주세요.', 6000);
     payload.blobs = {};
     for(const s of store.sessions) {
       for(const f of (s.files || [])) {
@@ -1381,9 +1381,9 @@ function styImport(input) {
   fr.onload = async function() {
     input.value = '';
     let p;
-    try { p = JSON.parse(String(fr.result || '')); } catch(_) { alert('JSON 을 읽을 수 없습니다.'); return; }
+    try { p = JSON.parse(String(fr.result || '')); } catch(_) { alert('백업 파일(JSON)을 읽을 수 없습니다. 스터디 기록 백업 파일이 맞는지 확인하세요.'); return; }
     if(!p || p.schema !== 'econ-study-backup' || !Array.isArray(p.sessions)) { alert('스터디 기록 백업 파일이 아닙니다.'); return; }
-    if(!confirm('기록 ' + p.sessions.length + '건을 가져옵니다. 같은 id 는 덮어쓰고 나머지는 추가합니다. 계속할까요?')) return;
+    if(!confirm('기록 ' + p.sessions.length + '건을 가져옵니다. 이미 있는 기록은 덮어쓰고 새 기록은 추가합니다. 계속할까요?')) return;
     const store = styLoad();
     const idx = {};
     store.sessions.forEach(function(s, i) { idx[s.id] = i; });
@@ -1750,13 +1750,13 @@ function cmpRender() {
       plugins: {
         legend: { display: true, labels: { color: tc.txt, usePointStyle: true, pointStyle: 'line', font: { size: 11 } } },
         ...(norm ? { tooltip: { callbacks: { label: c =>
-          `${c.dataset.label}: ${c.parsed.y == null ? '-' : c.parsed.y.toFixed(2)} (시작=100, ${(c.parsed.y - 100) >= 0 ? '+' : ''}${(c.parsed.y - 100).toFixed(2)}%)` } } } : {}),
+          `${c.dataset.label}: ${c.parsed.y == null ? '-' : c.parsed.y.toFixed(2)} (첫날 = 100, ${(c.parsed.y - 100) >= 0 ? '+' : ''}${(c.parsed.y - 100).toFixed(2)}%)` } } } : {}),
       },
       // 축 타이틀에 지표명 명기 — 축-시리즈 매칭이 색상 단독 의존에서 벗어남 (색각 이상·인쇄 대응)
       scales: norm ? {
         x: { ticks: { color: tc.txt, maxTicksLimit: 10, font: { size: 10 } }, grid: { color: tc.grid } },
         yA: { position: 'left', ticks: { color: tc.txt, font: { size: 10 } }, grid: { color: tc.grid },
-              title: { display: true, text: '지수화 (시작=100)', color: tc.txt, font: { size: 10 } } },
+              title: { display: true, text: '지수화 (첫날 = 100)', color: tc.txt, font: { size: 10 } } },
       } : {
         x: { ticks: { color: tc.txt, maxTicksLimit: 10, font: { size: 10 } }, grid: { color: tc.grid } },
         // _fixedTickColor — 테마 전환(rebuildChartsForTheme) 시에도 데이터셋과 같은 색 유지
@@ -1777,12 +1777,12 @@ function cmpRender() {
   const la = last(A), lb = last(B), fmt = v => (+v).toLocaleString('ko-KR', { maximumFractionDigits: 2 });
   const info = document.getElementById('cmpInfo');
   if(info) {
-    if(!(la && lb)) info.textContent = '선택한 지표의 시계열 데이터가 아직 없습니다.';
+    if(!(la && lb)) info.textContent = '선택한 지표의 기간별 데이터가 아직 없습니다.';
     else if(norm) {
       const lastIdx = arr => { for(let i = arr.length - 1; i >= 0; i--) if(arr[i] != null) return arr[i]; return null; };
       const na = lastIdx(dataA), nb = lastIdx(dataB);
       const chg = v => v == null ? '-' : `${(v - 100) >= 0 ? '+' : ''}${(v - 100).toFixed(2)}%`;
-      info.innerHTML = `⚖ 지수화 모드 (구간 시작=100). <span style="color:${CMP_COLOR_A};">● ${escapeHtml(labA)}</span> ${chg(na)} &nbsp;·&nbsp; <span style="color:${CB};">● ${escapeHtml(labB)}</span> ${chg(nb)}`;
+      info.innerHTML = `⚖ 지수화 모드 (첫날 = 100). <span style="color:${CMP_COLOR_A};">● ${escapeHtml(labA)}</span> ${chg(na)} &nbsp;·&nbsp; <span style="color:${CB};">● ${escapeHtml(labB)}</span> ${chg(nb)}`;
     } else {
       info.innerHTML = `<span style="color:${CMP_COLOR_A};">● ${escapeHtml(labA)}</span> ${fmt(la.v)} (${la.d}) &nbsp;·&nbsp; <span style="color:${CB};">● ${escapeHtml(labB)}</span> ${fmt(lb.v)} (${lb.d})`;
     }
@@ -1992,7 +1992,7 @@ function initGlobalDelayChip() {
   if(!sb) return;
   const chip = document.createElement('div');
   chip.id = 'globalDelayChip';
-  chip.title = '본 정보는 최대 15분 지연된 데이터 기준입니다.\n무료 시세 API 특성상 페이지의 현재가는 최대 15분가량 지연될 수 있습니다.\n(카카오톡 종목 알림은 장중 매분 실시간급 시세로 별도 평가. 보통 1~2분 내 도착)';
+  chip.title = '이 화면의 시세는 최대 15분 늦게 반영됩니다.\n무료 시세 출처를 쓰므로 현재가가 최대 15분까지 지연될 수 있습니다.\n(카카오톡 종목 알림은 장중 1분마다 확인해 보통 1~2분 안에 보냅니다)';
   chip.innerHTML = '<span class="dot"></span>Market Data 15m Delayed';
   sb.appendChild(chip);
 }
@@ -2288,7 +2288,7 @@ function _healthChipSpec(it){
   if(it.state === 'stale')   return { text: '지연 ' + it.ageDays + '일', color: warn, tip: '' };
   if(it.state === 'failed')  return { text: '갱신 실패', color: bad, tip: '' };
   if(it.state === 'missing') return { text: '데이터 없음', color: bad, tip: '' };
-  if(it.state === 'preserved' || it.preserved === true) return { text: '이전 값', color: warn, tip: '데이터 갱신에 실패해 직전 값 표시 중' };
+  if(it.state === 'preserved' || it.preserved === true) return { text: '이전 값', color: warn, tip: '데이터 갱신에 실패해 이전 값 표시 중' };
   return null;
 }
 function _healthChipEl(it, cls){
@@ -2299,7 +2299,7 @@ function _healthChipEl(it, cls){
   chip.className = cls + ' btn-plain btn-inline';
   chip.style.color = sp.color;
   chip.textContent = sp.text;
-  chip.title = (sp.tip ? sp.tip + ': ' : '') + it.path + '. 기준일 ' + (it.asOf || '미상') + ' · 클릭하면 시스템 진단';
+  chip.title = (sp.tip ? sp.tip + ': ' : '') + it.path + '. 기준일 ' + (it.asOf || '미상') + ' · 누르면 시스템 진단';
   chip.addEventListener('click', function(ev){
     ev.stopPropagation();
     try { showPage('settings'); setTimeout(runDiagnostics, 300); } catch(_) {}

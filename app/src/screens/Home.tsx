@@ -106,7 +106,7 @@ export default function Home() {
                 {sel && <LineChart key={sel.id} label={sel.label} periods={periods} period={per} onPeriod={setPer} decimals={sel.decimals} />}
               </section>
               {facts.length > 0 && (
-                <section aria-label="투자자 매매" className="min-w-0">
+                <section aria-label="투자자별 순매수" className="min-w-0">
                   <h2 className="m-0 mb-1 text-13 font-bold text-ink-1">투자자 매매<span className="ml-1.5 num font-normal text-ink-3">{inv?.market === 'KOSDAQ' ? '코스닥' : '코스피'}{inv?.asOf ? ` ${inv.asOf.slice(5).replace('-', '. ')} 기준` : ''}</span></h2>
                   <dl className="m-0">
                     {facts.map(([k, val, cls]) => (
@@ -134,7 +134,7 @@ export default function Home() {
         <aside className="min-w-0 flex flex-col gap-4">
           <Card className={CARD_LINE} title={<>관심{!!watch.ids.length && <span className="ml-1.5 num text-15 font-normal text-ink-3">{watch.ids.length}</span>}</>} more={{ to: '/watch', label: '전체' }}>
             {mineIds.length ? <ValueRows ids={mineIds} items={items} />
-              : <EmptyNote title="아직 담은 종목이 없어요" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표, 종목의 별을 누르면 여기에 모여요</EmptyNote>}
+              : <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표, 종목의 별을 누르면 여기에 모입니다</EmptyNote>}
           </Card>
           <Card className={CARD_LINE} title="일정" more={{ to: '/market?t=cal', label: '달력' }}>
             {changed.rows.length > 0 && (
@@ -149,7 +149,7 @@ export default function Home() {
             <Wallet size={20} aria-hidden className="shrink-0" />
             <span className="min-w-0 flex-1">
               <span className="block text-15 font-bold">내 자산</span>
-              <span className="block text-12 text-ink-3">PIN을 넣으면 보여요</span>
+              <span className="block text-12 text-ink-3">PIN을 넣으면 보입니다</span>
             </span>
             <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-3" />
           </Link>
@@ -188,8 +188,8 @@ export default function Home() {
           </div>
           {mineIds.length ? <ValueRows ids={mineIds} items={items} />
             : mine === 'watch'
-              ? <EmptyNote title="아직 담은 종목이 없어요" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표, 종목의 별을 누르면 여기에 모여요</EmptyNote>
-              : <EmptyNote title="최근 본 종목이 없어요">종목이나 지표를 열면 여기에 남아요</EmptyNote>}
+              ? <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표, 종목의 별을 누르면 여기에 모입니다</EmptyNote>
+              : <EmptyNote title="최근 본 종목이 없습니다">종목이나 지표를 열면 여기에 남습니다</EmptyNote>}
         </Card>
 
         {/* 오늘의 일정 — 오늘 바뀐 것(알림 원장) · 다가오는 일정 */}

@@ -163,7 +163,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
     const cnt = is52 ? krxCount(r?.count, m) : undefined
     const empty = !is52 ? `${title} 자료가 없습니다.`
         : cnt != null ? `오늘 ${title} 종목이 없습니다.`
-          : krxOn ? '52주 최고·최저를 모으는 중(약 3일 뒤 표시)' : 'KRX 자료 수집 대기 · 들어온 뒤 약 3일이면 52주 목록이 실립니다.'
+          : krxOn ? '52주 최고·최저를 모으는 중(약 3일 뒤 표시)' : '거래소 자료 수집 대기 · 들어온 뒤 약 3일이면 52주 목록이 실립니다.'
     return (
       <Panel className={cls} title={`${title} · ${scopeName}`} source={cnt != null ? `해당 ${fmtNumber(cnt)}종목` : undefined} sourceBelow
         asOf={r?.asOf} state={r?.state} fold={!primary}>
@@ -216,7 +216,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
       const rows = lev((t?.items ?? []).filter(x => (m === 'etf' ? x.isEtf : !MARKET[m] || x.market === MARKET[m])))
       return (
         <Panel className={cls} title={`체결 상위 20 · ${scopeName}`} source="토스증권 체결 기준" sourceBelow asOf={t?.asOf} state={t?.state} liveUntil={t?.liveUntil} fold={!primary}>
-          {rows.length ? <RankTable label="토스 체결 상위 종목" cols={tossCols} rows={rows} rowKey={r => r.code} onPick={toStock} rank />
+          {rows.length ? <RankTable label="토스증권 체결 상위 종목" cols={tossCols} rows={rows} rowKey={r => r.code} onPick={toStock} rank />
             : <Empty>{t?.items.length ? '이 범위의 종목이 체결 상위 20에 없습니다.' : '체결 상위 자료가 없습니다.'}</Empty>}
         </Panel>
       )
@@ -239,11 +239,11 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
               </p>
             )}
           </>
-        ) : <Empty>업종 자료가 없어요.</Empty>}
+        ) : <Empty>업종 자료가 없습니다.</Empty>}
       </Panel>
     ),
     flows: (cls, primary) => (
-      <Panel className={cls} title="투자자 매매" unit={inv?.unit} source={inv?.market} asOf={inv?.asOf} state={inv?.state} liveUntil={inv?.liveUntil} fold={!primary}>
+      <Panel className={cls} title="투자자별 순매수" unit={inv?.unit} source={inv?.market} asOf={inv?.asOf} state={inv?.state} liveUntil={inv?.liveUntil} fold={!primary}>
         {inv?.today ? (
           <div className="flex flex-col gap-4">
             <DivergingBars label={`오늘 ${inv.market ?? ''} 투자자별 순매수(${inv.unit ?? ''})`} bars={[
@@ -262,7 +262,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
               </div>
             )}
           </div>
-        ) : <Empty>수급 자료가 없어요.</Empty>}
+        ) : <Empty>수급 자료가 없습니다.</Empty>}
       </Panel>
     ),
     breadth: (cls, primary) => {
@@ -307,7 +307,7 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
         <Switch on={hideLev} onChange={setHideLev} label="레버리지 · 인버스 숨김" />
       </div>
       <Toc where="국내" items={views} onPick={setV} />
-      {m === 'etf' && <p className="m-0 text-13 text-ink-3">ETF 는 시가총액 · 거래량 · 52주 신고가 · 신저가 순위가 없습니다(KRX 주식 일별표 기준).</p>}
+      {m === 'etf' && <p className="m-0 text-13 text-ink-3">ETF는 시가총액, 거래량, 52주 신고가·신저가 순위가 없습니다(거래소 주식 기준).</p>}
       <MarketGrid blocks={[['big', cls => <BigChart className={cls} item={sel} />], ...views.map((o): [string, Block] => [o.key, panels[o.key]]), ['corp', corpPanel]]} />
     </>
   )
@@ -342,7 +342,7 @@ function MoverPanel({ cls, primary, all, title, rows, at }: { cls: string; prima
         <span key={name} className="inline-flex items-center gap-1">{i > 0 && <span aria-hidden className="ml-1">·</span>}{name} <AsOfBadge asOf={x.asOf} state={x.state} liveUntil={x.liveUntil} /></span>
       ))}</> : undefined}>
       {rows.length ? <RankTable label={title} cols={moverCols(all)} rows={rows.slice(0, 10)} rowKey={r => r.code} onPick={toStock} rank />
-        : <Empty>이 범위의 종목이 목록에 없어요.</Empty>}
+        : <Empty>이 범위의 종목이 목록에 없습니다.</Empty>}
     </Panel>
   )
 }

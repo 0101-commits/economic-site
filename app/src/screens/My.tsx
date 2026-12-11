@@ -180,7 +180,7 @@ function Holdings() {
         <Stat label="해외 비중" value={pctText(share(t.foreign, t.value))} sub="상장 시장 기준" />
         <Stat label="하루 최대 손실" value={rk.var95 != null ? fmtMoney(rk.var95, unit) : `기록 모으는 중 ${rk.n}/${RISK_MIN}`}
           sub={rk.var95 != null ? '95% · 20일 중 하루는 이보다 더 잃을 수 있음' : '60건이 모이면 보입니다'} small={rk.var95 == null} />
-        <Stat label="배당 이달" value={divs.length ? fmtMoney(divMonth, unit) : '기록 없음'} sub={divs.length ? '입출금·배당 기록 기준' : '입출금·배당 기록에 배당을 적으면 보입니다'} small={!divs.length} />
+        <Stat label="이번 달 배당" value={divs.length ? fmtMoney(divMonth, unit) : '기록 없음'} sub={divs.length ? '입출금·배당 기록 기준' : '입출금·배당 기록에 배당을 적으면 보입니다'} small={!divs.length} />
       </div>
 
       <SegBar label="내 자산 보기" options={VIEWS} value={v} onChange={setV} />
@@ -342,7 +342,7 @@ function HoldingForm({ edit, onSave, onDelete, onCancel }: {
         {edit && <button type="button" className={BTN2} onClick={onCancel}>취소</button>}
         {edit && (
           <button type="button" className={`${BTN2} inline-flex items-center gap-1`}
-            onClick={() => { if (confirm(`${edit.name || edit.symbol} 을(를) 보유에서 뺄까요?`)) onDelete(edit.id) }}>
+            onClick={() => { if (confirm(`${edit.name || edit.symbol}을(를) 보유에서 뺄까요?`)) onDelete(edit.id) }}>
             <Trash2 size={14} aria-hidden /> 빼기
           </button>
         )}
@@ -371,7 +371,7 @@ function RiskPanel({ rk, snaps, unit }: { rk: ReturnType<typeof risk>; snaps: Sn
         {rk.var95 == null ? (
           <p className="m-0 text-13 text-ink-2">
             하루 평가 기록 모으는 중 <span className="num font-bold text-ink-1">{`${rk.n}/${RISK_MIN}`}</span>. 시세가 모두 있는 날 내 자산을 열 때마다 하루 1건씩 쌓입니다.
-            60건이 안 되면 믿을 만한 범위가 아니어서 수치(최대 손실 · 변동성 · 위험 대비 수익 · 손실 대비 수익)를 보이지 않습니다.
+            60건이 안 되면 믿을 만한 범위가 아니어서 수치(최대 손실, 변동성, 위험 대비 수익, 손실 대비 수익)를 보이지 않습니다.
           </p>
         ) : (
           <>
@@ -383,11 +383,11 @@ function RiskPanel({ rk, snaps, unit }: { rk: ReturnType<typeof risk>; snaps: Sn
               <div><dt className="text-13 text-ink-2" title="1년 기준으로 환산한 값입니다. 손실 난 날의 흔들림만 위험으로 보고 비교합니다.">손실 대비 수익(소르티노)</dt><dd className="m-0 num text-17 font-bold text-ink-1">{ratio(rk.sortino)}</dd></div>
             </dl>
             <p className="mt-2 mb-0 text-13 text-ink-3">하루 수익률 {rk.n}건 기준 · 평가액 × 하루 변동성 × 1.645 · 정규분포를 가정한 추정이며 최악을 보증하지 않습니다.</p>
-            <p className="mt-1 mb-0 text-13 text-ink-3">하루 수익률은 그날 산 돈 · 판 돈을 뺀 값입니다. 위험 대비 수익(샤프) · 손실 대비 수익(소르티노)은 예금 같은 안전 수익을 0 으로 두고 하루 평균 수익률 ÷ 하루 변동성(소르티노는 손실 난 날만) × √252(1년 환산)로 셌습니다.</p>
+            <p className="mt-1 mb-0 text-13 text-ink-3">하루 수익률은 그날 산 돈, 판 돈을 뺀 값입니다. 위험 대비 수익(샤프), 손실 대비 수익(소르티노)은 예금 같은 안전 수익을 0으로 두고 하루 평균 수익률 ÷ 하루 변동성(소르티노는 손실 난 날만) × √252(1년 환산)로 계산했습니다.</p>
           </>
         )}
       </Panel>
-      <Panel title="시장 대비" source="기간 첫 날 = 100">
+      <Panel title="시장 대비" source="첫날 = 100">
         {snaps.filter(s => s.ev > 0 && s.ct > 0).length < 2 ? <p className="m-0 text-13 text-ink-3">하루 평가 기록이 쌓이면 보입니다(하루 1건, 2건부터).</p>
           : idx == null ? <p className="m-0 text-13 text-ink-3">지수 불러오는 중</p>
             : !lines || !cur ? <p className="m-0 text-13 text-ink-3">{idx.length ? '기록한 날짜에 맞는 지수 값이 2일 이상 없습니다.' : '지수 시계열이 없어 비교할 수 없습니다.'}</p>
@@ -471,7 +471,7 @@ function LedgerPanel({ ledger, today, unit, onSave }: { ledger: Ledger[]; today:
         </Field>
         <Field label="금액(원)"><input className={INPUT} value={amt} onChange={e => setAmt(e.target.value)} inputMode="decimal" placeholder="0" /></Field>
         <Field label="메모"><input className={INPUT} value={memo} onChange={e => setMemo(e.target.value)} maxLength={40} placeholder="선택" /></Field>
-        <button type="submit" className={BTN}>기록</button>
+        <button type="submit" className={BTN}>추가</button>
       </form>
       <p role="alert" className="min-h-5 mt-1 mb-0 text-13 text-warn">{err}</p>
       {ledger.length ? <LedgerList items={ledger} unit={unit} onDelete={id => onSave(ledger.filter(l => l.id !== id))} /> : <p className="m-0 text-13 text-ink-3">기록이 없습니다. 배당을 적으면 오늘 손익 분해와 배당 보기에 들어갑니다.</p>}
@@ -481,7 +481,7 @@ function LedgerPanel({ ledger, today, unit, onSave }: { ledger: Ledger[]; today:
 
 function SchedulePanel({ items, today, all, className }: { items: Sched[]; today?: string; all?: boolean; className: string }) {
   return (
-    <Panel className={className} title="내 종목 일정" source="보유 종목 나라의 지표 일정">
+    <Panel className={className} title="보유 종목 일정" source="보유 종목 나라의 지표 일정">
       {items.length ? (
         <ul className="m-0 p-0 list-none">
           {items.map((e, i) => (

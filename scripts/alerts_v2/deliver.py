@@ -102,9 +102,9 @@ def memo_mode(log=print) -> bool:
 
 # 버튼 글자 = 그 화면 이름(기획서 5장 「[그 화면 8자][받은 알림]」). 종전엔 제목 첫 낱말 5자를 잘라 「USD/K 보기」 ·
 # 「10/9~ 보기」가 됐다. 주소(사전 url)의 화면 → 이름 한 표.
-SCREEN_LABELS = (("#/market?a=flow", "수급 보기"), ("#/market?a=macro", "경제 달력"), ("#/market?a=kr", "국내 증시"),
+SCREEN_LABELS = (("#/market?a=flow", "수급 보기"), ("#/market?a=macro", "경제 일정"), ("#/market?a=kr", "국내 증시"),
                  ("#/market?a=realestate", "부동산"), ("#/market?a=commod", "원자재"), ("#/lens", "렌즈 보기"),
-                 ("#/alerts", "받은 알림"))
+                 ("#/alerts", "알림 기록"))
 
 
 def screen_label(row: dict, ctx=None) -> str:
@@ -118,7 +118,7 @@ def screen_label(row: dict, ctx=None) -> str:
         reg = getattr(ctx, "registry", None) or {}
         short = str((reg.get(url[4:]) or {}).get("short") or "")
         return f"{short} 보기" if short and len(short) <= 5 else "지표 보기"
-    return "화면 보기"
+    return "자세히 보기"
 
 
 def kakao_parts(s: Send, ctx=None) -> dict:
@@ -128,17 +128,17 @@ def kakao_parts(s: Send, ctx=None) -> dict:
     「3」 · 「잠정실적」이 박히던 카드를 안 만든다."""
     from .cards import photo_worthy
     r = s.row
-    btn = [(screen_label(r, ctx)[:8], abs_url(r.get("url", "#/alerts"))), ("받은 알림", abs_url("#/alerts"))]
+    btn = [(screen_label(r, ctx)[:8], abs_url(r.get("url", "#/alerts"))), ("알림 기록", abs_url("#/alerts"))]
     if s.kind == "bundle":
         lines = [str(b.get("title") or "") for b in s.bundle[:3]]
         more = len(s.bundle) - len(lines)
         return {"title": r["title"], "caption": "\n".join(lines + ([f"외 {more}건"] if more > 0 else [])),
                 "items": [], "buttons": btn[1:], "link_url": abs_url("#/alerts"), "photo": False,
-                "kind": f"알림 v2 {LEVEL_KO.get(s.level, s.level)}"}
-    btn = btn if btn[0][0] != "받은 알림" else btn[1:]
+                "kind": f"ecom {LEVEL_KO.get(s.level, s.level)}"}
+    btn = btn if btn[0][0] != "알림 기록" else btn[1:]
     return {"title": r["title"], "caption": "\n".join(x for x in (r.get("why"), r.get("next")) if x),
             "items": [], "buttons": btn, "link_url": abs_url(r.get("url", "#/alerts")), "photo": photo_worthy(r),
-            "kind": f"알림 v2 {LEVEL_KO.get(s.level, s.level)}"}
+            "kind": f"ecom {LEVEL_KO.get(s.level, s.level)}"}
 
 
 def _card_png(s: Send, ctx) -> bytes | None:

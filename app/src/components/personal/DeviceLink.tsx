@@ -17,7 +17,7 @@ export function KeyChange({ onDone }: { onDone: (msg: string) => void }) {
   const [err, setErr] = useState('')
   const submit = async (e: FormEvent) => {
     e.preventDefault()
-    if (n1 !== n2) { setErr('새 앱키 두 번 입력이 서로 다릅니다.'); return }
+    if (n1 !== n2) { setErr('두 번 넣은 새 앱키가 서로 다릅니다.'); return }
     const r = await changeKey(cur, n1)
     if (r) { setErr(r); return }
     setCur(''); setN1(''); setN2('')
@@ -35,10 +35,10 @@ export function KeyChange({ onDone }: { onDone: (msg: string) => void }) {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={s.busy || !cur || !n1} className={BTN}>{s.busy ? '바꾸는 중' : '바꾸기'}</button>
-        <button type="button" className={BTN2} onClick={() => onDone('')}>그만두기</button>
+        <button type="button" className={BTN2} onClick={() => onDone('')}>취소</button>
         <span role="alert" className="text-13 text-warn">{err}</span>
       </div>
-      <p className="m-0 text-13 text-ink-3">잠금 PIN 과 다른 앱키를 쓰세요. 바꾸면 보유를 새 앱키로 다시 잠그고 이 기기 폰 알림도 옮깁니다. 다른 기기는 새 앱키로 다시 들어와야 합니다.</p>
+      <p className="m-0 text-13 text-ink-3">잠금 PIN과 다른 앱키를 쓰세요. 바꾸면 보유를 새 앱키로 다시 잠그고 이 기기 폰 알림도 옮깁니다. 다른 기기는 새 앱키로 다시 들어와야 합니다.</p>
     </form>
   )
 }

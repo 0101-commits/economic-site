@@ -168,7 +168,7 @@ export default function Rail({ dots = {} }: { dots?: { alerts?: string; settings
   const cell = 'relative w-full flex flex-col items-center gap-[3px] py-1 border-0 bg-transparent no-underline cursor-pointer text-10 font-medium'
   return (
     <>
-      <nav aria-label="오른쪽 레일" className="hidden pc:flex fixed inset-y-0 right-0 z-30 w-(--w-rail) flex-col items-center gap-3.5 pt-[77px] bg-fill border-l border-ink-1/6">
+      <nav aria-label="오른쪽 패널" className="hidden pc:flex fixed inset-y-0 right-0 z-30 w-(--w-rail) flex-col items-center gap-3.5 pt-[77px] bg-fill border-l border-ink-1/6">
         {RAIL.map(r => {
           const Icon = r.icon
           const dot = 'panel' in r ? (r.panel === 'alerts' ? dots.alerts : undefined) : r.dot ? dots.settings : undefined
@@ -237,7 +237,7 @@ function ItemList({ rows }: { rows: { key: string; label: string; to?: string; h
 function WatchTab() {
   const watch = useWatch()
   const items = useItems(watch.ids, undefined, true)
-  if (!watch.ids.length) return <Empty>별을 누른 지표 · 종목이 여기에 모여요.</Empty>
+  if (!watch.ids.length) return <Empty>별을 누른 지표, 종목이 여기에 모입니다.</Empty>
   return <ItemList rows={watch.ids.map(id => ({ key: id, to: `/i/${id}`, label: items.get(id)?.short || items.get(id)?.label || id, item: items.get(id) }))} />
 }
 
@@ -306,7 +306,7 @@ function SchedTab() {
   if (home === undefined) return <Empty>불러오는 중</Empty>
   const today = home?.market?.today ?? kstDay()
   const rows = (home?.schedule ?? []) as (Sched & { kind?: string | null })[]
-  if (!rows.length) return <Empty>다가오는 일정이 없어요.</Empty>
+  if (!rows.length) return <Empty>다가오는 일정이 없습니다.</Empty>
   return (
     <ul className="m-0 p-0 list-none">
       {rows.map((e, i) => (

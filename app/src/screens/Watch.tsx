@@ -203,7 +203,7 @@ export default function Watch() {
             <li key={s.key}>
               <button type="button" aria-pressed={view.sort === s.key} onClick={() => { saveView({ ...view, sort: s.key }); close() }}
                 className={`w-full h-12 px-1 flex items-center border-0 bg-transparent text-15 cursor-pointer text-left ${view.sort === s.key ? 'font-bold text-ink-1' : 'text-ink-2'}`}>
-                {s.label}{view.sort === s.key && <span className="ml-auto text-13 text-accent">고름</span>}
+                {s.label}{view.sort === s.key && <span className="ml-auto text-13 text-accent">선택됨</span>}
               </button>
             </li>
           ))}
@@ -238,7 +238,7 @@ export default function Watch() {
         <EditGroups names={wg.groups.map(x => x.name)} onRename={(a, b) => { wg.rename(a, b); if (g === `u:${a}`) setParam('g', `u:${b.trim()}`) }}
           onRemove={name => { wg.remove(name); if (g === `u:${name}`) setParam('g', null) }} />
         <h3 className="m-0 mt-5 mb-1 text-15 font-bold text-ink-1">자동 그룹</h3>
-        <p className="m-0 mb-2 text-13 text-ink-3">앱이 채우는 그룹이에요. 보이거나 숨길 수 있어요.</p>
+        <p className="m-0 mb-2 text-13 text-ink-3">기준에 따라 자동으로 채워지는 그룹이에요. 보이거나 숨길 수 있어요.</p>
         <ul className="m-0 p-0 list-none">
           {SYS.map(s => {
             const on = !view.hide.includes(s.key)

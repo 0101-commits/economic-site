@@ -225,7 +225,7 @@ function _merLeadHTML(d) {
   var score = lens.score, first = hist.length ? hist[0].score : null;
   if (score == null) return '<p class="econ-lead"><b>자료 없음</b>. 집계 ' + _merEsc(d.asOf ? d.asOf.slice(0, 10) : '—') + '</p>';
   var delta = first != null ? Math.round(score - first) : null;
-  var moveTxt = delta == null ? '' : ', 한 달 전 ' + Math.round(first) + '에서 ' + (delta > 0 ? '올라옴' : delta < 0 ? '내려옴' : '그대로');
+  var moveTxt = delta == null ? '' : ', 한 달 전 ' + Math.round(first) + '에서 ' + (delta > 0 ? '올랐습니다' : delta < 0 ? '내려왔습니다' : '그대로입니다');
   var crossed = _merWatchList(d).filter(function (i) { return i.state === 'crossed'; }).slice(0, 2);
   var tail;
   if (!crossed.length) tail = '. 임계를 넘은 지표 없음';
@@ -257,7 +257,7 @@ function _merKpisHTML(d) {
   var c1 = '임계 ' + _merR(comps.thresholdsCrossed) + ' · 부정 뷰 ' + _merR(comps.negativeStance30d) + ' · 위험 요인 ' + _merR(comps.riskFlags30d) + '. 100점 만점';
   var hot = (d.chains || []).filter(function (c) { return c.hotStep; }).sort(function (a, b) { return (b.n || 0) - (a.n || 0); });
   var v3 = hot.length ? _merEsc(hot[0].label) + (hot.length > 1 ? '<small>외 ' + (hot.length - 1) + '</small>' : '') : '없음';
-  var c3 = hot.length ? '글 ' + (hot[0].n || 0) + '편 · ' + _merEsc(hot[0].note || '') : '사슬 ' + (d.chains || []).length + '개 중 발동 단계 없음';
+  var c3 = hot.length ? '글 ' + (hot[0].n || 0) + '편 · ' + _merEsc(hot[0].note || '') : '전이 경로 ' + (d.chains || []).length + '개 중 발동 단계 없음';
   var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
   var ev = (d.events || []).filter(function (e) { return e.date >= today; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
   var evDay = ev.length ? ev.filter(function (e) { return e.date === ev[0].date; }) : [];
@@ -277,7 +277,7 @@ function _merWatchHTML(d) {
   var list = _merWatchList(d).slice(0, 3);
   if (!list.length) return '<h4 class="econ-sec__h">지금 볼 것<span>임계 근처 지표 없음</span></h4>';
   var nCross = (d.indicators || []).filter(function (i) { return i.state === 'crossed'; }).length;
-  return '<h4 class="econ-sec__h">지금 볼 것 ' + list.length + '개<span>사슬 발동 지표 먼저, 다음은 임계에 가까운 순 · 돌파 ' + nCross + '건 중</span></h4>' +
+  return '<h4 class="econ-sec__h">지금 볼 것 ' + list.length + '개<span>전이 경로가 발동한 지표 먼저, 다음은 임계에 가까운 순 · 돌파 ' + nCross + '건 중</span></h4>' +
     '<div class="econ-watch">' + list.map(function (ind) {
       return '<button type="button" class="econ-watch__card" onclick="_merWatchOpen(\'' + ind.id + '\',this)">' +
         '<div class="econ-watch__t"><span class="econ-watch__name">' + _merEsc(ind.label) + '</span>' + _merStateBadge(ind.state) + '</div>' +
@@ -304,7 +304,7 @@ function _merChainHTML(d) {
   // 같은 지표 이름이 첫 화면에 네 번 나오던 것을 세 번(결론 줄·카드·사슬)으로 (R6).
   var seenHot = {};
   var hot = hotAll.filter(function (c) { if (seenHot[c.hotStep]) return false; seenHot[c.hotStep] = true; return true; }).slice(0, 3);
-  if (!hot.length) return '<h4 class="econ-sec__h">발동 중인 전이 경로<span>사슬 ' + all.length + '개 모두 발동 단계 없음. 전체는 전이 경로 맵</span></h4>';
+  if (!hot.length) return '<h4 class="econ-sec__h">발동 중인 전이 경로<span>전이 경로 ' + all.length + '개 모두 발동 단계 없음. 전체는 전이 경로 맵</span></h4>';
   var html = '<h4 class="econ-sec__h">발동 중인 전이 경로 ' + hotAll.length + '개<span>색 칸 = 지금 임계를 넘은 단계' + (hotAll.length > hot.length ? ' · 같은 칸에서 갈라지는 사슬은 하나만' : '') + '</span></h4>';
   html += hot.map(function (c) {
     var seen = {};
@@ -323,7 +323,7 @@ function _merChainHTML(d) {
       '<div class="econ-chain">' + steps.join('<div class="econ-chain__ar" aria-hidden="true">→</div>') + '</div>' +
       (c.note ? '<div class="econ-cap">' + _merEsc(c.note) + '</div>' : '');
   }).join('');
-  if (all.length > hot.length) html += '<div class="econ-cap">나머지 사슬 ' + (all.length - hot.length) + '개' + (hotAll.length > hot.length ? '(발동 ' + (hotAll.length - hot.length) + ' 포함)' : '') + '는 전이 경로 맵에서 본다</div>';
+  if (all.length > hot.length) html += '<div class="econ-cap">나머지 전이 경로 ' + (all.length - hot.length) + '개' + (hotAll.length > hot.length ? '(발동 ' + (hotAll.length - hot.length) + ' 포함)' : '') + '는 전이 경로 맵에서 본다</div>';
   return html;
 }
 
@@ -411,7 +411,7 @@ function _merLadderSvg(ind) {
   var cur = ind.current ? ind.current.value : null;
   // 레벨 임계선이 없는 지표(캘린더·재고일수·정성)는 래더를 그릴 게 없다. 빈 svg 를 두면
   // 칸이 그냥 비어 '값이 없는 것'과 '아직 안 온 것'을 구별할 수 없다(구조 통일 S3, 실측 16칸).
-  if (!levels.length) return '<span class="mer-dim" title="레벨 임계선이 없는 지표입니다">—</span>';
+  if (!levels.length) return '<span class="mer-dim" title="경보 단계 기준선이 없는 지표입니다">—</span>';
   var vals = levels.map(function (t) { return t.level; });
   if (cur != null) vals = vals.concat([cur]);
   var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
@@ -671,9 +671,9 @@ async function _merLoadFullText(logNo, btn) {
     var r = await fetch(base + '/merblog?ids=' + encodeURIComponent(String(logNo)));
     var d = await r.json();
     var hit = (d.posts || []).find(function (p) { return String(p.logNo) === String(logNo); });
-    full.textContent = (hit && hit.fullText) ? hit.fullText : '(원문 불러오기 실패. 원글↗ 링크를 이용해주세요)';
+    full.textContent = (hit && hit.fullText) ? hit.fullText : '(원문 불러오기 실패. 원글↗ 링크를 이용해 주세요)';
   } catch (e) {
-    full.textContent = '원문 불러오기 실패. 원글↗ 링크를 이용해주세요. (' + e.message + ')';
+    full.textContent = '원문 불러오기 실패. 원글↗ 링크를 이용해 주세요. (' + e.message + ')';
   }
   full.style.display = 'block';
   if (btn) { btn.disabled = false; btn.textContent = '원문 접기'; }
@@ -1086,7 +1086,7 @@ function _merRenderStanceTimeline(d) {
       '<td class="econ-table--num" style="color:' + avgColor + ';">' + (a.avg12m != null ? a.avg12m.toFixed(2) : '—') + '</td>' +
       '<td class="econ-table--num" style="color:' + lastColor + ';font-weight:700;">' + (a.last != null ? _merEsc(String(lastLabel)) : '—') + '</td></tr>';
   }).join('');
-  wrap.innerHTML = '<table class="econ-table mer-stance-table"><caption class="econ-sr">자산별 최근 12개월 뷰 타임라인. 확대·축소는 투자 비중 방향을 뜻한다. ◆=반전 시점, n 상위 12개 자산만 표시.</caption>' +
+  wrap.innerHTML = '<table class="econ-table mer-stance-table"><caption class="econ-sr">자산별 최근 12개월 뷰 타임라인. 확대·축소는 투자 비중 방향을 뜻합니다. ◆=반전 시점, n 상위 12개 자산만 표시합니다.</caption>' +
     '<thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
 }
 function _merStanceOpenMonth(assetId, ym, triggerEl) {
