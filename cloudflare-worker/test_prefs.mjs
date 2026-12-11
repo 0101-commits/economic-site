@@ -187,10 +187,14 @@ const sub = n => ({ endpoint: `https://fcm.googleapis.com/fcm/send/fake-${n}`, e
 check('VAPID 없음 → 503', (await call('PUT', '/push/subscribe', { body: sub(0), e: { ...env, VAPID_PUBLIC_KEY: '' } })).status, 503);
 r = await call('GET', '/push/subscribe');
 check('GET → 공개키·개수', r.j, { vapidPublicKey: 'BFakePublicKeyForTestOnly', count: 0 });
-check('구독 → 1개', (await call('PUT', '/push/subscribe', { body: { ...sub(1), extra: 'x' } })).j.count, 1);
+r = await call('PUT', '/push/subscribe', { body: { ...sub(1), extra: 'x' } });
+check('구독 → 1개', r.j.count, 1);
+check('처음 올린 주소 → known false', r.j.known, false);
 const stored = JSON.parse(kv.get('push:' + KEY.slice(0, 16)));
 check('구독 객체 표준 필드만 보관', stored, [sub(1)]);
-check('같은 기기 재구독 → 그대로 1개', (await call('PUT', '/push/subscribe', { body: sub(1) })).j.count, 1);
+r = await call('PUT', '/push/subscribe', { body: sub(1) });
+check('같은 기기 재구독 → 그대로 1개', r.j.count, 1);
+check('이미 있던 주소 → known true', r.j.known, true);
 for (let i = 2; i <= 6; i++) await call('PUT', '/push/subscribe', { body: sub(i) });
 const five = JSON.parse(kv.get('push:' + KEY.slice(0, 16)));
 check('최대 5개, 가장 오래된 것부터 버림', five.map(s => s.endpoint.slice(-1)), ['2', '3', '4', '5', '6']);

@@ -1,0 +1,158 @@
+// 자가검사: npm test --prefix app — 폰 알림 구독을 서버에 다시 올리는 규칙(ensurePush).
+// 2026-12-11: 멤버 4명 모두 서버 구독 0대인데 화면 스위치는 켜져 있었다 — 들어올 때 요청이 몰려 429 로 못 올린 구독,
+// 푸시 서비스가 410 으로 답해 발송기가 지운 구독을 앱이 다시 올리지 않았다. 여기서 가짜 브라우저 · 가짜 서버로 그 길을 막는다.
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { ensurePush, subscribePush, unsubscribePush, RESYNC_MS, RETRY_MS, _resetPushForTest } from './push.ts'
+
+type Sub = { endpoint: string; options: { applicationServerKey: ArrayBuffer }; unsubscribe: () => Promise<boolean>; toJSON: () => unknown }
+const KEY = new Uint8Array([1, 2, 3, 4])
+const KEY_B64U = 'AQIDBA'
+let local: Sub | null = null
+let n = 0
+let server: string[] = []
+let calls: string[] = []
+let failPut = 0
+let puts = 0
+let failPutAt = new Set<number>()   // 몇 번째 PUT 을 429 로(1부터)
+const store = new Map<string, string>()
+
+function mkSub(): Sub {
+  const ep = `https://fcm.googleapis.com/fcm/send/dev${++n}`
+  const s: Sub = {
+    endpoint: ep, options: { applicationServerKey: KEY.buffer.slice(0) },
+    unsubscribe: async () => { if (local === s) local = null; return true },
+    toJSON: () => ({ endpoint: ep, keys: { p256dh: 'p', auth: 'a' } }),
+  }
+  return s
+}
+
+function setGlobal(name: string, value: unknown) { Object.defineProperty(globalThis, name, { value, configurable: true, writable: true }) }
+
+beforeEach(() => {
+  local = null; n = 0; server = []; calls = []; failPut = 0; puts = 0; failPutAt = new Set(); store.clear()
+  _resetPushForTest()
+  const reg = { pushManager: { getSubscription: async () => local, subscribe: async () => (local = mkSub()) } }
+  setGlobal('window', { PushManager: function PushManager() {} })
+  setGlobal('document', { baseURI: 'https://example.test/economic-site/' })
+  setGlobal('Notification', { permission: 'granted', requestPermission: async () => 'granted' })
+  setGlobal('navigator', { serviceWorker: { register: async () => reg, getRegistration: async () => reg, ready: Promise.resolve(reg) } })
+  setGlobal('localStorage', {
+    getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, String(v)) }, removeItem: (k: string) => { store.delete(k) },
+  })
+  setGlobal('fetch', async (url: string, init: { method: string; body?: string }) => {
+    const path = new URL(url).pathname
+    calls.push(`${init.method} ${path}`)
+    const ok = (j: unknown) => ({ ok: true, status: 200, json: async () => j })
+    if (path === '/push/key') return ok({ vapidPublicKey: KEY_B64U })
+    const body = init.body ? JSON.parse(init.body) : {}
+    if (init.method === 'PUT') {
+      puts++
+      if (failPutAt.has(puts)) return { ok: false, status: 429, json: async () => ({ error: 'rate_limited' }) }
+      if (failPut > 0) { failPut--; return { ok: false, status: 429, json: async () => ({ error: 'rate_limited' }) } }
+      const known = server.includes(body.endpoint)
+      if (!known) server.push(body.endpoint)
+      return ok({ ok: true, count: server.length, known })
+    }
+    if (init.method === 'DELETE') { server = server.filter(e => e !== body.endpoint); return ok({ ok: true, count: server.length }) }
+    return ok({ count: server.length })
+  })
+})
+
+const hash = () => 'h'.repeat(64)
+const T0 = 1_800_000_000_000
+
+test('브라우저 구독이 있고 서버도 알면: 다시 올리기만 한다(같은 주소)', async () => {
+  await subscribePush(hash)
+  const ep = local!.endpoint
+  assert.deepEqual(server, [ep])
+  calls = []
+  assert.equal(await ensurePush(hash, Date.now() + RESYNC_MS + 1), true)
+  assert.equal(local!.endpoint, ep)
+  assert.deepEqual(server, [ep])
+  assert.deepEqual(calls.filter(c => !c.endsWith('/push/key')), ['PUT /push/subscribe'])
+})
+
+test('들어올 때 429 로 서버에 못 올린 구독: 다음 열기에 그 주소 그대로 PUT 한 번으로 올린다', async () => {
+  failPut = 1
+  await assert.rejects(subscribePush(hash))
+  assert.equal(server.length, 0)
+  assert.ok(local, '브라우저 구독은 생겼다(화면 스위치는 켜짐으로 보인다)')
+  const old = local!.endpoint
+  calls = []
+  assert.equal(await ensurePush(hash, T0), true)
+  assert.equal(local!.endpoint, old, '올린 적 없는 주소는 살아 있다 — 끊지 않는다')
+  assert.deepEqual(server, [old])
+  assert.deepEqual(calls.filter(c => !c.endsWith('/push/key')), ['PUT /push/subscribe'])
+})
+
+test('죽은 주소를 새로 바꾸다 둘째 PUT 이 막혀도 1분 뒤 재시도가 새 주소를 올린다(12시간 기다리지 않음)', async () => {
+  await subscribePush(hash)
+  server = []                      // 발송기가 410 으로 지움
+  failPutAt = new Set([puts + 2])  // 다시 올리기 PUT 은 되고, 새 주소 PUT 이 429
+  const t = Date.now() + RESYNC_MS + 1
+  await assert.rejects(ensurePush(hash, t))
+  assert.equal(await ensurePush(hash, t + RETRY_MS + 1), true)
+  assert.ok(local)
+  assert.ok(server.includes(local!.endpoint), '새 주소가 서버에 있다')
+})
+
+test('발송기가 410 으로 지운 구독(브라우저엔 남음): 새로 구독해 올린다', async () => {
+  await subscribePush(hash)
+  const dead = local!.endpoint
+  server = []   // send_push.py 가 /push/prune 으로 지움
+  assert.equal(await ensurePush(hash, Date.now() + RESYNC_MS + 1), true)
+  assert.notEqual(local!.endpoint, dead)
+  assert.deepEqual(server, [local!.endpoint])
+})
+
+test('브라우저 구독이 없어도 켜 두기로 한 기기면 새로 구독한다(브라우저가 끊음)', async () => {
+  await subscribePush(hash)
+  local = null; server = []
+  assert.equal(await ensurePush(hash, Date.now() + RESYNC_MS + 1), true)
+  const now = local as Sub | null   // ensurePush 가 바꿨다 — 위 null 대입으로 좁혀진 타입을 푼다
+  assert.ok(now)
+  assert.deepEqual(server, [now.endpoint])
+})
+
+test('스위치로 끈 기기 · 켠 적 없는 기기는 되켜지 않는다', async () => {
+  assert.equal(await ensurePush(hash, T0), false)
+  assert.equal(local, null)
+  await subscribePush(hash)
+  await unsubscribePush(hash)
+  assert.equal(local, null)
+  assert.equal(await ensurePush(hash, Date.now() + RESYNC_MS + 1), false)
+  assert.equal(local, null)
+  assert.deepEqual(server, [])
+})
+
+test('허락이 granted 가 아니면 묻지도 올리지도 않는다', async () => {
+  await subscribePush(hash)
+  setGlobal('Notification', { permission: 'default', requestPermission: async () => { throw new Error('묻지 않는다') } })
+  calls = []
+  assert.equal(await ensurePush(hash, Date.now() + RESYNC_MS + 1), false)
+  assert.deepEqual(calls, [])
+})
+
+test('올린 지 12시간 안 · 실패 뒤 1분 안에는 다시 두드리지 않는다(분당 10회 제한)', async () => {
+  await subscribePush(hash)
+  calls = []
+  assert.equal(await ensurePush(hash, Date.now() + 60_000), false)
+  assert.deepEqual(calls, [])
+  server = []; failPut = 5
+  const t = Date.now() + RESYNC_MS + 1
+  await assert.rejects(ensurePush(hash, t))
+  calls = []
+  assert.equal(await ensurePush(hash, t + RETRY_MS - 1), false)
+  assert.deepEqual(calls, [])
+  failPut = 0
+  assert.equal(await ensurePush(hash, t + RETRY_MS + 1), true)
+  assert.deepEqual(server, [local!.endpoint])
+})
+
+test('앱키가 없으면 아무것도 안 한다', async () => {
+  await subscribePush(hash)
+  calls = []
+  assert.equal(await ensurePush(() => null, Date.now() + RESYNC_MS + 1), false)
+  assert.deepEqual(calls, [])
+})

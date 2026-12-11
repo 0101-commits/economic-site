@@ -233,7 +233,19 @@ def test_unknown_uid_dropped_and_log_has_no_uid(push_main, capsys):
     check("모르는 uid 는 안 보냄", sorted(by_ep(push_main)), ["x5", "x6"])
     out = capsys.readouterr().out
     assert "받을 사람이 없는 알림 1건" in out and "멤버 1명 · 1건" in out, out
+    assert "기기 없는 멤버 0명 · 멤버 기기 2대 성공 2 · 실패 0" in out, out
     assert "f" * 16 not in out and M1 not in out and "비밀제목" not in out, out
+
+
+def test_member_log_counts_members_without_devices(push_main, capsys):
+    # 2026-12-11: 멤버 4명 모두 기기 0대였는데 로그는 「멤버 4명 · 4건」뿐이라 보낸 것처럼 읽혔다
+    three(push_main)
+    push_main.all_users[2]["subs"] = []
+    push_main.write_queue([{"id": "b", "uid": M1, "title": "멤버1"}, {"id": "c", "uid": M2, "title": "멤버2"}])
+    sp.main()
+    out = capsys.readouterr().out
+    assert "멤버 2명 · 2건 — 기기 없는 멤버 1명 · 멤버 기기 2대 성공 2 · 실패 0" in out, out
+    assert M1 not in out and M2 not in out, out
 
 
 def test_dedupe_by_uid_and_id(push_main):
