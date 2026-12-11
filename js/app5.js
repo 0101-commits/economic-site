@@ -157,7 +157,7 @@ window.runDiagnostics = async function () {
       var bad = st.results.filter(function (r) { return r.status === 'broken'; });
       var man = st.results.filter(function (r) { return r.status === 'manual'; });
       rows.push(_row(bad.length ? 'err' : 'ok', '외부 링크',
-        '검사 ' + st.results.length + '개. 정상 ' + (st.results.length - bad.length - man.length) + ' · 수동확인 ' + man.length + ' · 끊김 ' + bad.length +
+        '검사 ' + st.results.length + '개. 정상 ' + (st.results.length - bad.length - man.length) + ' · 수동 확인 ' + man.length + ' · 끊김 ' + bad.length +
         ' <span style="color:var(--c-txt-muted);">(점검일 ' + _esc(String(st.checkedAt || '').slice(0, 10)) + ', 주 1회 자동)</span>'));
       bad.slice(0, 6).forEach(function (b) { rows.push(_row('err', '· 끊긴 링크', _esc(b.url) + ' → ' + _esc(b.code) + ' (링크 교체 필요)')); });
       man.slice(0, 4).forEach(function (b) { rows.push(_row('warn', '· 수동 확인', _esc(b.url) + ' → ' + _esc(b.code) + ' (봇 차단/일시 장애 가능. 브라우저로 직접 확인)')); });

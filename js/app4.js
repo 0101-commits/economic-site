@@ -77,7 +77,7 @@ async function loadAlertHistory(manual) {
         const when = new Date((v.ts || 0) * 1000).toLocaleString('ko-KR',
           { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false });
         return '<div>🔔 <b>' + escapeHtml(String(name)) + '</b> ' + escapeHtml(cond) +
-               '. <span style="color:var(--c-txt-muted);">' + when + ' 카카오 발송</span></div>';
+               '. <span style="color:var(--c-txt-muted);">' + when + ' 카카오톡 발송</span></div>';
       });
     el.innerHTML = rows.length ? rows.join('')
       : '최근 발송된 알림이 없습니다. (조건이 맞지 않는 상태. 서버는 장중 1분마다 확인 중)';
@@ -553,7 +553,7 @@ window.pfRenderCards = function () {
     return '<div class="pf-card">' +
       '<button type="button" class="pf-card-head btn-plain" onclick="pfOpenChart(\'' + it.id + '\')">' +
         '<span><span class="pf-card-name">' + pfEsc(it.name || it.symbol) + '</span><span class="pf-card-sym">' + pfEsc(it.symbol) + '</span></span>' +
-        '<span style="text-align:right;"><span style="font-family:\'Public Sans\';color:var(--c-txt);font-size:var(--font-size-base);">' + (q ? pfFmtPrice(q.price, q.ccy) : '로딩…') + '</span><br>' + (q ? pfChgHtml(q.pct) : '-') + '</span>' +
+        '<span style="text-align:right;"><span style="font-family:\'Public Sans\';color:var(--c-txt);font-size:var(--font-size-base);">' + (q ? pfFmtPrice(q.price, q.ccy) : '불러오는 중…') + '</span><br>' + (q ? pfChgHtml(q.pct) : '-') + '</span>' +
       '</button>' +
       '<div class="pf-card-grid">' +
         '<div><label>평단가</label><input type="number" step="any" min="0" value="' + (it.avg != null ? it.avg : '') + '" placeholder="-" onchange="pfUpdateItemField(\'' + it.id + '\',\'avg\',this.value,this)"></div>' +

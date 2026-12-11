@@ -324,7 +324,7 @@ function _refreshFeedback(btn, state, msg) {
   };
   if(state === 'loading') {
     btn.disabled = true;
-    btn.textContent = '⟳ 갱신중…';
+    btn.textContent = '⟳ 갱신 중…';
     btn.style.background = 'var(--c-card)';
     btn.style.color = 'var(--c-primary)';
     // 안전망 — 호출부가 어떤 이유로든(예외 누락·미종료 fetch) 완료 피드백을 못 주면
@@ -2777,7 +2777,7 @@ function buildUsOsmRegionMap() {
   const mapDiv = document.getElementById('usReRegionOsmMap');
   if(!mapDiv) return;
   if(typeof L === 'undefined') {
-    mapDiv.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:var(--font-size-sm);color:var(--c-txt-dim);">📡 Leaflet 로딩 중…</div>`;
+    mapDiv.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;font-size:var(--font-size-sm);color:var(--c-txt-dim);">📡 지도를 불러오는 중…</div>`;
     setTimeout(buildUsOsmRegionMap, 300);
     return;
   }
@@ -3659,7 +3659,7 @@ function buildGlobalTable() {
     : v.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
   tb.innerHTML = globalIndices.map((d,i)=>`
     <tr aria-selected="${i===mainSelectedGlobalIdx}" title="${d.name}. 행을 누르면 주요 차트가 바뀝니다">
-      <td><button type="button" class="gidx-btn" onclick="selectGlobalIndex(${i},this.closest('tr'))" aria-pressed="${i===mainSelectedGlobalIdx}" aria-label="${d.name}. 메인 차트에 표시">${d.name}</button></td>
+      <td><button type="button" class="gidx-btn" onclick="selectGlobalIndex(${i},this.closest('tr'))" aria-pressed="${i===mainSelectedGlobalIdx}" aria-label="${d.name}. 주요 차트에 표시">${d.name}</button></td>
       <td class="econ-table--num" onclick="selectGlobalIndex(${i},this.parentElement)"><span class="econ-numcell"><span class="econ-numcell__val">${fmtVal(d.val)}</span><span class="econ-numcell__chg">${d.chg == null ? skel('44%') : fmtChg(d.chg)}</span></span></td>
       <td class="econ-table--num econ-table--tiny">
         <button onclick="event.stopPropagation(); showGlobalIndexDetail('${d.name}')" class="seed-action-button seed-action-button--variant_ghost seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_iconOnly" aria-label="${d.name} 상세 차트" title="상세 차트"><span class="mat" aria-hidden="true">candlestick_chart</span></button>
@@ -3874,7 +3874,7 @@ function _sentMark(el, warn) {
     if(!badge) {
       badge = document.createElement('span');
       badge.className = 'econ-sent-warn seed-badge__root seed-badge__root--size_medium seed-badge__root--tone_warning-variant_weak';
-      badge.textContent = '임계 초과';
+      badge.textContent = '기준선 초과';
       slot.appendChild(badge);
     }
   } else if(badge) badge.remove();
@@ -7663,7 +7663,7 @@ function buildMacroIndicatorTable() {
       const hit = a.keys.some(k => sources[k]);
       const color = hit ? window.CUP : window.CDN;
       const mark = hit ? '●' : '○';
-      const label = hit ? sources[a.keys.find(k=>sources[k])] : '미연결';
+      const label = hit ? sources[a.keys.find(k=>sources[k])] : '연결 안 됨';
       return `<div class="note-line" style="display:flex;align-items:center;gap:6px;">
         <span style="color:${color};">${mark}</span>
         <span style="flex:1;">${a.name}</span>
@@ -9362,7 +9362,7 @@ const npsHistory = [
   {year:2019, aum:736.7,  ret:+11.31,note:'글로벌 증시 회복'},
   {year:2020, aum:833.7,  ret:+9.70, note:'코로나 회복 랠리'},
   {year:2021, aum:948.7,  ret:+10.77,note:'유동성 호황'},
-  {year:2022, aum:890.5,  ret:-8.22, note:'금리인상·약세장'},
+  {year:2022, aum:890.5,  ret:-8.22, note:'금리 인상, 약세장'},
   {year:2023, aum:1035.8, ret:+13.59,note:'AI 주도 회복'},
   {year:2024, aum:1213.5, ret:+15.00,note:'역대 최고 수익률'},
   {year:2025, aum:1326.0, ret:+13.42,note:'잠정치'},
@@ -9573,7 +9573,7 @@ const GLOBAL_INVESTORS = {
     operator: 'Norges Bank Investment Management (NBIM)',
     aum_usd_t: 1.74,  // 2024년말 (조 달러)
     aum_label: '$1.74T (≈ 2,350조원)',
-    aum_asof: '2024년말',
+    aum_asof: '2024년 말',
     inception: 1996,
     cagr_since_inception: 6.4,  // %
     return_2024: 13.1,
@@ -9605,7 +9605,7 @@ const GLOBAL_INVESTORS = {
     operator: '年金積立金管理運用独立行政法人 (GPIF)',
     aum_usd_t: 1.54,
     aum_label: '$1.54T (≈ 2,080조원)',
-    aum_asof: '2024년말 (FY2024 Q3)',
+    aum_asof: '2024년 말 (FY2024 Q3)',
     inception: 2001,
     cagr_since_inception: 4.2,
     return_2024: 14.3,  // FY2024
@@ -9637,7 +9637,7 @@ const GLOBAL_INVESTORS = {
     operator: 'Federal Retirement Thrift Investment Board (FRTIB)',
     aum_usd_t: 0.93,
     aum_label: '$933B (≈ 1,260조원)',
-    aum_asof: '2024년말',
+    aum_asof: '2024년 말',
     inception: 1986,
     cagr_since_inception: 7.9,
     return_2024: 14.5,  // C Fund (S&P500)
@@ -9672,7 +9672,7 @@ const GLOBAL_INVESTORS = {
     operator: 'California Public Employees\' Retirement System',
     aum_usd_t: 0.529,
     aum_label: '$529B (≈ 715조원)',
-    aum_asof: '2024년말',
+    aum_asof: '2024년 말',
     inception: 1932,
     cagr_since_inception: 7.5,
     return_2024: 9.3,   // FY2024 (June)
@@ -10194,7 +10194,7 @@ function computeDataSourceStatus(d) {
     } else if(matched.length > 0) {
       status[src.key] = { state:'partial', label: `${matched.length}/${src.sourceKeys.length} 연결` };
     } else {
-      status[src.key] = { state:'offline', label:'미연결' };
+      status[src.key] = { state:'offline', label:'연결 안 됨' };
     }
   }
   return status;
@@ -10241,7 +10241,7 @@ function showDataSourceDetail(key, btn) {
   const bodyEl  = document.getElementById('dsDetailBody');
   if(!popup || !titleEl || !bodyEl) return;
   const stateColor = status.state==='online'?window.CUP:status.state==='partial'?'#f5a623':window.CDN;
-  const stateMark  = status.state==='online'?'● 정상 연결':status.state==='partial'?'◐ 부분 연결':'○ 미연결';
+  const stateMark  = status.state==='online'?'● 정상 연결':status.state==='partial'?'◐ 부분 연결':'○ 연결 안 됨';
   titleEl.innerHTML = `${src.name} <span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);margin-left:6px;font-weight:var(--font-weight-normal);">(${src.unit})</span>`;
   // 실제로 가져온 데이터 통계
   let actualStats = '';
@@ -10897,7 +10897,7 @@ function _renderReHistChartMacro() {
   const d = _latestDataForIndicators || {};
   const node = getDataByPath(d, dataPath);
   let labels=[], values=[];
-  let dataSource = opts.src || '데이터 출처 미연결';
+  let dataSource = opts.src || '데이터 출처 연결 안 됨';
   if(node?.history && typeof node.history === 'object') {
     Object.keys(node.history).sort().forEach(p=>{ labels.push(p); values.push(node.history[p]); });
     dataSource = node.source || dataSource;
@@ -15383,7 +15383,7 @@ function merblogRenderResults(posts){
         <div style="flex:1;min-width:0;">
           <h3>${_merEsc(p.title)}</h3>
           <div class="mer-meta">${_merEsc(p.date? String(p.date).slice(0,10):'')} · ${_merEsc(p.category||'')}
-            · <a href="${href}" target="_blank" rel="noopener noreferrer">원글↗</a></div>
+            · <a href="${href}" target="_blank" rel="noopener noreferrer">원문 ↗</a></div>
           <div class="mer-excerpt">${_merEsc(p.excerpt||'')}</div>
           <button onclick="merblogToggleFull('${id}',this)">원문 보기</button>
           <div class="mer-full" style="display:none"></div>
@@ -15423,7 +15423,7 @@ async function merblogToggleFull(logNo, btn){
     const r = await fetch(`${base}/merblog?ids=${encodeURIComponent(String(logNo))}`);
     const d = await r.json();
     const hit = (d.posts||[]).find(p=>String(p.logNo)===String(logNo));
-    const txt = hit && hit.fullText ? hit.fullText : '(원문 불러오기 실패. 원글↗ 링크를 이용해 주세요)';
+    const txt = hit && hit.fullText ? hit.fullText : '(원문 불러오기 실패. 원문 ↗ 링크를 이용해 주세요)';
     if(post) post.fullText = txt;   // 캐시(다운로드에도 반영)
     box.textContent = txt; box.style.display='block'; btn.textContent='원문 접기';
   }catch(e){
@@ -15436,7 +15436,7 @@ async function merblogEnsureFull(posts, onProgress){
   const missing = posts.filter(p=>p && !p.fullText && p.logNo);
   if(!missing.length) return;
   const base = _cfProxyBase();
-  if(!base) throw new Error('알림 서버 연결 안 됨. 원문 자동 로드 불가. 원글↗ 링크를 이용해 주세요');
+  if(!base) throw new Error('알림 서버 연결 안 됨. 원문 자동 로드 불가. 원문 ↗ 링크를 이용해 주세요');
   for(let i=0;i<missing.length;i+=10){
     const batch = missing.slice(i,i+10);
     if(onProgress) onProgress(Math.min(i+batch.length, missing.length), missing.length);

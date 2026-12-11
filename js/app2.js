@@ -479,7 +479,7 @@ function pfRenderTable() {
       let splitTitle = '';
       if(q.ccy === 'USD' && fx && it.fxBuy) {
         const fxPnl = it.avg * it.qty * (fx - it.fxBuy);
-        splitTitle = ` title="주가손익 ${pfFmtKrw(pnlNative * fx)} · 환차손익 ${pfFmtKrw(fxPnl)} (매입환율 ${it.fxBuy.toFixed(1)} → 현재 ${fx.toFixed(1)})"`;
+        splitTitle = ` title="주가 손익 ${pfFmtKrw(pnlNative * fx)} · 환차 손익 ${pfFmtKrw(fxPnl)} (매입 환율 ${it.fxBuy.toFixed(1)} → 현재 ${fx.toFixed(1)})"`;
       }
       pnlHtml = `<span class="${cls}"${splitTitle}>${pnlKrw != null ? (pnlNative >= 0 ? '+' : '') + pfFmtKrw(pnlKrw).replace('₩', '₩') : '-'}<br>` +
                 `${pnlPct >= 0 ? '+' : ''}${pnlPct.toFixed(2)}%${splitTitle ? ' <span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">⇄FX</span>' : ''}</span>`;
@@ -491,7 +491,7 @@ function pfRenderTable() {
         <span style="color:var(--c-txt);font-weight:var(--font-weight-semibold);">${pfEsc(it.name || it.symbol)}</span>
         <span style="color:var(--c-txt-muted);font-size:var(--font-size-xs);margin-left:4px;">${pfEsc(it.symbol)} · ${it.market === 'KR' ? (it.secType === 'etf' ? 'ETF' : '주식') : (it.secType === 'etf' ? '미국 ETF' : '미국 주식')}</span>
       </button></td>
-      <td style="padding:7px 4px;font-family:var(--font-num);color:var(--c-txt);">${q ? pfFmtPrice(q.price, q.ccy) : '<span style="color:var(--c-txt-muted);">로딩…</span>'}</td>
+      <td style="padding:7px 4px;font-family:var(--font-num);color:var(--c-txt);">${q ? pfFmtPrice(q.price, q.ccy) : '<span style="color:var(--c-txt-muted);">불러오는 중…</span>'}</td>
       <td style="padding:7px 4px;">${q ? pfChgHtml(q.pct) : '-'}</td>
       <td style="padding:7px 4px;" onclick="event.stopPropagation()"><input type="number" step="any" min="0" value="${it.avg != null ? it.avg : ''}" placeholder="-" onchange="pfUpdateItemField('${it.id}','avg',this.value,this)" style="width:90px;background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-xs);padding:3px 5px;font-size:var(--font-size-sm);text-align:right;"></td>
       <td style="padding:7px 4px;" onclick="event.stopPropagation()"><input type="number" step="any" min="0" value="${it.qty != null ? it.qty : ''}" placeholder="-" onchange="pfUpdateItemField('${it.id}','qty',this.value,this)" style="width:70px;background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-xs);padding:3px 5px;font-size:var(--font-size-sm);text-align:right;"></td>
@@ -540,7 +540,7 @@ function pfRenderSummary() {
   }
   set('pfKpiEval', pfFmtKrw(evalKrw));
   const sub = document.getElementById('pfKpiEvalSub');
-  if(sub) sub.textContent = `${counted}개 종목` + (missingFx ? ' · 환율 로딩 중(달러 종목 제외)' : (fx ? ` · 환율 ${fx.toFixed(1)}원` : ''));
+  if(sub) sub.textContent = `${counted}개 종목` + (missingFx ? ' · 환율 불러오는 중(달러 종목 제외)' : (fx ? ` · 환율 ${fx.toFixed(1)}원` : ''));
   set('pfKpiCost', costKrw ? pfFmtKrw(costKrw) : '-');
   if(costKrw > 0) {
     const pnl = evalKrw - costKrw, pct = (evalKrw / costKrw - 1) * 100;
@@ -820,7 +820,7 @@ async function pfLoadChart() {
   const it = pfChart.item;
   if(!it) return;
   const msg = document.getElementById('pfChartMsg');
-  msg.textContent = '차트 데이터 로딩 중…';
+  msg.textContent = '차트 데이터 불러오는 중…';
   pfDisposeCharts();
   // KR 종목인데 Yahoo 심볼 미해석 상태면 1회 시도 (.KS → .KQ)
   if(it.market === 'KR' && !it.yahoo && !it._yahooTried) {
@@ -863,7 +863,7 @@ async function pfLoadChart() {
     return;
   }
   pfChart.candles = candles;
-  if(msg.textContent === '차트 데이터 로딩 중…') msg.textContent = '';
+  if(msg.textContent === '차트 데이터 불러오는 중…') msg.textContent = '';
   pfRenderChart();
 }
 function pfMkChart(el, height, opts) {
@@ -1042,7 +1042,7 @@ const PF_ALERT_LABEL = {
 };
 function pfAlertLabel(a) {
   const fn = PF_ALERT_LABEL[a.type];
-  const period = a.limit === 'cool60' ? '1시간에 한 번' : '하루 1회';
+  const period = a.limit === 'cool60' ? '1시간에 한 번' : '하루에 한 번';
   // 가격 지정 알림은 백엔드가 '교차 시 1회 + 재무장'으로 동작한다(도배방지 주기는 이벤트형 전용).
   // refire 를 켠 알림만 충족 지속 중 주기 재알림 — 라벨이 실제 동작을 정확히 말하게 한다(2026-07 감사).
   const isPrice = (a.type === 'price_above' || a.type === 'price_below');
@@ -1162,7 +1162,7 @@ function pfRenderAlertSummary() {
 function pfMarkDirty() {
   _pfDirty = true;   // 페이지 이탈/새로고침 경고 플래그 — 죽은 첫 정의에만 있어 유실됐던 동작 복원
   const el = _pfSyncStatusEl();
-  if(el) { el.textContent = '변경됨. 서버 저장 필요'; el.style.color = '#f0c75e'; }
+  if(el) { el.textContent = '변경됨. ☁ 서버에 저장 필요'; el.style.color = '#f0c75e'; }
   pfRenderAlertSummary();
 }
 
