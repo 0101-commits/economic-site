@@ -114,7 +114,7 @@ function Security() {
       </form>
       <dl className="mt-3 mb-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-13">
         <dt className="text-ink-3">자동 잠금</dt>
-        <dd className="m-0 text-ink-1"><span className="num">{IDLE_MS / 60_000}</span>분 동안 조작이 없으면 다시 잠급니다 · 탭을 닫아도 잠깁니다</dd>
+        <dd className="m-0 text-ink-1"><span className="num">{IDLE_MS / 60_000}</span>분 동안 조작이 없으면 다시 잠급니다. 탭을 닫아도 잠깁니다</dd>
       </dl>
     </Card>
   )
@@ -170,7 +170,7 @@ function MyData({ onRestored }: { onRestored: () => void }) {
         {step === 1 && (
           <div className="flex flex-col gap-2">
             <p className="m-0 text-13 text-ink-1">지울 것: 보유 종목, 하루 평가 기록, 입출금·배당 기록, 관심, 알림 조건, 표시 설정, 렌즈 시나리오, 최근 검색, 이 기기의 앱키 기록, 옛 화면에 남은 앱키와 암호.</p>
-            <p className="m-0 text-13 text-ink-3">옛 화면도 같은 보유·하루 평가 기록·입출금·배당 기록을 쓰므로 거기서도 사라집니다. 잠금 PIN은 남깁니다. 이 기기에서 나가고 폰 알림도 끊습니다(ecom에 저장된 것은 남습니다).</p>
+            <p className="m-0 text-13 text-ink-3">옛 화면도 같은 보유, 하루 평가 기록, 입출금·배당 기록을 쓰므로 거기서도 사라집니다. 잠금 PIN은 남깁니다. 이 기기에서 나가고 폰 알림도 끊습니다(ecom에 저장된 것은 남습니다).</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={BTN2} onClick={() => setStep(2)}>계속</button>
               <button type="button" className={BTN2} onClick={() => setStep(0)}>취소</button>
@@ -291,7 +291,7 @@ type Meta = {
   health?: { checkedAt?: string; summary?: Record<string, number>; issues?: { path: string; state: string; asOf?: string | null; ageDays?: number | null }[] }
 }
 const HEALTH: { key: string; label: string; tone: 'g' | 'n' | 'x' | 'o' }[] = [
-  { key: 'ok', label: '정상', tone: 'g' }, { key: 'preserved', label: '직전 값', tone: 'n' }, { key: 'stale', label: '지연', tone: 'n' },
+  { key: 'ok', label: '정상', tone: 'g' }, { key: 'preserved', label: '이전 값', tone: 'n' }, { key: 'stale', label: '지연', tone: 'n' },
   { key: 'suspect', label: '검증 필요', tone: 'n' }, { key: 'missing', label: '자료 없음', tone: 'o' }, { key: 'failed', label: '실패', tone: 'x' },
 ]
 

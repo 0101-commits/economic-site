@@ -52,7 +52,7 @@ const SCOPES = [{ key: 'kospi', label: '코스피' }, { key: 'all', label: '전�
 const VIEWS = [
   { key: 'amount', label: '거래대금' }, { key: 'toss', label: '체결 상위 20' }, { key: 'marketCap', label: '시가총액' }, { key: 'volume', label: '거래량' },
   { key: 'gainers', label: '상승' }, { key: 'losers', label: '하락' }, { key: 'high52', label: '52주 신고가' }, { key: 'low52', label: '52주 신저가' },
-  { key: 'sectors', label: '업종' }, { key: 'flows', label: '수급' }, { key: 'breadth', label: '시장 폭' }, { key: 'halts', label: '매매중단' },
+  { key: 'sectors', label: '업종' }, { key: 'flows', label: '수급' }, { key: 'breadth', label: '시장 폭' }, { key: 'halts', label: '매매 중단' },
 ] as const
 type Scope = typeof SCOPES[number]['key']
 type View = typeof VIEWS[number]['key']
@@ -279,8 +279,8 @@ export default function Domestic({ b, selId, setS }: BodyProps<DomesticBundle>) 
     halts: (cls, primary) => {
       const h = vw?.halts
       return (
-        <Panel className={cls} title="매매중단" asOf={h?.asOf} state={h?.state} fold={!primary}>
-          <p className="m-0 mb-1 text-15 font-medium text-ink-1 pc:text-14">{h?.active?.length ? `지금 발동 ${h.active.length}건` : '지금 발동 중인 매매중단은 없습니다.'}</p>
+        <Panel className={cls} title="매매 중단" asOf={h?.asOf} state={h?.state} fold={!primary}>
+          <p className="m-0 mb-1 text-15 font-medium text-ink-1 pc:text-14">{h?.active?.length ? `지금 발동 ${h.active.length}건` : '지금 발동 중인 매매 중단은 없습니다.'}</p>
           {/* 목록 셀 값(ui.tsx CELL): 시장 · 종류 17/500 → 사유 13 ink-3, 발동 시각은 오른쪽 13 */}
           {[...(h?.active ?? []), ...(h?.recent ?? [])].length ? (
             <ul className="m-0 p-0 list-none">

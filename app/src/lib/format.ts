@@ -322,7 +322,7 @@ export function heatStep(pct: number | null | undefined): number {
 export type Pt = [string, number]
 export type PeriodKey = '1d' | '1w' | '3m' | '1y' | '2y' | 'all'
 export const PERIODS: readonly { key: PeriodKey; label: string }[] = [
-  { key: '1d', label: '1일' }, { key: '1w', label: '1주' }, { key: '3m', label: '3달' }, { key: '1y', label: '1년' },
+  { key: '1d', label: '1일' }, { key: '1w', label: '1주' }, { key: '3m', label: '3개월' }, { key: '1y', label: '1년' },
   { key: '2y', label: '2년' }, { key: 'all', label: '전체' },
 ]
 

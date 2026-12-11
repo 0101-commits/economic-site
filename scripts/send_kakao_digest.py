@@ -2421,7 +2421,7 @@ def _dc_fields(blocks, d):
         if s:
             sp.append(f"{lab} {s}")
     if sp:
-        fs.append(("추세 7일", " · ".join(sp), True))
+        fs.append(("7일 추세", " · ".join(sp), True))
     cal = _dc_cal_line(d)
     if cal:
         fs.append(("📅 오늘", cal, True))
@@ -2609,7 +2609,7 @@ def _send_close_report(data):
             if _fl[0][1] < 0:
                 _parts.append(f"매도 {_fl[0][0]} −{_shfmt(_fl[0][1])}")
             if _parts:
-                rows.append(("외국인 수급(관심종목)", " · ".join(_parts), False))
+                rows.append(("외국인 수급(관심 종목)", " · ".join(_parts), False))
     except Exception:
         pass
     # 시장 전체 수급(외국인·기관) — 라이브 교차검증본. 카드와 텍스트 필드가 같은 값을 쓴다.
@@ -2797,7 +2797,7 @@ def main():
             age_min = None
         _stale_sfx = ""                              # 헤드라인을 붙인 뒤 맨 끝에 단다
         if age_min is not None and age_min > 120:
-            _stale_sfx = f" (수집 {age_min / 60:.1f}h 전)"
+            _stale_sfx = f" (수집 {age_min / 60:.1f}시간 전)"
             print(f"::warning title=데이터 스테일::data.json 이 {age_min:.0f}분 전 수집본 — 제목에 표기")
         # 스테일 자동 복구(P3) — 임계는 시간대별이다(_stale_limit_min). 2026-08-11 에 60→120 으로
         # 올렸는데도 장외·주말 오탐이 남았던 이유는 값이 아니라 '단일 임계'였기 때문이다:

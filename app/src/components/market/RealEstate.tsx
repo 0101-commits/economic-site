@@ -125,7 +125,7 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
         <Panel className={cls} title={`수도권 아파트 ${kindLabel}가격지수`} source="첫날 = 100" state={vw?.regions?.seriesState}>
           {capLines.length ? (
             <>
-              <LineChart key={kind} label={`${capLines.map(l => l.name).join('·')} 아파트 ${kindLabel}가격지수(기간 시작 100)`}
+              <LineChart key={kind} label={`${capLines.map(l => l.name).join('·')} 아파트 ${kindLabel}가격지수(첫날 = 100)`}
                 name={capLines[0].name} periods={capLines[0].periods} compare={capLines.slice(1)} decimals={1} />
               {kind === 'jns' && <p className="m-0 mt-2 text-12 text-ink-3">전국 전세지수는 주택종합이라 아파트 시도와 겹치지 않았어요.</p>}
             </>

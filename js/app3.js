@@ -1767,7 +1767,7 @@ function cmpRender() {
       },
     },
   });
-  try { canvas.setAttribute('aria-label', `${labA} · ${labB} 지표 비교 차트${norm ? ' (지수화, 시작=100)' : ' (이중축)'}`); } catch(_) {}
+  try { canvas.setAttribute('aria-label', `${labA} · ${labB} 지표 비교 차트${norm ? ' (첫날 = 100)' : ' (왼쪽, 오른쪽 축)'}`); } catch(_) {}
   // YoY — 주 시리즈 A(dataset 0)만 전년 오버레이. 지수화(norm) 모드에서는 스케일이 달라 비활성.
   { if(!norm){ const _fa = _cmpSeries(_cmpState.a) || [];
       registerYoY('compareChart', { mode:'date', dispDates:labels, fullDates:_fa.map(p=>p.d), fullValues:_fa.map(p=>p.v), tol:10, primary:0, color:CMP_COLOR_A, tension:0.3 });
@@ -1808,7 +1808,7 @@ const DND_SEC_LS_KEY = 'econ_home_sec_order_v2';
   } catch(_) {}
 })();
 const SEC_HIDDEN_LS_KEY = 'econ_home_hidden_v1';
-const SEC_NAMES = { brief: '오늘의 브리핑', kpi: '핵심 지표 KPI', main: '메인 차트', compare: '지표 비교 차트', bottom: '등락 Top10 · 뉴스' };
+const SEC_NAMES = { brief: '오늘의 브리핑', kpi: '핵심 지표 KPI', main: '주요 차트', compare: '지표 비교 차트', bottom: '등락 Top10 · 뉴스' };
 let _dndEl = null, _dndType = null;
 
 function _getHiddenSecs() {
@@ -2299,7 +2299,7 @@ function _healthChipEl(it, cls){
   chip.className = cls + ' btn-plain btn-inline';
   chip.style.color = sp.color;
   chip.textContent = sp.text;
-  chip.title = (sp.tip ? sp.tip + ': ' : '') + it.path + '. 기준일 ' + (it.asOf || '미상') + ' · 누르면 시스템 진단';
+  chip.title = (sp.tip ? sp.tip + ': ' : '') + it.path + '. 기준일 ' + (it.asOf || '알 수 없음') + ' · 누르면 시스템 진단';
   chip.addEventListener('click', function(ev){
     ev.stopPropagation();
     try { showPage('settings'); setTimeout(runDiagnostics, 300); } catch(_) {}

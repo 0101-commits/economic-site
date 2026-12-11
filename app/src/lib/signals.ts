@@ -61,7 +61,7 @@ export function briefFacts(today: Today, top: Top, fg: Mood): string[] {
   if (top && top.amount != null && top.amount > 0) {
     out.push(`거래대금 1위 ${top.short || top.name} ${fmtNumber(top.amount / 1e12, 2)}조${top.chgPct != null ? ` (${fmtPct(top.chgPct)})` : ''}`)
   }
-  if (fg && fg.value != null) out.push(`공포 · 탐욕 ${fmtNumber(fg.value, 0)}, ${fearBand(fg.value)} 구간`)
+  if (fg && fg.value != null) out.push(`공포·탐욕 지수 ${fmtNumber(fg.value, 0)}, ${fearBand(fg.value)} 구간`)
   return out
 }
 

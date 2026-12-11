@@ -434,7 +434,7 @@ def _draw_brief(plt, fig, spec: dict) -> None:
     else:
         fig.text(0.5, 0.77, "시세 집계 중", color=dc.MUT, fontsize=dc._fs(24, True), ha="center")
     _strip(fig, plt, spec.get("strip") or {})
-    fig.text(0.03, 0.215, "다음 주요 일정", color=dc.MUT, fontsize=dc._fs(18, True), fontweight="bold")
+    fig.text(0.03, 0.215, "다음 일정", color=dc.MUT, fontsize=dc._fs(18, True), fontweight="bold")
     fig.patches.append(FancyBboxPatch((0.03, 0.09), 0.94, 0.095, boxstyle="round,pad=0,rounding_size=0.015",
                                       transform=fig.transFigure, fc=dc.TILE, ec="none"))
     nxt = spec.get("next") or "예정된 주요 일정 없음"

@@ -133,7 +133,7 @@ var MER_FOLDS = [
   { id: 'monitor', label: '경보 단계 모니터 전체',      panel: 'merlensMonitor' },
   { id: 'graph',   label: '전이 경로 맵',            panel: 'merlensGraph' },
   { id: 'panels',  label: '민감도 패널',             panel: 'merlensPanels' },
-  { id: 'matrix',  label: '민감도 매트릭스',         panel: 'merlensMatrix' },
+  { id: 'matrix',  label: '민감도 표',         panel: 'merlensMatrix' },
   { id: 'stance',  label: '뷰 타임라인·팩터',        panel: 'merlensStance' },
   { id: 'events',  label: '이벤트·재고',             panel: 'merlensEvents' },
   { id: 'regime',  label: '국면 스트립·최근 한 줄',   panel: 'merlensRegimeBox' },
@@ -213,10 +213,10 @@ function _merRangeHTML(ind) {
   var dist = ind.nearest.distancePct;
   var distTxt = dist == null ? '' : (ind.state === 'crossed' ? Math.abs(dist).toFixed(1) + '% 위' : Math.abs(dist).toFixed(1) + '% 남음');
   var nice = function (v) { return _merNum(+Number(v).toPrecision(3), isPct); };
-  return '<span class="econ-range econ-range--th" role="img" aria-label="현재 ' + _merValTxt(ind) + ', 임계 ' + _merNum(th, isPct) + (distTxt ? ' ' + distTxt : '') + '">' +
+  return '<span class="econ-range econ-range--th" role="img" aria-label="현재 ' + _merValTxt(ind) + ', 기준선 ' + _merNum(th, isPct) + (distTxt ? ' ' + distTxt : '') + '">' +
     '<span class="econ-range__track"><span class="econ-range__th" style="left:' + pos(th) + '%"></span>' +
     '<span class="econ-range__dot ' + (ind.state === 'crossed' ? 'crossed' : ind.state === 'near' ? 'near' : '') + '" style="left:' + pos(cur) + '%"></span></span>' +
-    '<span class="econ-range__ends"><span>' + nice(lo) + '</span><span>임계 ' + _merNum(th, isPct) + (distTxt ? ' · ' + distTxt : '') + '</span><span>' + nice(hi) + '</span></span></span>';
+    '<span class="econ-range__ends"><span>' + nice(lo) + '</span><span>기준선 ' + _merNum(th, isPct) + (distTxt ? ' · ' + distTxt : '') + '</span><span>' + nice(hi) + '</span></span></span>';
 }
 
 // 결론 줄 — 위험 지수와 한 달 변화, 임계를 넘은 대표 지표 둘. 값·방향어는 굵게만(방향색은 배지 3개가 맡는다, R5).
@@ -228,11 +228,11 @@ function _merLeadHTML(d) {
   var moveTxt = delta == null ? '' : ', 한 달 전 ' + Math.round(first) + '에서 ' + (delta > 0 ? '올랐습니다' : delta < 0 ? '내려왔습니다' : '그대로입니다');
   var crossed = _merWatchList(d).filter(function (i) { return i.state === 'crossed'; }).slice(0, 2);
   var tail;
-  if (!crossed.length) tail = '. 임계를 넘은 지표 없음';
+  if (!crossed.length) tail = '. 기준선을 넘은 지표 없음';
   else {
     var seg = crossed.map(function (i, k) {
       var lv = _merNum(i.nearest.level, _merIsPct(i));
-      return '<b>' + _merEsc(i.label) + ' ' + _merEsc(_merValTxt(i)) + '</b>' + (k === 0 ? '가 임계 ' + lv + (crossed.length > 1 ? '을 넘었고' : '을 넘음') : '도 임계 ' + lv + ' 위');
+      return '<b>' + _merEsc(i.label) + ' ' + _merEsc(_merValTxt(i)) + '</b>' + (k === 0 ? '가 기준선 ' + lv + (crossed.length > 1 ? '을 넘었고' : '을 넘음') : '도 기준선 ' + lv + ' 위');
     });
     tail = ': ' + seg.join(' ');
   }
@@ -254,7 +254,7 @@ function _merKpisHTML(d) {
     : '<span class="econ-num econ-num--l">' + Math.round(lens.score) + '</span>' +
       (delta != null ? '<small>' + (delta > 0 ? '▲' : delta < 0 ? '▼' : '') + Math.abs(delta) + ' · 30일</small>' : '') +
       (spark ? '<span class="econ-kpi__spark">' + spark + '</span>' : '');
-  var c1 = '임계 ' + _merR(comps.thresholdsCrossed) + ' · 부정 뷰 ' + _merR(comps.negativeStance30d) + ' · 위험 요인 ' + _merR(comps.riskFlags30d) + '. 100점 만점';
+  var c1 = '기준선 ' + _merR(comps.thresholdsCrossed) + ' · 부정 뷰 ' + _merR(comps.negativeStance30d) + ' · 위험 요인 ' + _merR(comps.riskFlags30d) + '. 100점 만점';
   var hot = (d.chains || []).filter(function (c) { return c.hotStep; }).sort(function (a, b) { return (b.n || 0) - (a.n || 0); });
   var v3 = hot.length ? _merEsc(hot[0].label) + (hot.length > 1 ? '<small>외 ' + (hot.length - 1) + '</small>' : '') : '없음';
   var c3 = hot.length ? '글 ' + (hot[0].n || 0) + '편 · ' + _merEsc(hot[0].note || '') : '전이 경로 ' + (d.chains || []).length + '개 중 발동 단계 없음';
@@ -275,9 +275,9 @@ function _merKpisHTML(d) {
 // 지금 볼 것 3 — 카드 전체가 버튼: 트리거 표와 출처를 펴고 그 지표의 인용을 연다.
 function _merWatchHTML(d) {
   var list = _merWatchList(d).slice(0, 3);
-  if (!list.length) return '<h4 class="econ-sec__h">지금 볼 것<span>임계 근처 지표 없음</span></h4>';
+  if (!list.length) return '<h4 class="econ-sec__h">지금 볼 것<span>기준선 근처 지표 없음</span></h4>';
   var nCross = (d.indicators || []).filter(function (i) { return i.state === 'crossed'; }).length;
-  return '<h4 class="econ-sec__h">지금 볼 것 ' + list.length + '개<span>전이 경로가 발동한 지표 먼저, 다음은 임계에 가까운 순 · 돌파 ' + nCross + '건 중</span></h4>' +
+  return '<h4 class="econ-sec__h">지금 볼 것 ' + list.length + '개<span>전이 경로가 발동한 지표 먼저, 다음은 기준선에 가까운 순 · 돌파 ' + nCross + '건 중</span></h4>' +
     '<div class="econ-watch">' + list.map(function (ind) {
       return '<button type="button" class="econ-watch__card" onclick="_merWatchOpen(\'' + ind.id + '\',this)">' +
         '<div class="econ-watch__t"><span class="econ-watch__name">' + _merEsc(ind.label) + '</span>' + _merStateBadge(ind.state) + '</div>' +
@@ -305,7 +305,7 @@ function _merChainHTML(d) {
   var seenHot = {};
   var hot = hotAll.filter(function (c) { if (seenHot[c.hotStep]) return false; seenHot[c.hotStep] = true; return true; }).slice(0, 3);
   if (!hot.length) return '<h4 class="econ-sec__h">발동 중인 전이 경로<span>전이 경로 ' + all.length + '개 모두 발동 단계 없음. 전체는 전이 경로 맵</span></h4>';
-  var html = '<h4 class="econ-sec__h">발동 중인 전이 경로 ' + hotAll.length + '개<span>색 칸 = 지금 임계를 넘은 단계' + (hotAll.length > hot.length ? ' · 같은 칸에서 갈라지는 사슬은 하나만' : '') + '</span></h4>';
+  var html = '<h4 class="econ-sec__h">발동 중인 전이 경로 ' + hotAll.length + '개<span>색 칸 = 지금 기준선을 넘은 단계' + (hotAll.length > hot.length ? ' · 같은 칸에서 갈라지는 사슬은 하나만' : '') + '</span></h4>';
   html += hot.map(function (c) {
     var seen = {};
     var steps = (c.steps || []).map(function (st) {
@@ -315,7 +315,7 @@ function _merChainHTML(d) {
       if (repeat) return '<div class="econ-chain__st">되풀이<small>첫 칸으로</small></div>';
       var on = ind ? ind.state === 'crossed' : st.id === c.hotStep;
       var sub = (ind && ind.current && ind.current.value != null)
-        ? _merEsc(_merValTxt(ind)) + (ind.nearest && ind.nearest.level != null ? ' · 임계 ' + _merNum(ind.nearest.level, _merIsPct(ind)) + ' ' + (MER_LABELS.state[ind.state] || '') : '')
+        ? _merEsc(_merValTxt(ind)) + (ind.nearest && ind.nearest.level != null ? ' · 기준선 ' + _merNum(ind.nearest.level, _merIsPct(ind)) + ' ' + (MER_LABELS.state[ind.state] || '') : '')
         : '';
       return '<div class="econ-chain__st' + (on ? ' on' : '') + '">' + _merEsc(st.label) + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
     });
@@ -671,9 +671,9 @@ async function _merLoadFullText(logNo, btn) {
     var r = await fetch(base + '/merblog?ids=' + encodeURIComponent(String(logNo)));
     var d = await r.json();
     var hit = (d.posts || []).find(function (p) { return String(p.logNo) === String(logNo); });
-    full.textContent = (hit && hit.fullText) ? hit.fullText : '(원문 불러오기 실패. 원글↗ 링크를 이용해 주세요)';
+    full.textContent = (hit && hit.fullText) ? hit.fullText : '(원문 불러오기 실패. 원문 ↗ 링크를 이용해 주세요)';
   } catch (e) {
-    full.textContent = '원문 불러오기 실패. 원글↗ 링크를 이용해 주세요. (' + e.message + ')';
+    full.textContent = '원문 불러오기 실패. 원문 ↗ 링크를 이용해 주세요. (' + e.message + ')';
   }
   full.style.display = 'block';
   if (btn) { btn.disabled = false; btn.textContent = '원문 접기'; }
@@ -898,7 +898,7 @@ function _merRenderGraph(d) {
   svgWrap.innerHTML = _merGraphSvgMarkup(layout, edges, _merGraphNodesById);
   mobileWrap.innerHTML = _merGraphMobileHtml(d.chains || []);
   if (presetSel && !presetSel.dataset.built) {
-    presetSel.innerHTML = '<option value="">경로 프리셋: 전체</option>' + (d.chains || []).map(function (c) {
+    presetSel.innerHTML = '<option value="">경로: 전체</option>' + (d.chains || []).map(function (c) {
       return '<option value="' + c.id + '">' + _merEsc(c.id + ' ' + c.label) + ' (n=' + c.n + ')</option>';
     }).join('');
     presetSel.dataset.built = '1';

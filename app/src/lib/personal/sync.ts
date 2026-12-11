@@ -131,7 +131,7 @@ function errText(r: Reply): string {
   if (r.status === 0) return 'ecom에 연결하지 못했습니다. 1분 뒤 다시 시도합니다.'
   if (r.status === 429) return '요청이 많아 1분 뒤 다시 시도합니다.'
   if (r.error === 'sync_key_not_configured') return '앱키가 아직 설정되지 않았습니다. 모임 운영자에게 문의해 주세요.'
-  if (r.error === 'forbidden_origin') return '이 주소에서 연 화면은 ecom이 받지 않습니다.'
+  if (r.error === 'forbidden_origin') return '이 주소에서는 ecom과 자료를 주고받을 수 없습니다.'
   if (r.error === 'tier2_field_rejected') return '보유 정보로 보이는 항목이 포함되어 저장하지 않았습니다.'
   if (r.status === 413) return '저장할 내용이 너무 커서 ecom이 받지 않았습니다. 관심·알림 조건을 줄여 주세요.'
   if (r.status === 400) return `ecom이 받지 않았습니다(${r.error ?? r.status}).`
