@@ -97,13 +97,13 @@ export default function WhatIf({ b }: { b: LensBundle }) {
     <div className="flex flex-col gap-3">
       <p className="m-0 text-13 text-ink-2 max-w-[44em]">
         점 = 메르 글에 나오는 지표·자산 {b.nodes.length}개 · 선 = 글에서 「A 가 B 를 움직인다」고 쓴 관계 {b.edges.length}개(굵을수록 여러 번 언급).
-        점을 누르고 ▲▼ 를 밀면 선을 따라 방향이 퍼집니다. 방향과 세기만, 금액은 계산하지 않습니다.
+        점을 누르고 ▲▼ 를 밀면 선을 따라 방향이 이어집니다. 방향과 세기만, 금액은 계산하지 않습니다.
       </p>
 
       <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
         <Card fill className={node ? 'pc:col-span-8' : 'pc:col-span-12'}>
           {/* PC 는 점을 고르기 전엔 오른쪽 칸 없이 안내를 한 줄로(빈 상자를 두지 않는다) — 폰은 아래 「점을 고르세요」 카드가 말한다 */}
-          {!node && <p className="m-0 mb-2 text-13 text-ink-3 max-pc:hidden">지도에서 점을 누르면 근거와 연결이 나오고, 그다음 ▲ 또는 ▼를 누르면 선을 따라 방향이 퍼집니다.</p>}
+          {!node && <p className="m-0 mb-2 text-13 text-ink-3 max-pc:hidden">지도에서 점을 누르면 근거와 연결이 나오고, 그다음 ▲ 또는 ▼를 누르면 선을 따라 방향이 이어집니다.</p>}
           {/* 지도는 캔버스라 키보드·읽기 도구가 점을 못 고른다 — 같은 고르기를 이 목록이 맡는다(좁은 화면에서 점 찾기에도 쓴다) */}
           <label className="mb-2 flex items-center gap-2 text-13 text-ink-3">
             <span className="shrink-0">출발점</span>
@@ -121,7 +121,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
             <LensMap nodes={b.nodes} ls={ls} vis={vis} sel={sel} onPick={pick} />
           </Suspense>
           <p className="m-0 mt-3 text-12 text-ink-3">
-            선 색 = 방향(빨강 ▲ 오름 · 파랑 ▼ 내림 · 회색은 퍼지지 않음). 굵기 = 세기 1~3, 2단계부터는 점선(추정)입니다.
+            선 색 = 방향(빨강 ▲ 오름 · 파랑 ▼ 내림 · 회색은 이어지지 않음). 굵기 = 세기 1~3, 2단계부터는 점선(추정)입니다.
             점은 끌어 옮기고, 확대는 휠이나 두 손가락으로 합니다.
           </p>
         </Card>
@@ -129,7 +129,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
         <div ref={panel} className={`pc:col-span-4 flex flex-col gap-3 scroll-mt-4${node ? '' : ' pc:hidden'}`}>
           <Card title={node ? node.label : '점을 고르세요'}>
             {!node ? (
-              <p className="m-0 text-13 text-ink-3">지도에서 점을 누르면 근거와 연결이 나옵니다. 그다음 ▲ 또는 ▼를 누르면 선을 따라 방향이 퍼집니다.</p>
+              <p className="m-0 text-13 text-ink-3">지도에서 점을 누르면 근거와 연결이 나옵니다. 그다음 ▲ 또는 ▼를 누르면 선을 따라 방향이 이어집니다.</p>
             ) : (
               <div className="flex flex-col gap-3">
                 <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-13 text-ink-2">
@@ -165,15 +165,15 @@ export default function WhatIf({ b }: { b: LensBundle }) {
                   <button type="button" aria-pressed={dir === -1} disabled={!canPush} onClick={() => setDir(-1)} className={btn(dir === -1)}>▼ 내리면</button>
                 </div>
                 {canPush
-                  ? <div className="flex flex-wrap items-center gap-2"><span className="text-13 text-ink-3">단계</span><SegBar label="퍼지는 단계" options={DEPTHS} value={depth} onChange={setDepth} /></div>
-                  : <p className="m-0 text-13 text-ink-3">이 점에서 나가는 선이 없어 방향이 퍼지지 않습니다.</p>}
+                  ? <div className="flex flex-wrap items-center gap-2"><span className="text-13 text-ink-3">단계</span><SegBar label="영향이 이어지는 단계" options={DEPTHS} value={depth} onChange={setDepth} /></div>
+                  : <p className="m-0 text-13 text-ink-3">이 점에서 나가는 선이 없어 방향이 이어지지 않습니다.</p>}
               </div>
             )}
           </Card>
 
           {sel && dir && (
             <>
-              <Card title="퍼진 경로">
+              <Card title="이어진 경로">
                 <p className="m-0 mb-2 text-13 text-ink-2">
                   <b className="text-ink-1">{short(sel)}</b> {dir > 0 ? <span className="text-up">▲ 오르면</span> : <span className="text-down">▼ 내리면</span>} · {depth}단계까지
                 </p>
@@ -202,7 +202,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
 
               <Card title={<>자산 {assets.length} 중 바뀐 것 <span className="num">{changed}</span></>}>
                 <p className="m-0 mb-2 text-12 text-ink-3">칸의 숫자 = 세기(1~3). 점선 칸은 2단계부터의 추정입니다.</p>
-                <ul aria-label="자산별 퍼진 방향" className="m-0 p-0 list-none grid grid-cols-3 gap-1">
+                <ul aria-label="자산별 이어진 방향" className="m-0 p-0 list-none grid grid-cols-3 gap-1">
                   {assets.map(n => {
                     const h = hitOf.get(n.id), start = n.id === sel
                     const heat = h ? h.sign * HEAT_AT[h.strength] : start ? dir * HEAT_AT[3] : 0   // 히트맵 채움 규칙에 넣을 값

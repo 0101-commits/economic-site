@@ -128,7 +128,7 @@ export function AsOfBadge({ asOf, state, liveUntil, srcAt, filled, now = new Dat
   const c = cell && ctx ? cellLabel(kind, asOf || '', now, ctx) : null
   if (c && !c.text) return null
   const tone = kind === 'delayed' || c?.late ? 'text-warn' : 'text-ink-3'
-  return <span className={`num ${sz} ${tone}`} title={kind === 'filled' ? '이번에 못 받아 직전 값을 이어 쓴 값' : undefined}>{c ? c.text : asOfLabel(kind, asOf || '', now, krOpenDay(), ctx)}</span>
+  return <span className={`num ${sz} ${tone}`} title={kind === 'filled' ? '이번에 못 받아 이전 값을 이어 쓴 값' : undefined}>{c ? c.text : asOfLabel(kind, asOf || '', now, krOpenDay(), ctx)}</span>
 }
 
 /**

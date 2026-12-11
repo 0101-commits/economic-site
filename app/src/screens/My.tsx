@@ -178,7 +178,7 @@ function Holdings() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <Stat label="국내 비중" value={pctText(share(t.domestic, t.value))} sub="상장 시장 기준" />
         <Stat label="해외 비중" value={pctText(share(t.foreign, t.value))} sub="상장 시장 기준" />
-        <Stat label="하루 최대 손실" value={rk.var95 != null ? fmtMoney(rk.var95, unit) : `기록 모으는 중 ${rk.n}/${RISK_MIN}`}
+        <Stat label="하루 손실 기준(95%)" value={rk.var95 != null ? fmtMoney(rk.var95, unit) : `기록 모으는 중 ${rk.n}/${RISK_MIN}`}
           sub={rk.var95 != null ? '95% · 20일 중 하루는 이보다 더 잃을 수 있음' : '60건이 모이면 보입니다'} small={rk.var95 == null} />
         <Stat label="이번 달 배당" value={divs.length ? fmtMoney(divMonth, unit) : '기록 없음'} sub={divs.length ? '입출금·배당 기록 기준' : '입출금·배당 기록에 배당을 적으면 보입니다'} small={!divs.length} />
       </div>
@@ -376,7 +376,7 @@ function RiskPanel({ rk, snaps, unit }: { rk: ReturnType<typeof risk>; snaps: Sn
         ) : (
           <>
             <dl className="m-0 grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div><dt className="text-13 text-ink-2">하루 최대 손실(95%)</dt><dd className="m-0 num text-17 font-bold text-down">{fmtMoney(rk.var95, unit)}</dd></div>
+              <div><dt className="text-13 text-ink-2">하루 손실 기준(95%)</dt><dd className="m-0 num text-17 font-bold text-down">{fmtMoney(rk.var95, unit)}</dd></div>
               <div><dt className="text-13 text-ink-2">하루 변동성</dt><dd className="m-0 num text-17 font-bold text-ink-1">{`${fmtNumber(rk.sd! * 100, 2)}%`}</dd></div>
               <div><dt className="text-13 text-ink-2">최대 낙폭</dt><dd className="m-0 num text-17 font-bold text-down">{`${fmtNumber(rk.mdd, 1)}%`}</dd></div>
               <div><dt className="text-13 text-ink-2" title="1년 기준으로 환산한 값입니다. 클수록 흔들린 것에 비해 많이 번 것입니다.">위험 대비 수익(샤프)</dt><dd className="m-0 num text-17 font-bold text-ink-1">{ratio(rk.sharpe)}</dd></div>
@@ -418,7 +418,7 @@ function DividendPanel({ divs, month, unit }: { divs: Ledger[]; month: string; u
       {!divs.length ? <p className="m-0 text-13 text-ink-3">배당 기록이 없습니다. 「입출금·배당 기록」 보기에서 배당을 적으세요.</p> : (
         <>
           <p className="m-0 text-13 text-ink-2">최근 12개월 합 <span className="num font-bold text-ink-1">{fmtMoney(year, unit)}</span></p>
-          {mine.length ? <LedgerList items={mine} unit={unit} /> : <p className="mt-2 mb-0 text-13 text-ink-3">이달 배당 기록은 없습니다.</p>}
+          {mine.length ? <LedgerList items={mine} unit={unit} /> : <p className="mt-2 mb-0 text-13 text-ink-3">이번 달 배당 기록은 없습니다.</p>}
         </>
       )}
     </Panel>

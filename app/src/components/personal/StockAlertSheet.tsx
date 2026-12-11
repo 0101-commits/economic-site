@@ -21,7 +21,7 @@ const KIND_TEXT: Record<Kind, { title: string; desc: string }> = {
   F1: { title: '실적 · 배당 공시', desc: '실적이나 배당 공시가 나오면' },
   F4: { title: '뉴스', desc: '제목에 종목 이름이 든 기사가 나오면(하루 한 번)' },
   D5: { title: '수급', desc: '외국인이 사다가 팔거나, 팔다가 사면' },
-  F2: { title: '거래소 지정', desc: '투자 주의 · 경고 같은 지정이 바뀌면' },
+  F2: { title: '거래소 지정', desc: '투자 주의, 경고 같은 지정이 바뀌면' },
 }
 type Flows = { views?: { stocks?: { items?: Record<string, { secType?: string }> } } }
 type Dom = { views?: Record<string, { items?: { code: string; isEtf?: boolean }[] } | undefined> }

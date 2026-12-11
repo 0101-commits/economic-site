@@ -237,7 +237,7 @@ function ItemList({ rows }: { rows: { key: string; label: string; to?: string; h
 function WatchTab() {
   const watch = useWatch()
   const items = useItems(watch.ids, undefined, true)
-  if (!watch.ids.length) return <Empty>별을 누른 지표, 종목이 여기에 모입니다.</Empty>
+  if (!watch.ids.length) return <Empty>별을 누른 지표와 종목이 여기에 모입니다.</Empty>
   return <ItemList rows={watch.ids.map(id => ({ key: id, to: `/i/${id}`, label: items.get(id)?.short || items.get(id)?.label || id, item: items.get(id) }))} />
 }
 
@@ -248,7 +248,7 @@ function RecentTab() {
   useEffect(() => { setList(readRecent()) }, [pathname])
   const idOf = (r: Recent) => (r.to.startsWith('/i/') ? decodeURIComponent(r.to.slice(3)) : '')
   const items = useItems(list.map(idOf).filter(Boolean), undefined, true)
-  if (!list.length) return <Empty>상세를 연 지표 · 종목이 여기에 남습니다(이 기기에만).</Empty>
+  if (!list.length) return <Empty>상세를 연 지표와 종목이 여기에 남습니다(이 기기에만).</Empty>
   return (
     <ItemList rows={list.map(r => {
       const it = items.get(idOf(r))

@@ -91,7 +91,7 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
           </Field>
         </div>
       )}
-      {ev.id === 'U2' && <Field label="하루 등락률(%) · 오름 · 내림 모두" className="sm:max-w-60"><input className={INPUT} value={value} onChange={e => setValue(e.target.value)} inputMode="decimal" placeholder="3" /></Field>}
+      {ev.id === 'U2' && <Field label="하루 등락률(%), 오름과 내림 모두" className="sm:max-w-60"><input className={INPUT} value={value} onChange={e => setValue(e.target.value)} inputMode="decimal" placeholder="3" /></Field>}
       {swing && tiers && (
         <Row label="움직임 크기">
           <SegBar label="움직임 크기" value={strength === 'huge' ? 'huge' : 'big'} onChange={setStrength}

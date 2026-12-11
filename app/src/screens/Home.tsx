@@ -134,7 +134,7 @@ export default function Home() {
         <aside className="min-w-0 flex flex-col gap-4">
           <Card className={CARD_LINE} title={<>관심{!!watch.ids.length && <span className="ml-1.5 num text-15 font-normal text-ink-3">{watch.ids.length}</span>}</>} more={{ to: '/watch', label: '전체' }}>
             {mineIds.length ? <ValueRows ids={mineIds} items={items} />
-              : <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표, 종목의 별을 누르면 여기에 모입니다</EmptyNote>}
+              : <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표와 종목의 별을 누르면 여기에 모입니다</EmptyNote>}
           </Card>
           <Card className={CARD_LINE} title="일정" more={{ to: '/market?t=cal', label: '달력' }}>
             {changed.rows.length > 0 && (
@@ -188,7 +188,7 @@ export default function Home() {
           </div>
           {mineIds.length ? <ValueRows ids={mineIds} items={items} />
             : mine === 'watch'
-              ? <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표, 종목의 별을 누르면 여기에 모입니다</EmptyNote>
+              ? <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표와 종목의 별을 누르면 여기에 모입니다</EmptyNote>
               : <EmptyNote title="최근 본 종목이 없습니다">종목이나 지표를 열면 여기에 남습니다</EmptyNote>}
         </Card>
 
