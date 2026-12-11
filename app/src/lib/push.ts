@@ -46,6 +46,63 @@ export const pushSupported = () =>
   typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined' &&
   'PushManager' in window && typeof Notification !== 'undefined'
 
+/** 폰 알림 점검 줄의 재료 — 브라우저가 가진 것을 따로따로 본다(pushSupported 는 셋을 한데 묶어 어느 것이 빠졌는지 안 보인다). */
+export type PushDiag = {
+  ua: string; secure: boolean; sw: boolean; pm: boolean; notif: boolean
+  standalone: boolean; perm: string | null; host: string
+}
+
+/** 지금 브라우저에서 점검 재료를 읽는다. 상태를 바꾸지 않는다(허락을 묻지도 등록하지도 않는다). */
+export function readPushDiag(): PushDiag {
+  const w = typeof window !== 'undefined' ? window : undefined
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined
+  let standalone = false
+  try { standalone = !!w?.matchMedia?.('(display-mode: standalone)').matches || (nav as { standalone?: boolean } | undefined)?.standalone === true } catch { /* 못 읽으면 아님 */ }
+  let perm: string | null = null
+  try { perm = typeof Notification !== 'undefined' ? Notification.permission : null } catch { /* 같음 */ }
+  return {
+    ua: nav?.userAgent ?? '', secure: w?.isSecureContext !== false,
+    sw: !!nav && 'serviceWorker' in nav, pm: !!w && 'PushManager' in w, notif: typeof Notification !== 'undefined',
+    standalone, perm, host: w?.location?.host ?? '',
+  }
+}
+
+/** 브라우저 이름과 큰 판 번호. 앱 안 브라우저(카카오톡 · 네이버 · 그 밖의 앱 화면)를 먼저 가른다 — 거기서는 폰 알림이 안 된다. */
+export function browserName(ua: string): string {
+  const v = (re: RegExp) => ua.match(re)?.[1]
+  if (/KAKAOTALK/i.test(ua)) return '카카오톡 안 브라우저'
+  if (/NAVER\(inapp/i.test(ua)) return '네이버 앱 안 브라우저'
+  const sam = v(/SamsungBrowser\/(\d+(?:\.\d+)?)/)
+  if (sam) return `삼성 인터넷 ${sam}`
+  if (/; wv\)/.test(ua)) return '앱 안 브라우저'
+  const edge = v(/Edg(?:A|iOS)?\/(\d+)/)
+  if (edge) return `엣지 ${edge}`
+  const chrome = v(/(?:CriOS|Chrome)\/(\d+)/)
+  if (chrome) return `크롬 ${chrome}`
+  const fx = v(/(?:FxiOS|Firefox)\/(\d+)/)
+  if (fx) return `파이어폭스 ${fx}`
+  if (/Safari\//.test(ua)) { const s = v(/Version\/(\d+(?:\.\d+)?)/); return s ? `사파리 ${s}` : '사파리' }
+  return '알 수 없는 브라우저'
+}
+
+const PERM_WORD: Record<string, string> = { granted: '허락됨', denied: '막힘', default: '묻기 전' }
+
+/**
+ * 폰 알림 점검 한 줄 — 화면 캡처 한 장으로 어느 조건에서 막혔는지 가른다(2026-12-12 갤럭시: 브라우저는 「받을 수 없는 브라우저」,
+ * 홈 화면 앱은 스위치가 안 켜짐). 알림 준비 = serviceWorker · 알림 등록 = PushManager · 알림 표시 = Notification(STEP_MSG 와 같은 이름).
+ */
+export function pushDiagText(d: PushDiag): string {
+  const yn = (b: boolean) => (b ? '○' : '×')
+  return [
+    browserName(d.ua),
+    d.standalone ? '홈 화면 앱' : '브라우저 창',
+    ...(d.secure ? [] : ['보안 연결 아님']),
+    `알림 준비 ${yn(d.sw)}`, `알림 등록 ${yn(d.pm)}`, `알림 표시 ${yn(d.notif)}`,
+    `허락 ${d.perm === null ? '—' : PERM_WORD[d.perm] ?? d.perm}`,
+    d.host,
+  ].filter(Boolean).join(' · ')
+}
+
 /** 서비스 워커를 등록한다. 지원하지 않거나 실패하면 null. */
 export async function registerSW(): Promise<ServiceWorkerRegistration | null> {
   if (!pushSupported()) return null
