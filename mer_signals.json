@@ -1,5 +1,5 @@
 {
- "asOf": "2026-12-11T11:12:13.205003+09:00",
+ "asOf": "2026-12-11T11:50:06.085952+09:00",
  "window": {
   "from": "2025-09-16",
   "to": "2026-12-11"
@@ -18,14 +18,10 @@
    "unit": "%",
    "dataPath": "yieldCurve.us:10Y",
    "current": {
-    "value": 4.92,
-    "asOf": "2026-12-09"
+    "value": 4.93,
+    "asOf": "2026-12-10"
    },
    "history1y": [
-    {
-     "date": "2025-12-09",
-     "value": 4.18
-    },
     {
      "date": "2025-12-10",
      "value": 4.13
@@ -1025,6 +1021,10 @@
     {
      "date": "2026-12-09",
      "value": 4.92
+    },
+    {
+     "date": "2026-12-10",
+     "value": 4.93
     }
    ],
    "thresholds": [
@@ -1165,7 +1165,7 @@
    ],
    "nearest": {
     "level": 5.0,
-    "distancePct": -1.6000000000000014
+    "distancePct": -1.4000000000000057
    },
    "state": "near",
    "postDates": [
@@ -1194,14 +1194,10 @@
    "unit": "%",
    "dataPath": "yieldCurve.us:30Y",
    "current": {
-    "value": 5.31,
-    "asOf": "2026-12-09"
+    "value": 5.3,
+    "asOf": "2026-12-10"
    },
    "history1y": [
-    {
-     "date": "2025-12-09",
-     "value": 4.8
-    },
     {
      "date": "2025-12-10",
      "value": 4.78
@@ -2201,6 +2197,10 @@
     {
      "date": "2026-12-09",
      "value": 5.31
+    },
+    {
+     "date": "2026-12-10",
+     "value": 5.3
     }
    ],
    "thresholds": [
@@ -2237,7 +2237,7 @@
    ],
    "nearest": {
     "level": 5.5,
-    "distancePct": -3.4545454545454617
+    "distancePct": -3.63636363636364
    },
    "state": "below",
    "postDates": [
@@ -2259,13 +2259,9 @@
    "dataPath": "yieldCurve.us:2Y",
    "current": {
     "value": 4.78,
-    "asOf": "2026-12-09"
+    "asOf": "2026-12-10"
    },
    "history1y": [
-    {
-     "date": "2025-12-09",
-     "value": 3.61
-    },
     {
      "date": "2025-12-10",
      "value": 3.54
@@ -3264,6 +3260,10 @@
     },
     {
      "date": "2026-12-09",
+     "value": 4.78
+    },
+    {
+     "date": "2026-12-10",
      "value": 4.78
     }
    ],
@@ -11163,7 +11163,7 @@
    "unit": "원",
    "dataPath": "history.fx.USDKRW",
    "current": {
-    "value": 1333.48,
+    "value": 1334.28,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -12205,7 +12205,7 @@
     },
     {
      "date": "2026-12-11",
-     "value": 1333.48
+     "value": 1334.28
     }
    ],
    "thresholds": [
@@ -12260,7 +12260,7 @@
    ],
    "nearest": {
     "level": 1450.0,
-    "distancePct": -8.035862068965516
+    "distancePct": -7.980689655172416
    },
    "state": "below",
    "postDates": [
@@ -12283,7 +12283,7 @@
    "unit": "엔",
    "dataPath": "history.fx.USDJPY",
    "current": {
-    "value": 161.52,
+    "value": 161.57,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -13325,7 +13325,7 @@
     },
     {
      "date": "2026-12-11",
-     "value": 161.52
+     "value": 161.57
     }
    ],
    "thresholds": [
@@ -13342,7 +13342,7 @@
    ],
    "nearest": {
     "level": 160.0,
-    "distancePct": 0.9500000000000064
+    "distancePct": 0.9812499999999956
    },
    "state": "crossed",
    "postDates": [
@@ -13359,7 +13359,7 @@
    "unit": "idx",
    "dataPath": "economicIndicators.us.dxy_idx",
    "current": {
-    "value": 105.563,
+    "value": 105.612,
     "asOf": "2026-12-10"
    },
    "history1y": [
@@ -14369,7 +14369,7 @@
     },
     {
      "date": "2026-12-10",
-     "value": 105.563
+     "value": 105.612
     }
    ],
    "thresholds": [],
@@ -20494,10 +20494,14 @@
    "unit": "억달러",
    "dataPath": "economicIndicators.kr.exports_kr",
    "current": {
-    "value": 1216.7376,
-    "asOf": "2026-11-01"
+    "value": 1154.0996,
+    "asOf": "2026-10-01"
    },
    "history1y": [
+    {
+     "date": "2025-10-01",
+     "value": 595.1158
+    },
     {
      "date": "2025-11-01",
      "value": 607.5262
@@ -20545,10 +20549,6 @@
     {
      "date": "2026-10-01",
      "value": 1154.0996
-    },
-    {
-     "date": "2026-11-01",
-     "value": 1216.7376
     }
    ],
    "thresholds": [],
@@ -20766,7 +20766,7 @@
    "unit": "억원",
    "dataPath": "investorTrading.daily:foreign",
    "current": {
-    "value": -13038.0,
+    "value": -14901.0,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -21748,7 +21748,7 @@
     },
     {
      "date": "2026-12-11",
-     "value": -13038.0
+     "value": -14901.0
     }
    ],
    "thresholds": [
@@ -21778,7 +21778,7 @@
    "unit": "p",
    "dataPath": "history.indices.KOSPI",
    "current": {
-    "value": 5123.3,
+    "value": 5124.62,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -22760,7 +22760,7 @@
     },
     {
      "date": "2026-12-11",
-     "value": 5123.3
+     "value": 5124.62
     }
    ],
    "thresholds": [
@@ -22910,7 +22910,7 @@
    ],
    "nearest": {
     "level": 5230.0,
-    "distancePct": -2.0401529636711246
+    "distancePct": -2.0149139579349926
    },
    "state": "crossed",
    "postDates": [
@@ -22941,7 +22941,7 @@
    "unit": null,
    "dataPath": "history.indices.KOSDAQ",
    "current": {
-    "value": 712.66,
+    "value": 714.55,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -23923,7 +23923,7 @@
     },
     {
      "date": "2026-12-11",
-     "value": 712.66
+     "value": 714.55
     }
    ],
    "thresholds": [],
@@ -25014,7 +25014,7 @@
    "unit": null,
    "dataPath": "history.indices.Nikkei",
    "current": {
-    "value": 57809.16,
+    "value": 57878.96,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -25983,8 +25983,12 @@
      "value": 59354.9883
     },
     {
+     "date": "2026-12-10",
+     "value": 59814.0391
+    },
+    {
      "date": "2026-12-11",
-     "value": 57809.16
+     "value": 57878.96
     }
    ],
    "thresholds": [
@@ -26014,7 +26018,7 @@
    "unit": null,
    "dataPath": "history.indices.Shanghai",
    "current": {
-    "value": 3613.85,
+    "value": 3615.19,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -26983,8 +26987,12 @@
      "value": 3635.071
     },
     {
+     "date": "2026-12-10",
+     "value": 3652.708
+    },
+    {
      "date": "2026-12-11",
-     "value": 3613.85
+     "value": 3615.19
     }
    ],
    "thresholds": [],
@@ -28376,7 +28384,7 @@
    "unit": null,
    "dataPath": "history.commodities.Gold",
    "current": {
-    "value": 3683.5,
+    "value": 3669.4,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -29382,11 +29390,11 @@
     },
     {
      "date": "2026-12-10",
-     "value": 3685.1001
+     "value": 3667.8
     },
     {
      "date": "2026-12-11",
-     "value": 3683.5
+     "value": 3669.4
     }
    ],
    "thresholds": [
@@ -29476,10 +29484,14 @@
    "unit": null,
    "dataPath": "history.commodities.Silver",
    "current": {
-    "value": 42.89,
-    "asOf": "2026-12-11"
+    "value": 42.6,
+    "asOf": "2026-12-10"
    },
    "history1y": [
+    {
+     "date": "2025-12-10",
+     "value": 60.379
+    },
     {
      "date": "2025-12-11",
      "value": 63.929
@@ -30482,11 +30494,7 @@
     },
     {
      "date": "2026-12-10",
-     "value": 42.95
-    },
-    {
-     "date": "2026-12-11",
-     "value": 42.89
+     "value": 42.6
     }
    ],
    "thresholds": [
@@ -30516,7 +30524,7 @@
    "unit": null,
    "dataPath": "history.commodities.Copper",
    "current": {
-    "value": 5.51,
+    "value": 5.47,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -31522,11 +31530,11 @@
     },
     {
      "date": "2026-12-10",
-     "value": 5.507
+     "value": 5.466
     },
     {
      "date": "2026-12-11",
-     "value": 5.51
+     "value": 5.47
     }
    ],
    "thresholds": [],
@@ -31542,7 +31550,7 @@
    "unit": "$",
    "dataPath": "history.commodities.WTI",
    "current": {
-    "value": 80.78,
+    "value": 80.27,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -32548,11 +32556,11 @@
     },
     {
      "date": "2026-12-10",
-     "value": 80.71
+     "value": 80.29
     },
     {
      "date": "2026-12-11",
-     "value": 80.78
+     "value": 80.27
     }
    ],
    "thresholds": [
@@ -32696,7 +32704,7 @@
    ],
    "nearest": {
     "level": 150.0,
-    "distancePct": -46.14666666666666
+    "distancePct": -46.48666666666667
    },
    "state": "below",
    "postDates": [
@@ -32726,7 +32734,7 @@
    "unit": "$",
    "dataPath": "history.commodities.Gasoline",
    "current": {
-    "value": 2.45,
+    "value": 2.44,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -33732,11 +33740,11 @@
     },
     {
      "date": "2026-12-10",
-     "value": 2.4516
+     "value": 2.444
     },
     {
      "date": "2026-12-11",
-     "value": 2.45
+     "value": 2.44
     }
    ],
    "thresholds": [
@@ -33763,7 +33771,7 @@
    ],
    "nearest": {
     "level": 4.0,
-    "distancePct": -38.74999999999999
+    "distancePct": -39.0
    },
    "state": "below",
    "postDates": [
@@ -33782,7 +33790,7 @@
    "unit": null,
    "dataPath": "history.commodities.NatGas",
    "current": {
-    "value": 4.06,
+    "value": 4.02,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -34788,11 +34796,11 @@
     },
     {
      "date": "2026-12-10",
-     "value": 4.058
+     "value": 4.028
     },
     {
      "date": "2026-12-11",
-     "value": 4.06
+     "value": 4.02
     }
    ],
    "thresholds": [
@@ -34854,7 +34862,7 @@
    ],
    "nearest": {
     "level": 2.0,
-    "distancePct": 102.99999999999999
+    "distancePct": 100.99999999999997
    },
    "state": "crossed",
    "postDates": [
@@ -34877,7 +34885,7 @@
    "unit": "$",
    "dataPath": "history.crypto.BTC",
    "current": {
-    "value": 46832.5898,
+    "value": 46809.6914,
     "asOf": "2026-12-11"
    },
    "history1y": [
@@ -36339,7 +36347,7 @@
     },
     {
      "date": "2026-12-11",
-     "value": 46832.5898
+     "value": 46809.6914
     }
    ],
    "thresholds": [
@@ -36391,14 +36399,10 @@
    "unit": null,
    "dataPath": "history.commodities.Corn",
    "current": {
-    "value": 445.0,
-    "asOf": "2026-12-10"
+    "value": 443.0,
+    "asOf": "2026-12-11"
    },
    "history1y": [
-    {
-     "date": "2025-12-10",
-     "value": 434.75
-    },
     {
      "date": "2025-12-11",
      "value": 435.25
@@ -37401,7 +37405,11 @@
     },
     {
      "date": "2026-12-10",
-     "value": 445.0
+     "value": 443.25
+    },
+    {
+     "date": "2026-12-11",
+     "value": 443.0
     }
    ],
    "thresholds": [
