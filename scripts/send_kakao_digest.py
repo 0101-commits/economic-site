@@ -1550,8 +1550,11 @@ def yahoo_prev_bar_ok(symbol, days, today):
     return False
 
 
+_LIVE_DAY = {}                       # 심볼 → 마지막 봉의 날짜(거래소 현지, ISO) — 값의 기준일을 알아야 하는 곳(미국 10년 꼬리표, T2)
+
+
 def _yahoo_live_quote(symbol):
-    """발송 시점 시세 — (현재가, 전일 종가 대비 %) 또는 None.
+    """발송 시점 시세 — (현재가, 전일 종가 대비 %) 또는 None. 마지막 봉의 날짜는 _LIVE_DAY[symbol] 에 남긴다.
 
     국내 지수(^KS11/^KQ11)는 토스증권 공식 시세 우선 — 알림 본문 숫자가 사이트와
     어긋나던 주 원인이 Yahoo 국내 지수의 지연·결측이었다."""
@@ -1583,6 +1586,8 @@ def _yahoo_live_quote(symbol):
         price = closes[-1] if closes else None
     if price is None or price <= 0:
         return None
+    if rows:
+        _LIVE_DAY[symbol] = _day(rows[-1][0]).isoformat()
     # 직전 봉이 곧 기준가다. 장중이면 closes[-1]=오늘 봉·closes[-2]=전일 종가이고,
     # 마감 후·휴장이면 closes[-1]=마지막 세션 종가·closes[-2]=그 전날이라 '마지막 세션의
     # 등락률'이 나온다 — 사이트가 표시하는 것과 같은 값이다. (여기서 '신선도'로 pct 를 0 으로
@@ -1681,7 +1686,7 @@ def apply_live_quotes(d):
         bp = None
         if tq[1] is not None and (1 + tq[1] / 100.0):
             bp = round((tq[0] - tq[0] / (1 + tq[1] / 100.0)) * 100)
-        tiles["US10Y"] = {"value": tq[0], "change": bp}
+        tiles["US10Y"] = {"value": tq[0], "change": bp, "asOf": _LIVE_DAY.get("^TNX")}   # asOf = 브리핑 띠 보정 · 날짜 꼬리표(T2)
         updated.append(f"US10Y={tq[0]:.3f}%")
     if updated:
         print("[live] 발송 시점 시세 보정: " + ", ".join(updated))

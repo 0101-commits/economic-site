@@ -38,24 +38,34 @@ def _easter(year):
     return datetime.date(year, month, day + 1)
 
 
-def holidays(year):
-    """year 의 NYSE 휴장일 집합(10종, 준틴스는 2022 부터)."""
+def holiday_names(year):
+    """year 의 NYSE 휴장일 → 우리말 이름(10종, 준틴스는 2022 부터). 브리핑 「미국 휴장(추수감사절)」(T3)이 이름을 쓴다."""
     days = {
-        _nth_weekday(year, 1, 0, 3),                    # 마틴루터킹
-        _nth_weekday(year, 2, 0, 3),                    # 대통령의 날
-        _easter(year) - 2 * _ONE_DAY,                   # 성금요일
-        _nth_weekday(year, 5, 0, -1),                   # 현충일
-        _observed(datetime.date(year, 7, 4)),           # 독립기념일
-        _nth_weekday(year, 9, 0, 1),                    # 노동절
-        _nth_weekday(year, 11, 3, 4),                   # 추수감사절
-        _observed(datetime.date(year, 12, 25)),         # 성탄절
+        _nth_weekday(year, 1, 0, 3): "마틴 루서 킹 데이",
+        _nth_weekday(year, 2, 0, 3): "대통령의 날",
+        _easter(year) - 2 * _ONE_DAY: "성금요일",
+        _nth_weekday(year, 5, 0, -1): "현충일",
+        _observed(datetime.date(year, 7, 4)): "독립기념일",
+        _nth_weekday(year, 9, 0, 1): "노동절",
+        _nth_weekday(year, 11, 3, 4): "추수감사절",
+        _observed(datetime.date(year, 12, 25)): "성탄절",
     }
     jan1 = datetime.date(year, 1, 1)
     if jan1.weekday() != 5:                             # 신정이 토요일이면 관측 없음(전년 12/31 도 개장)
-        days.add(_observed(jan1))
+        days[_observed(jan1)] = "새해"
     if year >= 2022:
-        days.add(_observed(datetime.date(year, 6, 19)))  # 준틴스
+        days[_observed(datetime.date(year, 6, 19))] = "준틴스"
     return days
+
+
+def holidays(year):
+    """year 의 NYSE 휴장일 집합."""
+    return set(holiday_names(year))
+
+
+def holiday_name(d):
+    """d 가 NYSE 휴장일이면 그 이름, 아니면 None."""
+    return holiday_names(d.year).get(d)
 
 
 def is_trading_day(d):
