@@ -138,7 +138,7 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, classNa
         <SegBar label="기간" options={PERIODS} value={span} onChange={setSpan} kind="period" />
         {cs.length >= 2 && (bare
           ? <button type="button" onClick={() => setFs('1')} aria-label={`${name} 차트 전체 화면`} title="전체 화면"
-            className="size-10 -mr-2 inline-flex items-center justify-center border-0 bg-transparent text-ink-1 cursor-pointer"><Maximize2 size={22} aria-hidden /></button>
+            className="h-10 w-8 inline-flex items-center justify-end border-0 bg-transparent text-ink-1 cursor-pointer"><Maximize2 size={22} aria-hidden /></button>
           : tools(false))}
       </div>}
       {!bare && !pc && chartEl()}
