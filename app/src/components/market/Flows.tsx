@@ -128,7 +128,7 @@ export default function Flows({ b, selId }: BodyProps<FlowsBundle>) {
             ))}
             <div className="flex justify-between -mt-3 text-12 text-ink-3 num"><span>{shortDate(tail[0][0])}</span><span>{shortDate(tail[tail.length - 1][0])}</span></div>
             <p className="md:hidden m-0 -mb-2 text-12 text-ink-3">숫자는 외국인 · 행을 누르면 기관·개인</p>
-            <RankTable label={`투자자 순매수 ${VIEWS.find(o => o.key === grain)!.label}`} cols={flowCols} rows={[...rows].reverse().slice(0, 20)} rowKey={r => r[0]} />
+            <RankTable label={`투자자별 순매수 ${VIEWS.find(o => o.key === grain)!.label}`} cols={flowCols} rows={[...rows].reverse().slice(0, 20)} rowKey={r => r[0]} />
           </div>
         ) : <Empty>수급 자료가 없어요.</Empty>}
       </Panel>
@@ -199,7 +199,7 @@ function FxPanel({ foreign, unit, className }: { foreign: Pt[]; unit?: string; c
     <Panel className={className} title="외국인 · 환율 비교" source="같은 기간">
       <div className="flex flex-col gap-4">
         <div>
-          <p className="m-0 mb-1 text-13 text-ink-2">외국인 누적 순매수({unit ?? '억원'}, 기간 시작 = 0)</p>
+          <p className="m-0 mb-1 text-13 text-ink-2">외국인 누적 순매수({unit ?? '억원'}, 첫날 = 0)</p>
           <LineChart label="외국인 누적 순매수" periods={fPeriods} period={p} onPeriod={setP} decimals={0} />
         </div>
         <div>

@@ -118,7 +118,7 @@ function legacy(doc: Record<string, any>): Loaded {
   const out: Loaded = { at: typeof doc.exportedAt === 'string' && !Number.isNaN(Date.parse(doc.exportedAt)) ? doc.exportedAt : null, legacy: true }
   if (isObj(pf) && Array.isArray(pf.items)) out.portfolio = pf as Portfolio
   if (Array.isArray(sn)) out.snapshots = sn.filter(x => isObj(x) && typeof x.d === 'string')
-  if (!out.portfolio && !out.snapshots) throw fail('옛 화면 백업에 보유 · 하루 평가 기록이 없습니다. 옛 화면에서 복원하세요.')
+  if (!out.portfolio && !out.snapshots) throw fail('옛 화면 백업에 보유, 하루 평가 기록이 없습니다. 옛 화면에서 복원하세요.')
   return out
 }
 

@@ -94,7 +94,7 @@ export default function Commodities({ b, selId, setS }: BodyProps<CommoditiesBun
           </dl>
           {gp.formula && <p className="m-0 text-12 text-ink-3">{gp.formula}</p>}
         </div>
-      ) : <Empty>금 프리미엄 자료가 없어요.</Empty>}
+      ) : <Empty>금 국내외 가격차 자료가 없어요.</Empty>}
     </Panel>
   )
   const enso = (cls: string) => (

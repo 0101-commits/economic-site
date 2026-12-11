@@ -8,7 +8,7 @@ export type FlowPeriod = '1w' | '1m' | '3m' | '1y'
 export const WHO_LABEL: Record<Who, string> = { retail: '개인', foreign: '외국인', inst: '기관' }
 export const WHO_ORDER: Who[] = ['retail', 'foreign', 'inst']
 export const FLOW_PERIODS: readonly { key: FlowPeriod; label: string }[] = [
-  { key: '1w', label: '1주' }, { key: '1m', label: '1달' }, { key: '3m', label: '3달' }, { key: '1y', label: '1년' },
+  { key: '1w', label: '1주' }, { key: '1m', label: '1개월' }, { key: '3m', label: '3개월' }, { key: '1y', label: '1년' },
 ]
 const DAYS: Record<FlowPeriod, number> = { '1w': 5, '1m': 21, '3m': 63, '1y': 250 }
 

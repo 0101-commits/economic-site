@@ -122,7 +122,7 @@ export function ReleasesChart({ r }: { r: Read }) {
         <span className="inline-flex items-center gap-1.5"><span aria-hidden className="inline-block w-2.5 h-2.5 rounded-full border-2 border-up-fill" />컨센서스</span>
         <span className="text-ink-3">{r.main.word} · 최근 {rel.length}회</span>
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`발표값과 컨센서스 최근 ${rel.length}회`}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={`최근 ${rel.length}회 발표값과 컨센서스`}>
         {ticks.map(t => (
           <g key={t}>
             <line x1={L} x2={W - R} y1={sy(t)} y2={sy(t)} className="stroke-line" strokeWidth={Math.abs(t) < 1e-9 ? 1.4 : 0.7} />

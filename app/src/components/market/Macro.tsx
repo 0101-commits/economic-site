@@ -136,14 +136,14 @@ function CalendarPanel({ className, events, today }: { className: string; events
               )
             })}
           </ol>
-          {ym === lo && <p className="m-0 mt-1 text-12 text-ink-3">이달은 <span className="num">{shortDate(dates[0])}</span>부터 실려 있어요.</p>}
+          {ym === lo && <p className="m-0 mt-1 text-12 text-ink-3">이번 달은 <span className="num">{shortDate(dates[0])}</span>부터 실려 있어요.</p>}
         </div>
         <div className="flex items-center gap-2 text-13 text-ink-2">
           <span>{day ? `${shortDate(day)} 일정` : `${+ym.slice(5)}월 일정`} <span className="num">{rows.length}</span>건</span>
           {day && <button type="button" onClick={() => setDay(null)} className="h-8 px-0 border-0 bg-transparent cursor-pointer text-13 text-ink-2 hover:text-ink-1 underline">이 달 전체</button>}
         </div>
         {rows.length ? <RankTable key={`${ym}-${day}-${cc}`} label="경제 일정" cols={calCols(today ?? '')} rows={rows} rowKey={e => `${e.date}-${e.time}-${e.full}`} />
-          : <Empty>이 달에 실린 일정이 없어요.</Empty>}
+          : <Empty>이번 달에 실린 일정이 없어요.</Empty>}
       </div>
     </Panel>
   )

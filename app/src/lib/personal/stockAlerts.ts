@@ -26,7 +26,7 @@ export function makeCond(f: CondInput, id = condId()): AlertCond | string {
     a.value = v; a.dir = f.dir ?? 'up'
     if (f.basis) a.basis = f.basis
   } else if (f.event === 'U2') {
-    if (!(Math.abs(v) > 0)) return '하루 등락률(%)을 넣으세요. 오름 · 내림 모두 봅니다.'
+    if (!(Math.abs(v) > 0)) return '하루 등락률(%)을 넣으세요. 오름과 내림 모두 봅니다.'
     a.value = Math.abs(v)
   }
   if (f.swing && f.strength && f.strength !== 'big') a.strength = f.strength

@@ -107,7 +107,7 @@ export default function FlowView({ b }: { b: LensBundle }) {
             </ul>
           ) : (
             <p className="m-0 text-13 text-ink-3">
-              이 달의 글 목록은 아직 없습니다. 지금은 최근 글 {b.posts.length}편{oldest ? <>(<span className="num">{shortDate(oldest)}</span> 이후)</> : null}만 받습니다.
+              이번 달의 글 목록은 아직 없습니다. 지금은 최근 글 {b.posts.length}편{oldest ? <>(<span className="num">{shortDate(oldest)}</span> 이후)</> : null}만 받습니다.
             </p>
           )}
         </Panel>

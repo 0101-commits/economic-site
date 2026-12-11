@@ -169,7 +169,7 @@ export default function MarketPhone() {
               </Card>
             )}
             <Card title="순위"><RankList amount={home?.topAmount?.items} domestic={dom} /></Card>
-            <OldBody title="업종, 시장 폭, 매매중단, 배당과 실적" hint="더 보기" open={deep}>{body}</OldBody>
+            <OldBody title="업종, 시장 폭, 매매 중단, 배당과 실적" hint="더 보기" open={deep}>{body}</OldBody>
           </>
         )}
       </>

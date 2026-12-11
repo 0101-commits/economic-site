@@ -92,7 +92,7 @@ export function PinGate({ children }: { children: ReactNode }) {
 
   const run = async (job: () => Promise<void>) => {
     setBusy(true)
-    try { await job() } catch { setMsg('이 환경에서는 잠금을 쓸 수 없습니다. https 주소로 접속하세요.') }
+    try { await job() } catch { setMsg('보안 연결(https)이 아닌 주소에서는 잠금을 쓸 수 없습니다. https 주소로 접속하세요.') }
     setBusy(false)
   }
 

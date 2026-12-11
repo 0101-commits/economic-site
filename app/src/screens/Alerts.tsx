@@ -42,9 +42,9 @@ const PKG_OPTS = dict.packages.map(p => ({ key: p.id as Pkg, label: p.name }))
 // 알림 양 = 어느 등급까지 폰 알림으로 받나 + 하루 최대(경보 · 아침 브리핑 제외). 받는 곳 나누기(2026-11-06) 뒤 안내는
 // 알림 기록 · 카톡 브리핑에만 남는다(「많이」만 폰 알림). 숫자는 prefsV2.PACKAGE_PRESET 한 곳.
 const PKG_NOTE: Record<Pkg, string> = {
-  quiet: `${LV.alarm} · 내 조건을 폰 알림으로 받습니다.`,
-  normal: `${LV.alarm} · ${LV.alert} · 내 조건을 폰 알림으로 받습니다.`,
-  many: `${LV.alarm} · ${LV.alert} · ${LV.notice} · 내 조건을 폰 알림으로 받습니다.`,
+  quiet: `${LV.alarm}, 내 조건을 폰 알림으로 받습니다.`,
+  normal: `${LV.alarm}, ${LV.alert}, 내 조건을 폰 알림으로 받습니다.`,
+  many: `${LV.alarm}, ${LV.alert}, ${LV.notice}, 내 조건을 폰 알림으로 받습니다.`,
 }
 const STRENGTH_OPTS = dict.strengths.filter(s => s.sigma != null).map(s => ({ key: s.id as Strength, label: s.name }))
 const REPEAT_OPTS = [{ key: 'each', label: '매번' }, { key: 'once', label: '한 번' }] as const
@@ -412,14 +412,14 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
             <button type="button" className={BTN} onClick={() => { save({ ...prefs, settings: setPackage(prefs.settings, want) }); setWant(null) }}>바꾸기</button>
             <button type="button" className={BTN2} onClick={() => setWant(null)}>취소</button>
           </div>
-        ) : <p className="mt-1 mb-0 text-13 text-ink-3">바꾸면 하루 최대와 브리핑 시각이 따라 바뀝니다. 아래 알림마다 고친 세기 · 등급은 그대로 둡니다.</p>}
+        ) : <p className="mt-1 mb-0 text-13 text-ink-3">바꾸면 하루 최대와 브리핑 시각이 따라 바뀝니다. 아래 알림마다 고친 세기와 등급은 그대로 둡니다.</p>}
       </Panel>
 
       {channels}
 
       <h2 className="m-0 mt-5 mb-3 text-18 font-bold text-ink-1 pc:mt-2 pc:mb-0">알림 종류</h2>
       <div className={duo ? 'flex flex-col gap-4' : 'grid grid-cols-1 pc:grid-cols-2 max-pc:gap-0 pc:gap-4 items-stretch'}>
-      <Panel title="알림 종류" source="종류를 누르면 알림마다 세기 · 등급">
+      <Panel title="알림 종류" source="종류를 누르면 알림마다 세기, 등급">
         <ul className="m-0 p-0 list-none">
           {dict.families.map(f => <FamilyRow key={f.id} fam={f} prefs={prefs} save={save} adjust={adjust} />)}
         </ul>
@@ -454,7 +454,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
               )
             })}
           </ul>
-        ) : <p className="m-0 text-13 text-ink-3">아직 만든 조건이 없습니다. 지표 · 종목 상세의 벨이나 아래 「새 조건」에서 만듭니다.</p>}
+        ) : <p className="m-0 text-13 text-ink-3">아직 만든 조건이 없습니다. 지표나 종목 상세의 벨이나 아래 「새 조건」에서 만듭니다.</p>}
         <p className="mt-2 mb-0 text-13 text-ink-3">같은 앱키로 들어온 기기끼리 조건이 저절로 같아지고, 조건에 맞으면 알림을 보냅니다. 「한 번」 조건은 보내면 멈추고, 「다시 켜기」를 누르면 새 값이 들어온 뒤 다시 보냅니다. 180일 동안 보내지 않은 「한 번」 조건은 저절로 꺼집니다(지우지는 않음).</p>
         <LegacyImport alerts={prefs.alerts} sync={sync} onAdd={add => put([...prefs.alerts, ...add.map(a => armU1(a, cur(a.target)))])} />
       </Panel>
@@ -513,7 +513,7 @@ function LegacyImport({ alerts, sync, onAdd }: { alerts: AlertCond[]; sync: Sync
             {pre.cross > 0 && <li>골든/데드크로스 {pre.cross}건은 사전에 없어 가져오지 않음</li>}
             {pre.other > 0 && <li>그 밖의 종류 {pre.other}건은 가져오지 않음</li>}
             {pre.over > 0 && <li>조건은 100건까지라 {pre.over}건을 못 담음</li>}
-            {pre.add.some(a => a.event === 'U2') && <li>등락률 조건은 오름 · 내림 모두 봅니다(옛 화면의 내림 전용은 ± 로 바뀜)</li>}
+            {pre.add.some(a => a.event === 'U2') && <li>등락률 조건은 오름과 내림 모두 봅니다(옛 화면의 내림 전용은 ± 로 바뀜)</li>}
             <li>옛 화면의 조건은 그대로 남습니다</li>
           </ul>
           <div className="flex flex-wrap gap-2">
@@ -618,7 +618,7 @@ function NewCondition({ rows, labelOf, sync, full, onAdd }: { rows: RegRow[]; la
     const v = Number(value)
     const a: AlertCond = { id: condId(), event: ev.id, target: t.id, repeat, ring, enabled: true }
     if (ev.id === 'U1') { if (value.trim() === '' || !Number.isFinite(v)) { setErr('값을 넣으세요.'); return } a.value = v; a.dir = dir }
-    else if (ev.id === 'U2') { if (!(Math.abs(v) > 0)) { setErr('하루 등락률(%)을 넣으세요. 오름 · 내림 모두 봅니다.'); return } a.value = Math.abs(v) }
+    else if (ev.id === 'U2') { if (!(Math.abs(v) > 0)) { setErr('하루 등락률(%)을 넣으세요. 오름과 내림 모두 봅니다.'); return } a.value = Math.abs(v) }
     if (ev.strength && strength !== 'big') a.strength = strength
     if (level && level !== base) a.level = level
     if (name.trim()) a.name = name.trim().slice(0, 40)
@@ -654,7 +654,7 @@ function NewCondition({ rows, labelOf, sync, full, onAdd }: { rows: RegRow[]; la
             <Field label={unit ? `값(${unit})` : '값'}><input className={INPUT} value={value} onChange={e => setValue(e.target.value)} inputMode="decimal" /></Field>
           </div>
         )}
-        {ev?.id === 'U2' && <Field label="하루 등락률(%) · 오름 · 내림 모두" className="sm:max-w-60"><input className={INPUT} value={value} onChange={e => setValue(e.target.value)} inputMode="decimal" placeholder="3" /></Field>}
+        {ev?.id === 'U2' && <Field label="하루 등락률(%), 오름과 내림 모두" className="sm:max-w-60"><input className={INPUT} value={value} onChange={e => setValue(e.target.value)} inputMode="decimal" placeholder="3" /></Field>}
         {ev?.strength && (
           <Row label="세기">
             <SegBar label="세기" value={strength} onChange={setStrength}
@@ -741,7 +741,7 @@ function Channels({ prefs, setS, member, duo }: { prefs: Prefs; setS: (k: Partia
                 <li key={b.key}><Switch on={s.briefings[b.key]} onChange={v => setS({ briefings: { ...s.briefings, [b.key]: v } })} label={b.label} /></li>
               ))}
             </ul>
-            <p className="mt-2 mb-0 text-13 text-ink-3">아침 · 점심 · 마감 브리핑은 폰 알림으로도 갑니다.</p>
+            <p className="mt-2 mb-0 text-13 text-ink-3">아침, 점심, 마감 브리핑은 폰 알림으로도 갑니다.</p>
           </Panel>
         )}
       </div>

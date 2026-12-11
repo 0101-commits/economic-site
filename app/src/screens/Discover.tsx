@@ -185,7 +185,7 @@ export default function Discover() {
               code: e.code!, name: e.name || e.code!, key: `${e.code}-${e.date}-${e.rcpNo ?? e.title}`, star: star(e.code!, e.name || e.code!),
               right: <span className="flex flex-col items-end"><span className="text-13 text-ink-1">{e.title}</span><span className="num text-12 text-ink-3">{shortDate(e.date)}</span></span>,
             }))} onPick={close} />
-            : <p className="m-0 text-13 text-ink-3">관심 종목이 없어요. 국내 종목을 관심에 담으면 실적 · 배당 공시를 여기서 모아 봐요.</p>)}
+            : <p className="m-0 text-13 text-ink-3">관심 종목이 없어요. 국내 종목을 관심에 담으면 실적과 배당 공시를 여기서 모아 봐요.</p>)}
         </div>
       </BottomSheet>
     </div>

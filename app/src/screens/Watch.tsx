@@ -179,7 +179,7 @@ export default function Watch() {
               <EmptyNote title="아직 담은 종목이 없어요"
                 action={<button type="button" onClick={() => (group ? setSheet('pick') : openSearch())}
                   className="h-11 px-5 rounded-btn border-0 bg-accent text-on-accent text-15 font-bold cursor-pointer">종목 추가</button>}>
-                {group ? `관심 종목 가운데 「${group.name}」에 넣을 것을 고르거나 새로 찾아 담아요` : '지표 · 종목 옆 별을 누르면 여기에 모여요'}
+                {group ? `관심 종목 가운데 「${group.name}」에 넣을 것을 고르거나 새로 찾아 담아요` : '지표와 종목 옆 별을 누르면 여기에 모여요'}
               </EmptyNote>
               {sugg.length > 0 && (
                 <div className="pb-2">
