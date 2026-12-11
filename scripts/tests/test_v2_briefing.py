@@ -83,7 +83,9 @@ def test_holiday_morning(real_ctx, tmp_path, monkeypatch):
     out = briefing.build("morning", ctx, Ledger(day=now.date(), root=str(tmp_path)), ALL_ON)
     assert out["title"].startswith("휴장일 아침"), out["title"]           # B안(2026-11-20): 제목 = 결론 한 줄, 날짜는 카톡이 말한다
     assert "휴장" in out["title"] and not _no_relative(out)
-    assert out["holiday"] == "10/3 한국 휴장 · 다음 개장 10/6" and ("휴장", out["holiday"]) in out["items"]
+    # 넓은 그림 B안(2026-12-11): 휴장은 카톡 행이 아니라 제목 사실 하나(행 = 그림에 없는 숫자)
+    assert out["holiday"] == "10/3 한국 휴장 · 다음 개장 10/6" and out["kakao"]["title"] == out["holiday"]
+    assert all(board.row_ok(lab, v) for lab, v in out["items"]) and len(out["items"]) <= 4
     assert "코스피" not in out["title"] and "코스닥" not in out["title"]       # 한국 장 칸 없음
     assert not any(lab in ("국내증시", "수급") for lab, _ in out["items"])
     # 한국 장 슬롯은 휴장일에 아무것도 안 보낸다
@@ -122,10 +124,11 @@ def test_held_rows_join_morning(real_ctx, tmp_path, monkeypatch):
     led.append(_row("A1:sp500:up:2026-10-06", ts="2026-10-06T01:00:00+09:00", held=True))
     led.append(_row("C7:us10y:up:2026-10-06", level="notice", ts="2026-10-06T02:00:00+09:00"))   # 보류 아님
     out = briefing.build("morning", ctx, led, ALL_ON)
-    # 행 「알림」 = 앞 브리핑(전날 16:30) 뒤 경보 · 주의 ≤2(시각순), 안내는 싣지 않는다 — 이름 6자 · 값 25자 안
-    assert [lab for lab, _ in out["items"][:2]] == ["알림", "알림"], out["items"]
-    assert out["items"][0][1].startswith("23:30 ") and out["items"][1][1].startswith("01:00 "), out["items"]
-    assert all(board.row_ok(lab, v) for lab, v in out["items"])
+    # 넓은 그림 B안(2026-12-11): 앞 브리핑(전날 16:30) 뒤 경보 · 주의 첫 건이 카톡 제목(시각순), 안내는 제목이 안 된다.
+    # 행은 그림에 없는 숫자만 — 이름 6자 · 값 25자 안
+    assert out["kakao"]["title"].startswith("23:30 제목 A2:usdkrw") and out["kakao"]["title"].endswith("알림"), out["kakao"]
+    assert compose.width(out["kakao"]["title"]) <= board.TITLE_W
+    assert not any(lab == "알림" for lab, _ in out["items"]) and all(board.row_ok(lab, v) for lab, v in out["items"])
     assert [r["key"] for r in out["held_rows"]] == ["A2:usdkrw:down:2026-10-05", "A1:sp500:up:2026-10-06"]
     assert out["push"][0].startswith("아침 브리핑") and compose.width(out["push"][1]) <= compose.BODY_W
 
@@ -196,9 +199,11 @@ def test_ai_fallback_skips_user_condition_why(real_ctx, tmp_path, monkeypatch):
 
 
 def test_close_notice_row_and_board_card(real_ctx, tmp_path, monkeypatch):
-    """마감(B안): 오늘 안내 행은 「안내 N건 · 첫 제목」 한 행(합침 사건 G3 · E5 가 카톡에 닿는 길), 카드는 시세판."""
+    """마감(넓은 그림 B안, 2026-12-11): 경보 · 주의 첫 건 = 카톡 제목, 오늘 안내는 「안내 N건, 첫 제목」 설명 한 줄
+    (합침 사건 G3 · E5 가 카톡에 닿는 길), 그림은 넓은 그림."""
     _no_cards(monkeypatch)
-    monkeypatch.setattr(briefing.cards, "board_card_png", lambda spec: b"PNG")
+    monkeypatch.setattr(briefing.cards, "wide_card_png", lambda spec: b"PNG")
+    monkeypatch.setattr(briefing, "calendar_lines", lambda *a, **kw: [])   # 다음 일정 없음 → 설명 = 안내(일정이 있으면 일정이 먼저)
     now = dt.datetime(2026, 10, 6, 16, 30, tzinfo=KST)
     ctx = copy.copy(real_ctx)
     ctx.now = now
@@ -208,12 +213,13 @@ def test_close_notice_row_and_board_card(real_ctx, tmp_path, monkeypatch):
     led.append(_row("A1:kospi:up:2026-10-06", level="alert", ts="2026-10-06T13:00:00+09:00"))
     out = briefing.build("close", ctx, led, ALL_ON)
     assert len(out["changed_rows"]) == 5 and all(r["level"] == "notice" for r in out["changed_rows"])
-    assert dict(out["items"])["안내"].startswith("5건 · ") and out["caption"] == out["lines"][0]
-    assert ("알림", "13:00 제목 A1:kospi:up:202…") in out["items"]          # 값 25자 넘으면 「…」
-    assert out["title"].startswith("마감") and out["card_png"] == b"PNG"
-    heads = [sec["head"] for sec in out["spec"]["sections"]]
-    assert heads[0] == "국내 지수 · 마감" and "수급" in heads
-    assert all(board.row_ok(lab, v) for lab, v in out["items"]) and len(out["items"]) <= briefing.ITEMS_MAX
+    kak = out["kakao"]
+    assert kak["desc"].startswith("안내 5건, ") and out["caption"] == out["lines"][0]
+    assert kak["title"].startswith("13:00 제목") and compose.width(kak["title"]) <= board.TITLE_W   # 넘으면 낱말째 「…」
+    assert compose.width(kak["desc"]) <= board.DESC_W
+    assert out["title"].startswith("마감") and out["card_png"] == b"PNG" and kak["png"] == b"PNG"
+    assert out["spec"]["strip"] == "마감 10/6(화) 15:30" and out["spec"]["cols"][0]["label"].startswith("코스피")
+    assert all(board.row_ok(lab, v) for lab, v in out["items"]) and len(out["items"]) <= 4
     assert not _no_relative(out)
 
 
@@ -269,8 +275,9 @@ def test_card_failure_keeps_briefing(real_ctx, tmp_path, monkeypatch):
         raise RuntimeError("렌더 실패")
     monkeypatch.setattr(briefing.cards, "brief_card_png", boom)
     monkeypatch.setattr(briefing.cards, "board_card_png", boom)
+    monkeypatch.setattr(briefing.cards, "wide_card_png", boom)
     out = briefing.build("close", real_ctx, Ledger(day=real_ctx.now.date(), root=str(tmp_path)), ALL_ON)
-    assert out["card_png"] is None and out["title"]
+    assert out["card_png"] is None and out["title"] and out["kakao"]["png"] is None and out["kakao"]["rows"]
 
 
 def test_next_event_rolls_into_next_year(real_ctx, monkeypatch):

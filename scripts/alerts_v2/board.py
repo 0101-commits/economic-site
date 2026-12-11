@@ -1,12 +1,15 @@
-"""브리핑 아침 · 점심 · 마감 — B안 시세판 카드 + 규칙 글(2026-11-20 개편, 기획 4ioDhgSA ③ ④ ⑤ · 결정 D9=B · D10 · D11).
+"""브리핑 아침 · 점심 · 마감 — 넓은 그림(2:1) + 카톡 글(2026-12-11 사용자 결정 D1~D5 · 명세 구축\SPEC.md).
 
 슬롯 역할(무엇을 어디서 말하나):
-  아침 07:30 = 밤사이 · 오늘 — 미국 지수 · 환율 · 금리 · VIX, 어제 수급 「확정 18:00」, 밤사이 발표 결과
-  점심 12:00 = 오전장 정리 — 코스피 · 코스닥 오전 등락, 수급 「잠정 HH:MM」(읽은 시각), 오전 시장 조치(공시)
-  마감 16:30 = 하루 · 내일 — 마감 등락 · 하루 수급 「잠정 HH:MM」, 오늘 시장 조치, 오늘 밤 · 내일 일정
-카드 = 숫자(구역 + 행 + 막대). 카톡 제목 = 결론 한 줄(그 슬롯의 주인공 숫자 하나 — 점심 · 마감은 코스피).
-설명 = 카드에 없는 사실 한 문장, 규칙으로 만든다(AI 문장 안 씀 — 숫자가 카드와 어긋났다). 행 = 일과 일정(알림 · 내 조건 ·
-다음 일정 · 휴장), 카카오 규격(이름 6자 · 값 25자) 안. 시간띠 · 빈 일정 칸은 없다.
+  아침 07:30 = 밤사이 · 오늘 — 미국 전날 마감, 어제 수급 확정, 원달러
+  점심 12:00 = 오전장 정리 — 코스피 오전, 수급 잠정 12:00, 원달러
+  마감 16:30 = 하루 · 내일 — 코스피 마감, 수급 잠정 16:30, 원달러
+그림 = 맨 위 날짜 띠 + 칸 셋(이름 · 큰 숫자 · 보조 줄 · 작은 그래프, cards.wide_card_png). 카톡이 실제로 놓는 순서는
+그림 → 행 → 제목 → 설명 → 버튼(P0 실기기, 12-11)이라 글은 이렇게 나눈다:
+  행 = 그림에 없는 숫자 ≤4(아침 나스닥 · 미국 10년 · 기관 · 개인, 점심 · 마감 코스닥 · 기관 · 개인 — 이름 6자 · 값 25자)
+  제목 = 사실 하나(정정 > 경보 · 주의 알림 첫 건 > 미국 휴장 > 한국 휴장 > 다음 일정 > 안내)
+  설명 = 둘째 사실 한 줄(한글 20자 안 — 넘으면 카톡이 낱말 중간에서 줄을 바꾼다). 정정이 제목이면 「04:06 알림 4.00%는 틀린 값」.
+원장 title · 폰 알림 제목 · 본문은 종전 규칙 그대로다(카톡 글은 kakao 칸에 따로).
 """
 from __future__ import annotations
 
@@ -24,7 +27,6 @@ WD = "월화수목금토일"
 ROW_LABEL_MAX, ROW_VALUE_MAX = 6, 25               # 카카오 피드 행 규격(이름 6자 · 값 두 줄 25자) — kakao_item 은 20/60 이라 여기서 지킨다
 ITEMS_MAX = 5
 BAR_CAP = {"kospi": 6, "kosdaq": 6, "sp500": 4, "nasdaq": 4, "usdkrw": 1.5, "vix": 30, "us10y": 30}   # 막대 끝 = 이만큼
-FLOW_CAP = 20000                                   # 수급 막대 끝 = 2조
 WINDOW = {"morning": (-1, 16, 30), "noon": (0, 7, 30), "close": (0, 12, 0)}   # 행 「알림」 구간 시작(앞 브리핑)
 
 
@@ -67,16 +69,6 @@ def quote_row(ctx, target: str, name: str | None = None) -> dict | None:
     big = txt.replace("▲", "+").replace("▼", compose.MINUS).replace("■", "") if bp else _signed(c)
     v = c * 100 if bp else c
     return {"key": target, "name": name or nm, "sub": val, "big": big, "chg": v, "bar": v / BAR_CAP.get(target, 5)}
-
-
-def flow_rows(vals: dict) -> list[dict]:
-    out = []
-    for key, nm in (("foreign", "외국인"), ("inst", "기관"), ("retail", "개인")):
-        v = vals.get(key)
-        if v is None:
-            continue
-        out.append({"name": nm, "big": eok(v), "chg": float(v), "bar": float(v) / FLOW_CAP})
-    return out
 
 
 def who_line(vals: dict) -> str:
@@ -126,15 +118,6 @@ def actions(ctx) -> list[dict]:
     return out
 
 
-def action_rows(acts: list[dict]) -> list[dict]:
-    rows = []
-    for a in acts[-2:]:
-        mk = "" if a["market"] == "KOSPI" else "코스닥 "
-        big = f"{a['base']} {_signed(float(a['pct']))}" if a.get("pct") is not None else ""
-        rows.append({"name": f"{a['at']} {mk}{a['kind']}", "big": big, "chg": a.get("pct"), "plain": True})
-    return rows
-
-
 def releases(ctx, hours: int = 14) -> list[dict]:
     """지난 hours 시간 안에 발표된 ★★ 이상 일정 중 실제 값이 찬 것 — 「미국 소매판매 +0.2% · 예상 +0.1%」."""
     now = ctx.now.astimezone(KST)
@@ -155,15 +138,6 @@ def releases(ctx, hours: int = 14) -> list[dict]:
             out.append({"at": at, "name": compose.short_event(str(e.get("name") or "")).split(" (")[0],
                         "act": str(e["act"]), "fore": str(e.get("fore") or ""), "prev": str(e.get("prev") or "")})
     return sorted(out, key=lambda r: r["at"])
-
-
-def release_rows(rels: list[dict]) -> list[dict]:
-    rows = []
-    for r in rels[-2:]:
-        cells = " · ".join(x for x in (f"예상 {r['fore']}" if r["fore"] else "", f"이전 {r['prev']}" if r["prev"] else "") if x)
-        rows.append({"name": r["name"], "sub": compose._tidy(cells), "wide": True,      # 세 칸: 실제(큰 글자) · 예상 · 이전
-                     "big": compose._tidy(r["act"]), "chg": None, "plain": False})
-    return rows
 
 
 # ---------- 글 ----------
@@ -187,53 +161,6 @@ def _personal(r: dict) -> bool:
     return bool(r.get("cond")) or str(r.get("event") or "").startswith("U") or r.get("event") == "BUNDLE"
 
 
-def feed_items(slot: str, ctx, ledger, next_line: str, holiday: str, changed: list | None = None) -> list[tuple[str, str]]:
-    """행 ≤5 — 알림(경보 · 주의, 시장 조치는 카드가 싣는다) ≤2 · 내 조건 ≤1 · 안내(마감, 오늘 안내 행 수 · 첫 제목) · 다음 일정 · 휴장.
-    안내 행은 합침 사건(G3 · E5)이 카톡에 닿는 유일한 길이라 마감에 늘 싣는다."""
-    rows = _ledger_rows(ledger, slot, ctx.now)
-    market = [r for r in rows if r.get("level") in ("alarm", "alert") and not _personal(r) and r.get("event") != "A5"]
-    mine = [r for r in rows if _personal(r) and r.get("event") != "BUNDLE"]
-    out = []
-    seen = set()
-    for r in sorted(market, key=lambda r: (r.get("level") != "alarm", r.get("ts", ""))):
-        story = (r.get("sent") or {}).get("story") or (r.get("event"), r.get("target"))
-        if story in seen:
-            continue
-        seen.add(story)
-        t = cards._hhmm(r.get("ts"))
-        head = re.sub(r"(?<![\w.])-(?=\d)", compose.MINUS, str(r.get("title") or "").split(" · ")[0]).strip()
-        out.append(("알림", f"{t} {head}".strip()))
-        if len(out) == 2:
-            break
-    if mine:
-        r = mine[-1]
-        head = str(r.get("title") or "").split(" · ")[0]
-        out.append(("내 조건", re.sub(r"(?<![\w.])-(?=\d)", compose.MINUS, head).strip()))
-    if changed:
-        out.append(("안내", f"{len(changed)}건 · {changed[0].get('title') or ''}".strip()))
-    if next_line:
-        out.append(("다음 일정", next_line))
-    if holiday:
-        out.append(("휴장", holiday))
-    return [_fit_row(lab, v) for lab, v in out if v][:ITEMS_MAX]
-
-
-def next_line(slot: str, ctx) -> str:
-    """다음 ★★★ 일정 한 줄 — 지금 뒤 7일 안 첫 일정(마감은 오늘 밤 미국 일정 포함). 「11/25(수) 22:30 미국 GDP」."""
-    from .briefing import calendar_lines
-    today = ctx.now.date()
-    lines = calendar_lines(ctx, today, today + dt.timedelta(days=7), min_stars=3, after=ctx.now, n=1)
-    m = re.match(r"(\d+)/(\d+)(?: (\d{2}:\d{2}))? (.+?) ★+$", lines[0]) if lines else None
-    if not m:
-        return ""
-    try:
-        d = dt.date(today.year + (int(m[1]) < today.month), int(m[1]), int(m[2]))
-    except ValueError:
-        return ""
-    word = "오늘" if d == today else f"{_md(d)}({WD[d.weekday()]})"
-    return " ".join(x for x in (word, m[3], compose.short_event(m[4])) if x)
-
-
 def push_lines(title_fact: str, body_cands: list[str], slot: str) -> tuple[str, str]:
     """폰 알림 — 제목 「점심 브리핑 · 코스피 −4.8%」(18칸) · 본문 20칸 첫 후보."""
     name = f"{SLOT_KO[slot]} 브리핑"
@@ -245,31 +172,287 @@ def push_lines(title_fact: str, body_cands: list[str], slot: str) -> tuple[str, 
     return title, body
 
 
+# ---------- 정확성(T3 미국 휴장 · T4 정정) ----------
+def _val(x):
+    """「4.00%」 · 「−0.1%」 · -0.1 → float(못 읽으면 None). 원장 값과 일정 칸 값을 숫자로 견준다(− 와 - 가 섞인다)."""
+    if isinstance(x, (int, float)) and not isinstance(x, bool):
+        return float(x)
+    m = re.search(r"[-+]?\d[\d,]*\.?\d*", str(x or "").replace(compose.MINUS, "-"))
+    try:
+        return float(m.group(0).replace(",", "")) if m else None
+    except ValueError:
+        return None
+
+
+def corrections(ctx, rows: list[dict]) -> list[dict]:
+    """T4 — 브리핑에 옮겨 실을 발표 알림(E2 · E3)의 값을 지금 일정 칸 실제 값과 견준다. 다르면 정정 한 건.
+    12/10 04:06 FOMC 알림 「4.00% · 예상 밑돎」이 07:11 자료에서 4.25%(예상대로)로 바뀌었는데 07:30 아침이 앞 값을 옮겼다."""
+    out, seen = [], set()
+    for r in rows:
+        if r.get("event") not in ("E2", "E3") or r.get("target") != "calendar":
+            continue
+        day, _, name = str(r.get("asOf") or "").partition(":")
+        if not name or (day, name) in seen:
+            continue
+        e = next((e for e in ctx.calendar if str(e.get("iso") or "")[:10] == day and e.get("name") == name), None)
+        old, new = _val(r.get("value")), _val((e or {}).get("act"))
+        if old is None or new is None or abs(old - new) < 1e-9:
+            continue
+        seen.add((day, name))
+        fore = _val(e.get("fore"))
+        verdict = "" if fore is None else "예상 웃돎" if new > fore + 1e-9 else "예상 밑돎" if new < fore - 1e-9 else "예상대로"
+        out.append({"key": (day, name), "at": cards._hhmm(r.get("ts")), "name": compose.short_event(name),
+                    "old": compose._tidy(str(r.get("value"))), "new": compose._tidy(str(e.get("act"))), "verdict": verdict})
+    return out
+
+
+def _cal_key(r: dict) -> tuple:
+    day, _, name = str(r.get("asOf") or "").partition(":")
+    return (day, name)
+
+
+def us_closed(now: dt.datetime, sp_day) -> dict | None:
+    """T3 — 아침 S&P 기준일이 전날 아침 브리핑이 보냈을 날짜(= 전날 아침 직전 미국 거래일) 이하면 새 값이 없다.
+    그 사이 NYSE 휴장일이 있으면 {last, name}(「미국 휴장(추수감사절)」), 없으면 {last, name: ""}(자료가 묵음).
+    11/27 아침이 11/26 아침과 같은 「S&P 500 −0.3%」(11/25 값)를 다시 보냈다."""
+    import nyse_calendar
+    if not sp_day:
+        return None
+    today = now.date()
+    prev_morning = today - dt.timedelta(days=1)
+    while prev_morning.weekday() >= 5:
+        prev_morning -= dt.timedelta(days=1)
+    if sp_day > nyse_calendar.prev_trading_day(prev_morning):
+        return None
+    names = [nyse_calendar.holiday_name(sp_day + dt.timedelta(days=i)) for i in range(1, (today - sp_day).days)]
+    return {"last": sp_day, "name": next((n for n in names if n), "")}
+
+
+# ---------- 넓은 그림 재료 ----------
+def _closes(ctx, target: str, strip_val=None, strip_day=None, n: int = 20) -> list[float]:
+    """20일 선 — 일봉 끝 n개, 띠 값이 더 새 날이면 끝에 붙이고 같은 날이면 바꾼다(점심 마지막 점 = 12:00 값)."""
+    rows = [r for r in ctx.series(target, n + 1) if isinstance(r.get("close"), (int, float))]
+    vals = [float(r["close"]) for r in rows]
+    if strip_val is not None and strip_day is not None and rows:
+        last = str(rows[-1].get("date") or "")[:10]
+        if last == strip_day.isoformat():
+            vals[-1] = float(strip_val)
+        elif last < strip_day.isoformat():
+            vals.append(float(strip_val))
+    return vals[-n:]
+
+
+def _tagged(name: str, day, ref) -> str:
+    """D3 — 값의 날짜가 기준 날짜와 다를 때만 「이름 12/9」."""
+    return f"{name} {_md(day)}" if day and ref and day != ref else name
+
+
+def _index_col(ctx, target: str, name: str, today, gray: dict | None = None) -> dict | None:
+    q = cards.quote(ctx, target)
+    if not q:
+        return None
+    _nm, val, _txt, c, day = q
+    s = ctx.strip(target) or {}
+    if gray:                                       # 미국 휴장 · 새 값 없음 — 같은 숫자를 다시 보내지 않는다
+        return {"label": name, "big": "휴장" if gray["name"] else "새 값 없음", "chg": None, "gray": True,
+                "sub": f"마지막 거래 {_md(gray['last'])}", "sub_alt": f"{_md(gray['last'])} 마감",
+                "chart": {"kind": "line", "vals": _closes(ctx, target)}}
+    return {"label": _tagged(name, day, today), "big": _signed(c) if c is not None else "—", "chg": c, "sub": val,
+            "day": day, "chart": {"kind": "line", "vals": _closes(ctx, target, s.get("value"), day)}}
+
+
+def _fx_col(ctx, today) -> dict | None:
+    q = cards.quote(ctx, "usdkrw")
+    if not q:
+        return None
+    _nm, val, _txt, c, day = q
+    s = ctx.strip("usdkrw") or {}
+    return {"label": _tagged("원달러", day, today), "big": val, "chg": None, "sub": _signed(c) if c is not None else "",
+            "day": day, "chart": {"kind": "line", "chg": c, "vals": _closes(ctx, "usdkrw", s.get("value"), day)}}
+
+
+def _streak_txt(vals: list[float]) -> str:
+    from .judges_flow_cal import _streak
+    if not vals or not vals[-1]:
+        return ""
+    return f"{_streak(vals)}일째 {'순매도' if vals[-1] < 0 else '순매수'}"
+
+
+def _flow_col(slot: str, ctx, inv, now, today) -> tuple[dict | None, dict]:
+    """가운데 칸(외국인) + 행에 쓸 기관 · 개인 {inst, retail, day}. 수급이 없으면 (None, {})."""
+    from .judges_flow_cal import _flow
+    fl = _flow(ctx, "foreign")
+    hist = [(d, v) for d, _r, v in fl]
+    if slot == "morning":
+        if not fl:
+            return None, {}
+        d, r, v = fl[-1]
+        vals = [x for _d, x in hist][-10:]
+        lab = "외국인 확정" if d == today else f"외국인 {_md(d)} 확정"
+        col = {"label": lab, "label_alt": f"외국인 {_md(d)}", "big": eok(v), "chg": v, "sub": _streak_txt(vals),
+               "day": d, "chart": {"kind": "bars", "vals": vals}}
+        inst = r.get("inst") if r.get("inst") is not None else r.get("institution")
+        retail = r.get("retail") if r.get("retail") is not None else r.get("individual")
+        return col, {"inst": inst, "retail": retail, "day": d}
+    if not inv or inv.get("foreign") is None:
+        return None, {}
+    v = float(inv["foreign"])
+    vals = ([x for d, x in hist if d < today] + [v])[-10:]
+    sub = f"{now:%H:%M} 기준" if slot == "noon" else _streak_txt(vals)
+    col = {"label": "외국인 확정" if inv.get("confirmed") else "외국인 잠정", "big": eok(v), "chg": v, "sub": sub,
+           "day": today, "chart": {"kind": "bars", "vals": vals}}
+    return col, {"inst": inv.get("inst"), "retail": inv.get("retail"), "day": today}
+
+
+def _num_row(ctx, target: str, name: str, ref=None) -> tuple[str, str] | None:
+    """행 하나 — 「나스닥 | +0.18% 24,063」, 금리는 「미국 10년 | 5.01% −3bp(12/8 값)」(T2 — 날짜가 주인공과 다르면 꼬리표)."""
+    q = cards.quote(ctx, target)
+    if not q:
+        return None
+    _nm, val, txt, c, day = q
+    if re.match(r"^[\d,]{6,}\.\d+$", val):        # 1만 넘는 값(나스닥 23,879.84)은 소수 없이
+        val = val.split(".")[0]
+    if txt.endswith("bp"):
+        v = f"{val} {txt}".strip()
+    else:
+        v = f"{_signed(c)} {val}" if c is not None else val
+    if day and ref and day != ref:
+        v += f"({_md(day)} 값)"
+    return _fit_row(name, v)
+
+
+# ---------- 글(제목 · 설명) ----------
+TITLE_W, DESC_W = 24, 20                           # 카톡 제목(굵게) · 설명(회색) 폭(compose.width — 한글 1 · 그 밖 0.6)
+
+
+def _fit_w(s: str, w: float) -> str:
+    """폭 안으로 — 넘치면 뒤 낱말부터 덜어 「…」(낱말 중간에서 끊지 않는다). 한 낱말도 안 들어가면 compose.cut_w."""
+    s = str(s or "").strip()
+    if compose.width(s) <= w:
+        return s
+    words = s.split(" ")
+    while len(words) > 1:
+        words.pop()
+        t = " ".join(words).rstrip(",") + "…"
+        if compose.width(t) <= w:
+            return t
+    return compose.cut_w(s, w)
+
+
+def _alert_fact(r: dict) -> str:
+    head = re.sub(r"(?<![\w.])-(?=\d)", compose.MINUS, str(r.get("title") or "").split(" · ")[0]).strip()
+    return f"{cards._hhmm(r.get('ts'))} {head} 알림".strip()
+
+
+def kakao_text(rows: list[dict], fixes: list[dict], us: dict | None, holiday: str, nxt: str,
+               changed: list | None) -> tuple[str, str]:
+    """제목 = 사실 하나 · 설명 = 둘째 사실(정정이면 앞 값). 비는 것은 빼고 다음 것으로(「0건」 · 「일정 없음」 안 씀)."""
+    fixed = {f["key"] for f in fixes}
+    market = [r for r in rows if r.get("level") in ("alarm", "alert") and not _personal(r)
+              and not (r.get("event") in ("E2", "E3") and _cal_key(r) in fixed)]
+    facts = []
+    if fixes:
+        f = fixes[0]
+        facts.append((f"정정: {f['name']} {f['new']}" + (f", {f['verdict']}" if f["verdict"] else ""),
+                      f"{f['at']} 알림 {f['old']}는 틀린 값".strip()))
+    seen = set()
+    for r in sorted(market, key=lambda r: (r.get("level") != "alarm", r.get("ts", ""))):
+        story = (r.get("sent") or {}).get("story") or (r.get("event"), r.get("target"))
+        if story not in seen:
+            seen.add(story)
+            facts.append((_alert_fact(r), ""))
+            break
+    if us and us.get("name"):
+        facts.append((f"미국 휴장({us['name']})", ""))
+    if holiday:
+        facts.append((holiday, ""))
+    if nxt:
+        facts.append((nxt, ""))
+    if changed:
+        facts.append((f"안내 {len(changed)}건, {(changed[0].get('title') or '').split(' · ')[0]}".rstrip(", "), ""))
+    facts = [(t, c) for t, c in facts if t and not compose.has_relative_time(t)]
+    if not facts:
+        return "", ""
+    title, companion = facts[0]
+    desc = companion or (facts[1][0] if len(facts) > 1 else "")
+    return _fit_w(title, TITLE_W), _fit_w(desc, DESC_W)
+
+
+def kakao_parts(slot: str, ctx, ledger, inv, holiday: str, changed: list | None) -> dict:
+    """카톡 한 통 재료 {png, dims, title, desc, rows, spec, flow, us, fixes}. 그림이 실패하면 png=None 이고 행이 그림 칸을 싣는다."""
+    from .briefing import _next_event
+    now = ctx.now.astimezone(KST)
+    today = now.date()
+    strip = f"{SLOT_KO[slot]} {_md(now)}({WD[now.weekday()]}) {'15:30' if slot == 'close' else f'{now:%H:%M}'}"
+    us = None
+    flow_col, flow = _flow_col(slot, ctx, inv, now, today)
+    if slot == "morning":
+        sp = cards.quote(ctx, "sp500")
+        us = us_closed(now, sp[4] if sp else None)
+        hero = _index_col(ctx, "sp500", "S&P 500", today, gray=us)
+        ref = hero.get("day") if hero else None                    # 행 날짜 꼬리표의 기준 = 주인공(미국 전날 마감)
+        side = flow_col or (None if us else _index_col(ctx, "nasdaq", "나스닥", today))
+        num_rows = [] if us else [r for r in (None if not flow_col else _num_row(ctx, "nasdaq", "나스닥", ref),
+                                              _num_row(ctx, "us10y", "미국 10년", ref)) if r]
+    else:
+        hero = _index_col(ctx, "kospi", "코스피 오전" if slot == "noon" else "코스피", today)
+        ref = today
+        side = flow_col or _index_col(ctx, "kosdaq", "코스닥", today)
+        num_rows = [r for r in (_num_row(ctx, "kosdaq", "코스닥", ref) if flow_col else None,) if r]
+    if flow_col:
+        fday = flow.get("day")
+        tail = f"({_md(fday)} 확정)" if slot == "morning" and fday and ref and fday != ref else ""
+        num_rows += [_fit_row(nm, eok(flow[k2]) + tail) for k2, nm in (("inst", "기관"), ("retail", "개인"))
+                     if flow.get(k2) is not None]
+    else:
+        num_rows.append(("수급", "집계 중"))
+    num_rows = num_rows[:4]
+    cols = [c for c in (hero, side, _fx_col(ctx, today)) if c]
+    spec = {"strip": strip, "cols": [{k2: v for k2, v in c.items() if k2 != "day"} for c in cols]}
+    try:
+        png = cards.wide_card_png(spec)
+    except Exception as e:                                         # noqa: BLE001 — 그림이 죽어도 브리핑은 나간다
+        print(f"[v2 brief] 넓은 그림 실패: {type(e).__name__} {str(e)[:120]}")
+        png = None
+    rows = _ledger_rows(ledger, slot, ctx.now)
+    fixes = corrections(ctx, rows)
+    nxt = _next_event(slot, ctx, absolute=True, short=True)
+    title, desc = kakao_text(rows, fixes, us, holiday, nxt, changed)
+    if png is None:                                                # 그림 실패 — 주인공 + 행 다섯(기획서 A안 모양)
+        lead = cols[0] if cols else None
+        items = [_fit_row(c["label"].split(" ")[0] if len(c["label"]) > 6 else c["label"],
+                          " ".join(x for x in (c["big"], c.get("sub") or "") if x)) for c in cols[1:]]
+        items = (items + num_rows)[:ITEMS_MAX]
+        if lead:
+            desc = _fit_w(title, DESC_W) if title else desc
+            title = _fit_w(f"{lead['label']} {lead['big']}", TITLE_W)
+    else:
+        items = num_rows
+    return {"png": png, "dims": cards.WIDE["dims"], "title": title, "desc": desc, "rows": items, "spec": spec,
+            "flow": bool(flow_col), "us": us, "fixes": fixes, "next": nxt}
+
+
 # ---------- 만들기 ----------
 def build(slot: str, ctx, ledger, holiday: str = "", closed: bool = False, held: list | None = None,
           changed: list | None = None) -> dict:
-    """→ briefing.build 와 같은 모양 {title, lines, items, card_png, push, public_push, …}."""
+    """→ briefing.build 와 같은 모양 {title, lines, items, card_png, push, public_push, kakao, …}.
+    title · lines · push 는 종전 규칙(원장 · 폰 알림), kakao = 넓은 그림 + 글(카톡만)."""
     from .judges_flow_cal import _flow, _streak
     now = ctx.now.astimezone(KST)
-    date_ko = f"{_md(now)}({WD[now.weekday()]})"
-    sections, body, desc = [], [], ""
+    body, desc = [], ""
+    inv = None
     if slot == "morning":
         rows = [quote_row(ctx, t, nm) for t, nm in (("sp500", "S&P 500"), ("nasdaq", "나스닥"), ("usdkrw", "원·달러"),
                                                     ("us10y", "미국 10년"), ("vix", "VIX"))]
         rows = [r for r in rows if r]
-        sp = cards.quote(ctx, "sp500")
-        sections.append({"head": f"밤사이 해외{f' · 미국 {_md(sp[4])} 마감' if sp and sp[4] else ''}", "rows": rows})
         fl = _flow(ctx, "foreign")
         if fl:
             d, r, _v = fl[-1]
             vals = {k2: r.get(k2) for k2 in ("foreign", "inst", "retail")}
-            sections.append({"head": f"수급 {_md(d)}", "tag": "확정 18:00", "rows": flow_rows(vals)})
             n = _streak([v for *_, v in fl])
             desc = (f"외국인 {n}일째 {'순매도' if fl[-1][2] < 0 else '순매수'} · 5일 누적 "
                     f"{eok(sum(v for *_, v in fl[-5:]))}({_md(d)} 확정)") if n >= 2 else f"{who_line(vals)}({_md(d)} 확정)"
         rels = releases(ctx)
-        if rels:
-            sections.append({"head": "밤사이 발표", "rows": release_rows(rels)})
         hero = rows[0] if rows and rows[0]["key"] == "sp500" else None
         fact = f"S&P 500 {_pct1(hero['chg'])}" if hero and hero["chg"] is not None else ""
         others = sorted((r for r in rows[1:] if r["chg"] is not None and r["key"] != "us10y"),
@@ -280,49 +463,33 @@ def build(slot: str, ctx, ledger, holiday: str = "", closed: bool = False, held:
             r0 = rels[-1]
             body.insert(0, f"{r0['name']} {r0['act']}")
         title = f"{'휴장일 아침' if closed else '아침'} · {fact}" if fact else ("휴장일 아침" if closed else "아침")
-        meta = date_ko
     else:
         kr = [quote_row(ctx, "kospi", "코스피"), quote_row(ctx, "kosdaq", "코스닥"), quote_row(ctx, "usdkrw", "원·달러")]
         kr = [r for r in kr if r]
-        sections.append({"head": "국내 지수 · 오전" if slot == "noon" else "국내 지수 · 마감", "rows": kr})
         inv = k._verified_investor()
-        tag = ""
         if inv and inv.get("foreign") is not None:
             vals = {k2: inv.get(k2) for k2 in ("foreign", "inst", "retail")}
             tag = "확정" if inv.get("confirmed") else f"잠정 {now:%H:%M}"
-            sections.append({"head": "수급", "tag": tag, "rows": flow_rows(vals)})
             fl = _flow(ctx, "foreign")
             n = _streak([v for *_, v in fl] + [float(vals["foreign"])]) if fl else 0
             desc = who_line(vals) + (f" · 외국인 {n}일째" if n >= 2 else "") + f"({tag})"
-        else:
-            sections.append({"head": "수급", "rows": [{"name": "집계 중", "big": "", "plain": True}]})
         acts = actions(ctx)
-        if acts:
-            sections.append({"head": "시장 조치" + (" · 오전" if slot == "noon" else ""), "rows": action_rows(acts)})
         hero = kr[0] if kr and kr[0]["key"] == "kospi" else None
         fact = f"코스피 {_pct1(hero['chg'])}" if hero and hero["chg"] is not None else ""
         title = f"{SLOT_KO[slot]} · {'오전 ' if slot == 'noon' else ''}{fact}" if fact else SLOT_KO[slot]
         kq = next((r for r in kr if r["key"] == "kosdaq"), None)
         f_txt = f"외국인 {eok(inv['foreign'])}" if inv and inv.get("foreign") is not None else ""
         kacts = [a for a in acts if a["market"] == "KOSPI"]
-        a_txt = kacts[-1]["kind"] if kacts else ""          # 코스닥 조치는 폰 본문에 안 쓴다(경보에서 뺀 것 — 카드에만)
+        a_txt = kacts[-1]["kind"] if kacts else ""          # 코스닥 조치는 폰 본문에 안 쓴다(경보에서 뺀 것)
         k_txt = f"코스닥 {_pct1(kq['chg'])}" if kq and kq["chg"] is not None else ""
         body = [" · ".join(x for x in (a_txt, f_txt) if x), " · ".join(x for x in (k_txt, f_txt) if x), f_txt, k_txt]
-        meta = f"{date_ko} {now:%H:%M}" if slot == "noon" else f"{date_ko} 15:30 마감"
-    nxt = next_line(slot, ctx)
-    items = feed_items(slot, ctx, ledger, nxt, holiday, changed)
-    spec = {"title": f"{SLOT_KO[slot]} 브리핑", "meta": meta, "sections": sections,
-            "foot": f"ecom · {_md(now)} {now:%H:%M} 기준"}
-    try:
-        png = cards.board_card_png(spec)
-    except Exception as e:                             # noqa: BLE001 — 카드가 죽어도 브리핑은 나간다(카톡은 텍스트)
-        print(f"[v2 brief] 카드 렌더 실패: {type(e).__name__} {str(e)[:120]}")
-        png = None
+    kak = kakao_parts(slot, ctx, ledger, inv, holiday, changed)
+    nxt = kak["next"]
     p_title, p_body = push_lines(fact, body, slot)
     desc = re.sub(r"(?<![\w.])-(?=\d)", compose.MINUS, desc)
     lines = [desc, "", nxt]
     links = k.card_links(ctx.data, {"morning": "h07", "noon": "h12", "close": "h16"}[slot], False, now)
-    return {"title": title, "lines": lines, "items": items, "card_png": png, "held_rows": held or [],
+    return {"title": title, "lines": lines, "items": kak["rows"], "card_png": kak["png"], "held_rows": held or [],
             "changed_rows": list(changed or []), "calendar_lines": [nxt] if nxt else [], "holiday": holiday, "links": links,
             "caption": desc, "card_info": [], "public_title": title, "public_lines": [desc, ""],
-            "push": (p_title, p_body), "public_push": (p_title, p_body), "spec": spec}
+            "push": (p_title, p_body), "public_push": (p_title, p_body), "spec": kak["spec"], "kakao": kak}
