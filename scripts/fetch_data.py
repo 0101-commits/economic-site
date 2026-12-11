@@ -8031,7 +8031,7 @@ def build_data():
     data["diagnostics"]["stockMoversSource"] = data["sources"].get("stockMovers", "FAILED")
     data["diagnostics"]["etfMoversSource"]   = data["sources"].get("etfMovers",   "FAILED")
     data["diagnostics"]["investorTradingDays"] = len((data.get("investorTrading") or {}).get("daily", []))
-    # 포털(네이버) ↔ 토스 교차검증 불일치 일수 — 알림은 불일치일의 숫자를 싣지 않는다(_verified_investor).
+    # 포털(네이버) ↔ 토스 교차검증 불일치 일수 — 알림은 불일치일에도 네이버 값을 「검증 안 됨」으로 싣는다(_verified_investor, 2026-12-11 D2).
     _xc = (data.get("investorTrading") or {}).get("crossCheck") or []
     if _xc:
         _ua = sum(1 for c in _xc if c.get("verified") == "unavailable")

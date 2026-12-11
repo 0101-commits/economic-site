@@ -2,9 +2,10 @@
 
 계약(2026-09-11 기획 .omc/plans/investor-flow-mismatch-fix.md):
   1. 표시값은 네이버(포털·언론 기준), 토스는 교차검증용.
-  2. 총체적 불일치(부호 뒤집힘·상대차 35% 초과)면 **숫자를 내보내지 않는다**.
-  3. 오늘 날짜 행이 없으면 None — 묵은 값을 오늘 카드에 쓰지 않는다.
-  4. 미검증이면 카드 대신 '집계 중' 문구.
+  2. 총체적 불일치(부호 뒤집힘·상대차 35% 초과)면 네이버 값을 싣되 verified=False · 「검증 안 됨」(2026-12-11 사용자 결정 D2
+     — 종전 「숫자를 내보내지 않는다」를 바꿈. 11/23~12/10 「집계 중」 14통이 전부 이 길이었다).
+  3. 오늘 날짜 행이 네이버 · 토스 둘 다 없으면 None — 묵은 값을 오늘 카드에 쓰지 않는다.
+  4. None 이면 카드 대신 '집계 중' 문구.
 
 실행: python -m pytest scripts/tests/test_investor_flows.py
 """
@@ -107,11 +108,25 @@ def test_verified_latest_none_when_today_row_missing(monkeypatch):
     assert inf.verified_latest("KOSPI", today="2026-09-12") is None
 
 
-def test_verified_latest_none_on_gross_mismatch(monkeypatch):
+def test_verified_latest_keeps_naver_on_gross_mismatch(monkeypatch):
+    """총체적 불일치 = 네이버 값 + 검증 안 됨(D2). 값은 토스가 아니라 네이버, 사유는 mismatch 칸 · 런 기록에만."""
     monkeypatch.setattr(inf, "naver_daily", lambda *a, **k: [NAV])
-    monkeypatch.setattr(inf, "toss_daily", lambda *a, **k: [
-        dict(TOS, foreign=+22915.0)])                                # 부호 뒤집힘
-    assert inf.verified_latest("KOSPI", today="2026-09-11") is None
+    for tos in (dict(TOS, foreign=+22915.0),                         # 부호 뒤집힘
+                dict(TOS, foreign=-14000.0)):                        # 12/10 마감처럼 상대차 39%
+        monkeypatch.setattr(inf, "toss_daily", lambda *a, t=tos, **k: [t])
+        out = inf.verified_latest("KOSPI", today="2026-09-11")
+        assert out and out["verified"] is False and out["agree"] is False and out["note"] == "검증 안 됨"
+        assert (out["foreign"], out["inst"], out["retail"]) == (NAV["foreign"], NAV["inst"], NAV["retail"])
+        assert out["mismatch"] and out["primary"] == "naver" and out["reason"] in ("잠정", "확정")
+
+
+def test_verified_latest_none_only_when_both_sources_lack_today(monkeypatch):
+    monkeypatch.setattr(inf, "naver_daily", lambda *a, **k: [NAV])
+    monkeypatch.setattr(inf, "toss_daily", lambda *a, **k: [dict(TOS, date="2026-09-10")])
+    assert inf.verified_latest("KOSPI", today="2026-09-11")["verified"] == "unavailable"   # 네이버만 있음
+    monkeypatch.setattr(inf, "naver_daily", lambda *a, **k: [])
+    monkeypatch.setattr(inf, "portal_daily", lambda *a, **k: ([], "naver"))
+    assert inf.verified_latest("KOSPI", today="2026-09-11") is None                       # 둘 다 없음 = 집계 중
 
 
 def test_verified_latest_falls_back_to_toss(monkeypatch):

@@ -2502,10 +2502,11 @@ _INV_CACHE = {}
 
 
 def _verified_investor(market="KOSPI"):
-    """오늘자 검증 통과 수급 → {date, foreign, inst, retail, reason, ...} / 없으면 None.
+    """오늘자 수급 → {date, foreign, inst, retail, reason, verified, ...} / 없으면 None.
 
-    네이버(포털·언론 기준)값을 토스로 교차검증한 것만 통과시킨다. 실패는 조용히 None —
-    카드·필드에서 수급을 빼고 '집계 중'으로 적는다(틀린 숫자 노출 금지).
+    값은 네이버(포털·언론 기준)이고 토스는 교차검증이다. 총체적 불일치여도 네이버 값을 돌려준다(verified=False,
+    note 「검증 안 됨」 — 2026-12-11 사용자 결정 D2). None 은 오늘 행이 네이버 · 토스 둘 다 없거나 조회 예외일 때뿐 —
+    그때만 카드·필드에서 수급을 빼고 '집계 중'으로 적는다.
     프로세스당 1회만 조회한다 — build_digest_parts 를 전체용·피드용으로 두 번 부르면서
     같은 네트워크 조회를 두 번 하지 않게(값이 달라지면 두 경로가 어긋난다)."""
     if market in _INV_CACHE:
@@ -2520,7 +2521,7 @@ def _verified_investor(market="KOSPI"):
 
 
 def _investor_row(inv):
-    """텍스트 필드용 수급 한 줄 — (라벨, 값, inline). 미검증이면 '집계 중'."""
+    """텍스트 필드용 수급 한 줄 — (라벨, 값, inline). 수급이 없으면(None) '집계 중'."""
     if not inv:
         return ("투자자 수급", "집계 중(확정 전)", False)
     asof = " ".join(x for x in (str(inv.get("date") or "")[5:], inv.get("reason") or "") if x)
