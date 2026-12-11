@@ -8,7 +8,7 @@ const sha = s => createHash('sha256').update(s).digest('hex');
 const kv = new Map();
 const KV = { get: async (k, t) => { const v = kv.get(k); return v == null ? null : (t === 'json' ? JSON.parse(v) : v); },
              put: async (k, v) => { kv.set(k, v); }, delete: async k => { kv.delete(k); } };
-const env = { ALERTS_SYNC_KEY: 'fake-secret-for-test', ECON_PORTFOLIO: KV, AI_LIMITER: { limit: async () => ({ success: true }) },
+const env = { ALERTS_SYNC_KEY: 'fake-secret-for-test', ECON_PORTFOLIO: KV, AI_LIMITER: { limit: async () => ({ success: true }) }, USER_LIMITER: { limit: async () => ({ success: true }) },
   PUSH_READ_KEY: 'fake-read', PUSH_WRITE_KEY: 'fake-write' };
 const KEY = sha('fake-secret-for-test');
 const RK = { 'X-Push-Read-Key': 'fake-read' }, WK = { 'X-Push-Write-Key': 'fake-write' };

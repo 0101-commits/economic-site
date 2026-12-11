@@ -3,7 +3,7 @@
 // 푸시 서비스가 410 으로 답해 발송기가 지운 구독을 앱이 다시 올리지 않았다. 여기서 가짜 브라우저 · 가짜 서버로 그 길을 막는다.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { ensurePush, subscribePush, unsubscribePush, RESYNC_MS, RETRY_MS, _resetPushForTest } from './push.ts'
+import { ensurePush, subscribePush, unsubscribePush, RESYNC_MS, RETRY_MS, _resetPushForTest, WAIT_MS, STEP_MSG } from './push.ts'
 
 type Sub = { endpoint: string; options: { applicationServerKey: ArrayBuffer }; unsubscribe: () => Promise<boolean>; toJSON: () => unknown }
 const KEY = new Uint8Array([1, 2, 3, 4])
@@ -155,4 +155,45 @@ test('앱키가 없으면 아무것도 안 한다', async () => {
   calls = []
   assert.equal(await ensurePush(() => null, Date.now() + RESYNC_MS + 1), false)
   assert.deepEqual(calls, [])
+})
+
+// 2026-12-11 멤버 폰: 스위치를 눌러도 흐린 채 멈추고 아무 말이 없었다 — 브라우저가 답하지 않는 단계에 기다림 상한이 없었다.
+// 단계마다 상한이 지나면 그 단계 안내로 끝나야 한다(스위치가 다시 눌리고, 캡처 한 장으로 어느 단계인지 안다).
+const never = <T,>() => new Promise<T>(() => {})
+const quick = async (fn: () => Promise<void>) => {
+  const keep = { ...WAIT_MS }
+  Object.assign(WAIT_MS, { ask: 20, sw: 20, sub: 20 })
+  try { await fn() } finally { Object.assign(WAIT_MS, keep) }
+}
+
+test('허락 창이 답하지 않으면: 허락 단계 안내로 끝난다', () => quick(async () => {
+  setGlobal('Notification', { permission: 'default', requestPermission: () => never<string>() })
+  await assert.rejects(subscribePush(hash), { message: STEP_MSG.ask })
+}))
+
+test('알림 준비(ready)가 끝나지 않으면: 준비 단계 안내로 끝난다', () => quick(async () => {
+  const reg = { pushManager: { getSubscription: async () => local, subscribe: async () => (local = mkSub()) } }
+  setGlobal('navigator', { serviceWorker: { register: async () => reg, getRegistration: async () => reg, ready: never() } })
+  await assert.rejects(subscribePush(hash), { message: STEP_MSG.sw })
+}))
+
+test('이미 일하는 등록이면 ready 를 기다리지 않는다', () => quick(async () => {
+  const reg = { active: {}, pushManager: { getSubscription: async () => local, subscribe: async () => (local = mkSub()) } }
+  setGlobal('navigator', { serviceWorker: { register: async () => reg, getRegistration: async () => reg, ready: never() } })
+  const r = await subscribePush(hash)
+  assert.deepEqual(server, [r.endpoint])
+}))
+
+test('푸시 등록이 답하지 않으면: 등록 단계 안내로 끝나고 서버엔 아무것도 안 보낸다', () => quick(async () => {
+  const reg = { pushManager: { getSubscription: async () => null, subscribe: () => never<Sub>() } }
+  setGlobal('navigator', { serviceWorker: { register: async () => reg, getRegistration: async () => reg, ready: Promise.resolve(reg) } })
+  await assert.rejects(subscribePush(hash), { message: STEP_MSG.sub })
+  assert.equal(calls.filter(c => c.startsWith('PUT')).length, 0)
+}))
+
+test('이미 허락된 기기는 허락 창을 다시 띄우지 않는다', async () => {
+  let asked = 0
+  setGlobal('Notification', { permission: 'granted', requestPermission: async () => { asked++; return 'granted' } })
+  await subscribePush(hash)
+  assert.equal(asked, 0)
 })

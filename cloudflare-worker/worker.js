@@ -1648,7 +1648,30 @@ async function _ownerBlob(request, env, path) {
   return jsonResponse({ ok: true }, 200, _NC);
 }
 
-// /prefs · /push/subscribe 공통 관문 — 메서드 → 출처 → 레이트리밋(AI_LIMITER, fail-closed) → 처리 → 출처 제한 CORS.
+// 사용자 데이터 제한기 — 인증된 /prefs · /push/subscribe · /snaps 는 USER_LIMITER(IP 분당 60, fail-closed)를 쓴다.
+//   예전엔 /ai · /portfolio 와 같은 AI_LIMITER(분당 10)를 나눠 써, 앱 열기 한 번(설정 받기 · 하루 평가 기록 · 보유 · 받는 기기 수 ·
+//   폰 알림 구독 다시 올리기)과 들어올 때 몰리는 요청만으로 한도가 차 멤버 기기가 「요청이 많아」에 갇히고 폰 알림 구독도 못 올렸다
+//   (2026-12-11 멤버 화면 실측 — 설정 동기화 429 · 받는 기기 0/5).
+//   키 대입 막기는 판 확인(handlePrefsVersion)과 같다 — 이 isolate 가 최근 10분 안에 인증 통과를 본 적 없는 해시
+//   (발송기 읽기 키 길 포함)는 AI_LIMITER 도 하나 쓴다. 남의 키를 맞혀 보는 요청은 늘 모르는 해시라 분당 10회에 그대로 묶인다.
+async function _userDataLimited(env, request, h) {
+  const rl = await _rateLimited(env, 'USER_LIMITER', request, true);
+  if (rl) return rl;
+  // 읽기 키 길은 검사하는 자격이 읽기 키라 아는 해시를 같이 보내도 건너뛰지 않는다(읽기 키 대입을 분당 10회에 묶는다).
+  if (h && !request.headers.has('X-Push-Read-Key') && (_prefsKnown.get(h) || 0) > Date.now()) return null;
+  return _rateLimited(env, 'AI_LIMITER', request, true);
+}
+// 인증 결과를 기억한다 — 통과(2xx · 409 판 충돌)면 아는 해시, 401 · 403 이면 잊는다(키가 바뀜). 그 밖(4xx 본문 오류 · 5xx)은 그대로.
+function _noteUserAuth(h, status) {
+  if (!h) return;
+  if (status === 401 || status === 403) { _prefsKnown.delete(h); return; }
+  if (!((status >= 200 && status < 300) || status === 409)) return;
+  _prefsKnown.delete(h);
+  _prefsKnown.set(h, Date.now() + PREFS_KNOWN_MS);
+  if (_prefsKnown.size > PREFS_KNOWN_MAX) _prefsKnown.delete(_prefsKnown.keys().next().value);
+}
+
+// /prefs · /push/subscribe 공통 관문 — 메서드 → 출처 → 레이트리밋(USER_LIMITER + 모르는 키는 AI_LIMITER, fail-closed) → 처리 → 출처 제한 CORS.
 // Origin 이 없는 서버측 호출은 기존 POST 경로와 같이 통과시키고 인증·레이트리밋으로 막는다.
 const USER_DATA_METHODS = { '/prefs': ['GET', 'PUT'], '/push/subscribe': ['GET', 'PUT', 'DELETE'], '/snaps': ['GET', 'PUT'] };
 async function handleUserData(request, env, path, ctx) {
@@ -1663,12 +1686,14 @@ async function handleUserData(request, env, path, ctx) {
   const sp = new URL(request.url).searchParams;
   const light = path === '/prefs' && request.method === 'GET' && !request.headers.has('X-Push-Read-Key') &&
     sp.get('v') === '1' && !sp.has('prev');
-  const rl = light ? null : await _rateLimited(env, 'AI_LIMITER', request, true);
+  const h = String(request.headers.get('X-Sync-Key-Hash') || '').toLowerCase();
+  const rl = light ? null : await _userDataLimited(env, request, h);
   if (rl) return _withCors(rl, pc);
   try {
     const resp = light ? await handlePrefsVersion(request, env, ctx)
       : path === '/prefs' ? await handlePrefs(request, env, ctx)
       : path === '/snaps' ? await handleSnaps(request, env, ctx) : await handlePushSubscribe(request, env, ctx);
+    if (!light && !request.headers.has('X-Push-Read-Key')) _noteUserAuth(h, resp.status);
     return _withCors(resp, pc);
   } catch (e) {
     console.log('[user-data] 예외:', String((e && e.message) || e));

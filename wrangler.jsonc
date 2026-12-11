@@ -27,7 +27,10 @@
     { "binding": "ECON_PORTFOLIO", "id": "49d7bd1ee2874995a7bf0439c4e297b3" }
   ],
   // 🚦 [이슈3] Rate Limiting 바인딩 (무료 플랜 포함) — worker.js 의 _rateLimited() 가 IP 단위로 사용.
-  //   AI_LIMITER: POST(/ai·/portfolio·/portfolio/test·/sync-key) + GET /portfolio + /prefs·/push/subscribe 분당 10회 — LLM 비용·커밋 스팸·키 대입 방어
+  //   AI_LIMITER: POST(/ai·/portfolio·/portfolio/test·/sync-key) + GET /portfolio 분당 10회 — LLM 비용·커밋 스팸·키 대입 방어
+  //     (/prefs·/push/subscribe·/snaps 는 이 isolate 가 모르는 키 해시일 때만 하나 쓴다 — worker.js _userDataLimited)
+  //   USER_LIMITER: 인증된 /prefs·/push/subscribe·/snaps 분당 60회, fail-closed — 앱 열기 한 번이 AI_LIMITER 10회를 다 먹어
+  //     멤버 기기가 429 에 갇히던 것(2026-12-11)을 막는다. 이 줄을 지우면 그 세 경로가 503 이 된다.
   //   PROXY_LIMITER: GET ?url= 프록시 분당 120회 — 무료 일 10만 요청 한도 보호
   // 참고: developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/
   // ⚠️ [이슈3] POST(/ai·/portfolio) 경로는 이제 fail-closed — AI_LIMITER 바인딩이 없으면 503 으로
@@ -40,7 +43,8 @@
     { "name": "PROXY_LIMITER", "namespace_id": "1002", "simple": { "limit": 120, "period": 60 } },
     // PREFS_LIMITER: GET /prefs?v=1(설정 판 확인 — 앱이 보이는 동안 15초마다) 분당 60회(한 집 공유기 뒤 기기 여럿), fail-open.
     //   키 대입은 따로 막는다 — 이 isolate 가 모르는 키 해시는 인증 전에 AI_LIMITER 도 쓴다(worker.js handlePrefsVersion).
-    { "name": "PREFS_LIMITER", "namespace_id": "1003", "simple": { "limit": 60,  "period": 60 } }
+    { "name": "PREFS_LIMITER", "namespace_id": "1003", "simple": { "limit": 60,  "period": 60 } },
+    { "name": "USER_LIMITER",  "namespace_id": "1004", "simple": { "limit": 60,  "period": 60 } }
   ],
   // 📡 근실시간 값(단계 3) — Durable Object LiveHub 하나(idFromName('main')). 본체 cloudflare-worker/live.js,
   //   클래스는 worker.js 가 내보낸다(장 창만 덧씌운 하위 클래스). GET /live · /live/health 가 이 바인딩으로 넘긴다.

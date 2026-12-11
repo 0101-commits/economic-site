@@ -10,9 +10,25 @@ import { WORKER } from './personal/remote.ts'
 const WANT_KEY = 'econPushWant_v1', SYNCED_KEY = 'econPushSyncedAt_v1', SYNCED_EP_KEY = 'econPushSyncedEp_v1'
 /** 앱을 열 때 서버 구독을 다시 올리는 간격 — 서버에서 빠진 구독을 이 시간 안에 되살린다. */
 export const RESYNC_MS = 12 * 3600_000
-/** 다시 올리다 실패하면 이만큼은 두드리지 않는다(/push/subscribe 는 /prefs · /portfolio 와 분당 10회를 나눠 쓴다). */
+/** 다시 올리다 실패하면 이만큼은 두드리지 않는다(/push/subscribe 는 /prefs · /snaps 와 IP 분당 60회를 나눠 쓴다 — Worker USER_LIMITER). */
 export const RETRY_MS = 60_000
 let triedAt = 0
+/**
+ * 브라우저가 답하지 않는 단계의 기다림 상한(ms). 넘으면 그 단계 안내로 던진다 — 상한이 없던 때 허락 창 · 알림 준비(서비스 워커) ·
+ * 푸시 등록 중 하나가 영영 끝나지 않으면 스위치가 흐린 채 멈추고 아무 말도 없었다(2026-12-11 멤버 폰 「ON 이 안 켜짐」).
+ * 안내 문구가 단계마다 달라 화면 캡처 한 장으로 어느 단계에서 멈췄는지 안다. 허락 창은 사람이 고르는 시간이라 길게 둔다.
+ */
+export const WAIT_MS = { ask: 60_000, sw: 15_000, sub: 20_000 }
+export const STEP_MSG = {
+  ask: '알림 허락 창이 뜨지 않았습니다. 브라우저 사이트 설정에서 알림을 「허용」으로 바꾼 뒤 다시 켜 주세요.',
+  sw: '폰 알림 준비가 끝나지 않았습니다. 앱을 완전히 닫았다가 다시 연 뒤 켜 주세요.',
+  sub: '이 브라우저가 폰 알림 등록에 답하지 않았습니다. 브라우저를 최신판으로 올린 뒤 다시 켜 주세요.',
+}
+function within<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
+  let t: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, rej) => { t = setTimeout(() => rej(new Error(msg)), ms) })
+  return Promise.race([p, late]).finally(() => clearTimeout(t))
+}
 const ls = {
   get: (k: string) => { try { return localStorage.getItem(k) } catch { return null } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v) } catch { /* 막힌 저장소 — 다음 열기에 다시 */ } },
@@ -74,19 +90,22 @@ export async function subscribePush(getKeyHash: GetKeyHash): Promise<{ endpoint:
   if (!pushSupported()) throw new Error('이 브라우저는 폰 알림을 받을 수 없습니다.')
   const hash = await getKeyHash()
   if (!hash) throw new Error('앱키로 먼저 들어와 주세요.')
-  if ((await Notification.requestPermission()) !== 'granted') throw new Error('알림이 막혀 있습니다. 브라우저 사이트 설정에서 허락하세요.')
+  const perm = Notification.permission === 'granted' ? 'granted' : await within(Notification.requestPermission(), WAIT_MS.ask, STEP_MSG.ask)
+  if (perm !== 'granted') throw new Error('알림이 막혀 있습니다. 브라우저 사이트 설정에서 허락하세요.')
   ls.set(WANT_KEY, '1')   // 켜려 한 때 남긴다 — 서버에 못 올려도(429 등) 다음 열기에 ensurePush 가 다시 올린다
-  if (!(await registerSW())) throw new Error('폰 알림을 켜지 못했습니다. 새로고침한 뒤 다시 켜 주세요.')
-  const reg = await navigator.serviceWorker.ready
+  const reg0 = await within(registerSW(), WAIT_MS.sw, STEP_MSG.sw)
+  if (!reg0) throw new Error('폰 알림을 켜지 못했습니다. 새로고침한 뒤 다시 켜 주세요.')
+  // 이미 일하는 등록이면 그것으로 — ready 는 이 화면 주소를 덮는 등록이 일을 시작할 때까지 끝나지 않는다.
+  const reg = reg0.active ? reg0 : await within(navigator.serviceWorker.ready, WAIT_MS.sw, STEP_MSG.sw)
   const { vapidPublicKey } = await call('GET', '/push/key', null)
   const key = b64uToBytes(String(vapidPublicKey || ''))
   let sub = await reg.pushManager.getSubscription()
   // 서버 공개키가 바뀌었으면 옛 구독으로는 발송이 403 이 된다 — 다시 구독한다.
   if (sub && !sameKey(sub.options.applicationServerKey, key)) { await sub.unsubscribe(); sub = null }
-  sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch((e: unknown) => {
+  sub ??= await within(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).catch((e: unknown) => {
     console.warn('[push] 구독 실패', e)   // 브라우저 원문(영문)은 콘솔에만
     throw new Error('이 브라우저에서 폰 알림을 켜지 못했습니다. 시크릿 창이면 일반 창에서 여세요.')
-  })
+  }), WAIT_MS.sub, STEP_MSG.sub)
   const j = await call('PUT', '/push/subscribe', hash, sub.toJSON())
   ls.set(SYNCED_KEY, String(Date.now())); ls.set(SYNCED_EP_KEY, sub.endpoint)
   return { endpoint: sub.endpoint, known: typeof j?.known === 'boolean' ? j.known : undefined }

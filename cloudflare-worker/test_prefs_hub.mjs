@@ -69,10 +69,10 @@ const ns = env => ({
 
 // ── 제한기(센다) ──────────────────────────
 const lim = () => { const l = { n: 0, ok: true, limit: async () => { l.n++; return { success: l.ok }; } }; return l; };
-const AI = lim(), PL = lim();
+const AI = lim(), PL = lim(), UL = lim();
 const env = {
   ALERTS_SYNC_KEY: 'fake-secret-for-test', ECON_PORTFOLIO: KV, PUSH_READ_KEY: 'fake-push-read-key',
-  AI_LIMITER: AI, PREFS_LIMITER: PL, VAPID_PUBLIC_KEY: 'BFakePublicKeyForTestOnly',
+  AI_LIMITER: AI, PREFS_LIMITER: PL, USER_LIMITER: UL, VAPID_PUBLIC_KEY: 'BFakePublicKeyForTestOnly',
 };
 env.PREFS = ns(env);
 const KEY = sha('fake-secret-for-test');
@@ -199,12 +199,26 @@ AI.ok = false;
 r = await call('GET', '/prefs?v=1', { hash: sha('guess-x') });
 check('AI 한도가 차면 모르는 키는 인증 전에 429', r.status, 429);
 check('아는 키는 AI 한도와 무관', (await call('GET', '/prefs?v=1')).status, 200);
-check('받기 · 저장은 지금처럼 AI_LIMITER', (await call('GET', '/prefs')).status, 429);
-check('?v=1 에 prev 를 붙여도 이전 판은 AI_LIMITER', [(await call('GET', '/prefs?v=1&prev=1')).status, (await call('GET', '/prefs?prev=1&v=1')).status], [429, 429]);
+check('받기 · 저장도 아는 키는 AI 한도와 무관(USER_LIMITER)', (await call('GET', '/prefs')).status, 200);
+check('받기 · 모르는 키는 AI 한도에 걸림', (await call('GET', '/prefs', { hash: sha('guess-y') })).status, 429);
+check('?v=1 에 prev 를 붙여도 이전 판은 받기 길(아는 키 = USER_LIMITER)', [(await call('GET', '/prefs?v=1&prev=1')).status, (await call('GET', '/prefs?prev=1&v=1')).status], [200, 200]);
+UL.ok = false;
+check('USER_LIMITER 한도 → 받기 · 저장 429', [(await call('GET', '/prefs')).status, (await call('GET', '/prefs?v=1&prev=1')).status], [429, 429]);
+UL.ok = true;
+check('USER_LIMITER 없음 → 503(fail-closed)', (await call('GET', '/prefs', { e: { ...env, USER_LIMITER: undefined } })).status, 503);
+AI.ok = true; AI.n = 0; UL.n = 0;
+r = await call('GET', '/prefs', { hash: sha('nope2') });
+r = await call('GET', '/prefs', { hash: sha('nope2') });
+check('틀린 키는 기억하지 않는다 — 두 번 다 401 · AI 2 · USER 2', [r.status, AI.n, UL.n], [401, 2, 2]);
+AI.n = 0;
+await call('GET', '/prefs');   // 아는 키로 만든다
+AI.n = 0;
+r = await call('GET', '/prefs', { headers: { 'X-Push-Read-Key': 'guess-read-key' } });
+check('읽기 키 길은 아는 해시를 같이 보내도 AI_LIMITER 를 쓴다', [r.status, AI.n], [401, 1]);
 AI.ok = true;
-AI.n = 0; PL.n = 0;
+AI.n = 0; PL.n = 0; UL.n = 0;
 r = await call('GET', '/prefs?v=1&prev=1');
-check('?v=1&prev=1 = 이전 판 목록 · PREFS_LIMITER 안 씀', [r.status, Array.isArray(r.j.items), PL.n, AI.n], [200, true, 0, 1]);
+check('?v=1&prev=1 = 이전 판 목록 · PREFS_LIMITER 안 씀 · 아는 키라 AI 안 씀', [r.status, Array.isArray(r.j.items), PL.n, AI.n, UL.n], [200, true, 0, 0, 1]);
 PL.ok = false;
 check('PREFS_LIMITER 한도 → 429', (await call('GET', '/prefs?v=1')).status, 429);
 PL.ok = true;
