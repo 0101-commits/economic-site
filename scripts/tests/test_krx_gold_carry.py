@@ -95,3 +95,12 @@ def test_bundle_shows_carried_gold_as_kept_with_premium():
     assert gp["state"] == "kept" and gp["basis"] == "sameDay" and gp["date"] == d
     assert gp["pct"] == bb.gold_premium(156960.0, 4250.0, 1465.0)
 
+
+
+def test_bundle_keeps_gold_row_even_when_key_is_missing():
+    """키가 4일 넘게 빠져도 원자재 목록에서 칸이 사라지지 않고 「자료 없음」으로 남는다(레지스트리 결정 행)."""
+    b = bb.build_all({"lastUpdated": "2026-12-12T12:00:00+09:00", "commodities": {"Gold": {"price": 4300.0, "change": 0.2}}},
+                     {}, bb._iso_dt("2026-12-12T12:05:00+09:00"))
+    gk = next(x for x in b["market-commodities"]["views"]["items"] if x["id"] == "goldkrw")
+    assert gk["state"] == "missing" and gk["value"] is None
+    assert b["market-commodities"]["views"]["goldPremium"]["state"] == "missing"

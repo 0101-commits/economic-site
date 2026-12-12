@@ -99,6 +99,13 @@ TOPIC_TAB = {
     "소비": "demand", "부동산": "demand", "시장": "growth",
 }
 
+# 원천이 한 곳뿐이라 장애 동안 잎이 키째 빠질 수 있는 현재가 — 행은 자료 유무와 무관하게 세운다.
+# 행 목록이 data.json 의 그 순간 키를 따라가면, KRX 가 몇 시간 막힌 사이에 다시 만든 js/app0.js · 화면 묶음에서
+# goldkrw 행이 지워지고 --check · 병합 전 시험이 자료 상태에 따라 빨갛게 됐다(2026-12-12, 지표 133→132).
+# 잎이 빠진 동안 칸은 「자료 없음」이고, 실종은 판정표(data_sla._EXPECTED_TOPS)가 드러낸다.
+KEEP_SPOT = {"commodities": ("GoldKRW",)}
+KEEP_PATHS = {"%s.%s" % (top, key) for top, keys in KEEP_SPOT.items() for key in keys}
+
 # 거시 주제 · 단위 바로잡기(2026-11-15 읽는 값 개편 P4) — 옛 화면 표(js/app1.js macroIndicators)에 없는 지표는 분류가 비어
 # 전부 「경기」 탭에 섞였다(미국 PPI · 근원 CPI · 근원 PCE 가 물가 탭 밖). 영국 · 중국 CPI 값은 전년비 % 인데 단위가 「지수」였다.
 TOPIC_BY_ID = {
@@ -378,7 +385,7 @@ def build(data, mer):
     for key in data.get("fx", {}):
         add(id=key.lower(), label=LABEL.get(key, key), asset="fx",
             data="fx." + key, series="history.fx." + key)
-    for key in data.get("commodities", {}):
+    for key in dict.fromkeys([*KEEP_SPOT["commodities"], *data.get("commodities", {})]):
         add(id=key.lower(), label=LABEL.get(key, key), asset="commodity",
             data="commodities." + key, series="history.commodities." + key)
     for key in (data.get("history", {}).get("crypto") or {}):
@@ -615,6 +622,8 @@ def main():
         # optional = 수집원이 조건부다(예: rankingsKr 는 토스 스냅샷 수집기가 켜져 있을 때만 실린다).
         # 없는 것이 정상인 자리를 '죽은 경로'로 세면 게이트가 늘 빨갛고, 그러면 아무도 안 본다.
         if row.get("optional"):
+            continue
+        if row.get("data") in KEEP_PATHS:          # 장애로 잠깐 빠진 잎 — 실종은 판정표가 센다(행을 지우지 않는다)
             continue
         if row.get("data") and not has_path(data, row["data"]):
             problems.append("죽은 경로: %s (%s)" % (row["data"], row["id"]))

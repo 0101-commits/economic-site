@@ -36,7 +36,7 @@ def test_housing_supply_labels_and_tier():
         "housing_start_kr": _ind("전국 주택 착공실적(호)"),
         "housing_permit_kr": _ind("전국 주택건설 인허가실적(호)"),
         "housing_complete_kr": _ind("전국 주택 준공실적(호)")}}})
-    assert {k: (r["label"], r["tier"]) for k, r in rows.items()} == {
+    assert {k: (r["label"], r["tier"]) for k, r in rows.items() if r["asset"] == "realestate"} == {
         "unsold_total_kr": ("미분양주택 (전국)", 2), "housing_start_kr": ("주택 착공 (전국)", 2),
         "housing_permit_kr": ("주택 인허가 (전국)", 3), "housing_complete_kr": ("주택 준공 (전국)", 3)}
 
@@ -61,6 +61,16 @@ def test_gold_krw_is_won_not_dollar():
     assert rows["goldkrw"]["label"] == "금 현물 (KRX)"
     assert rows["goldkrw"]["unit"] == "원" and rows["goldkrw"]["decimals"] == 0
     assert rows["gold"]["unit"] == "$"                                   # 달러 금값은 그대로
+
+
+def test_single_source_spot_row_survives_momentary_gap():
+    """KRX 금은 원천이 한 곳이라 장애 동안 잎이 빠질 수 있다 — 행 목록이 그 순간 키를 따라가면 레지스트리가 133→132 로
+    흔들렸다(2026-12-12). 행은 그대로 두고(칸은 「자료 없음」), 죽은 경로 검사에서도 빼서 실종은 판정표가 센다."""
+    with_gold = _rows({"commodities": {"Gold": {"price": 4000.0}, "GoldKRW": {"price": 181460.0}}})
+    without = _rows({"commodities": {"Gold": {"price": 4000.0}}})
+    assert without["goldkrw"] == with_gold["goldkrw"]
+    assert set(without) == set(with_gold)
+    assert "commodities.GoldKRW" in bi.KEEP_PATHS and "commodities.OilKR" not in bi.KEEP_PATHS
 
 
 def test_generated_registry_is_current():

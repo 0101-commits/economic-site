@@ -13,15 +13,34 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import build_bundles as bb  # noqa: E402
 import one_liners as ol  # noqa: E402
 
-DATA = bb.load("data.json")
-MER = bb.load("mer_signals.json", {})
-NOW = bb._iso_dt(DATA["lastUpdated"]).astimezone(bb.KST) + dt.timedelta(minutes=5)
+# 저장소 자료는 모듈을 불러올 때가 아니라 처음 쓰는 시험에서 읽는다 — 봇이 쓰는 data.json 이 한 번 깨져도 수집 단계 오류로
+# 파일 전체(순수 함수 시험까지)가 멈추지 않게. 자료의 그 순간 상태에 기대는 판정(특정 키가 있어야 하는 것)은 시험 안에서
+# 고정값을 넣는다 — KRX 장애로 GoldKRW 가 빠진 5시간 동안 금 시험 2건이 PR 시험을 빨갛게 했다(2026-12-12).
+_REPO = {}
+
+
+def _data():
+    if "data" not in _REPO:
+        _REPO["data"] = bb.load("data.json")
+    return _REPO["data"]
+
+
+def _mer():
+    if "mer" not in _REPO:
+        _REPO["mer"] = bb.load("mer_signals.json", {})
+    return _REPO["mer"]
+
+
+def _now():
+    return bb._iso_dt(_data()["lastUpdated"]).astimezone(bb.KST) + dt.timedelta(minutes=5)
+
+
 _B = {}
 
 
 def bundles():
     if not _B:
-        _B.update(bb.build_all(DATA, MER, NOW, bb.load("toss_snapshot.json", {})))
+        _B.update(bb.build_all(_data(), _mer(), _now(), bb.load("toss_snapshot.json", {})))
     return _B
 
 
@@ -91,19 +110,19 @@ def test_freshness_states_are_the_fixed_set():
 
 def test_live_during_kr_session_and_prev_on_weekend():
     """장중 3분 전 값 = live(코스피), 같은 시각 미국 장은 닫혀 prev. 토요일 1시간 전 값 = prev(휴장 임계 720분)."""
-    data = json.loads(json.dumps(DATA))
+    data = json.loads(json.dumps(_data()))
     data["marketCalendarKr"] = {"today": {"date": "2026-10-01", "open": True},
                                 "previousBusinessDay": {"date": "2026-09-30", "open": True},
                                 "nextBusinessDay": {"date": "2026-10-02", "open": True}}
     data["lastUpdated"] = "2026-10-01T09:57:00+09:00"
-    b = bb.build_all(data, MER, bb._iso_dt("2026-10-01T10:00:00+09:00"))   # 토스 스냅샷 없이 → 시각 = 수집 시각
+    b = bb.build_all(data, _mer(), bb._iso_dt("2026-10-01T10:00:00+09:00"))   # 토스 스냅샷 없이 → 시각 = 수집 시각
     assert b["home"]["market"]["state"] == "open"
     assert _item(b["home"], "kospi")["state"] == "live"
     assert _item(b["home"], "sp500")["state"] == "prev"
     data["lastUpdated"] = "2026-10-03T11:00:00+09:00"
-    b = bb.build_all(data, MER, bb._iso_dt("2026-10-03T12:00:00+09:00"))
+    b = bb.build_all(data, _mer(), bb._iso_dt("2026-10-03T12:00:00+09:00"))
     assert b["home"]["market"]["state"] == "holiday" and _item(b["home"], "kospi")["state"] == "prev"
-    b = bb.build_all(data, MER, bb._iso_dt("2026-10-04T00:01:00+09:00"))   # 13시간 뒤 → 720분 초과
+    b = bb.build_all(data, _mer(), bb._iso_dt("2026-10-04T00:01:00+09:00"))   # 13시간 뒤 → 720분 초과
     assert _item(b["home"], "kospi")["state"] == "stale"
 
 
@@ -121,7 +140,7 @@ def test_us_market_holiday_and_dst():
 
 
 def _fresh_open_data():
-    data = json.loads(json.dumps(DATA))
+    data = json.loads(json.dumps(_data()))
     data["marketCalendarKr"] = {"today": {"date": "2026-10-01", "open": True},
                                 "previousBusinessDay": {"date": "2026-09-30", "open": True},
                                 "nextBusinessDay": {"date": "2026-10-02", "open": True}}
@@ -130,7 +149,11 @@ def _fresh_open_data():
 
 
 def test_asia_and_krx_gold_are_never_live():
-    b = bb.build_all(_fresh_open_data(), MER, bb._iso_dt("2026-10-01T10:00:00+09:00"))
+    data = _fresh_open_data()
+    # KRX 금은 고정값 — 저장소 data.json 은 KRX 장애 동안 이 키가 없거나 직전 값(stale)일 수 있다
+    data["commodities"]["GoldKRW"] = {"price": 182940.0, "change": 0.4, "as_of": "2026-09-30",
+                                      "srcAt": "2026-09-30T15:30:00+09:00"}
+    b = bb.build_all(data, _mer(), bb._iso_dt("2026-10-01T10:00:00+09:00"))
     g = {x["id"]: x for x in b["market-global"]["views"]["indices"]}
     assert g["kospi"]["state"] == "live" and g["kospi"]["liveUntil"] == "2026-10-01T10:12:00+09:00"
     assert all(g[i]["state"] != "live" for i in ("nikkei", "shanghai", "hsi"))   # 10/1 상하이 국경절 휴장
@@ -140,14 +163,14 @@ def test_asia_and_krx_gold_are_never_live():
 
 def test_kr_close_is_not_stale_overnight():
     """토스 스냅샷은 값이 그대로면 시각을 올리지 않는다 — 마감 뒤 확인된 종가는 밤새 prev 다."""
-    data = json.loads(json.dumps(DATA))
+    data = json.loads(json.dumps(_data()))
     data["lastUpdated"] = "2026-10-01T21:50:00+09:00"
     toss = {"generatedAt": "2026-10-01T15:30:03+09:00", "indices": {"KOSPI": {"price": data["indices"]["KOSPI"]["price"]}}}
     now = bb._iso_dt("2026-10-01T22:00:00+09:00")
-    k = _item(bb.build_all(data, MER, now, toss)["home"], "kospi")
+    k = _item(bb.build_all(data, _mer(), now, toss)["home"], "kospi")
     assert k["state"] == "prev" and k["asOf"] == "2026-10-01T15:30:03+09:00"
     toss["generatedAt"] = "2026-10-01T11:00:00+09:00"                    # 장중에 멈춘 스냅샷 = 종가가 아니다
-    assert _item(bb.build_all(data, MER, now, toss)["home"], "kospi")["state"] == "stale"
+    assert _item(bb.build_all(data, _mer(), now, toss)["home"], "kospi")["state"] == "stale"
 
 
 def test_scale_and_rate_change_pct():
@@ -155,7 +178,7 @@ def test_scale_and_rate_change_pct():
     assert reg["exports_kr"]["scale"] == 1e8 and reg["exports_kr"]["unit"] == "억달러"
     assert reg["jpykrw"]["scale"] == 0.01 and reg["jpykrw"]["decimals"] == 2   # 100엔당으로 보인다
     q = {x["id"]: x for x in bundles()["market-macro"]["views"]["topics"]["trade"]}
-    assert q["exports_kr"]["value"] == DATA["economicIndicators"]["kr"]["exports_kr"]["value"]   # 값은 원본 그대로
+    assert q["exports_kr"]["value"] == _data()["economicIndicators"]["kr"]["exports_kr"]["value"]   # 값은 원본 그대로
     home = {x["id"]: x for x in bundles()["home"]["strip"]}
     assert home["us10y"]["changePct"] is None and home["us10y"]["change"] is not None
     us = {x["id"]: x for x in bundles()["market-realestate"]["views"]["us"]}
@@ -163,14 +186,19 @@ def test_scale_and_rate_change_pct():
 
 
 def test_gold_premium_same_day_when_krx_date_known():
-    data = json.loads(json.dumps(DATA))
+    """KRX 금 기준일의 국제 금 · 달러원 종가로 잰다. 금값 · 그날 종가는 고정값 — 저장소 자료에 기대면 KRX 장애(키 없음)나
+    history 400점 창이 그 날짜를 지난 뒤 시험이 깨진다."""
+    data = json.loads(json.dumps(_data()))
     d = "2026-09-30"
-    data["commodities"]["GoldKRW"] = dict(data["commodities"]["GoldKRW"], as_of=d)
-    gp = bb.build_all(data, MER, NOW)["market-commodities"]["views"]["goldPremium"]
-    gold_d = next(p["close"] for p in data["history"]["commodities"]["Gold"] if p["date"] == d)
-    fx_d = next(p["close"] for p in data["history"]["fx"]["USDKRW"] if p["date"] == d)
+    data["commodities"]["GoldKRW"] = {"price": 182940.0, "change": 0.4, "as_of": d, "srcAt": d + "T15:30:00+09:00"}
+    gold_d, fx_d = 3858.2, 1402.5
+    for grp, key, val in (("commodities", "Gold", gold_d), ("fx", "USDKRW", fx_d)):
+        hist = data.setdefault("history", {}).setdefault(grp, {})
+        hist[key] = [p for p in hist.get(key) or [] if p.get("date") != d] + [{"date": d, "close": val}]
+        hist[key].sort(key=lambda p: p["date"])
+    gp = bb.build_all(data, _mer(), _now())["market-commodities"]["views"]["goldPremium"]
     assert gp["basis"] == "sameDay" and gp["date"] == d
-    assert gp["pct"] == bb.gold_premium(data["commodities"]["GoldKRW"]["price"], gold_d, fx_d)
+    assert gp["pct"] == bb.gold_premium(182940.0, gold_d, fx_d)
 
 
 def test_strips_follow_plan_table():
@@ -185,36 +213,36 @@ def test_strips_follow_plan_table():
             if x.get("short"):
                 assert ol.width(x["short"]) <= bb.SHORT_PC and ol.width(x["shortM"]) <= bb.SHORT_M, x
     # 수집하지 않는 「외국인 보유 비중」 칸은 띠에서 뺐다 — 그 자리는 기관 5일 누적(같은 수급 원천)
-    inst = [r["inst"] for r in bb.investor_rows(DATA)[-5:]]
+    inst = [r["inst"] for r in bb.investor_rows(_data())[-5:]]
     assert _item(b["market-flows"], "flow_inst_5d")["value"] == round(sum(inst), 1)
 
 
 def test_yoy_and_derived_cells():
     b = bundles()
-    h = DATA["economicIndicators"]["kr"]["cpi_kr"]["history"]
-    k = DATA["economicIndicators"]["kr"]["cpi_kr"]["period"]
+    h = _data()["economicIndicators"]["kr"]["cpi_kr"]["history"]
+    k = _data()["economicIndicators"]["kr"]["cpi_kr"]["period"]
     want = round((h[k] / h[str(int(k[:4]) - 1) + k[4:]] - 1) * 100, 2)
     assert _derived(b["market-macro"], "cpi_kr_yoy")["value"] == want
     assert [x["id"] for x in b["market-macro"]["strip"]][:3] == ["cpi_kr", "base_rate_kr", "cpi_us"]   # 띠 = 읽는 값을 실은 원 지표
-    assert _item(b["market-macro"], "unemployment")["asOf"] == DATA["economicIndicators"]["us"]["unemployment"]["period"][:7]
+    assert _item(b["market-macro"], "unemployment")["asOf"] == _data()["economicIndicators"]["us"]["unemployment"]["period"][:7]
     jeonse = _item(b["market-realestate"], "avg_jeonse_price_kr")
     assert jeonse["scale"] == 1e5 and jeonse["unit"] == "억원"               # 천원 → 억원
     top = _item(b["market-domestic"], "top20_amount")
-    if (DATA.get("rankingsKr") or {}).get("tradingAmount"):             # 주말 · 휴장일 수집분엔 그날 순위가 없다
-        assert top["value"] == sum(r["amount"] for r in DATA["rankingsKr"]["tradingAmount"][:20]) and top["scale"] == 1e12
+    if (_data().get("rankingsKr") or {}).get("tradingAmount"):             # 주말 · 휴장일 수집분엔 그날 순위가 없다
+        assert top["value"] == sum(r["amount"] for r in _data()["rankingsKr"]["tradingAmount"][:20]) and top["scale"] == 1e12
     br = _item(b["market-domestic"], "breadth_kospi")
-    assert (br["up"], br["down"]) == (DATA["marketBreadth"]["kospi"]["up"], DATA["marketBreadth"]["kospi"]["down"])
+    assert (br["up"], br["down"]) == (_data()["marketBreadth"]["kospi"]["up"], _data()["marketBreadth"]["kospi"]["down"])
     assert _item(b["market-commodities"], "gold_premium")["value"] == b["market-commodities"]["views"]["goldPremium"]["pct"]
     assert set(b["market-realestate"]["views"]["capital"]) <= set(bb.CAPITAL_AREA)
 
 
 def test_yoy_guard_over_50pct():
     """전년비가 ±50% 를 넘으면 싣지 않고(null·missing) meta.health.issues 에 한 줄 남긴다 — 팀장 결정 2026-10-01."""
-    data = json.loads(json.dumps(DATA))
+    data = json.loads(json.dumps(_data()))
     leaf = data["economicIndicators"]["kr"]["cpi_kr"]
     k = leaf["period"]
     leaf["history"][str(int(k[:4]) - 1) + k[4:]] = leaf["history"][k] / 1.6          # 전년비 +60% 로 만든다
-    b = bb.build_all(data, MER, NOW)
+    b = bb.build_all(data, _mer(), _now())
     cpi = _derived(b["market-macro"], "cpi_kr_yoy")
     assert cpi["value"] is None and cpi["state"] == "missing" and cpi["guarded"] == 60.0
     assert any(i["path"] == "economicIndicators.kr.cpi_kr" and "전년비 60.0%" in i["note"] for i in b["_issues"])
@@ -222,11 +250,11 @@ def test_yoy_guard_over_50pct():
     ago = str(int(us["period"][:4]) - 1) + us["period"][4:]
     # 범위 안은 그대로 — 1년 전 지수가 없으면(2025-10 셧다운) 빈 값이 맞다(그 자리에서 깨지던 날짜 의존 단언, 2026-11-15)
     assert (_derived(b["market-macro"], "cpi_us_yoy")["value"] is not None) == (ago in us["history"])
-    m = bb.meta(data, MER, {}, NOW, b)
+    m = bb.meta(data, _mer(), {}, _now(), b)
     assert any("cpi_kr 전년비 60.0% — 원본 이력 확인 필요" in (i.get("note") or "") for i in m["health"]["issues"])
     # 거시 띠의 수출 칸 = 절대값(억달러·월), 전년비는 note 로만
-    settled = _settled_exports(json.loads(json.dumps(DATA)))
-    ex = _item(bb.build_all(settled, MER, NOW)["market-macro"], "exports_kr")
+    settled = _settled_exports(json.loads(json.dumps(_data())))
+    ex = _item(bb.build_all(settled, _mer(), _now())["market-macro"], "exports_kr")
     assert ex["value"] == settled["economicIndicators"]["kr"]["exports_kr"]["value"] and ex["scale"] == 1e8
     assert ex["label"] == "한국 수출(억달러·월)" and len(ex["asOf"]) == 7 and "전년비" in ex["note"]
 
@@ -247,7 +275,7 @@ def _settled_exports(data):
 
 def _exports_case(idx_yoy):
     """수출 전년비 +60% 로 만들고, 같은 달 수출금액지수 전년비를 idx_yoy(%) 로 둔다(None 이면 지수 계열을 지운다)."""
-    data = _settled_exports(json.loads(json.dumps(DATA)))
+    data = _settled_exports(json.loads(json.dumps(_data())))
     kr = data["economicIndicators"]["kr"]
     ex = kr["exports_kr"]
     k = ex["period"]                                               # 'YYYY-MM-DD'
@@ -257,7 +285,7 @@ def _exports_case(idx_yoy):
         kr.pop("exports_idx_kr", None)
     else:
         kr["exports_idx_kr"] = {"value": 200.0, "period": m, "history": {m: 200.0, str(int(m[:4]) - 1) + m[4:]: 200.0 / (1 + idx_yoy / 100)}}
-    return data, bb.build_all(data, MER, NOW)
+    return data, bb.build_all(data, _mer(), _now())
 
 
 def test_yoy_guard_cross_check_pass():
@@ -265,7 +293,7 @@ def test_yoy_guard_cross_check_pass():
     data, b = _exports_case(55.0)
     assert _item(b["market-macro"], "exports_kr")["note"] == "전년비 +60.0%"      # 띠의 수출 칸 = 절대값, 전년비는 note
     assert not any(i["path"] == "economicIndicators.kr.exports_kr" for i in b["_issues"])
-    m = bb.meta(data, MER, {}, NOW, b)
+    m = bb.meta(data, _mer(), {}, _now(), b)
     assert any("대조 통과: 지수 전년비 55.0%" in i["note"] for i in m["health"]["checks"])
     assert not any(i["path"] == "economicIndicators.kr.exports_kr" and i.get("state") == "suspect" for i in m["health"]["issues"])
 
@@ -284,7 +312,7 @@ def test_lens_node_short_within_mobile_cap():
     lens = bundles()["lens"]
     bad = [(n["id"], n["short"]) for n in lens["nodes"] if not n.get("short") or ol.width(n["short"]) > bb.SHORT_M]
     assert not bad, "렌즈 노드 줄임 이름 8칸 초과 — build_bundles.LENS_SHORT 에 한 줄 더할 것: %r" % bad
-    assert lens["coverage"]["posts"] == MER["coverage"]["posts"]
+    assert lens["coverage"]["posts"] == _mer()["coverage"]["posts"]
     assert bb.node_short({"id": "x", "label": "부동산(전국 주택가격지수)"}) == "부동산"
     assert bb.node_short({"id": "x", "label": "AI 캐펙스·데이터센터"}) == "AI 캐펙스"
 
@@ -292,8 +320,8 @@ def test_lens_node_short_within_mobile_cap():
 def test_lens_quotes_per_post_latest_first():
     """관계·사슬의 인용 — 최신순, 같은 글은 3줄까지, 원천(mer_signals impacts) 인용만."""
     lens = bundles()["lens"]
-    assert len(lens["edges"]) == len(MER["graph"]["edges"])
-    src = [q["q"] for im in MER.get("impacts") or [] for q in im.get("quotes") or []]
+    assert len(lens["edges"]) == len(_mer()["graph"]["edges"])
+    src = [q["q"] for im in _mer().get("impacts") or [] for q in im.get("quotes") or []]
     for x in lens["edges"] + lens["chains"]:
         per = {}
         for q in x["quotes"]:
@@ -319,7 +347,7 @@ def test_lens_quotes_per_post_latest_first():
 
 def test_lens_chain_lognos_capped():
     lens = bundles()["lens"]
-    src = {c["id"]: c for c in MER["chains"]}
+    src = {c["id"]: c for c in _mer()["chains"]}
     for c in lens["chains"]:
         assert len(c["logNos"]) <= 10 and c["logNos"] == (src[c["id"]].get("logNos") or [])[:10], c["id"]
 
@@ -353,9 +381,9 @@ def test_change_and_pct_agree_or_both_null():
             continue
         prev = q["value"] - q["change"]
         assert abs(q["change"] / prev * 100 - q["changePct"]) <= 0.1, q
-    data = json.loads(json.dumps(DATA))
+    data = json.loads(json.dumps(_data()))
     data["sentiment"]["move"]["change"] = 50.0                          # 소스 등락률이 이력과 어긋나면
-    mv = bb.build_all(data, MER, NOW)["market-global"]["views"]["move"]
+    mv = bb.build_all(data, _mer(), _now())["market-global"]["views"]["move"]
     assert mv["change"] is None and mv["changePct"] is None             # 둘 다 믿지 않는다
 
 
@@ -364,7 +392,7 @@ def test_kospi_movers_filtered_and_contamination_logged():
     v = b["market-domestic"]["views"]
     assert all(x["market"] == "KOSPI" for x in v["gainers"]["kospi"] + v["losers"]["kospi"])
     assert all(x["market"] == "KOSDAQ" for x in v["gainers"]["kosdaq"] + v["losers"]["kosdaq"])
-    bad = sum(1 for r in DATA["stockMovers"]["kospiGainers"] if r.get("market") != "KOSPI")
+    bad = sum(1 for r in _data()["stockMovers"]["kospiGainers"] if r.get("market") != "KOSPI")
     logged = [i for i in b["_issues"] if i["path"] == "stockMovers.kospiGainers"]
     assert bool(logged) == bool(bad)                                     # 원천이 오염됐을 때만 기록
 
@@ -374,7 +402,7 @@ def test_is_etf_flag():
     assert bb.is_etf({"name": "KODEX 200", "type": "ETF"}) is True
     assert bb.is_etf({"name": "TIGER 미국S&P500"}) is True and bb.is_etf({"name": "SK하이닉스"}) is False
     items = bundles()["market-domestic"]["views"]["amount"]["items"]
-    src = {r["code"]: r for r in (DATA.get("rankingsKr") or {}).get("tradingAmount") or []}
+    src = {r["code"]: r for r in (_data().get("rankingsKr") or {}).get("tradingAmount") or []}
     assert all(x["isEtf"] == (src[x["code"]].get("type") == "ETF") for x in items)
 
 
@@ -384,7 +412,7 @@ def test_market_lines_within_caps_and_not_invented():
         assert set(ln) == {"pc", "mobile"}, name
         assert ln["pc"] is None or ol.width(ln["pc"]) <= ol.PC, (name, ln)
         assert ln["mobile"] is None or ol.width(ln["mobile"]) <= ol.MOBILE, (name, ln)
-    empty = bb.build_all({"lastUpdated": DATA["lastUpdated"]}, {}, NOW)
+    empty = bb.build_all({"lastUpdated": _data()["lastUpdated"]}, {}, _now())
     assert all(empty["market-" + n]["line"] == {"pc": None, "mobile": None} for n in bb.STRIPS)
     assert ol.streak([{"foreign": -1.0}, {"foreign": -2.0}, {"foreign": 3.0}])[1] == "외국인 순매수"
     assert ol.streak([{"foreign": 1.0}, {"foreign": -2.0}, {"foreign": -3.0}])[1] == "외국인 2일 연속 순매도"
@@ -397,17 +425,17 @@ def test_registry_rows():
 
 
 def test_kept_when_value_was_carried_over():
-    data = json.loads(json.dumps(DATA))
+    data = json.loads(json.dumps(_data()))
     data["indices"]["KOSPI"] = dict(data["indices"]["KOSPI"], stale=True, change=None)
-    b = bb.build_all(data, MER, NOW)
+    b = bb.build_all(data, _mer(), _now())
     k = _item(b["home"], "kospi")
     assert k["state"] == "kept" and k["changePct"] is None and k["change"] is None
 
 
 def test_missing_is_null_not_invented():
-    data = {"lastUpdated": DATA["lastUpdated"], "indices": {"KOSPI": {"price": None, "change": None}},
+    data = {"lastUpdated": _data()["lastUpdated"], "indices": {"KOSPI": {"price": None, "change": None}},
             "commodities": {"Gold": {"price": 4000.0, "change": 0.1}}, "fx": {}}
-    b = bb.build_all(data, {}, NOW)
+    b = bb.build_all(data, {}, _now())
     k = _item(b["home"], "kospi")
     assert k["value"] is None and k["state"] == "missing"
     us = _item(b["home"], "usdkrw")                 # 키째 없는 지표
@@ -443,13 +471,13 @@ def test_gold_premium_formula():
     assert bb.gold_premium(None, 4218.2, 1359.6) is None
     assert bb.gold_premium(182940.0, 0, 1359.6) is None
     gp = bundles()["market-commodities"]["views"]["goldPremium"]
-    c = DATA["commodities"]
+    c = _data()["commodities"]
     # 묶음이 밝힌 기준의 입력값으로 공식을 다시 잰다. sameDay(KRX 금 기준일의 국제 금·달러원 종가)는 지금 값과
     # 다르다 — 종전 검사는 늘 지금 값과 비교해 KRX 금 기준일 종가가 history 에 있는 날마다 실패했다.
     assert gp["pct"] == bb.gold_premium(gp["krwPerG"], gp["usdPerOz"], gp["usdkrw"])
     assert gp["krwPerG"] == c.get("GoldKRW", {}).get("price")
     if gp["basis"] == "spot":
-        assert (gp["usdPerOz"], gp["usdkrw"]) == (c.get("Gold", {}).get("price"), DATA["fx"]["USDKRW"]["rate"])
+        assert (gp["usdPerOz"], gp["usdkrw"]) == (c.get("Gold", {}).get("price"), _data()["fx"]["USDKRW"]["rate"])
     else:
         assert gp["basis"] == "sameDay" and gp["date"]
 
@@ -457,8 +485,8 @@ def test_gold_premium_formula():
 def test_same_indicator_same_value_across_bundles():
     b = bundles()
     home = {x["id"]: x for x in b["home"]["strip"]}
-    assert home["kospi"]["value"] == _item(b["market-domestic"], "kospi")["value"] == DATA["indices"]["KOSPI"]["price"]
-    assert home["usdkrw"]["value"] == _item(b["market-fxrates"], "usdkrw")["value"] == DATA["fx"]["USDKRW"]["rate"]
+    assert home["kospi"]["value"] == _item(b["market-domestic"], "kospi")["value"] == _data()["indices"]["KOSPI"]["price"]
+    assert home["usdkrw"]["value"] == _item(b["market-fxrates"], "usdkrw")["value"] == _data()["fx"]["USDKRW"]["rate"]
     assert _item(b["market-domestic"], "flow_foreign")["value"] == _item(b["market-flows"], "flow_foreign")["value"] \
         == b["home"]["investors"]["today"]["foreign"]
     assert home["us10y"]["value"] == _item(b["market-fxrates"], "us10y")["value"]
@@ -476,8 +504,8 @@ def test_same_indicator_same_value_across_bundles():
 def test_news_bundle_and_topic_links():
     """news.json = data.json.news 주제 그대로, 지표·자산군이 가리키는 주제는 그 안에 있어야 한다."""
     b = bundles()
-    topics = {k for k, v in DATA["news"].items() if isinstance(v, list)}
-    assert set(b["news"]["topics"]) == topics and b["news"]["asOf"] == DATA["news"].get("lastFetched")
+    topics = {k for k, v in _data()["news"].items() if isinstance(v, list)}
+    assert set(b["news"]["topics"]) == topics and b["news"]["asOf"] == _data()["news"].get("lastFetched")
     assert b["news"]["state"] in bb.STATES
     for rows in b["news"]["topics"].values():
         assert len(rows) <= bb.NEWS_MAX and all({"title", "source", "url", "at"} <= set(r) <= {"title", "source", "url", "at", "tags", "kw"} and r["title"] for r in rows)
@@ -501,7 +529,7 @@ def test_news_bundle_and_topic_links():
 
 def test_home_brief_and_mood():
     h = bundles()["home"]
-    ai = DATA.get("aiBriefing") or {}
+    ai = _data().get("aiBriefing") or {}
     assert h["brief"]["lines"] == (ai.get("lines") or [])[:3] and h["brief"]["source"] == ai.get("source")
     assert bb.kst_stamp("2026-10-07 17:13 KST") == "2026-10-07T17:13:00+09:00" and bb.kst_stamp("어제") is None
     assert [m["id"] for m in h["mood"]] == bb.MOOD and all(m["state"] in bb.STATES for m in h["mood"])
@@ -517,7 +545,7 @@ def test_toss_amount_view_and_stock_flow_cells():
     v = bundles()["market-domestic"]["views"]["tossAmount"]
     # liveUntil 은 한국 장중 · 오늘 목록일 때만 붙는다(list_asof) — CI 런 시각에 따라 갈렸다(2026-11-04)
     assert {"asOf", "state", "items"} <= set(v) <= {"asOf", "state", "items", "liveUntil"}
-    assert [r["code"] for r in v["items"]] == [r.get("code") for r in DATA["rankingsKr"].get("tossAmount") or []]
+    assert [r["code"] for r in v["items"]] == [r.get("code") for r in _data()["rankingsKr"].get("tossAmount") or []]
     f = bb.flow_last({"short": [{"date": "d1", "volume": 5.0}, {"date": "d2", "volume": 7.0}],
                       "program": [{"date": "d2", "arb": -3, "nonArb": 10}], "lending": []})
     assert f == {"shortVol": 7.0, "lending": None, "program": 7, "flowDates": {"shortVol": "d2", "lending": None, "program": "d2"}}
@@ -531,12 +559,12 @@ def test_toss_amount_view_and_stock_flow_cells():
     assert bb.flow_last(s, "2026-10-02") == {"shortVol": None, "lending": 3, "program": None, "flowDates": {
         "shortVol": "2026-05-12", "lending": "2026-10-06", "program": "2026-09-30"}}
     assert bb.flow_last(s)["shortVol"] == 148798.0                  # since 없이 부르면 거르지 않는다
-    few = {"lastUpdated": DATA["lastUpdated"], "history": {"indices": {"KOSPI": [{"date": "2026-10-12", "close": 1.0}]}},
+    few = {"lastUpdated": _data()["lastUpdated"], "history": {"indices": {"KOSPI": [{"date": "2026-10-12", "close": 1.0}]}},
            "stockFlows": {"items": {"360750": {"name": "TIGER 미국S&P500", "short": s["short"]}}}}
-    st = bb.build_all(few, {}, NOW)["market-flows"]["views"]["stocks"]["items"]["360750"]
+    st = bb.build_all(few, {}, _now())["market-flows"]["views"]["stocks"]["items"]["360750"]
     assert st["shortVol"] is None and st["flowDates"]["shortVol"] == "2026-05-12"   # 코스피 일봉 1개뿐 → 달력 7일
     items = bundles()["market-flows"]["views"]["stocks"]["items"]
-    cut = bb.Quotes(DATA, bb.bi.build(DATA, MER)[0], bb.Clock(NOW, DATA.get("marketCalendarKr"))).series("kospi")[-5][0]
+    cut = bb.Quotes(_data(), bb.bi.build(_data(), _mer())[0], bb.Clock(_now(), _data().get("marketCalendarKr"))).series("kospi")[-5][0]
     for code, s in items.items():
         for k in ("shortVol", "lending"):
             assert s[k] is None or (s["flowDates"][k] or "") >= cut, (code, k, s["flowDates"][k], cut)
@@ -625,8 +653,8 @@ def test_intraday_lists_carry_collection_time():
 
 def test_lens_counts_match_source():
     lens = bundles()["lens"]
-    assert len(lens["nodes"]) == len(MER["graph"]["nodes"]) and len(lens["edges"]) == len(MER["graph"]["edges"])
-    assert len(lens["chains"]) == len(MER["chains"]) and len(lens["triggers"]) == len(MER["indicators"])
+    assert len(lens["nodes"]) == len(_mer()["graph"]["nodes"]) and len(lens["edges"]) == len(_mer()["graph"]["edges"])
+    assert len(lens["chains"]) == len(_mer()["chains"]) and len(lens["triggers"]) == len(_mer()["indicators"])
     assert len(lens["posts"]) <= 3 and all(set(p) == {"logNo", "date", "title"} for p in lens["posts"])
 
 
@@ -668,18 +696,18 @@ def _official_exports(data, period_month, a):
 
 def test_yoy_guard_official_cross_check_passes_real_surge():
     """지수 대조(10%p)가 어긋나도(지수 +107.6% vs 통관 +93.9%) 공식 발표 전년비와 2%p 안이면 실제 값으로 본다."""
-    data = _settled_exports(json.loads(json.dumps(DATA)))
+    data = _settled_exports(json.loads(json.dumps(_data())))
     kr = data["economicIndicators"]["kr"]
     k = kr["exports_kr"]["period"]
     kr["exports_kr"]["history"][str(int(k[:4]) - 1) + k[4:]] = kr["exports_kr"]["history"][k] / 1.939
     m = k[:4] + k[5:7]
     kr["exports_idx_kr"] = {"value": 200.0, "period": m, "history": {m: 200.0, str(int(m[:4]) - 1) + m[4:]: 200.0 / 2.076}}
     _official_exports(data, k[:7], 93.7)
-    b = bb.build_all(data, MER, NOW)
+    b = bb.build_all(data, _mer(), _now())
     assert not any(i["path"] == "economicIndicators.kr.exports_kr" for i in b["_issues"]), b["_issues"]
     assert any("대조 통과: 공식 발표 전년비 93.7%" in c["note"] for c in b["_checks"])
     _official_exports(data, k[:7], 60.0)                      # 공식값이 많이 다르면 종전대로 suspect
-    b = bb.build_all(data, MER, NOW)
+    b = bb.build_all(data, _mer(), _now())
     assert any(i["path"] == "economicIndicators.kr.exports_kr" and "공식 발표 전년비 60.0%" in i["note"] for i in b["_issues"])
 
 
@@ -692,7 +720,7 @@ def test_meta_health_summary_counts_bundle_suspects():
     assert s == {"total": 4, "ok": 1, "stale": 1, "suspect": 2}
     assert dh["summary"]["suspect"] == 0                     # 원본은 건드리지 않는다
     data, b = _exports_case(20.0)                            # 대조 실패 = suspect issue
-    m = bb.meta(data, MER, {}, NOW, b)
+    m = bb.meta(data, _mer(), {}, _now(), b)
     n_issue = sum(1 for i in m["health"]["issues"] if i["state"] == "suspect")
     assert n_issue >= 1 and m["health"]["summary"]["suspect"] == n_issue
 
@@ -703,15 +731,15 @@ def test_market_flows_investor_daily_view():
     kp = v["markets"]["KOSPI"]
     assert v["unit"] == "억원" and 0 < len(kp) <= 260
     assert set(kp[-1]) == {"d", "retail", "foreign", "inst"}
-    inv = bb.investor_rows(DATA)[-1]
+    inv = bb.investor_rows(_data())[-1]
     assert (kp[-1]["d"], kp[-1]["foreign"]) == (inv["date"], inv["foreign"])
     assert v["state"] and v["asOf"]
-    has_kq = bool(((DATA.get("investorTrading") or {}).get("kosdaq") or {}).get("daily"))
+    has_kq = bool(((_data().get("investorTrading") or {}).get("kosdaq") or {}).get("daily"))
     assert ("KOSDAQ" in v["markets"]) == has_kq                # 코스닥 행이 있을 때만 키를 만든다(봇 data.json 상태와 무관하게)
 
 
 def test_investor_daily_includes_kosdaq_when_collected():
-    d = dict(DATA, investorTrading=dict(DATA["investorTrading"], kosdaq={"daily": [
+    d = dict(_data(), investorTrading=dict(_data()["investorTrading"], kosdaq={"daily": [
         {"date": "2026-12-02", "foreign": 1.0, "inst": -2.0, "retail": 3.0, "src": "naver"}]}))
-    v = bb.build_all(d, MER, NOW, bb.load("toss_snapshot.json", {}))["market-flows"]["views"]["investorDaily"]
+    v = bb.build_all(d, _mer(), _now(), bb.load("toss_snapshot.json", {}))["market-flows"]["views"]["investorDaily"]
     assert v["markets"]["KOSDAQ"] == [{"d": "2026-12-02", "retail": 3.0, "foreign": 1.0, "inst": -2.0}]
