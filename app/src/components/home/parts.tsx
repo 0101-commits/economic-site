@@ -6,6 +6,8 @@ import { ChevronRight, Info } from 'lucide-react'
 import type { HomeLens, MoodItem, Sched, StripItem, Trigger } from '../../lib/bundle'
 import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, shortDate, staleHours } from '../../lib/format'
 import { isStockId } from '../../lib/detail'
+import { readRow } from '../../lib/read'
+import { CalcTag } from '../market/read'
 import { hhmm, type FeedRow } from '../../lib/alerts/v2'
 import { AsOfBadge, initialOf, Pill } from '../ui'
 import { More, WatchStar } from '../panels'
@@ -36,6 +38,8 @@ export function EmptyNote({ title, children, action }: { title: string; children
  * 값 줄 목록 = 네이버 목록 셀(List cell, 관심 · 최근 본 · 순위): 줄 58. 순위(있을 때 16/700) + 첫 글자 원(32) + 이름 17/500,
  * 그 아래 둘째 줄 13 ink-3(종목 = 코드 + 기준 시각, 지표 = 기준 시각 — sub 로 바꿀 수 있다) | 값 17/700 · 등락률 13 | 별(있을 때).
  * 줄을 누르면 상세. 값을 못 찾은 id 는 이름 자리에 id 를 둔다(지운 종목 · 아직 못 받은 값).
+ * 거시 지표는 지표 카드와 같은 읽는 값(readRow — 「+0.4%」 · 「전월비 · 지난달 +0.6%」)을 쓴다. 원지수 · 원 등락률을 쓰면
+ * 같은 지표가 카드와 다른 숫자로 보인다(2026-12 감사: 관심 「337.2 −0.08%」 · 카드 「+0.4% 전월비」).
  */
 export function ValueRows({ ids, items, watched, onWatch, note, rank, sub }: {
   ids: string[]
@@ -52,7 +56,8 @@ export function ValueRows({ ids, items, watched, onWatch, note, rank, sub }: {
   return (
     <ul className="m-0 p-0 list-none">
       {ids.map((id, i) => {
-        const it = items.get(id)
+        const rr = readRow(items.get(id))
+        const it = rr ? rr.item : items.get(id)
         const name = it?.short || it?.label || id
         const v = it ? scaled(it.value, it.scale) : null, chg = it ? scaled(it.change, it.scale) : null
         const stale = staleHours(it) != null   // 멈춘 시세 — 값 회색 · 등락 색 끔(결정 1)
@@ -74,7 +79,12 @@ export function ValueRows({ ids, items, watched, onWatch, note, rank, sub }: {
                 <span className="flex flex-wrap items-center gap-x-1.5 text-13 leading-[18px] text-ink-3">{second}</span>
                 {nt && <span className="block mt-0.5 text-13 text-ink-3 line-clamp-1">{nt}</span>}
               </span>
-              {v != null && (
+              {rr ? (
+                <span className="shrink-0 text-right">
+                  <span className={`block num text-17 font-bold leading-[22px] ${stale ? 'text-ink-3' : 'text-ink-1'}`}>{rr.value}</span>
+                  <span className="flex items-center justify-end gap-1 num text-13 leading-[18px] text-ink-3">{rr.line}{rr.read.main.src === 'calc' && <CalcTag />}</span>
+                </span>
+              ) : v != null && (
                 <span className="shrink-0 text-right">
                   <span className={`block num text-17 font-bold leading-[22px] ${stale ? 'text-ink-3' : 'text-ink-1'}`}>{fmtNumber(v, it!.decimals)}</span>
                   <span className={`block num text-13 leading-[18px] ${DIR_TEXT[dir]}`}>{it!.changePct != null ? fmtPct(it!.changePct) : fmtChange(chg, null, it!.decimals)}</span>

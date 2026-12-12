@@ -1,7 +1,8 @@
 // 읽는 값 표기(lib/read.ts) — 부호 · 단위 · 범위 · 기준 기간 말 · 컨센서스 대비 말 · 칸 바꾸기.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { asRead, consText, fmtRead, kindTag, pendingRelease, refDate, refLabel, releasedLabel, type Read } from './read.ts'
+import { readFileSync } from 'node:fs'
+import { asRead, consText, fmtRead, kindTag, pendingRelease, readRow, refDate, refLabel, releasedLabel, type Read } from './read.ts'
 import type { StripItem } from './bundle.ts'
 
 const cell = (o: Partial<Read['main']>): Read['main'] => ({ b: 'mom', word: '전월 대비', short: '전월비', value: 0.4, unit: '%', dec: 1, sign: true, src: 'official', ...o })
@@ -74,4 +75,29 @@ test('kindTag: 자료 종류 꼬리표 — 영어 열쇠와 우리말 모두, �
   assert.equal(kindTag('1~10일 잠정'), '1~10일 잠정')
   assert.equal(kindTag('final'), null)
   assert.equal(kindTag(undefined), null)
+})
+
+test('readRow: 관심 목록 · 관심 표도 지표 카드와 같은 읽는 값(원지수 · 원 등락률이 아니라)', () => {
+  // 감사 2026-12: 관심 목록이 「미국 소비자물가지수 337.2 −0.08%」, 같은 지표 카드는 「+0.4% 전월비」였다
+  const it: StripItem = {
+    id: 'cpi_us', label: '소비자물가지수 (CPI)', short: '미국 소비자물가지수', decimals: 1, value: 337.476, change: -0.27, changePct: -0.08,
+    unit: '지수 (1982-84=100)', asOf: '2026-10', country: 'us',
+    read: { name: '소비자물가', ref: '2026-10', freq: 'M', kind: '속보', main: cell({}), subs: [], prev: 0.6, series: [['2026-10', 0.4]] },
+  }
+  const r = readRow(it)!
+  assert.equal(r.value, '+0.4%')
+  assert.equal(r.line, '속보 · 전월비 · 지난달 +0.6%')
+  assert.equal(r.item.label, '미국 소비자물가')
+  assert.equal(r.item.changePct, null)                     // 원지수 등락률은 쓰지 않는다
+  assert.equal(r.read, it.read)
+  assert.equal(readRow({ ...it, read: undefined }), null)  // 종목 · 읽는 값 없는 지표는 원값 그대로
+  assert.equal(readRow({ ...it, read: { ...it.read!, main: cell({ value: null }) } }), null)
+  assert.equal(readRow(undefined), null)
+})
+
+test('관심 값 줄 · 관심 표 · 지표 카드가 같은 도우미(readRow)를 쓴다', () => {
+  for (const f of ['../components/home/parts.tsx', '../components/watch/WatchTable.tsx', '../components/panels.tsx']) {
+    const src = readFileSync(new URL(f, import.meta.url), 'utf8')
+    assert.match(src, /readRow\(/, `${f} 가 readRow 를 쓰지 않는다`)
+  }
 })

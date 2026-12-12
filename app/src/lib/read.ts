@@ -102,6 +102,20 @@ export function asRead(it: StripItem): StripItem {
   }
 }
 
+/** 읽는 값 칸의 둘째 줄: 「속보 · 전월비 · 지난달 +0.6%」. */
+export const readLine = (r: Read): string =>
+  [kindTag(r.kind), r.main.short, r.prev != null ? `${prevWord(r.freq)} ${fmtRead(cellAt(r.main, r.prev))}` : ''].filter(Boolean).join(' · ')
+
+/**
+ * 한 칸(지표 카드 · 관심 값 줄 · 관심 표)의 읽는 값 보기 — 큰 숫자 글 · 둘째 줄 · asRead 한 칸. 읽는 값이 없으면 null(원값 그대로 쓴다).
+ * 세 곳이 이것 하나를 써야 같은 지표가 같은 숫자로 보인다 — 관심 목록만 원지수 · 원 등락률(「337.2 −0.08%」)을 보였다(2026-12 감사).
+ */
+export function readRow(it: StripItem | null | undefined): { item: StripItem; read: Read; value: string; line: string } | null {
+  const r = it?.read
+  if (!it || !r || r.main.value == null) return null
+  return { item: asRead(it), read: r, value: fmtRead(r.main), line: readLine(r) }
+}
+
 // ── 「속보」 칩 — 일정에는 실제 값이 있는데 지표 카드의 기준 기간이 아직 그 전일 때(원천 반영 전) ─────────────────────
 /** 같은 지표인지 가르는 묶음 이름 — 일정 이름(「CPI (전월비)」)과 읽는 이름(「소비자물가」)이 달라서 둘 다 같은 열쇠로 보낸다. */
 const TOPICS: [string, RegExp][] = [['cpi', /CPI|소비자물가/], ['ppi', /PPI|생산자물가/], ['gdp', /GDP/], ['jobs', /실업률/], ['trade', /수출/], ['retail', /소매판매/], ['ip', /산업생산|산업활동/]]
