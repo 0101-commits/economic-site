@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from check_releases import release_due      # 발표 시각 판정 한 곳(알림 · 수집기 백필과 같은 함수)
+from check_releases import act_ready, release_due   # 발표 시각 · 실제 값 판정 한 곳(알림 · 수집기 백필과 같은 함수)
 
 KST = timezone(timedelta(hours=9))
 DATA_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data.json")
@@ -630,7 +630,7 @@ def build_sources(d, snap, now=None):
     for e in [e for e in _calendar_window(d, now) if (e.get("stars") or 0) >= 2][:BRIEF_SCHED]:
         due = release_due(e, now)
         label = " · ".join(x for x in (e.get("name"), " ".join(x for x in (_md_dow(e.get("iso")), _event_hm(e)) if x),
-                                       "★" * int(e.get("stars") or 0), f"발표 {e['act']}" if due and e.get("act") else None) if x)
+                                       "★" * int(e.get("stars") or 0), f"발표 {e['act']}" if due and act_ready(e) else None) if x)
         src = {"kind": "일정", "label": label, "_iso": str(e.get("iso"))[:10]}
         if (e.get("stars") or 0) >= 3 and not due:
             src["_up"] = _up_label(e)

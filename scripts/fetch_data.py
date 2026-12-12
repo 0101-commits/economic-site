@@ -8996,6 +8996,10 @@ def build_data():
                         data.setdefault("diagnostics", {})["calendarBok"] = {"filled": _bk}
                 except Exception as e:
                     log(f"[BOK] 빠른 채움 오류: {e}")
+            try:                                     # 공식 값이 act 를 덮었으면 beat 도 그 값으로(앞 값으로 센 판정을 남기지 않는다)
+                recheck_calendar_beats(cal_data.get("events", []) or [])
+            except Exception as e:
+                log(f"[Calendar] beat 다시 세기 오류: {e}")
             data["economicCalendar"] = cal_data
             data["sources"]["economicCalendar"] = cal_data.get("source", "FRED")
             log(f"[Calendar] 수집 완료: {len(cal_data.get('events', []))}건 (백필 {cal_data.get('backfilled',0)})")
@@ -9914,9 +9918,9 @@ CALENDAR_INDICATOR_MAP = {
 }
 
 
-# 회의 '결정' 일정 — 값은 결정 당월 이후 관측이 있어야 채운다(backfill_calendar_actuals).
-CAL_DECISION_NAMES = {"미국 FOMC 회의", "한국은행 금통위 (통화정책방향)", "ECB 통화정책 결정",
-                      "일본은행(BOJ) 금융정책결정회합"}
+# 회의 '결정' 일정 — 값은 공식 원천(나스닥 발표값 · 한국은행 일별 표, actSrc)만 채운다. 지표 이력으로는 채우지 않는다
+# (backfill_calendar_actuals — 결정 전 금리가 실제 값이 된다, 2026-12-10 FOMC). 이름 목록은 check_releases 한 곳.
+from check_releases import DECISION_NAMES as CAL_DECISION_NAMES  # noqa: E402
 
 
 def _fmt_indicator(val, fmt):
@@ -10025,6 +10029,22 @@ def _cal_beat(name, act, fore, tol=0.05):
     return 1 if ((act < fore) if any(x in name for x in _CAL_LOWER_BETTER) else (act > fore)) else -1
 
 
+def recheck_calendar_beats(events):
+    """공식 원천(actSrc)이 채운 act 로 beat 를 다시 센다. 반환 = 바꾼 행 수.
+    왜: 나스닥이 act 를 덮어도 앞 값(이력)으로 센 beat 가 그대로 남았다 — 2026-12-10 FOMC act 4.25% = 예상 4.25% 인데 beat −1.
+    beat 는 실제 · 예상 둘 다 있을 때만, 증감 K 표기는 천 명 단위라 허용차 5(백필과 같은 규칙)."""
+    n = 0
+    for ev in events or []:
+        if not ev.get("actSrc"):
+            continue
+        act = str(ev.get("act") or "")
+        b = _cal_beat(ev.get("name", ""), _cal_num(act), _cal_num(ev.get("fore")), 5 if "K" in act else 0.05)
+        if ev.get("beat") != b:
+            ev["beat"] = b
+            n += 1
+    return n
+
+
 def backfill_calendar_actuals(events, data, prev_events=None):
     """서버측 캘린더 백필 — 과거 발표 이벤트의 prev/fore/act 자동 채움.
 
@@ -10063,6 +10083,8 @@ def backfill_calendar_actuals(events, data, prev_events=None):
                 continue
             if iso < fill_from and (iso, ev.get("name")) in carry:
                 old = carry[(iso, ev.get("name"))]
+                if ev.get("name") in CAL_DECISION_NAMES and not old.get("actSrc"):
+                    continue          # 결정 값은 공식 원천이 채운 것만 잇는다(옛 런이 이력으로 채운 결정 전 금리를 되살리지 않는다)
                 # fore · beat 는 잇지 않는다 — 예전 런이 직전 값을 예측으로 복사해 둔 것이라(아래 주석) 진짜 예측이 아니다.
                 # 원천이 이번에 준 진짜 fore 가 있으면 이은 실적으로 beat 를 다시 센다(증감 K 표기는 천 명 단위라 허용차 5).
                 ev.update({k: old.get(k) for k in ("act", "prev")})
@@ -10078,6 +10100,11 @@ def backfill_calendar_actuals(events, data, prev_events=None):
             if not release_due(ev, now):
                 continue
             name = ev.get("name", "")
+            if name in CAL_DECISION_NAMES:
+                # 정책금리 결정은 지표 이력으로 채우지 않는다 — 결정 당일의 일별 · 월간 관측은 결정 전 금리다(2026-12-10 04:06
+                # FOMC 행 act 4.00% = 결정 전 DFEDTARU → 「예상 밑돎」 경보, 실제 4.25% = 예상). ECB 예금금리는 결정 다음 주에야
+                # 바뀌고 BOJ 칸은 콜금리 월평균이다. 공식 원천(apply_consensus · fill_bok_rate_act)이 채울 때까지 비워 둔다.
+                continue
             mp = CALENDAR_INDICATOR_MAP.get(name)
             if not mp:
                 continue
@@ -10102,15 +10129,13 @@ def backfill_calendar_actuals(events, data, prev_events=None):
                 continue
             # 원천이 아직 안 따라온 회차에 지난달 값이 실적으로 찍히지 않게(A19 가 이름을 이 표 밖에 둔 이유):
             #  · refPeriod(「9월분」)가 적힌 통계는 그 달 관측만 act 가 된다.
-            #  · 정책금리 결정은 결정 당월(이후) 관측이 있어야 act 가 된다.
+            #  · 정책금리 결정은 위에서 이미 걸렀다(이력으로 채우지 않는다).
             ym = lambda k: k.replace("-", "")[:6]
             if ev.get("refPeriod"):
                 hit = [k for k in keys_sorted if ym(k) == ev["refPeriod"].replace("-", "")]
                 if not hit:
                     continue
                 recent_keys = keys_sorted[:keys_sorted.index(hit[-1]) + 1]
-            elif name in CAL_DECISION_NAMES and ym(recent_keys[-1]) < ym(iso):
-                continue
             elif len(recent_keys) >= 2 and None not in (mk := [_cal_month_no(k) for k in (recent_keys[-2], recent_keys[-1], iso)]) \
                     and mk[1] - mk[0] == 1 and mk[1] < mk[2] - 1:
                 # 월간 계열은 발표 달의 전달(또는 그 달) 관측이 그 회차 실적이다. 그보다 오래된 관측만 있으면 원천(FRED)이
@@ -10366,8 +10391,9 @@ def fetch_economic_calendar():
 # 보존(preserved) 표식이 남은 원천만 다시 묻는다(거시 lane 과 같은 규칙).
 # 백필 표(CALENDAR_INDICATOR_MAP)는 '발표일 이하 최신 관측'을 실적으로 쓰는데, 원천이 아직 안 따라온 회차에 지난달
 # 값이 실적으로 찍힌다 — 그래서 처음엔 이 이름들을 표 밖에 뒀다. 2026-10-05 부터는 짝이 있는 이름(소비자물가동향·
-# 금통위·ECB·BOJ)을 표에 올리되 backfill_calendar_actuals 가 refPeriod(그 달 관측만)·CAL_DECISION_NAMES(결정 당월
-# 관측 이후만)로 그 문제를 막는다. 산업활동동향·고용동향은 짝이 되는 잎이 없어 계속 표 밖이다.
+# 금통위·ECB·BOJ)을 표에 올리되 backfill_calendar_actuals 가 refPeriod(그 달 관측만)로 그 문제를 막고, CAL_DECISION_NAMES
+# (결정 일정)는 이력으로 아예 채우지 않는다 — 공식 원천(나스닥 · 한국은행 일별)만(2026-12-12, 결정 당월 비교로는 결정 전
+# 금리가 통과했다). 산업활동동향·고용동향은 짝이 되는 잎이 없어 계속 표 밖이다.
 # 시각: ECB 결정은 14:15 CET/CEST 고정 공표. BOJ 는 고정 공표 시각이 없어 timeApprox=True
 # (BOJ = 통상 정오 전후). 금통위 = 결정문 10:00 KST 고정(아래 _parse_bok_mpc).
 # 뒤로 62일 = 월말에도 지난달 1일까지(31일 + 30일) — 달력 보기가 지난달을 넘겨 볼 때 초순이 비지 않게(2026-10-09, 종전 14).

@@ -140,6 +140,41 @@ def test_e2_release_time_guard(tmp_path):
     assert h.fields["level"] == "alarm" and h.fields["next_event"] == "10/2 08:00 한국 소비자물가동향"
 
 
+def test_e2_e3_wait_for_official_decision_value(tmp_path):
+    """금리 결정 일정은 공식 원천(actSrc)이 채운 값이 올 때까지 E2 · E3 를 보류한다 — 12/10 04:06 FOMC 행에 결정 전
+    4.00% 가 실제로 들어가 「미국 FOMC 회의 4.00% · 예상 밑돎」 경보가 나갔다(실제 4.25% = 예상). 공식 값이 오는 런에 판정한다."""
+    def fomc(act, src=None):
+        def edit(data, _mer):
+            ev = {"dt": "12.10 04:00", "cc": "US", "name": "미국 FOMC 회의", "stars": 3, "prev": "4.00%", "fore": "4.25%",
+                  "act": act, "iso": "2026-12-10"}
+            if src:
+                ev["actSrc"] = src
+            data["economicCalendar"]["events"].append(ev)
+            data["economicCalendar"]["consensusHistory"] = {"stats": {"미국 FOMC 회의": {"n": 8, "meanAbs": 0.0, "unit": "%"}}}
+        return edit
+    at = "2026-12-10T04:06:00+09:00"
+    names = lambda hits: [h.fields["event_name"] for h in hits]   # noqa: E731
+    assert names(_run("E2", _ctx(tmp_path, at, edit=fomc("4.00%")))) == []          # 이력이 채운 결정 전 금리 — 판정 안 함
+    assert names(_run("E3", _ctx(tmp_path, at, edit=fomc("4.00%")))) == []
+    hits = _run("E2", _ctx(tmp_path, "2026-12-10T07:11:00+09:00", edit=fomc("4.25%", "나스닥 경제 일정")))
+    assert names(hits) == ["미국 FOMC 회의"] and hits[0].fields["vs_fore"] == "예상대로"
+    assert _run("E3", _ctx(tmp_path, "2026-12-10T07:11:00+09:00", edit=fomc("4.25%", "나스닥 경제 일정"))) == []
+
+
+def test_board_releases_skip_unofficial_decision_value(tmp_path):
+    """아침 브리핑 「밤사이 발표」 줄도 결정 일정은 공식 값만."""
+    from alerts_v2 import board
+
+    def edit(data, _mer):
+        data["economicCalendar"]["events"] += [
+            {"dt": "12.10 04:00", "name": "미국 FOMC 회의", "stars": 3, "fore": "4.25%", "act": "4.00%", "iso": "2026-12-10"},
+            {"dt": "12.09 22:30", "name": "미국 PPI", "stars": 2, "fore": "+0.1%", "act": "+0.3%", "iso": "2026-12-09"}]
+    ctx = _ctx(tmp_path, "2026-12-10T07:30:00+09:00", edit=edit)
+    assert [r["name"] for r in board.releases(ctx)] == ["미국 PPI"]
+    ctx.calendar[-2]["actSrc"] = "나스닥 경제 일정"
+    assert [r["name"] for r in board.releases(ctx)] == ["미국 PPI", "미국 FOMC 회의"]
+
+
 def test_e2_three_cells_and_revised_prev(tmp_path):
     """본문 = 「실제 · 예상 · 이전」 세 칸(2026-11-20). 예상이 없으면 두 칸, 이전이 지난 발표 실제와 다르면 「(수정)」(D12)."""
     ev = schema.by_id(schema.load_events())["E2"]

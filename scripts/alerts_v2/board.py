@@ -20,6 +20,7 @@ from . import cards, compose
 from .context import KST
 
 import send_kakao_digest as k                      # noqa: E402  (briefing 이 scripts/ 를 sys.path 에 올린 뒤 불린다)
+from check_releases import act_ready               # noqa: E402  결정 일정은 공식 원천이 채운 값만 「발표됨」
 
 BOARD_SLOTS = ("morning", "noon", "close")
 SLOT_KO = {"morning": "아침", "noon": "점심", "close": "마감"}
@@ -123,7 +124,7 @@ def releases(ctx, hours: int = 14) -> list[dict]:
     now = ctx.now.astimezone(KST)
     out = []
     for e in ctx.calendar:
-        if int(e.get("stars") or 0) < 2 or not e.get("act"):
+        if int(e.get("stars") or 0) < 2 or not act_ready(e):     # 결정 일정은 공식 값만(check_releases.act_ready)
             continue
         m = re.match(r"(\d{2})\.(\d{2}) (\d{2}):(\d{2})", str(e.get("dt") or ""))
         if not m:

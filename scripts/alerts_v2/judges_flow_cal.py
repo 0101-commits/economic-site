@@ -19,6 +19,7 @@ try:                                             # 과제 A3 의 발표 시각 �
     from check_releases import release_due as _release_due_a3
 except ImportError:
     _release_due_a3 = None
+from check_releases import act_ready             # 결정 일정은 공식 원천(actSrc)이 채운 값만 판정한다(2026-12-10 FOMC)
 
 WHO = {"foreign": "외국인", "inst": "기관", "retail": "개인"}
 FINAL_HOUR = 18          # KRX 확정 — 이 시각(KST) 전의 오늘 행은 장중 잠정치(check_alerts.KRX_FINAL_HOUR 와 같은 규칙)
@@ -414,13 +415,15 @@ def event_eve(ctx: Context, ev: dict) -> list[Hit]:
 
 
 def _released_today(ctx: Context, ev: dict) -> list[tuple[dict, int]]:
-    """오늘(KST) 일정 중 실제치가 있고 발표 시각이 지난 ★ min_stars 이상."""
+    """오늘(KST) 일정 중 실제치가 있고 발표 시각이 지난 ★ min_stars 이상.
+    금리 결정 일정은 공식 원천(actSrc)이 채운 값이 올 때까지 판정을 미룬다(act_ready) — 결정 전 금리가 실제 칸에 들어간
+    런이 「예상 밑돎」 경보를 냈다(2026-12-10 04:06 FOMC). 공식 값이 들어오는 첫 런에 판정한다."""
     p = ev.get("params") or {}
     today = _today(ctx)
     out = []
     for e in ctx.calendar:
         stars = int(e.get("stars") or 0)
-        if (_d(e.get("iso")) == today and str(e.get("act") or "").strip() and stars >= int(p.get("min_stars", 2))
+        if (_d(e.get("iso")) == today and act_ready(e) and stars >= int(p.get("min_stars", 2))
                 and _due(e, ctx.now, int(p.get("approx_delay_min", 30)))):
             out.append((e, stars))
     return out
