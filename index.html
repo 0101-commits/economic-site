@@ -1494,8 +1494,13 @@
 
   /* 시장 상태 배지 — 장중이면 초록 점, 장마감·휴장이면 회색. 색은 상태를 말하고
      등락 색(적/청)과 섞이지 않는다. 글자는 항상 텍스트 토큰을 쓴다. */
-  /* 새 화면 링크(머리줄) — 390 에서는 머리줄이 꽉 차 숨긴다(가로 넘침 M7). 모바일은 설정 화면의 「이전 화면으로」가 반대 길이다 */
-  @media (max-width: 480px) { .econ-newui { display: none; } }
+  /* 새 화면 링크(머리줄) — 390 에서는 머리줄이 꽉 차 숨긴다(가로 넘침 M7). 그 폭에서는 더보기 서랍의 「새 화면」 항목이 같은 길이다 */
+  .econ-sidenav .econ-newui-drawer { display: none; }
+  @media (max-width: 480px) { .econ-newui { display: none; } .econ-sidenav .econ-newui-drawer { display: flex; } }
+  /* 옛 주소(github.io) 안내 띠 — econMovedInfo(js/app1.js)가 그 주소일 때만 편다. 고정 배너가 아니라 본문 첫 줄이라 머리줄 높이 계산과 무관하다 */
+  .econ-moved { margin: 0 0 var(--gap-w, 16px); }
+  .econ-moved[hidden] { display: none; }   /* recipe 의 display:flex 가 [hidden] 을 이긴다 */
+  .econ-moved a { color: inherit; font-weight: var(--font-weight-bold); }
   .econ-mkt { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
               font-size: var(--font-size-xs); color: var(--c-txt-dim);
               border: 1px solid var(--c-border); border-radius: var(--r-xs);
@@ -2686,6 +2691,13 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           <span class="seed-side-navigation-menu-item__label">투자 현황</span>
         </a>
       </div>
+      <!-- 새 화면 — 머리줄 「새 화면」 링크가 숨는 ≤480 에서만 보인다(.econ-newui-drawer). 바닥 줄이 아니라 목록 끝이라 서랍 높이를 먹지 않는다 -->
+      <div class="seed-side-navigation__group econ-newui-drawer">
+        <a class="seed-side-navigation-menu-item__root" href="./" title="새 화면(사이트 첫 주소)으로">
+          <span class="seed-side-navigation-menu-item__prefixIcon mat" aria-hidden="true">swap_horiz</span>
+          <span class="seed-side-navigation-menu-item__label">새 화면</span>
+        </a>
+      </div>
     </div>
     <!-- 푸터 — 설정·테마·지연 배지·새로고침 (접힘에서도 아이콘으로 남는다) -->
     <div class="seed-side-navigation__footer econ-sidenav__footer">
@@ -2833,6 +2845,10 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
 
   <!-- 메인 콘텐츠 -->
   <main id="mainContent" tabindex="-1" style="flex:1;overflow-x:auto;min-width:0;">
+    <!-- 옛 주소 안내 — 0101-commits.github.io 로 들어왔을 때만 econMovedBand() 가 편다(새 화면 MovedBanner 와 같은 규칙) -->
+    <div id="econMovedBand" class="econ-moved seed-page-banner__root seed-page-banner__root--tone_informative-variant_weak" role="status" hidden>
+      <div class="seed-page-banner__content"><span class="seed-page-banner__description">주소가 ecom-terminal.pages.dev로 바뀌었습니다. 이 기기에만 있던 기록은 설정의 백업으로 옮겨 갑니다. <a id="econMovedLink" href="https://ecom-terminal.pages.dev/">새 주소로</a></span></div>
+    </div>
 
     <!-- ====== 페이지 1: 대시보드 홈 ====== -->
     <div class="page active" id="page-dashboard">

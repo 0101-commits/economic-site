@@ -130,3 +130,45 @@ def test_settings_points_to_new_alert_settings():
     block = html[s:s + 40000]
     assert './#/alerts?v=cond' in block, "설정 화면에 새 화면 알림 설정 링크가 없음"
     assert "브리핑만" in block
+
+
+# ── #34 옛 주소 안내 띠 · 390 서랍 「새 화면」 ───────────────────────────────
+def test_moved_info_matches_new_app_rule():
+    src = _app(1)
+    m_host = re.search(r"var ECON_OLD_HOST = '([^']+)'", src)
+    m_new = re.search(r"var ECON_NEW_ORIGIN = '([^']+)'", src)
+    assert m_host and m_new
+    moved_ts = _read(os.path.join(ROOT, "app", "src", "lib", "moved.ts"))
+    assert f"OLD_HOST = '{m_host.group(1)}'" in moved_ts           # 새 화면 띠와 같은 옛 주소
+    assert f"NEW_URL = '{m_new.group(1)}/'" in moved_ts            # 같은 새 주소
+    code = r"""
+const vm = require('vm');
+const ctx = { String };
+vm.createContext(ctx);
+vm.runInContext(process.env.SRC, ctx);
+const f = (...a) => vm.runInContext('econMovedInfo(' + a.map(x => JSON.stringify(x)).join(',') + ')', ctx);
+process.stdout.write(JSON.stringify({
+  legacy: f('0101-commits.github.io', '/economic-site/legacy.html', '?p=macro&t=kr', ''),
+  root: f('0101-commits.github.io', '/economic-site/', '?p=calendar', '#x'),
+  bare: f('0101-commits.github.io', '/economic-site', '', ''),
+  newHost: f('ecom-terminal.pages.dev', '/legacy.html', '?p=macro', ''),
+  local: f('127.0.0.1', '/', '?p=macro', ''),
+}));
+"""
+    body = "\n".join(re.findall(r"(?m)^var ECON_(?:OLD_HOST|NEW_ORIGIN) = .*$", src)) + "\n" + _func(src, "econMovedInfo")
+    r = _node(code, env={"SRC": body})
+    assert r["legacy"] == {"show": True, "newUrl": "https://ecom-terminal.pages.dev/legacy.html?p=macro&t=kr"}
+    assert r["root"] == {"show": True, "newUrl": "https://ecom-terminal.pages.dev/?p=calendar#x"}
+    assert r["bare"] == {"show": True, "newUrl": "https://ecom-terminal.pages.dev/"}
+    assert r["newHost"]["show"] is False and r["local"]["show"] is False
+
+
+def test_moved_band_and_drawer_item_in_markup():
+    html = _read(INDEX)
+    assert 'id="econMovedBand"' in html and re.search(r'id="econMovedBand"[^>]*\bhidden\b', html)
+    assert ".econ-moved[hidden] { display: none; }" in html          # recipe 의 display:flex 가 hidden 을 이기지 않게
+    s = html.index('id="sidebarContent"')
+    nav = html[s:html.index("</nav>", s)]
+    assert 'econ-newui-drawer' in nav and 'href="./"' in nav
+    # 머리줄 링크가 숨는 폭(≤480)과 서랍 항목이 보이는 폭이 같은 규칙 안에 있다
+    assert re.search(r"@media \(max-width: 480px\) \{ \.econ-newui \{ display: none; \} \.econ-sidenav \.econ-newui-drawer \{ display: flex; \} \}", html)

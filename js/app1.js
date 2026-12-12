@@ -46,6 +46,30 @@ function econChgCell(rec, key) {
   return tag ? `— · ${tag}` : '—';
 }
 
+// 옛 주소 안내 — 새 화면 app/src/lib/moved.ts 와 같은 규칙(그 주소일 때만, 지금 화면을 새 주소에서 그대로 연다).
+// 새 주소(Cloudflare Pages)는 원본 경로를 1:1 로 넘겨 주므로 /economic-site 만 떼면 같은 화면이다(legacy.html?p=…).
+var ECON_OLD_HOST = '0101-commits.github.io';
+var ECON_NEW_ORIGIN = 'https://ecom-terminal.pages.dev';
+function econMovedInfo(hostname, pathname, search, hash) {
+  if (hostname !== ECON_OLD_HOST) return { show: false, newUrl: '' };
+  const path = String(pathname || '/').replace(/^\/economic-site(?=\/|$)/, '') || '/';
+  return { show: true, newUrl: ECON_NEW_ORIGIN + path + (search || '') + (hash || '') };
+}
+function econMovedBand() {
+  const band = document.getElementById('econMovedBand');
+  if (!band) return;
+  const m = econMovedInfo(location.hostname, location.pathname, location.search, location.hash);
+  if (!m.show) return;
+  const a = document.getElementById('econMovedLink');
+  if (a) {
+    a.href = m.newUrl;
+    // 화면을 옮기면 주소(?p=…)가 바뀐다 — 누르는 순간의 화면으로 보낸다
+    a.addEventListener('click', () => { a.href = econMovedInfo(location.hostname, location.pathname, location.search, location.hash).newUrl; });
+  }
+  band.hidden = false;
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', econMovedBand); else econMovedBand();
+
 // ============================
 // 시계 업데이트
 // ============================
