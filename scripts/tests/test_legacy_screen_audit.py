@@ -218,3 +218,44 @@ def test_trade_value_labels_use_theme_text_and_token_size():
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b", plug), "값 레이블에 색 글자(hex)가 남아 있다"
     assert not re.search(r"\b600\b", plug), "SEED 에 없는 굵기 600"
     assert not re.search(r"\d+px\s", plug.replace("${econTokFontPx", "")), "글자 크기를 직접 적었다"
+
+
+# ── #36 거시 「전체 지표」 묶음 — 나라 수는 고유 나라로, 같은 나라가 두 번이면 칸에 지표 이름 ─────
+def test_macro_group_counts_unique_countries_and_names_repeated_cells():
+    src = _app(1)
+    body = _func(src, "_macroGroupMeta") + "\n" + _func(src, "_macroCellName")
+    code = r"""
+const vm = require('vm');
+const rows = [
+  {id:'exports_kr', label:'수출', data:'economicIndicators.kr.exports_kr'},
+  {id:'exports_idx_kr', label:'수출금액지수', data:'economicIndicators.kr.exports_idx_kr'},
+  {id:'us10y', label:'미국 국채 10Y', data:'yieldCurve.us:10Y', alsoData:['economicIndicators.us.us10y']},
+  {id:'us2y', label:'미국 국채 2Y', data:'yieldCurve.us:2Y', alsoData:['economicIndicators.us.us2y']},
+];
+const ECON_IND = { rows, label: (id, fb) => (rows.find(r => r.id === id) || {}).label || fb };
+const ctx = { window: { ECON_IND }, Set, String };
+vm.createContext(ctx);
+vm.runInContext(process.env.SRC, ctx);
+const KR = '\u{1F1F0}\u{1F1F7}', US = '\u{1F1FA}\u{1F1F8}', JP = '\u{1F1EF}\u{1F1F5}';
+ctx.exp = [{cc:KR, name:'수출', dataPath:'economicIndicators.kr.exports_kr'}, {cc:KR, name:'수출금액지수', dataPath:'economicIndicators.kr.exports_idx_kr'}];
+ctx.bond = [{cc:US, name:'10년 국채', dataPath:'economicIndicators.us.us10y'}, {cc:US, name:'2년 국채', dataPath:'economicIndicators.us.us2y'}, {cc:JP, name:'국채 10년 (월평균)', dataPath:'economicIndicators.jp.bond10y_jp'}];
+ctx.gdp = [{cc:KR, name:'GDP 성장률'}, {cc:US, name:'GDP 성장률'}];
+const run = s => vm.runInContext(s, ctx);
+process.stdout.write(JSON.stringify({
+  exp: run('_macroGroupMeta(exp)'), bond: run('_macroGroupMeta(bond)'), gdp: run('_macroGroupMeta(gdp)'),
+  names: run('bond.map(_macroCellName).concat(exp.map(_macroCellName))'),
+}));
+"""
+    got = _node(code, env={"SRC": body})
+    assert got["exp"]["countries"] == 1 and got["exp"]["named"] is True, got
+    assert got["bond"]["countries"] == 2 and got["bond"]["named"] is True, got
+    assert got["gdp"] == {"countries": 2, "named": False, "tail": "2개국"}, got
+    assert "2개국" not in got["exp"]["tail"] and "1개국" in got["exp"]["tail"], got
+    # 레지스트리 이름에서 앞의 나라 이름만 뺀다 — 레지스트리에 없으면 지표 원래 이름
+    assert got["names"] == ["국채 10Y", "국채 2Y", "국채 10년 (월평균)", "수출", "수출금액지수"], got
+
+
+def test_macro_group_header_uses_unique_count():
+    body = _func(_app(1), "buildMacroIndicatorTable")
+    assert "${items.length}개국" not in body, "같은 나라 두 지표를 2개국으로 센다"
+    assert "_macroGroupMeta(items)" in body and "_macroCellName(r)" in body

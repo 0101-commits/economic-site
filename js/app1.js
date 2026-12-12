@@ -7563,6 +7563,23 @@ function _macroGroupKey(r) {
   return r.name;
 }
 
+// 한 묶음(같은 지표 · 여러 나라)의 머리 꼬리와 칸 이름. 묶음 키가 지표 종류라 한 나라가 두 번 설 수 있다
+// (한국 수출 금액 · 수출금액지수, 미국 국채 10Y · 2Y). 그런 묶음을 「2개국」이라 세고 칸에 국기만 적으면
+// 같은 국기 두 칸이 무엇인지 읽을 수 없었다(2026-12 검수 #36) — 나라는 고유하게 세고, 겹치는 묶음은 칸마다 지표 이름을 단다.
+function _macroGroupMeta(items) {
+  const n = new Set(items.map(r => r.cc)).size;
+  const named = n < items.length;
+  return { countries: n, named, tail: named ? `${n}개국 · 지표 ${items.length}개` : `${n}개국` };
+}
+// 칸 이름 = 지표 레지스트리 이름(ECON_IND.label)에서 앞의 나라 이름만 뺀 것 — 국기가 이미 나라를 말한다.
+function _macroCellName(r) {
+  const E = window.ECON_IND;
+  const row = (E && Array.isArray(E.rows) && r.dataPath)
+    ? E.rows.find(x => x.data === r.dataPath || (x.alsoData || []).indexOf(r.dataPath) >= 0) : null;
+  const label = row ? E.label(row.id, r.name) : r.name;
+  return String(label || '').replace(/^(한국|미국|유로존|중국|일본|독일|영국)\s+/, '');
+}
+
 // 거시 분류 중 원본이 다른 화면에 있는 것들(IA v3 P2 단일 원천 지도).
 // 나머지 분류(경기·물가·고용·무역·통화·소비)는 거시 화면 자신이 원본이라 링크가 없다.
 var MACRO_CAT_CANONICAL = { '금리': 'market#bond', '외환': 'market#fx',
@@ -7633,6 +7650,7 @@ function buildMacroIndicatorTable() {
     const topicHtml = Object.entries(topicGroups).map(([topic, items]) => {
       // 같은 토픽에 2+ 국가 → 토픽 헤더 + 국가별 미니 카드
       if(items.length >= 2) {
+        const gm = _macroGroupMeta(items);
         const cards = items.map(r => {
           let valStr = '—', periodStr = '—', valColor = 'var(--c-txt-muted,#8b90a8)';
           let unitStr = r.unit, staleMark = '';
@@ -7650,12 +7668,12 @@ function buildMacroIndicatorTable() {
           }
           const indIdx = macroIndicators.indexOf(r);
           return `<button type="button" class="clickable-card btn-plain econ-inner" onclick="showMacroHistoryChartByIdx(${indIdx})" style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;" title="${r.name} · ${r.src} · ${unitStr||''}${periodStr!=='—'?' · '+periodStr:''}">
-            <span style="display:block;font-size:var(--font-size-sm);color:var(--c-txt);">${r.cc}</span>
+            <span style="display:block;font-size:var(--font-size-sm);color:var(--c-txt);">${r.cc}${gm.named ? ' ' + escapeHtml(_macroCellName(r)) : ''}</span>
             <span style="display:block;font-size:var(--font-size-base);font-weight:var(--font-weight-bold);font-family:var(--font-num);color:${valColor};">${staleMark}${valStr}</span>
           </button>`;
         }).join('');
         return `<div>
-          <div style="font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);color:var(--c-txt);margin-bottom:6px;">${topic} <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">· ${items.length}개국</span></div>
+          <div style="font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);color:var(--c-txt);margin-bottom:6px;">${topic} <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">· ${gm.tail}</span></div>
           <div class="g-2" style="gap:4px;">${cards}</div>
         </div>`;
       }

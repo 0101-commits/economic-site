@@ -9,6 +9,7 @@
 // L2 옛 알림 칸 — 걷어냈고 새 화면 알림 설정을 가리킨다 · 남은 onclick 은 전부 있는 함수를 부른다(#33 · #38)
 // L3 옛 주소(0101-commits.github.io)로 들어오면 새 주소 안내 띠(지금 화면 그대로) · 390 서랍에 「새 화면」(#34)
 // L4 거시 나라별 차트 — 값이 없는 차트는 빈 축 대신 「자료 없음 — 이유」 한 줄(#35) · 수출 값 레이블은 테마 글자색 · 토큰 크기(#37)
+// L5 거시 「전체 지표」 묶음 — 머리의 「N개국」 = 고유 국기 수, 같은 국기가 두 칸이면 칸마다 지표 이름(#36)
 import { chromium } from 'playwright';
 
 const arg = (k, d) => { const hit = process.argv.find(a => a.startsWith(`--${k}=`)); return hit ? hit.slice(k.length + 3) : d; };
@@ -217,6 +218,44 @@ if (want('L4')) {
     await ctx.close();
   }
   report('L4', '거시 빈 차트 「자료 없음 — 이유」 · 수출 값 레이블 토큰색 (#35 · #37)', [...new Set(bad)]);
+}
+
+// ── L5 #36 ───────────────────────────────────────────────────────────────
+if (want('L5')) {
+  const bad = [];
+  for (const w of [1440, 390]) {
+    const { ctx, page, errs } = await open('p=macro', { w });
+    await page.evaluate(() => { econFoldToggle('macroFolds', 'all', true); setMacroCatFilter('all'); macroShowAllCards(); });
+    await page.waitForTimeout(1200);
+    const groups = await page.evaluate(() => {
+      const flag = t => (String(t).match(/^\p{RI}{2}/u) || [''])[0];
+      return [...document.querySelectorAll('#macroIndCardsRoot .g-2')].map(g => {
+        const cells = [...g.children].filter(c => c.matches('button.econ-inner'));
+        if (cells.length < 2) return null;
+        const head = g.previousElementSibling ? g.previousElementSibling.textContent.replace(/\s+/g, ' ').trim() : '';
+        const names = cells.map(c => (c.querySelector('span') || c).textContent.trim());
+        return { head, names, flags: names.map(flag) };
+      }).filter(Boolean);
+    });
+    if (!groups.length) bad.push(`${w} 묶음을 못 찾음(접힘이 안 열렸나)`);
+    let repeated = 0;
+    for (const g of groups) {
+      const uniq = new Set(g.flags).size;
+      const m = g.head.match(/· (\d+)개국/);
+      if (!m) { bad.push(`${w} 묶음 머리에 나라 수 없음: ${g.head}`); continue; }
+      if (+m[1] !== uniq) bad.push(`${w} 「${g.head}」 — 국기는 ${uniq}종인데 ${m[1]}개국으로 셈`);
+      if (uniq < g.flags.length) {
+        repeated++;
+        if (!g.head.includes(`지표 ${g.names.length}개`)) bad.push(`${w} 「${g.head}」 — 지표 수가 머리에 없음`);
+        if (g.names.some((n, i) => n === g.flags[i])) bad.push(`${w} 「${g.head}」 — 같은 국기 칸에 지표 이름이 없음: ${g.names.join(' / ')}`);
+        if (new Set(g.names).size < g.names.length) bad.push(`${w} 「${g.head}」 — 칸 이름이 겹침: ${g.names.join(' / ')}`);
+      } else if (g.names.some((n, i) => n !== g.flags[i])) bad.push(`${w} 「${g.head}」 — 나라가 다 다른 묶음은 국기만: ${g.names.join(' / ')}`);
+    }
+    if (!repeated) bad.push(`${w} 같은 나라가 두 번 서는 묶음이 없다 — 시험 자료가 바뀌었으면 이 기준을 고칠 것`);
+    if (errs.length) bad.push(`${w} 콘솔 오류 ${errs[0]}`);
+    await ctx.close();
+  }
+  report('L5', '거시 묶음 나라 수 = 고유 국기 · 겹치는 칸 지표 이름 (#36)', [...new Set(bad)]);
 }
 
 await browser.close();
