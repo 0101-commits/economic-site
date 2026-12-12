@@ -1,0 +1,108 @@
+# -*- coding: utf-8 -*-
+"""옛 화면(index.html · js/app*.js) 검수 묶음 6 — 다시 생기지 않게 막는 시험(2026-12-12).
+
+브라우저 없이 돈다: 진짜 js 파일에서 함수 본문을 잘라 node vm 에 올리거나, 소스 글자를 본다.
+화면 전체를 띄워 재는 쪽은 tests/ui/legacy.mjs(UI 게이트)다.
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+
+import pytest
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+JS = os.path.join(ROOT, "js")
+INDEX = os.path.join(ROOT, "index.html")
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def _app(n):
+    return _read(os.path.join(JS, f"app{n}.js"))
+
+
+def _func(src, name):
+    """`function name(` 부터 짝 맞는 `}` 까지 잘라 낸다(문자열 · 정규식 안 괄호는 이 함수들에 없다)."""
+    m = re.search(r"(?m)^\s*function\s+" + re.escape(name) + r"\s*\(", src)
+    assert m, f"{name} 정의 없음"
+    i = src.index("{", m.end())
+    depth = 0
+    for j in range(i, len(src)):
+        c = src[j]
+        if c == "{":
+            depth += 1
+        elif c == "}":
+            depth -= 1
+            if depth == 0:
+                return src[m.start():j + 1]
+    raise AssertionError(f"{name} 끝 못 찾음")
+
+
+def _node(code, payload=None, env=None):
+    exe = shutil.which("node")
+    if not exe:
+        pytest.skip("node 없음")
+    r = subprocess.run([exe, "-e", code], input=json.dumps(payload or {}), capture_output=True,
+                       text=True, encoding="utf-8", timeout=60, env={**os.environ, **(env or {})})
+    assert r.returncode == 0, r.stderr[-600:]
+    return json.loads(r.stdout)
+
+
+# ── #32 되살린 시세(change:null · stale)의 등락 칸 ─────────────────────────────
+HELPERS = ["fmtChgText", "econUpOf", "econDirCls", "econStaleTag", "econChgCell"]
+
+
+def _helpers_src():
+    src = _app(1)
+    return "\n".join(_func(src, n) for n in HELPERS)
+
+
+def test_null_change_is_dash_not_null_and_has_no_direction():
+    code = r"""
+const vm = require('vm');
+const ctx = { Math, String, isNaN };
+vm.createContext(ctx);
+vm.runInContext(process.env.SRC, ctx);
+const run = s => vm.runInContext(s, ctx);
+process.stdout.write(JSON.stringify({
+  staleCell: run("econChgCell({price: 5064.3, change: null, stale: true, staleSince: '2026-12-11'})"),
+  staleAsOf: run("econChgCell({price: 70.1, change: null, stale: true, as_of: '2026-12-10', staleSince: '2026-12-11'})"),
+  plainNull: run("econChgCell({price: 1, change: null})"),
+  noRec: run("econChgCell(null)"),
+  up: run("econChgCell({change: 1.234})"),
+  down: run("econChgCell({change: -0.5})"),
+  zero: run("econChgCell({change: 0})"),
+  upOfNull: run("econUpOf(null)"),
+  upOfStr: run("econUpOf('-1.2')"),
+  clsNull: run("econDirCls(econUpOf(null))"),
+  clsUp: run("econDirCls(econUpOf(0.1))"),
+  clsDn: run("econDirCls(econUpOf(-0.1))"),
+}));
+"""
+    r = _node(code, env={"SRC": _helpers_src()})
+    assert r["staleCell"] == "— · 12/11 기준"
+    assert r["staleAsOf"] == "— · 12/10 기준"          # 값이 잡힌 날이 먼저
+    assert r["plainNull"] == "—" and r["noRec"] == "—"
+    assert r["up"] == "▲ 1.23%" and r["down"] == "▼ 0.50%" and r["zero"] == "▲ 0.00%"
+    assert r["upOfNull"] is None and r["upOfStr"] is False
+    assert r["clsNull"] == "" and r["clsUp"] == "up-txt" and r["clsDn"] == "down-txt"
+    assert all("null" not in str(v) for v in r.values() if isinstance(v, str))
+
+
+def _apply_real_data_src():
+    src = _app(1)
+    return _func(src, "applyRealData")
+
+
+def test_spot_maps_do_not_read_null_change_as_up():
+    """티커 · 원자재 · 환율 맵이 `x.change >= 0` 을 직접 쓰면 null 이 상승(true)이 된다 — chgOf/econUpOf 로만."""
+    body = _apply_real_data_src()
+    bad = re.findall(r"[\w\]\)]\.change\s*>=\s*0", body)
+    assert not bad, f"null 을 상승으로 읽는 비교: {bad[:5]}"
+    assert "fmtPct(" not in body or "const fmtPct = v => fmtChgText(v)" in body
+    assert "(월간)" in body and "c.up == null ? c.chg" in body   # 두바이: 모르는 등락엔 꼬리를 안 붙인다

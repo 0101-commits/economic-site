@@ -27,6 +27,24 @@ function fmtChg(v, unit) {
   if (v == null || isNaN(+v)) return '<span>—</span>';
   return `<span class="${+v >= 0 ? 'up-txt' : 'down-txt'}">${fmtChgText(v, unit)}</span>`;
 }
+// 등락을 모르는 값은 방향이 없다 — 수집이 실패해 직전 값을 되살린 시세(change:null · stale, fetch_data._prev_spot)가
+// 그 경우다. `null >= 0` 은 true 라 그대로 두면 상승색으로 칠해졌고 글자 「null」이 티커 · 원자재 화면에 찍혔다(2026-12 검수).
+// 방향(true 상승 · false 하락 · null 모름)은 econUpOf, 색 클래스는 econDirCls 한 곳에서 정한다.
+function econUpOf(v) { return (v == null || v === '' || isNaN(+v)) ? null : +v >= 0; }
+function econDirCls(up) { return up === true ? 'up-txt' : up === false ? 'down-txt' : ''; }
+// 되살린 값의 기준일 꼬리표 「12/11 기준」 — 값이 실제로 잡힌 날(as_of · srcAt), 없으면 처음 못 받은 날(staleSince).
+function econStaleTag(rec) {
+  if (!rec || !rec.stale) return '';
+  const m = String(rec.as_of || rec.srcAt || rec.staleSince || '').match(/^\d{4}-(\d{2})-(\d{2})/);
+  return m ? `${+m[1]}/${+m[2]} 기준` : '';
+}
+// 등락 칸 글자 — 숫자면 ▲/▼, 모르면 「—」(되살린 값이면 「— · 12/11 기준」).
+function econChgCell(rec, key) {
+  const v = rec ? rec[key || 'change'] : null;
+  if (econUpOf(v) != null) return fmtChgText(v);
+  const tag = econStaleTag(rec);
+  return tag ? `— · ${tag}` : '—';
+}
 
 // ============================
 // 시계 업데이트
@@ -3660,7 +3678,7 @@ function buildGlobalTable() {
   tb.innerHTML = globalIndices.map((d,i)=>`
     <tr aria-selected="${i===mainSelectedGlobalIdx}" title="${d.name}. 행을 누르면 주요 차트가 바뀝니다">
       <td><button type="button" class="gidx-btn" onclick="selectGlobalIndex(${i},this.closest('tr'))" aria-pressed="${i===mainSelectedGlobalIdx}" aria-label="${d.name}. 주요 차트에 표시">${d.name}</button></td>
-      <td class="econ-table--num" onclick="selectGlobalIndex(${i},this.parentElement)"><span class="econ-numcell"><span class="econ-numcell__val">${fmtVal(d.val)}</span><span class="econ-numcell__chg">${d.chg == null ? skel('44%') : fmtChg(d.chg)}</span></span></td>
+      <td class="econ-table--num" onclick="selectGlobalIndex(${i},this.parentElement)"><span class="econ-numcell"><span class="econ-numcell__val">${fmtVal(d.val)}</span><span class="econ-numcell__chg">${d.chg == null ? (d.val == null ? skel('44%') : '—') : fmtChg(d.chg)}</span></span></td>
       <td class="econ-table--num econ-table--tiny">
         <button onclick="event.stopPropagation(); showGlobalIndexDetail('${d.name}')" class="seed-action-button seed-action-button--variant_ghost seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_iconOnly" aria-label="${d.name} 상세 차트" title="상세 차트"><span class="mat" aria-hidden="true">candlestick_chart</span></button>
       </td>
@@ -4616,8 +4634,8 @@ let comData=[
   // 비철금속
   {name:'구리 (Copper)',      price:'$4.65',     chg:'-0.82%', up:false, unit:'$/lb',  cat:'base'},
   {name:'알루미늄',           price:'$2,248',    chg:'+0.21%', up:true,  unit:'$/톤',  cat:'base'},
-  {name:'아연 (Zinc)',        price:'—',         chg:'—',      up:false, unit:'$/톤',  cat:'base'},   // 가격 소스 없음(상수였다)
-  {name:'니켈 (Nickel)',      price:'—',         chg:'—',      up:false, unit:'$/톤',  cat:'base'},
+  {name:'아연 (Zinc)',        price:'—',         chg:'—',      up:null,  unit:'$/톤',  cat:'base'},   // 가격 소스 없음(상수였다)
+  {name:'니켈 (Nickel)',      price:'—',         chg:'—',      up:null,  unit:'$/톤',  cat:'base'},
   // 에너지·농산물
   {name:'천연가스',           price:'$2.18',     chg:'-1.24%', up:false, unit:'$/MMBtu',cat:'energy'},
   {name:'밀 (Wheat)',         price:'$5.84',     chg:'+1.10%', up:true,  unit:'$/bu',  cat:'agri'},
@@ -4815,7 +4833,12 @@ function updateFxHeader() {
       asOfEl.textContent = `기준 시점: ${tsStr} · 출처: ${srcLabel}`;
     }
   }
-  if (chgEl) {
+  if (chgEl && econUpOf(pair.pct) == null) {
+    // 등락을 모르는 값(직전 값을 되살린 시세) — 「▲ 0.00 (0.00%)」 상승색으로 찍히던 자리
+    chgEl.className = '';
+    chgEl.style.fontSize = '14px';
+    chgEl.textContent = pair.staleTag ? '— · ' + pair.staleTag : '—';
+  } else if (chgEl) {
     const up = (pair.pct || 0) >= 0;
     chgEl.className = up ? 'up-txt' : 'down-txt';
     chgEl.style.fontSize = '14px';
@@ -4944,7 +4967,7 @@ function buildFxPage() {
     return `<tr style="border-bottom:1px solid var(--c-border);cursor:pointer;${i===fxCurrentPair?'border-left:2px solid var(--c-accent)':''}" onclick="selectFxPair(${i},this)">
       <td style="padding:8px 0;font-weight:var(--font-weight-medium);"><button type="button" class="btn-plain btn-inline">${r.displayTitle||r.pair}</button></td>
       <td style="text-align:right;padding:8px;">${dispCur}</td>
-      <td style="text-align:right;padding:8px;" class="${r.chg>=0?'up-txt':'down-txt'}">${r.chg>=0?'+':''}${(+r.chg).toFixed(2)}%</td>
+      <td style="text-align:right;padding:8px;" class="${econDirCls(econUpOf(r.chg))}">${econUpOf(r.chg) == null ? '—' : (r.chg>=0?'+':'') + (+r.chg).toFixed(2) + '%'}</td>
       <td style="text-align:right;padding:8px;">${fmtChg(r.pct)}</td>
       <td class="c-opt" style="text-align:right;padding:8px;color:var(--c-txt-dim);">${h52d}</td>
       <td class="c-opt" style="text-align:right;padding:8px;color:var(--c-txt-dim);">${l52d}</td>
@@ -5935,9 +5958,11 @@ function updateComHeader(c) {
     return;
   }
   if(chgEl) {
-    chgEl.className = c.up ? 'up-txt' : 'down-txt';
+    chgEl.className = econDirCls(c.up);
     // chg 문자열에 이미 부호·화살표가 들어오면(실시간 갱신 경로) 겹쳐 '▼ ▼ 2.44%' 가 떴다 — 앞 기호를 떼고 하나만 붙인다
-    chgEl.textContent = (c.up ? '▲ ' : '▼ ') + String(c.chg).replace(/^[▲▼△▽+\-−]\s*/, '');
+    // 등락을 모르면(up null — 직전 값을 되살린 시세) 화살표 없이 「—」(+ 기준일) 그대로. 종전엔 「▲ null」이 찍혔다.
+    chgEl.textContent = c.up == null ? (c.chg == null ? '—' : String(c.chg))
+      : (c.up ? '▲ ' : '▼ ') + String(c.chg).replace(/^[▲▼△▽+\-−]\s*/, '');
   }
   // 52주 범위 — FX 와 같은 문제였다: comData 정의부의 하드코딩 상수가 그대로 떴다.
   // history 에서 실제로 세고, 없으면 지어내지 않고 '—' 를 쓴다(구조 통일 S1).
@@ -6703,7 +6728,7 @@ function buildCommodityPage() {
           <span style="font-size:var(--font-size-sm);flex:1;">${r.name}</span>
           <span style="display:flex;flex-direction:column;align-items:flex-end;gap:1px;">
             <span style="font-weight:var(--font-weight-medium);font-size:var(--font-size-sm);">${r.price}</span>
-            <span class="${r.up?'up-txt':'down-txt'}" style="font-size:var(--font-size-sm);">${r.chg}</span>
+            <span class="${econDirCls(r.up)}" style="font-size:var(--font-size-sm);">${r.chg == null ? '—' : r.chg}</span>
           </span>
         </label>`;
       });
@@ -12551,7 +12576,10 @@ function applyRealData(d) {
   };
   // 등락 표기는 fmtChgText 한 곳이 정한다 — 티커만 부호형(+0.35%)이라
   // 같은 화면의 카드(▲ 0.35%)와 표기가 갈렸다.
-  const fmtPct = v => v != null ? fmtChgText(v) : null;
+  // 값이 없으면 「—」 — 종전엔 null 을 그대로 돌려줘 화면에 글자 「null」이 찍혔다.
+  const fmtPct = v => fmtChgText(v);
+  // 티커 · 원자재 칸 = {등락 글자, 방향}. 등락을 모르면(직전 값을 되살린 시세) 「—」 + 기준일, 방향 null(중립색).
+  const chgOf = rec => ({ chg: econChgCell(rec), up: econUpOf(rec && rec.change) });
 
   // ── 티커 바 업데이트 ──────────────────────────
   // 금리/채권 티커 — 하드코딩 값(2.75%, 4.48%) 대신 data.json 실데이터 사용
@@ -12560,16 +12588,16 @@ function applyRealData(d) {
   const krRate = _ecosKrPre.base_rate_kr;
   const us10y  = _ecosUsPre.us10y;
   const tickerMap = {
-    'KOSPI':    idx.KOSPI   && {val: fmt(idx.KOSPI.price,'index'),   chg: fmtPct(idx.KOSPI.change),   up: idx.KOSPI.change   >= 0},
-    'KOSDAQ':   idx.KOSDAQ  && {val: fmt(idx.KOSDAQ.price,'index'),  chg: fmtPct(idx.KOSDAQ.change),  up: idx.KOSDAQ.change  >= 0},
-    'USD/KRW':  fx.USDKRW   && {val: fmt(fx.USDKRW.rate,'fx'),   chg: fmtPct(fx.USDKRW.change),   up: fx.USDKRW.change   >= 0},
-    'EUR/KRW':  fx.EURKRW   && {val: fmt(fx.EURKRW.rate,'fx'),   chg: fmtPct(fx.EURKRW.change),   up: fx.EURKRW.change   >= 0},
-    'WTI':      com.WTI     && {val: '$'+fmt(com.WTI.price,'oil'), chg: fmtPct(com.WTI.change),     up: com.WTI.change     >= 0},
-    'BRENT':    com.Brent   && {val: '$'+fmt(com.Brent.price,'oil'),chg: fmtPct(com.Brent.change),  up: com.Brent.change   >= 0},
-    '금(Gold)': com.Gold    && {val: '$'+fmt(com.Gold.price,'gold'), chg: fmtPct(com.Gold.change),   up: com.Gold.change    >= 0},
-    'S&P 500':  idx.SP500   && {val: fmt(idx.SP500.price,'index'),   chg: fmtPct(idx.SP500.change),   up: idx.SP500.change   >= 0},
-    'NASDAQ':   idx.NASDAQ  && {val: fmt(idx.NASDAQ.price,'index'),  chg: fmtPct(idx.NASDAQ.change),  up: idx.NASDAQ.change  >= 0},
-    '닛케이':   idx.Nikkei  && {val: fmt(idx.Nikkei.price,'index'),  chg: fmtPct(idx.Nikkei.change),  up: idx.Nikkei.change  >= 0},
+    'KOSPI':    idx.KOSPI   && {val: fmt(idx.KOSPI.price,'index'),   ...chgOf(idx.KOSPI)},
+    'KOSDAQ':   idx.KOSDAQ  && {val: fmt(idx.KOSDAQ.price,'index'),  ...chgOf(idx.KOSDAQ)},
+    'USD/KRW':  fx.USDKRW   && {val: fmt(fx.USDKRW.rate,'fx'),   ...chgOf(fx.USDKRW)},
+    'EUR/KRW':  fx.EURKRW   && {val: fmt(fx.EURKRW.rate,'fx'),   ...chgOf(fx.EURKRW)},
+    'WTI':      com.WTI     && {val: '$'+fmt(com.WTI.price,'oil'), ...chgOf(com.WTI)},
+    'BRENT':    com.Brent   && {val: '$'+fmt(com.Brent.price,'oil'),...chgOf(com.Brent)},
+    '금(Gold)': com.Gold    && {val: '$'+fmt(com.Gold.price,'gold'), ...chgOf(com.Gold)},
+    'S&P 500':  idx.SP500   && {val: fmt(idx.SP500.price,'index'),   ...chgOf(idx.SP500)},
+    'NASDAQ':   idx.NASDAQ  && {val: fmt(idx.NASDAQ.price,'index'),  ...chgOf(idx.NASDAQ)},
+    '닛케이':   idx.Nikkei  && {val: fmt(idx.Nikkei.price,'index'),  ...chgOf(idx.Nikkei)},
     '한국 기준금리': krRate?.value != null && (() => {
       // 직전 값 추출 — history 에서 가장 최근의 다른 값
       let prev = krRate.value;
@@ -12611,11 +12639,11 @@ function applyRealData(d) {
 
   // ── FX 페이지 데이터 업데이트 ────────────────
   const fxMap = [
-    [fx.USDKRW, 0, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change})],
-    [fx.EURKRW, 1, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change})],
-    [fx.JPYKRW, 2, v => ({cur: fmt(v.rate,4),  chg: v.change, pct: v.change})],
-    [fx.EURUSD, 3, v => ({cur: fmt(v.rate,4),  chg: v.change, pct: v.change})],
-    [fx.USDJPY, 4, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change})],
+    [fx.USDKRW, 0, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change, staleTag: econStaleTag(v)})],
+    [fx.EURKRW, 1, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change, staleTag: econStaleTag(v)})],
+    [fx.JPYKRW, 2, v => ({cur: fmt(v.rate,4),  chg: v.change, pct: v.change, staleTag: econStaleTag(v)})],
+    [fx.EURUSD, 3, v => ({cur: fmt(v.rate,4),  chg: v.change, pct: v.change, staleTag: econStaleTag(v)})],
+    [fx.USDJPY, 4, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change, staleTag: econStaleTag(v)})],
   ];
   fxMap.forEach(([src, i, mapper]) => { if (src) Object.assign(fxPairs[i], mapper(src)); });
   // 값을 갈아끼웠으면 표도 다시 그린다 — 실시간 갱신 경로(아래 updateFxRealtime)에는 이 호출이
@@ -12626,14 +12654,14 @@ function applyRealData(d) {
   // ── 원자재 데이터 업데이트 ───────────────────
   // comData 인덱스: 0:WTI 1:Brent 2:두바이 3:금 4:은 5:백금 6:구리 7:알루미늄 8:아연 9:니켈
   //                10:천연가스 11:밀 12:옥수수 13:콩 14:쌀 15:팔라듐 16:휘발유 17:난방유 18:커피 19:설탕 20:코코아
-  const priceFmt2 = v => ({price:'$'+fmt(v.price,2), chg:fmtPct(v.change), up:v.change>=0});
-  const priceFmt0 = v => ({price:'$'+fmt(v.price,0), chg:fmtPct(v.change), up:v.change>=0});
+  const priceFmt2 = v => ({price:'$'+fmt(v.price,2), ...chgOf(v)});
+  const priceFmt0 = v => ({price:'$'+fmt(v.price,0), ...chgOf(v)});
   // 커피·설탕은 ICE 에서 센트/lb 로 호가 → '¢' 표기 (yfinance price 가 이미 센트값)
-  const priceFmtCents = v => ({price:fmt(v.price,2)+'¢', chg:fmtPct(v.change), up:v.change>=0});
+  const priceFmtCents = v => ({price:fmt(v.price,2)+'¢', ...chgOf(v)});
   const comMap = [
     [com.WTI,        0,  priceFmt2],
     [com.Brent,      1,  priceFmt2],
-    [com.Dubai,      2,  v => ({price:'$'+fmt(v.price,2), chg:fmtPct(v.change)+'(월간)', up:v.change>=0})],   // 두바이 현물유 (FRED POILDUBUSDM) — FRED 월간 MoM 변동률
+    [com.Dubai,      2,  v => { const c = chgOf(v); return {price:'$'+fmt(v.price,2), chg: c.up == null ? c.chg : c.chg+'(월간)', up: c.up}; }],   // 두바이 현물유 (FRED POILDUBUSDM) — FRED 월간 MoM 변동률
     [com.Gold,       3,  priceFmt2],
     [com.Silver,     4,  priceFmt2],
     [com.Platinum,   5,  priceFmt2],
@@ -12697,8 +12725,7 @@ function applyRealData(d) {
     const cEl = document.getElementById(chgId);
     if (pEl) pEl.textContent = priceStr;
     if (cEl) {
-      const up = changePct >= 0;
-      cEl.className = up ? 'up-txt' : 'down-txt';
+      cEl.className = econDirCls(econUpOf(changePct));   // 등락을 모르면 중립(null >= 0 이 상승색이 되던 자리)
       cEl.style.cssText = 'font-size:var(--font-size-md);margin-top:4px;';
       cEl.textContent = fmtChgText(changePct);
     }
@@ -12920,9 +12947,8 @@ function applyRealData(d) {
     const chEl = document.getElementById('mainChartChangeVal');
     if (phEl) phEl.textContent = fmt(idx.KOSPI.price, 2);
     if (chEl) {
-      const up = idx.KOSPI.change >= 0;
-      chEl.textContent = fmtChgText(idx.KOSPI.change);
-      chEl.className = up ? 'up-txt' : 'down-txt';
+      chEl.textContent = econChgCell(idx.KOSPI);
+      chEl.className = econDirCls(econUpOf(idx.KOSPI.change));
       chEl.style.cssText = 'font-size:var(--font-size-md);margin-left:6px;';
     }
   }
@@ -15616,7 +15642,7 @@ function _leadMarket() {
     if (typeof comData === 'undefined' || !_latestDataForIndicators) return null;
     var wti = comData.find(function (c) { return /WTI/.test(c.name); }), gold = comData.find(function (c) { return /금 \(Gold\)|^금\b/.test(c.name); });
     if (!wti || !/\d/.test(wti.price || '')) return null;
-    var one = function (c, nm) { return nm + ' <b>' + _leadEsc(c.price) + '</b>' + (/\d/.test(c.chg || '') ? ' ' + _leadEsc(String(c.chg).replace(/^\+/, '▲').replace(/^-/, '▼')) : ''); };
+    var one = function (c, nm) { return nm + ' <b>' + _leadEsc(c.price) + '</b>' + (c.up != null && /\d/.test(c.chg || '') ? ' ' + _leadEsc(String(c.chg).replace(/^\+/, '▲').replace(/^-/, '▼')) : ''); };
     var live = (typeof ensoData === 'function') ? ensoData() : null;
     var enso = (live && live.oni && typeof live.oni.value === 'number')
       ? ': ' + ((ensoStrengthLabel(live.strength) + ' ' + ensoPhaseLabel(live.phase)).trim()) + ' 진행 중, 원자재 방향은 아래 엘니뇨·라니냐 카드' : '';
