@@ -308,7 +308,9 @@ def _pipeline_b(ctx, new_rows, ledger, dry_run: bool, mode: str = "") -> dict | 
     return state
 
 
-BRIEF_SENT_MARKER = ".brief_sent_marker"            # briefing.yml 의 중복 발송 방지 캐시가 이 파일을 저장한다
+# briefing.yml 의 중복 발송 방지 캐시가 이 파일들을 저장한다 — 채널마다 하나(같은 날 같은 슬롯의 두 번째 깨움은 남은 채널만).
+# 이미 끝난 채널은 워크플로가 환경변수 BRIEF_DONE(「push,kakao」)으로 넘긴다(체크아웃이 복원한 표식 파일을 지우므로 파일로 안 본다).
+BRIEF_MARKERS = {"push": ".brief_sent_push", "kakao": ".brief_sent_kakao"}
 
 
 def _brief(slot: str, now, dry_run: bool) -> int:
@@ -337,14 +339,15 @@ def _brief(slot: str, now, dry_run: bool) -> int:
     print(f"[v2 brief] 띠 보정: {', '.join(tiles() if tiles else []) or '없음(번들 값 · 날짜 꼬리표)'}")
     owner_uid, prefs, members, _prune = _people(subscribe)
     settings = (prefs or {}).get("settings")
+    mem_settings = [(u, (p or {}).get("settings")) for u, p in members]
+    done = briefing.parse_done(os.environ.get("BRIEF_DONE"))
     res = briefing.send(slot, ctx, Ledger(day=now.astimezone(KST).date()), settings, dry_run=not live,
-                        uid=owner_uid, members=[(u, (p or {}).get("settings")) for u, p in members])
+                        uid=owner_uid, members=mem_settings, skip=done)
     if live:
         Ledger.rebuild_latest()
-        # 메모만 나간 건 성공이 아니다 — 두 번째 깨움이 다시 시도. 마스터가 그 슬롯을 껐고 멤버만 받았으면 그것으로 성공
-        # (마스터 실패 + 멤버 성공이면 마커 없음 — 두 번째 깨움이 마스터를 다시 시도하고 멤버는 한 번 더 받을 수 있다)
-        if res["push"] or res["kakao"] or (not briefing.enabled(slot, settings) and res.get("members")):
-            open(BRIEF_SENT_MARKER, "w").close()
+        # 채널마다 표식 — 보냈거나(카톡은 「나와의 채팅」 성공 포함) 보낼 것이 없는 채널만. 실패한 채널은 두 번째 깨움이 그것만 다시 보낸다.
+        for ch in sorted(briefing.channels_done(slot, settings, mem_settings, res) - done):
+            open(BRIEF_MARKERS[ch], "w").close()
     return 0
 
 
