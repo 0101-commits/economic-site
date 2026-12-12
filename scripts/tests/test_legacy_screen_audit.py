@@ -298,3 +298,41 @@ def test_no_utc_date_used_as_today_in_legacy_screen():
             if _UTC_TODAY.search(line) or _KST_INLINE.search(line):
                 bad.append(f"app{n}.js:{i}: {line.strip()[:110]}")
     assert not bad, "「오늘」을 kstToday() 로:\n" + "\n".join(bad)
+
+
+# ── #40 네이버 옛 주소 — 2026-12-12 실측 410(exchangeList · interestDailyQuote · investorDealTrendDay) · 404(bondList) ──
+DEAD_NAVER = ("exchangeList.naver", "interestDailyQuote.naver", "investorDealTrendDay.naver", "bondList.naver")
+
+
+def _legacy_sources():
+    yield "index.html", _read(INDEX)
+    for n in range(0, 10):
+        p = os.path.join(JS, f"app{n}.js")
+        if os.path.exists(p):
+            yield f"js/app{n}.js", _read(p)
+
+
+def test_no_dead_naver_address_on_legacy_screen():
+    bad = [f"{name}: {path}" for name, src in _legacy_sources() for path in DEAD_NAVER if path in src]
+    assert not bad, "네이버가 410/404 로 닫은 주소가 남아 있다:\n" + "\n".join(bad)
+
+
+def test_dead_investor_client_fallback_is_removed():
+    # investorDealTrendDay 를 긁던 브라우저 보강 경로 — 원천이 410 이라 늘 빈손이었고, 실패를 「응답 없음」으로만 남겼다.
+    for name, src in _legacy_sources():
+        assert "fetchNaverInvestorTradingClient" not in src, name
+        assert "_investorClientTried" not in src, name
+
+
+def test_market_tab_links_point_to_current_naver_pages():
+    src = _app(1)
+    m = re.search(r"const NAVER_MARKET_LINKS = \{(.*?)\};", src, re.S)
+    assert m
+    links = dict(re.findall(r"(\w+):\s*'([^']+)'", m.group(1)))
+    assert set(links) >= {"fx", "rate", "bond", "commodity"}, links
+    for k, u in links.items():
+        assert u.startswith(("https://stock.naver.com/", "https://m.stock.naver.com/")), (k, u)
+    # 화면에 처음 찍히는 링크(외환 탭)도 같은 주소여야 한다 — 탭을 누르기 전까지 index.html 의 href 가 보인다
+    html = _read(INDEX)
+    hm = re.search(r'<a id="naverMarketLink" href="([^"]+)"', html)
+    assert hm and hm.group(1) == links["fx"], (hm and hm.group(1), links["fx"])

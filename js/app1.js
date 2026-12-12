@@ -522,16 +522,6 @@ async function refreshInvestorTrading(btn) {
   try {
     if(typeof loadRealData==='function') await loadRealData().catch(()=>{});  // 서버 data.json 최신화
     investorRawData = (typeof _getInvestorRawData==='function') ? _getInvestorRawData() : investorRawData;
-    // 서버 data.json 에 투자자 데이터가 없으면(=Actions 의 네이버 IP 차단) 브라우저에서 직접 끌어온다.
-    if((!investorRawData || !investorRawData.length) && window._REALTIME_BOOST && typeof fetchNaverInvestorTradingClient==='function') {
-      try {
-        const inv = await fetchNaverInvestorTradingClient();
-        if(inv && inv.daily && inv.daily.length) {
-          applyRealData({ investorTrading: inv, sources: { investorTrading: inv.source } });
-          investorRawData = _getInvestorRawData();
-        }
-      } catch(_) {}
-    }
     if(typeof buildInvestorChart==='function') buildInvestorChart();
     const ok = investorRawData && investorRawData.length;
     if(btn && typeof _refreshFeedback==='function') _refreshFeedback(btn, ok ? 'success' : 'warn', ok ? `${investorRawData.length}일 갱신` : '응답 없음');
@@ -4610,12 +4600,14 @@ function initMarketPage() {
   if(marketTab==='commodity') buildCommodityPage();
 }
 // 마켓 탭별 '관련 네이버 금융 시장지표' 링크 (상단 네이버 시장지표 버튼이 탭에 맞춰 이동)
+// 2026-12-12 실측: 옛 finance.naver.com 의 exchangeList · interestDailyQuote 는 410, bondList 는 404 —
+// 네이버가 옛 주소를 넘기는 곳(stock.naver.com/market/…)의 같은 칸으로 바꿨다(검수 #40). 전부 200.
 const NAVER_MARKET_LINKS = {
-  fx:        'https://finance.naver.com/marketindex/exchangeList.naver',
-  rate:      'https://finance.naver.com/marketindex/interestDailyQuote.naver',
-  bond:      'https://finance.naver.com/marketindex/bondList.naver',
-  equity:    'https://finance.naver.com/sise/',
-  commodity: 'https://finance.naver.com/marketindex/',
+  fx:        'https://stock.naver.com/market/marketindex/exchangeRate/exchange',
+  rate:      'https://stock.naver.com/market/marketindex/bondAndInterest/standardInterest',
+  bond:      'https://stock.naver.com/market/marketindex/bondAndInterest/bond/KOR',
+  equity:    'https://stock.naver.com/market/stock/kr',
+  commodity: 'https://stock.naver.com/market/marketindex/energy',
 };
 function setMarketTab(tab, btn) {
   if(tab === 'equity') { showPage('equity', menuItemFor('equity')); return; }   // 별도 페이지로 분리됨
@@ -5764,19 +5756,6 @@ function buildEquityPage() {
         try { applyChartPresetPeriod('investor', '1W', _invWk); } finally { window._presetSyncing = false; }
       }
     } catch(_) {}
-  }
-  // 투자자 데이터가 비어있으면(서버 Actions 미수집) 브라우저에서 1회 자동으로 끌어온다 — 주식/ETF Top10 과 동일 UX.
-  if((!investorRawData || !investorRawData.length) && window._REALTIME_BOOST && !window._investorClientTried
-     && typeof fetchNaverInvestorTradingClient === 'function') {
-    window._investorClientTried = true;
-    fetchNaverInvestorTradingClient().then(inv => {
-      if(inv && inv.daily && inv.daily.length) {
-        applyRealData({ investorTrading: inv, sources: { investorTrading: inv.source } });
-        investorRawData = _getInvestorRawData();
-        const mp = document.getElementById('page-market');
-        if(mp && mp.classList.contains('active')) buildInvestorChart();
-      }
-    }).catch(()=>{});
   }
   // Top10 상승/하락(주식) — 시장 고르기(KOSPI|KOSDAQ)·시장 폭·업종까지 한 함수가 그린다
   buildEquityMoverTables();
@@ -10678,115 +10657,6 @@ async function fetchNaverETFMoversClient() {
     if(out) return out;
   }
   return null;
-}
-
-// 투자자별(외국인/기관/개인) 일별 순매수 — 네이버 '일자별 순매수'(investorDealTrendDay) HTML 파싱.
-// 서버 fetch_data.py 의 fetch_naver_investor_trading 과 '동일' 경로/로직이지만, 브라우저는 전용
-// CF Worker 경유라 GitHub Actions 데이터센터 IP 차단 시에도 동작하는 보강 경로다.
-// (이전 경로 sise_index_buyer.naver 는 2026-06 네이버 개편으로 404 삭제 확인 — 교체.)
-// **KOSPI(sosok=01) 기준**, 단위 억원. (2026-06 정정: KOSPI+KOSDAQ 합산 → KOSPI 단일 —
-// 합산값이 네이버/증권사 'KOSPI 투자자별 매매동향'과 달라 보이는 문제의 원인이었음.)
-// 페이지당 10영업일이라 여러 page 를 병렬 페치(클라 보강은 최근 ~100영업일이면 충분;
-// 전체 시계열은 서버 data.json 담당). 표/컬럼은 헤더 키워드로 동적 매핑, 단위는
-// 페이지 '단위:…' 캡션 1순위 + 값 크기 자동 감지 보조 (서버와 동일).
-async function fetchNaverInvestorTradingClient(lookbackDays=400) {
-  const _num = (s) => {
-    s = (s||'').replace(/,/g,'').replace(/\+/g,'').replace(/ /g,' ').trim();
-    if(!s || s === '-' || s === '—' || s === '·') return null;
-    const v = parseFloat(s);
-    return isFinite(v) ? v : null;
-  };
-  const dateRe = /^\d{2,4}\.\d{1,2}\.\d{1,2}$/;
-  const agg = {};                 // 'YYYY-MM-DD' → {foreign, inst, retail}
-  const marketsOk = [];
-  const PAGES = 10;               // 10p × 10행 = 최근 100영업일
-  const bizdate = kstToday().replace(/-/g,'');
-  // 한 페이지 HTML → [{dstr,f,ins,ret}] (표/컬럼 헤더 키워드 매핑; 구조 불일치 시 null)
-  const parsePage = (html) => {
-    let doc;
-    try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch(_) { return null; }
-    let tbl = null, colmap = null;
-    for(const t of doc.querySelectorAll('table')) {
-      const tt = t.textContent || '';
-      if(!(tt.includes('개인') && tt.includes('외국인') && tt.includes('기관'))) continue;
-      for(const tr of t.querySelectorAll('tr')) {
-        const cells = [...tr.querySelectorAll('th,td')].map(c => (c.textContent||'').trim());
-        const cm = {};
-        cells.forEach((ct, i) => {
-          if(ct.includes('개인') && cm.retail === undefined) cm.retail = i;
-          else if(ct.includes('외국인') && !ct.includes('기타') && cm.foreign === undefined) cm.foreign = i;
-          else if(ct.includes('기관') && !ct.includes('기타') && cm.inst === undefined) cm.inst = i;
-        });
-        if(cm.retail !== undefined && cm.foreign !== undefined && cm.inst !== undefined) { colmap = cm; tbl = t; break; }
-      }
-      if(tbl) break;
-    }
-    if(!tbl || !colmap) return null;
-    const maxIdx = Math.max(colmap.retail, colmap.foreign, colmap.inst);
-    const rows = [];
-    for(const tr of tbl.querySelectorAll('tr')) {
-      const cells = [...tr.querySelectorAll('td,th')].map(c => (c.textContent||'').trim());
-      if(cells.length <= maxIdx) continue;
-      const dcell = cells.find(c => dateRe.test(c.replace(/\s/g,'')));
-      if(!dcell) continue;
-      const f = _num(cells[colmap.foreign]), ins = _num(cells[colmap.inst]), ret = _num(cells[colmap.retail]);
-      if(f === null && ins === null && ret === null) continue;
-      const p = dcell.replace(/\s/g,'').split('.');
-      if(p.length !== 3) continue;
-      let y = p[0];
-      if(y.length === 2) y = '20'+y; else if(y.length !== 4) y = String(new Date().getFullYear());
-      const dstr = `${y}-${String(parseInt(p[1],10)).padStart(2,'0')}-${String(parseInt(p[2],10)).padStart(2,'0')}`;
-      rows.push({ dstr, f, ins, ret });
-    }
-    return rows;
-  };
-  let unitLabel = null;   // 페이지 '단위:…' 캡션 (억원/백만원) — 스케일 결정의 1순위 근거
-  for(const [mkt, sosok] of [['KOSPI','01']]) {   // KOSPI 기준 (KOSDAQ 합산 금지 — 상단 주석 참고)
-    const htmls = await Promise.all(
-      Array.from({length: PAGES}, (_, i) => _fetchEucKrText(
-        `https://finance.naver.com/sise/investorDealTrendDay.naver?bizdate=${bizdate}&sosok=${sosok}&page=${i+1}`
-      ).catch(() => null))
-    );
-    const seen = new Set();   // 마지막 페이지 초과 시 같은 표 반복 반환 → 시장 내 중복 합산 방지
-    let n = 0;
-    for(const html of htmls) {
-      if(!html) continue;
-      if(!unitLabel) {
-        const mu = html.match(/단위\s*[:：]?\s*(억\s*원|백만\s*원)/);
-        if(mu) unitLabel = mu[1].replace(/\s/g,'');
-      }
-      const rows = parsePage(html);
-      if(!rows) continue;
-      for(const { dstr, f, ins, ret } of rows) {
-        if(seen.has(dstr)) continue;
-        seen.add(dstr);
-        if(!agg[dstr]) agg[dstr] = {foreign:0, inst:0, retail:0};
-        agg[dstr].foreign += (f||0); agg[dstr].inst += (ins||0); agg[dstr].retail += (ret||0);
-        n++;
-      }
-    }
-    if(n) marketsOk.push(mkt);
-  }
-  const dates = Object.keys(agg);
-  if(!dates.length) return null;
-  // 단위 정규화(→억원) — ① 페이지 '단위:…' 캡션 1순위, ② 없으면 값 크기 자동 감지 (서버와 동일)
-  const allvals = [];
-  dates.forEach(d => ['foreign','inst','retail'].forEach(k => { if(agg[d][k]) allvals.push(Math.abs(agg[d][k])); }));
-  allvals.sort((a,b)=>a-b);
-  const median = allvals.length ? allvals[Math.floor(allvals.length/2)] : 0;
-  const scale = unitLabel === '백만원' ? 0.01 : unitLabel === '억원' ? 1.0 : (median > 100000 ? 0.01 : 1.0);
-  const daily = dates.sort().map(d => ({
-    date: d,
-    foreign: Math.round(agg[d].foreign * scale * 10) / 10,
-    inst:    Math.round(agg[d].inst    * scale * 10) / 10,
-    retail:  Math.round(agg[d].retail  * scale * 10) / 10,
-  })).slice(-lookbackDays);
-  console.info(`[투자자-client] ${daily.length}일 수집 (${marketsOk.join('+')}) 캡션단위=${unitLabel||'미검출'} scale=${scale}`);
-  return {
-    daily, markets: marketsOk, unit: '억원',
-    source: 'Naver 금융 KOSPI 투자자별 매매동향 (클라이언트 실시간)',
-    lastFetched: new Date().toISOString(),
-  };
 }
 
 // 수동 재시도 (버튼 클릭) — 자동 시도 카운터 무관하게 재시도
