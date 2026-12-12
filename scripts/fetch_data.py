@@ -2761,6 +2761,57 @@ def _kr_last_traded_day(now=None):
     return day
 
 
+# 국내 지수 잎의 기준일(as_of) 규칙 — 코스피 · 코스닥은 원천이 넷(토스 · KRX · 네이버 · Yahoo)이고 각자 기준일이 다르다.
+# 2026-12-11(금) 장 마감 뒤 커밋마다 등락률이 −5.70 · +1.71 · −5.36% 로 바뀌었다(공식 −5.36%): Yahoo 의 잘못된 기준가,
+# 다음 날 아침 KRX 가 아직 그날 확정치를 안 내 하루 앞(12-10) 값을 준 것이 번갈아 덮었다. 그래서
+#   · 잎마다 기준일(as_of)을 싣고, 더 오래된 기준일 값은 새 값을 덮지 못한다(경량 런 · 풀 런 keep_newer_leaves · merge_newer).
+#   · 장 밖에서는 그 거래일 마감 값(값 시각이 15:30 뒤) 하나만 잇는다 — 다시 받아 덮지 않는다.
+_KR_CLOSE = (15, 30)
+
+
+def _kr_in_session(now=None):
+    """한국 정규장 시간인가(거래일 09:00~16:00 KST). 16:00 까지 둔 것은 마감 직후 확정 값이 들어올 틈."""
+    now = (now or datetime.now(KST)).astimezone(KST)
+    if _kr_session_date(now) != now.strftime("%Y-%m-%d"):
+        return False
+    return (9, 0) <= (now.hour, now.minute) < (16, 0)
+
+
+def _kr_leaf_final(leaf, day):
+    """잎이 거래일 day 의 마감 값인가 — 기준일이 day 이고 값 시각(srcAt)이 그날 15:30(KST) 뒤, 등락률이 있고 되살린 값이 아니다."""
+    import market_dates
+    if not isinstance(leaf, dict) or str(leaf.get("as_of") or "")[:10] != day:
+        return False
+    if leaf.get("change") is None or leaf.get("stale") or leaf.get("preserved"):
+        return False
+    t = market_dates.parse_ts(leaf.get("srcAt"))
+    close = datetime.strptime(day, "%Y-%m-%d").replace(hour=_KR_CLOSE[0], minute=_KR_CLOSE[1], tzinfo=KST)
+    return bool(t and t >= close)
+
+
+def _krx_index_leaf(q, kr_day, name):
+    """KRX 지수 일봉 → 잎. 기준일이 최근 거래일(kr_day)보다 앞이면 None — KRX 는 그날 확정치를 다음 날 아침에 내므로
+    그 전엔 하루 앞 값을 준다(2026-12-12 07:07 런: 12-10 값 5,351.09 · +1.71% 가 12-11 의 −5.36% 를 덮었다)."""
+    if not q or not q.get("as_of"):
+        return None
+    if str(q["as_of"])[:10] < kr_day:
+        log(f"[KRX] {name}: 기준일 {q['as_of']} < 최근 거래일 {kr_day} — 아직 그날 확정치 전, 쓰지 않음")
+        return None
+    day = str(q["as_of"])[:10]
+    return {"price": q["price"], "change": q["change"], "as_of": day,
+            "srcAt": f"{day}T{_KR_CLOSE[0]:02d}:{_KR_CLOSE[1]:02d}:00+09:00"}   # 확정치 = 그날 마감 값
+
+
+def _kr_index_carry(prev, name, now=None):
+    """장 밖이고 직전 빌드 잎이 이미 마지막 거래일 마감 값이면 그 잎(사본) — 다시 받지 않고 잇는다. 아니면 None."""
+    if _kr_in_session(now):
+        return None
+    leaf = ((prev or {}).get("indices") or {}).get(name)
+    if not _kr_leaf_final(leaf, _kr_session_date(now)):
+        return None
+    return dict(leaf)
+
+
 def _md_ko(iso):
     """'2026-12-03' → '12/3'. 못 읽으면 그대로."""
     try:
@@ -2856,6 +2907,8 @@ def fetch_toss_kr_indices():
             continue
         if q and q["price"] > 0:
             out[name] = {"price": q["price"], "change": q["change"]}
+            if q.get("asOf"):
+                out[name]["as_of"] = str(q["asOf"])[:10]       # 기준일 — 더 오래된 거래일 값이 이 값을 덮지 못하게
             log(f"[TOSS] {name}: {q['price']} ({q['change']:+.2f}%) as_of={q['asOf']}")
     return out
 
@@ -6797,25 +6850,83 @@ def _yf_src_at(ticker, now=None):
         return None
 
 
+# 등락률의 기준 = 일봉 직전 종가(지수 = 정규장 종가, 선물 = 정산가). 24시간 시장(환율 · 선물)의 「직전 거래일」은 Yahoo 일봉의
+# 경계를 그대로 쓴다(환율 = 런던 날짜 봉, CME 선물 = 정산 봉) — 같은 일봉으로 쌓는 이력(history)의 마지막 두 칸과 같은 잣대다.
+# 쓰지 않는 것 둘(2026-12-12 점검):
+#   · fast_info.previous_close — 1주치 1시간 봉(시간외 포함)을 날짜로 묶은 끝에서 둘째 날 마지막 값. 선물 · 환율은 정산가가 아니고
+#     (금 3,672.5 ↔ 정산 3,745.8 → +1.94%, 실제 −0.06% · 은 +1.28% ↔ −1.40% · WTI −3.27% ↔ −5.75%), 코스피는 동시호가 전
+#     봉이다(5,370.67 ↔ 공식 5,351.09 → −5.70%, 실제 −5.36%). 경량 런이 5분마다 이 값으로 등락률을 덮었다.
+#   · 차트 메타 chartPreviousClose — 조회 범위 시작 직전 종가다(5d 조회의 ^KS11 = 5일 전 5,241.55).
+# 국내 지수(_YF_ASOF)는 잎에 세션 날짜(as_of)를 싣는다 — 원천이 여럿(KRX · 네이버 · 토스 · Yahoo)이라 날짜로 줄을 세운다
+# (더 오래된 거래일 값이 새 값을 덮지 못하게: 경량 런 · 풀 런 keep_newer_leaves · 재시도 병합 merge_newer 가 이 칸을 본다).
+_YF_ASOF = ("^KS11", "^KQ11")
+_YF_DAILY_RANGE = "1mo"          # 연휴 · 휴장이 겹쳐도 확정 봉 두 개가 남는 길이(5d 는 Yahoo 에서 거래일 5개)
+
+
+def _yf_bars(hist):
+    """yfinance 일봉 표 → [(거래소 현지 날짜, 종가)] 오래된 순. 빈 종가(NaN) · 0 이하는 뺀다. 같은 날짜가 둘이면 뒤 것."""
+    out = []
+    if hist is None or getattr(hist, "empty", True) or "Close" not in getattr(hist, "columns", ()):
+        return out
+    for ts, c in hist["Close"].items():
+        try:
+            c = float(c)
+        except (TypeError, ValueError):
+            continue
+        if c != c or c <= 0:                                 # NaN · 0
+            continue
+        day = ts.date() if hasattr(ts, "date") else ts      # 지수(index)는 거래소 시간대로 붙어 온다 → 현지 날짜
+        if out and out[-1][0] == day:
+            out[-1] = (day, c)
+        else:
+            out.append((day, c))
+    return out
+
+
+def _kr_prev_open_day(d):
+    """한국 거래일 d 의 직전 거래일(주말 · 휴장일 건너뜀)."""
+    import market_dates
+    d -= timedelta(days=1)
+    while not market_dates.is_open_day("KR", d):
+        d -= timedelta(days=1)
+    return d
+
+
+def _yf_daily_change(symbol, bars):
+    """일봉 [(날짜, 종가)] → (값, 전일 종가, 세션 날짜) 또는 None(등락률을 셈할 수 없음).
+
+    값 = 마지막 봉 종가, 전일 = 그 앞 봉 종가 — 값과 기준이 같은 표에서 나와 세션이 늘 맞다(yfinance 의 last_price ·
+    regular_market_previous_close 짝과 같다). 차트 메타의 현재가(regularMarketPrice)는 쓰지 않는다: 선물은 메타가 다른 월물일 때가
+    있다(2026-12-12 ZW=F 메타 560.25 ↔ 일봉 534.75). 장 시작 직후 오늘 봉이 아직 없으면 값은 어제 종가 · 어제 등락이고 세션 날짜도
+    어제다 — 국내 지수는 그 날짜로 오늘 값(네이버 실시간)을 덮지 않는다.
+    국내 지수는 두 봉이 이어진 거래일인지 본다 — 개장 무렵 Yahoo 가 전일 봉을 빼고 그 값을 오늘 날짜로 내면 앞 봉은 그저께 종가다
+    (send_kakao_digest.yahoo_prev_bar_ok 와 같은 사고, 2026-07-29 · 08-19). 그때는 None — 가짜 등락률보다 비움."""
+    if len(bars) < 2:
+        return None
+    (prev_day, prev), (day, price) = bars[-2], bars[-1]
+    if symbol in _YF_ASOF and prev_day != _kr_prev_open_day(day):
+        log(f"[yfinance] {symbol} 기준 봉 {prev_day} ≠ {day} 의 직전 거래일 — 전일 봉 누락 의심, 등락률 보류")
+        return None
+    return price, prev, day
+
+
 def fetch_yf(symbol):
+    """Yahoo 현재가 → {price, change(전일 종가 대비 %), srcAt?, as_of?(국내 지수만)}. 못 받으면 None.
+
+    등락률 기준은 위 머리 주석(일봉 직전 종가). 일봉 한 번만 묻는다(fast_info 의 1년 일봉 + 1주 1시간 봉 두 번을 대신)."""
     try:
         ticker = yf.Ticker(symbol)
-        info = ticker.fast_info
-        price = getattr(info, 'last_price', None) or getattr(info, 'regular_market_price', None)
-        prev  = getattr(info, 'previous_close', None)
-        if price is None:
-            hist = ticker.history(period="5d", interval="1d")
-            if hist.empty or len(hist) < 1:
-                requests.note("query1.finance.yahoo.com", False)
-                return None
-            price = float(hist['Close'].iloc[-1])
-            prev  = float(hist['Close'].iloc[-2]) if len(hist) >= 2 else price
-        if price and prev and prev != 0:
-            change_pct = round((price - prev) / prev * 100, 2)
-        else:
-            change_pct = 0.0
+        hist = ticker.history(period=_YF_DAILY_RANGE, interval="1d", auto_adjust=False)
+        got = _yf_daily_change(symbol, _yf_bars(hist))
+        if not got:
+            requests.note("query1.finance.yahoo.com", False)
+            log(f"[yfinance] {symbol} 등락률을 셈할 수 없음(일봉 두 개 미만 · 기준 봉 의심)")
+            return None
+        price, prev, day = got
         requests.note("query1.finance.yahoo.com", True)
-        out = {"price": round(float(price), 2), "change": change_pct}
+        out = {"price": round(float(price), 2), "change": round((price - prev) / prev * 100, 2)}
+        if symbol in _YF_ASOF:
+            out["as_of"] = day.isoformat()
         src_at = _yf_src_at(ticker)                    # 소스 시각(srcAt) — 번들이 「실시간」 판정에 쓴다. 모르면 칸을 싣지 않는다
         if src_at:
             out["srcAt"] = src_at
@@ -7747,7 +7858,7 @@ def build_data():
             _e = _snap_idx.get(_name)
             if _name not in data["indices"] and _e and _e.get("asOf") == _today \
                     and _e.get("price"):
-                data["indices"][_name] = {"price": _e["price"], "change": _e.get("change", 0.0)}
+                data["indices"][_name] = {"price": _e["price"], "change": _e.get("change", 0.0), "as_of": _today}
                 _snap_at = (_toss_snapshot(max_age_hours=12) or {}).get("generatedAt")
                 if _snap_at:
                     data["indices"][_name]["srcAt"] = _snap_at     # 스냅샷을 만든 시각 = 토스 값의 시각
@@ -7773,18 +7884,18 @@ def build_data():
         log("[KRX] API 키 감지 → 한국 지수·원자재는 KRX 공식 데이터 사용")
         # ⚠ 토스가 이미 채웠으면 덮어쓰지 않는다 — KRX OpenAPI 는 전일 확정치(일봉)라
         #   장중에는 토스 실시간 값보다 낡다.
-        if "KOSPI" not in data["indices"]:
-            kospi = krx_index("/idx/kospi_dd_trd", "코스피")
-            if kospi:
-                data["indices"]["KOSPI"] = {"price": kospi["price"], "change": kospi["change"]}
+        #   또 KRX 는 그날 확정치를 다음 날 아침(08시 무렵)에야 낸다 — 그 전엔 fetch_krx_latest 가 하루 앞 날짜를 준다.
+        #   그 값(기준일 < 최근 거래일)은 쓰지 않는다(_krx_index_leaf). 2026-12-12 07:07 런이 12-10 값 5,351.09 · +1.71% 로 그날
+        #   −5.36% 를 덮었고, 같은 런의 AI 요약이 「12/11(금) … 상승 마감」이라고 썼다.
+        _kr_day = _kr_session_date()
+        for _name, _ep, _match in (("KOSPI", "/idx/kospi_dd_trd", "코스피"), ("KOSDAQ", "/idx/kosdaq_dd_trd", "코스닥")):
+            if _name in data["indices"]:
+                continue
+            _leaf = _krx_index_leaf(krx_index(_ep, _match), _kr_day, _name)
+            if _leaf:
+                data["indices"][_name] = _leaf
                 _krx_idx_ok = True
-                log(f"[KRX] KOSPI: {kospi['price']} ({kospi['change']:+.2f}%)")
-        if "KOSDAQ" not in data["indices"]:
-            kosdaq = krx_index("/idx/kosdaq_dd_trd", "코스닥")
-            if kosdaq:
-                data["indices"]["KOSDAQ"] = {"price": kosdaq["price"], "change": kosdaq["change"]}
-                _krx_idx_ok = True
-                log(f"[KRX] KOSDAQ: {kosdaq['price']} ({kosdaq['change']:+.2f}%)")
+                log(f"[KRX] {_name}: {_leaf['price']} ({_leaf['change']:+.2f}%) 기준일 {_leaf['as_of']}")
 
         # ── KOSPI 상승/하락 Top10 ──
         # pykrx 를 PRIMARY 로 둔다(품질 최고·무인증). KRX OpenAPI 는 pykrx 실패 시에만 보조.
@@ -8094,25 +8205,27 @@ def build_data():
     #    SOX 선례와 같은 원칙). 종전처럼 change:0.0 을 그대로 넣으면 market_halts 의 have_index 가
     #    항상 True 가 되어 stale 가드가 영구 사문화된다 — 실제 -10% 폭락 + 수집장애가 겹치면
     #    서킷브레이커 미감지인데 데이터는 멀쩡한 척 위장하는 최악 조합. price 는 프론트 표시용 유지.
-    if "KOSPI" not in data["indices"]:
-        q = fetch_yf("^KS11")
+    # 장 밖에서는 마지막 거래일 값 하나만 잇는다 — 직전 빌드 잎이 이미 그 거래일(as_of) 값이면 그대로(_kr_index_carry).
+    # 종전엔 런마다 원천이 바뀌어(경량 런 Yahoo · 풀 런 KRX · 네이버) 휴장 하루 동안 −5.70 · +1.71 · −5.36% 가 번갈아 떴다.
+    _kr_kept = False
+    for _name, _sym in (("KOSPI", "^KS11"), ("KOSDAQ", "^KQ11")):
+        if _name in data["indices"]:
+            continue
+        kept = _kr_index_carry(prev, _name)
+        if kept:
+            data["indices"][_name] = kept
+            _kr_kept = True
+            log(f"[KR] {_name}: 장 밖 — 마지막 거래일 {kept['as_of']} 값 잇기({kept['price']}, {kept['change']:+.2f}%)")
+            continue
+        q = fetch_yf(_sym)
         if q:
-            data["indices"]["KOSPI"] = q
-            log(f"[yf] KOSPI: {q['price']} ({q['change']:+.2f}%)")
+            data["indices"][_name] = q
+            log(f"[yf] {_name}: {q['price']} ({q['change']:+.2f}%) 기준일 {q.get('as_of')}")
         else:
-            fb = _prev_spot(prev, "indices", "KOSPI")   # change=None → marketHalts.stale
+            fb = _prev_spot(prev, "indices", _name)   # change=None → marketHalts.stale
             if fb:
-                data["indices"]["KOSPI"] = fb
-            log("[yf] KOSPI: 수집 실패 — " + ("직전 값 stale 보존" if fb else "직전 값도 없음, 생략"))
-    if "KOSDAQ" not in data["indices"]:
-        q = fetch_yf("^KQ11")
-        if q:
-            data["indices"]["KOSDAQ"] = q
-        else:
-            fb = _prev_spot(prev, "indices", "KOSDAQ")   # change=None → marketHalts.stale
-            if fb:
-                data["indices"]["KOSDAQ"] = fb
-            log("[yf] KOSDAQ: 수집 실패 — " + ("직전 값 stale 보존" if fb else "직전 값도 없음, 생략"))
+                data["indices"][_name] = fb
+            log(f"[yf] {_name}: 수집 실패 — " + ("직전 값 stale 보존" if fb else "직전 값도 없음, 생략"))
 
     # ── 해외 지수 (yfinance) ──────────────────────────────────
     intl_indices = {
@@ -8140,7 +8253,8 @@ def build_data():
     # 키가 7일간 전건 401 인데도(2026-09-24 CI 실측) 화면 출처는 KRX 였다.
     _kr_src = ("토스증권 Open API" if data["sources"].get("indices_kr") else
                "KRX OpenAPI" if _krx_idx_ok else
-               "직전 값(수집 실패)" if (data["indices"].get("KOSPI") or {}).get("stale") else "yfinance")
+               "직전 값(수집 실패)" if (data["indices"].get("KOSPI") or {}).get("stale") else
+               "직전 빌드(마지막 거래일 마감 값)" if _kr_kept else "yfinance")
     data["sources"]["indices"] = f"{_kr_src} (KR) + yfinance (해외)"
 
     # ── 원자재: KRX 금·석유 → yfinance ────────────────────────
@@ -10826,6 +10940,21 @@ def _src_goes_back(node, new_at):
     return bool(old_t and new_t and new_t < old_t)
 
 
+def _kr_light_takes(node, q, sym="", now=None):
+    """경량 런이 Yahoo 국내 지수 값(q)으로 잎(node)을 덮어도 되나.
+
+    · 기준일이 지금 잎보다 앞이면 덮지 않는다 — 장 시작 직후 Yahoo 에 오늘 봉이 아직 없으면 어제 날짜 값이 온다.
+    · 장 밖에서 잎이 이미 그 거래일 마감 값이면 덮지 않는다 — 마지막 거래일 값 하나만 잇는다(2026-12-11 장 마감 뒤
+      커밋마다 −5.70 · +1.71 · −5.36% 로 바뀌었다). 잎이 장중 값(15:30 전 시각)이면 마감 값으로 바꾼다."""
+    new_day, old_day = str(q.get("as_of") or "")[:10], str(node.get("as_of") or "")[:10]
+    if new_day and old_day and new_day < old_day:
+        log(f"[light] {sym} 기준일 {new_day} < 잎 기준일 {old_day} — 유지")
+        return False
+    if new_day and not _kr_in_session(now) and _kr_leaf_final(node, new_day):
+        return False
+    return True
+
+
 def build_light_data():
     """직전 data.json 위에 라이브 시세만 갱신 → (data, 갱신 건수). prev 없으면 (None, 0).
 
@@ -10842,8 +10971,10 @@ def build_light_data():
         q = fetch_yf(sym)
         if not q or not q.get("price"):
             return
-        if price_too and sym not in ("^KS11", "^KQ11") and _src_goes_back(node, q.get("srcAt")):   # 코스피 · 코스닥 시각은 원천이 섞여(토스 수집 시각 · 네이버 체결 시각) 비교 안 함
+        if price_too and sym not in _YF_ASOF and _src_goes_back(node, q.get("srcAt")):   # 코스피 · 코스닥 시각은 원천이 섞여(토스 수집 시각 · 네이버 체결 시각) 비교 안 함
             log(f"[light] {sym} 원천 시각 거꾸로({node.get('srcAt')} → {q.get('srcAt')}) — 유지")
+            return
+        if sym in _YF_ASOF and not _kr_light_takes(node, q, sym):    # 코스피 · 코스닥은 시각 대신 기준일로 줄 세운다
             return
         old = node.get(field)
         try:
@@ -10859,6 +10990,8 @@ def build_light_data():
             node["srcAt"] = q["srcAt"]
         elif price_too:
             node.pop("srcAt", None)      # 새 값인데 시각을 모르면 옛 시각을 남기지 않는다
+        if q.get("as_of"):
+            node["as_of"] = q["as_of"]
         node.pop("stale", None)          # 새 시세가 들어왔다 — 풀 런이 남긴 '직전 값 보존' 표식 해제
         node.pop("staleSince", None)
         updated[0] += 1
@@ -10904,12 +11037,18 @@ def _apply_naver_kr_indices(d):
         if not q or not q.get("live"):
             continue
         node = ind.get(name) if isinstance(ind.get(name), dict) else {}
+        day = str(q.get("asOf") or "")[:10]
+        if day and str(node.get("as_of") or "")[:10] > day:   # 더 새 거래일 값이 이미 있다(일어날 일은 없지만 날짜로 막는다)
+            continue
         old = node.get("change")
         node.update({"price": round(q["value"], 2), "change": round(q["changePct"], 2)})
         if q.get("asOf"):
             node["srcAt"] = q["asOf"]                          # 네이버 localTradedAt(KST) — 번들 live asOf 가 수집 시각 대신 쓴다
+            node["as_of"] = day                                # 기준일 = 체결 시각의 날짜(live 는 오늘 09:00 뒤 값만)
         else:
             node.pop("srcAt", None)
+        node.pop("stale", None)                                # 실시간 값이 들어왔다 — 되살린 값 표식 해제
+        node.pop("staleSince", None)
         ind[name] = node
         d.setdefault("sources", {})["indices_kr_live"] = "네이버 증권 실시간(공식 전날 종가 대비)"
         if old is not None and abs(float(old) - q["changePct"]) > 0.3:
