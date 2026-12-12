@@ -95,8 +95,9 @@ test('readRow: 관심 목록 · 관심 표도 지표 카드와 같은 읽는 값
   assert.equal(readRow(undefined), null)
 })
 
-test('관심 값 줄 · 관심 표 · 지표 카드가 같은 도우미(readRow)를 쓴다', () => {
-  for (const f of ['../components/home/parts.tsx', '../components/watch/WatchTable.tsx', '../components/panels.tsx']) {
+test('관심 값 줄 · 관심 표 · 지표 카드 · 오른쪽 패널(관심 · 최근 본 · 검색)이 같은 도우미(readRow)를 쓴다', () => {
+  // 오른쪽 패널 관심 탭(PC 의 관심 목록)은 ValueCell 로 그린다 — 이것만 원지수 「337.2 −0.08%」로 남아 있었다(검토 2026-12-12)
+  for (const f of ['../components/home/parts.tsx', '../components/watch/WatchTable.tsx', '../components/panels.tsx', '../components/Rail.tsx']) {
     const src = readFileSync(new URL(f, import.meta.url), 'utf8')
     assert.match(src, /readRow\(/, `${f} 가 readRow 를 쓰지 않는다`)
   }

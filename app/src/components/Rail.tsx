@@ -22,6 +22,8 @@ import { KEYS, readRecent, type Recent } from '../lib/personal/store'
 import { useWatch } from '../lib/watch'
 import { isLiveKey, overlayMap } from '../lib/live'
 import { useLive } from '../lib/liveStore'
+import { readRow } from '../lib/read'
+import { CalcTag } from './market/read'
 import { AsOfBadge, Pill } from './ui'
 import { LevelPill } from './personal/bits'
 
@@ -73,8 +75,21 @@ export function useItems(ids: string[], names?: Record<string, string>, withLive
   return useMemo(() => (withLive ? overlayMap(got, lv.items, lv.at) : got), [got, lv, withLive])
 }
 
-/** 값 · 등락 두 줄(오른쪽 정렬) — 관심 · 최근 본 · 검색 행. 값이 없으면 그리지 않는다. 등락률이 없는 칸(금리)은 변화량. */
+/**
+ * 값 · 등락 두 줄(오른쪽 정렬) — 관심 · 최근 본 · 검색 행. 값이 없으면 그리지 않는다. 등락률이 없는 칸(금리)은 변화량.
+ * 거시 지표는 지표 카드 · 관심 값 줄과 같은 읽는 값(readRow — 「+0.4%」 · 「전월비」)을 쓴다. 원지수 · 원 등락률이면
+ * 오른쪽 패널 관심 탭만 「337.2 −0.08%」로 카드와 다른 숫자가 된다(검토 2026-12-12).
+ */
 export function ValueCell({ item }: { item?: StripItem }) {
+  const rr = readRow(item)
+  if (rr) {
+    return (
+      <span className="shrink-0 text-right" title={rr.line}>
+        <span className={`block num text-13 ${staleHours(rr.item) != null ? 'text-ink-3' : 'text-ink-1'}`}>{rr.value}</span>
+        <span className="flex items-center justify-end gap-1 num text-12 text-ink-3">{rr.read.main.short}{rr.read.main.src === 'calc' && <CalcTag />}</span>
+      </span>
+    )
+  }
   if (!item || item.value == null) return null
   const v = scaled(item.value, item.scale), chg = scaled(item.change, item.scale)
   const stale = staleHours(item) != null
@@ -213,11 +228,12 @@ function ItemList({ rows }: { rows: { key: string; label: string; to?: string; h
   return (
     <ul className="m-0 p-0 list-none">
       {rows.map(r => {
+        const it = readRow(r.item)?.item ?? r.item   // 읽는 값이면 기준 시각도 그 기간(값 칸과 같은 기간)
         const body = (
           <>
             <span className="min-w-0 flex-1">
               <span className="block text-13 text-ink-1 [overflow-wrap:anywhere]">{r.label}</span>
-              {r.item?.asOf && <span className="block leading-tight"><AsOfBadge asOf={r.item.asOf} state={r.item.state} liveUntil={r.item.liveUntil} srcAt={r.item.srcAt} live={r.item.liveBadge} /></span>}
+              {it?.asOf && <span className="block leading-tight"><AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} srcAt={it.srcAt} live={it.liveBadge} /></span>}
             </span>
             <ValueCell item={r.item} />
           </>
