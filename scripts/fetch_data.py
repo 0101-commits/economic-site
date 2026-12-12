@@ -6878,6 +6878,9 @@ def _yf_src_at(ticker, now=None):
 # 국내 지수(_YF_ASOF)는 잎에 세션 날짜(as_of)를 싣는다 — 원천이 여럿(KRX · 네이버 · 토스 · Yahoo)이라 날짜로 줄을 세운다
 # (더 오래된 거래일 값이 새 값을 덮지 못하게: 경량 런 · 풀 런 keep_newer_leaves · 재시도 병합 merge_newer 가 이 칸을 본다).
 _YF_ASOF = ("^KS11", "^KQ11")
+# 기준일(as_of)만 싣는 심볼 — VKOSPI 는 Yahoo 일봉이 며칠씩 멈춰 있을 때가 있어 마지막 봉 날짜를 기준일로 쓴다
+# (수집일 · 최근 거래일을 적으면 묵은 값이 오늘 값처럼 보인다). 국내 지수의 전일 봉 검사 · 경량 런 줄 세우기는 하지 않는다.
+_YF_DAY = _YF_ASOF + ("^VKOSPI",)
 _YF_DAILY_RANGE = "1mo"          # 연휴 · 휴장이 겹쳐도 확정 봉 두 개가 남는 길이(5d 는 Yahoo 에서 거래일 5개)
 
 
@@ -6943,7 +6946,7 @@ def fetch_yf(symbol):
         price, prev, day = got
         requests.note("query1.finance.yahoo.com", True)
         out = {"price": round(float(price), 2), "change": round((price - prev) / prev * 100, 2)}
-        if symbol in _YF_ASOF:
+        if symbol in _YF_DAY:
             out["as_of"] = day.isoformat()
         src_at = _yf_src_at(ticker)                    # 소스 시각(srcAt) — 번들이 「실시간」 판정에 쓴다. 모르면 칸을 싣지 않는다
         if src_at:

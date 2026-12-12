@@ -13,6 +13,8 @@ from datetime import datetime as _dt
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import fetch_data as fd  # noqa: E402
 
+_REAL_FETCH_YF = fd.fetch_yf
+
 PAGE = '<em id="now_value">31.25</em><em id="change_value_and_rate"><span>0.5</span> +1.63%</em>'
 
 
@@ -80,3 +82,29 @@ def test_trading_day_keeps_today_and_pre_open_is_previous(monkeypatch):
     assert fd.fetch_vkospi()["as_of"] == "2026-12-14"
     _freeze(monkeypatch, 2026, 12, 14, 8, 30)         # 월 개장 전 → 직전 거래일(금)
     assert fd.fetch_vkospi()["as_of"] == "2026-12-11"
+
+
+def test_yfinance_stale_bar_keeps_its_own_date(monkeypatch):
+    """실제 fetch_yf 길 — Yahoo ^VKOSPI 일봉이 며칠 늦게 멈춰 있으면(마지막 봉 12-09) 기준일은 그 봉 날짜다.
+    수집 시점의 최근 거래일(12-14)을 적으면 묵은 값이 오늘 값처럼 보인다(as-of 는 원천이 준 날짜만)."""
+    import pandas as pd
+    _freeze(monkeypatch, 2026, 12, 14, 10)            # 월 10:00 — 한국 장중
+    _offline(monkeypatch)
+    idx = pd.DatetimeIndex(["2026-12-08", "2026-12-09"]).tz_localize("Asia/Seoul")
+    hist = pd.DataFrame({"Close": [31.0, 30.1]}, index=idx)
+
+    class _Ticker:
+        history_metadata = {}
+
+        def __init__(self, sym):
+            self.sym = sym
+
+        def history(self, **k):
+            return hist
+
+    monkeypatch.setattr(fd, "fetch_yf", _REAL_FETCH_YF)                # _offline 이 바꿔 둔 것을 실제 함수로
+    monkeypatch.setattr(fd, "yf", types.SimpleNamespace(Ticker=_Ticker))
+    monkeypatch.setattr(fd.requests, "note", lambda *a, **k: None, raising=False)
+    vk = fd.fetch_vkospi()
+    assert vk["source"] == "yfinance" and vk["value"] == 30.1
+    assert vk["as_of"] == "2026-12-09"
