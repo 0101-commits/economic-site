@@ -1,14 +1,14 @@
 /* ============================================================================
- * 투자 현황 (가상 포트폴리오 + 카카오 알림 설정)
+ * 투자 현황 (가상 포트폴리오 + 관심 종목 서버 저장)
  * ----------------------------------------------------------------------------
  * - 지정 종목 트래킹: 한국(6자리 코드)은 네이버 모바일 API, 미국 티커는 Yahoo 차트 API.
  *   모두 전용 Cloudflare Worker 프록시(_fetchViaProxies/_fetchJsonWithProxies) 경유 — CORS 안전.
  * - 가상 포트폴리오: 평단가·수량은 localStorage 에만 저장(서버 전송 없음). 해외 종목은
  *   USD/KRW 환율로 원화 환산해 총 평가금액·손익·비중(파이)을 계산한다.
  * - 상세 차트: TradingView Lightweight Charts(오픈소스) 캔들 + 거래량 + MA/RSI/MACD 토글.
- * - 카카오 알림: 조건(가격/등락률/52주/거래량/골든·데드크로스)을 Worker 의 POST /portfolio 로
- *   저장소 alerts_config.json 에 커밋 → GitHub Actions(stock-alerts.yml)가 장중 5분마다
- *   scripts/check_alerts.py 로 평가해 카카오톡 발송. 도배 방지(하루 1회/1시간 쿨다운) 포함.
+ * - 종목 알림: 옛 카카오톡 종목 알림 칸은 걷어냈다(2026-12 결정 2). 알림은 새 화면 알림 › 설정에서 정하고
+ *   폰 알림으로 오며, 카카오톡은 브리핑만 간다. Worker POST /portfolio 는 관심 종목(tracking)을 싣고,
+ *   pfState.alerts(옛 조건)는 서버 저장본을 지우지 않게 그대로 실어 보낸다.
  * ============================================================================ */
 
 const PF_LS_KEY = 'portfolioV1';
@@ -466,7 +466,6 @@ function pfRenderTable() {
   const fx = pfUsdKrw();
   body.innerHTML = items.map(it => {
     const q = pfQuotes[it.id];
-    const alerts = pfState.alerts.filter(a => a.symbol === it.symbol && a.market === it.market);
     const evalNative = (q && it.qty) ? q.price * it.qty : null;
     const evalKrw = pfItemKrwValue(it);
     let pnlHtml = '<span style="color:var(--c-txt-muted);">-</span>';
@@ -499,7 +498,6 @@ function pfRenderTable() {
       <td style="padding:7px 4px;font-size:var(--font-size-sm);">${pnlHtml}</td>
       <td style="padding:7px 4px;text-align:center;">${groupSel}</td>
       <td style="padding:7px 4px;text-align:center;white-space:nowrap;" onclick="event.stopPropagation()">
-        <button onclick="pfOpenAlerts('${it.id}')" title="카카오톡 알림 설정" style="background:transparent;border:none;cursor:pointer;font-size:var(--font-size-base);">${alerts.length ? '🔔' : '🕭'}</button><span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">${alerts.length || ''}</span>
         <button onclick="pfDeleteItem('${it.id}')" title="삭제" style="background:transparent;border:none;cursor:pointer;font-size:var(--font-size-base);color:var(--c-txt-dim);">🗑</button>
       </td>
     </tr>`;
@@ -728,7 +726,7 @@ function pfRenderBench() {
   applyYoY('pfBenchChart');
 }
 
-function pfRenderAll() { pfRenderGroups(); pfRenderTable(); pfRenderSummary(); pfRenderPie(); pfRenderAlertSummary(); try { pfRecordSnapshot(); pfRenderBench(); } catch(_) {} }  // pfRenderTable 이 카드까지 동기화하므로 별도 pfRenderCards 호출 불필요(중복 렌더·깜빡임 제거)
+function pfRenderAll() { pfRenderGroups(); pfRenderTable(); pfRenderSummary(); pfRenderPie(); try { pfRecordSnapshot(); pfRenderBench(); } catch(_) {} }  // pfRenderTable 이 카드까지 동기화하므로 별도 pfRenderCards 호출 불필요(중복 렌더·깜빡임 제거)
 
 // ── 상세 차트 (TradingView Lightweight Charts) ───────────────────────────────
 let pfChart = { item: null, period: '1Y', main: null, rsi: null, macd: null, syncing: false, candles: null };
@@ -1028,142 +1026,13 @@ function pfMACD(closes, fast, slow, sig) {
   return { macd, signal, hist };
 }
 
-// ── 카카오 알림 조건 설정 ────────────────────────────────────────────────────
-const PF_ALERT_LABEL = {
-  price_above: v => `가격 ≥ ${(+v).toLocaleString()}`,
-  price_below: v => `가격 ≤ ${(+v).toLocaleString()}`,
-  pct_change:  v => `등락률 ${v > 0 ? '+' : ''}${v}% 도달`,
-  z_move:      v => `평소의 ${v || 2}배 움직임`,
-  high52:      () => '52주 신고가',
-  low52:       () => '52주 신저가',
-  vol_surge:   v => `거래량 전일 대비 ${v || 300}%↑`,
-  golden_cross:(v, a) => `골든크로스 MA${a.maShort}/${a.maLong}`,
-  dead_cross:  (v, a) => `데드크로스 MA${a.maShort}/${a.maLong}`,
-};
-function pfAlertLabel(a) {
-  const fn = PF_ALERT_LABEL[a.type];
-  const period = a.limit === 'cool60' ? '1시간에 한 번' : '하루에 한 번';
-  // 가격 지정 알림은 백엔드가 '교차 시 1회 + 재무장'으로 동작한다(도배방지 주기는 이벤트형 전용).
-  // refire 를 켠 알림만 충족 지속 중 주기 재알림 — 라벨이 실제 동작을 정확히 말하게 한다(2026-07 감사).
-  const isPrice = (a.type === 'price_above' || a.type === 'price_below');
-  const suffix = isPrice ? (a.refire ? ` · 재알림(${period})` : ' · 돌파 시 1회') : ` · ${period}`;
-  return (fn ? fn(a.value, a) : a.type) + suffix;
-}
-let pfAlertItem = null;
-function pfOpenAlerts(itemId) {
-  const it = pfState.items.find(x => x.id === itemId);
-  if(!it) return;
-  pfAlertItem = it;
-  document.getElementById('pfAlertModalName').textContent = (it.name || it.symbol) + ' (' + it.symbol + ')';
-  document.getElementById('pfAlertModal').style.display = 'block';
-  pfAlertTypeChanged();
-  pfRenderAlertList();
-}
-function pfCloseAlerts() {
-  document.getElementById('pfAlertModal').style.display = 'none';
-  pfAlertItem = null;
-  pfRenderAll();
-}
-function pfAlertTypeChanged() {
-  const t = document.getElementById('pfAlertType').value;
-  const val = document.getElementById('pfAlertValue');
-  const ma = document.getElementById('pfAlertMaPair');
-  const hint = document.getElementById('pfAlertHint');
-  const needVal = (t === 'price_above' || t === 'price_below' || t === 'pct_change'
-                   || t === 'vol_surge' || t === 'z_move');
-  val.style.display = needVal ? 'inline-block' : 'none';
-  ma.style.display = (t === 'golden_cross' || t === 'dead_cross') ? 'inline-block' : 'none';
-  // [재알림 옵션] 가격 유형에서만 체크박스 노출 — 이벤트형은 도배방지 주기가 이미 반복을 관장한다.
-  const refireWrap = document.getElementById('pfAlertRefireWrap');
-  if (refireWrap) refireWrap.style.display = (t === 'price_above' || t === 'price_below') ? 'inline-flex' : 'none';
-  const hints = {
-    price_above: '현재가가 입력한 가격 이상이 되면 발송됩니다. 기본은 돌파 시 1회(회복 후 재돌파 시 재발송). 「지속 재알림」을 켜면 충족 지속 중에도 선택한 주기로 반복 알림.',
-    price_below: '현재가가 입력한 가격 이하가 되면 발송됩니다. 기본은 돌파 시 1회(회복 후 재돌파 시 재발송). 「지속 재알림」을 켜면 충족 지속 중에도 선택한 주기로 반복 알림.',
-    pct_change: '전일 종가 대비 등락률이 입력값에 도달하면 발송. 양수=상승(예: 5), 음수=하락(예: -3).',
-    z_move: '그 종목의 평소 하루 움직임(최근 250거래일 표준편차) 대비 몇 배인지로 판정합니다. 입력 2 = 평소의 2배(양방향). 고정 %와 달리 변동성이 큰 종목과 잔잔한 종목이 비슷한 빈도로 울립니다.',
-    high52: '현재가가 최근 52주 최고가를 넘으면 발송됩니다.',
-    low52: '현재가가 최근 52주 최저가를 밑돌면 발송됩니다.',
-    vol_surge: '당일 거래량이 전일 거래량의 입력%(기본 300=3배) 이상이면 발송됩니다.',
-    golden_cross: '단기 이동평균선이 장기선을 상향 돌파(골든크로스)한 날 발송됩니다.',
-    dead_cross: '단기 이동평균선이 장기선을 하향 돌파(데드크로스)한 날 발송됩니다.',
-  };
-  hint.textContent = hints[t] || '';
-  if(t === 'vol_surge' && !val.value) val.placeholder = '300';
-  else val.placeholder = '값';
-}
-function pfAddAlert() {
-  if(!pfAlertItem) return;
-  const t = document.getElementById('pfAlertType').value;
-  const rawV = document.getElementById('pfAlertValue').value;
-  let value = parseFloat(rawV);
-  if(t === 'vol_surge' && !isFinite(value)) value = 300;
-  if((t === 'price_above' || t === 'price_below') && (!isFinite(value) || value <= 0)) { alert('가격을 입력하세요.'); return; }
-  if(t === 'pct_change' && (!isFinite(value) || value === 0)) { alert('등락률(%)을 입력하세요. 양수=상승, 음수=하락.'); return; }
-  if(t === 'vol_surge' && (!isFinite(value) || value <= 100)) { alert('100보다 큰 %를 입력하세요. (예: 300 = 3배)'); return; }
-  const [maS, maL] = (document.getElementById('pfAlertMaPair').value || '20/60').split('/').map(Number);
-  const it = pfAlertItem;
-  pfState.alerts.push({
-    id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    symbol: it.symbol, market: it.market, yahoo: it.yahoo || null, name: it.name || it.symbol,
-    type: t,
-    value: isFinite(value) ? value : null,
-    maShort: (t === 'golden_cross' || t === 'dead_cross') ? maS : null,
-    maLong:  (t === 'golden_cross' || t === 'dead_cross') ? maL : null,
-    limit: document.getElementById('pfAlertLimit').value || 'daily',
-    // [재알림 옵션] 가격 유형 전용 — 체크 시 충족 지속 중에도 limit 주기로 반복 알림(백엔드 refire).
-    refire: (t === 'price_above' || t === 'price_below')
-      ? !!(document.getElementById('pfAlertRefire') && document.getElementById('pfAlertRefire').checked)
-      : false,
-    enabled: true,
-  });
-  document.getElementById('pfAlertValue').value = '';
-  pfSave(); pfRenderAlertList(); pfMarkDirty();
-}
-function pfDeleteAlert(id) {
-  pfState.alerts = pfState.alerts.filter(a => a.id !== id);
-  pfSave(); pfRenderAlertList(); pfMarkDirty();
-}
-function pfToggleAlert(id) {
-  const a = pfState.alerts.find(x => x.id === id);
-  if(a) { a.enabled = !a.enabled; pfSave(); pfRenderAlertList(); pfMarkDirty(); }
-}
-function pfRenderAlertList() {
-  const el = document.getElementById('pfAlertList');
-  if(!el || !pfAlertItem) return;
-  const list = pfState.alerts.filter(a => a.symbol === pfAlertItem.symbol && a.market === pfAlertItem.market);
-  if(!list.length) { el.innerHTML = '<div style="font-size:var(--font-size-sm);color:var(--c-txt-muted);padding:6px 0;">설정된 알림이 없습니다.</div>'; return; }
-  el.innerHTML = list.map(a => `
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--c-card);border:1px solid var(--c-border);border-radius:var(--r-sm);padding:7px 10px;margin-bottom:6px;${a.enabled ? '' : 'opacity:.45;'}">
-      <span style="font-size:var(--font-size-sm);color:var(--c-txt);">${pfEsc(pfAlertLabel(a))}</span>
-      <span style="white-space:nowrap;">
-        <button onclick="pfToggleAlert('${a.id}')" style="background:transparent;border:1px solid var(--c-border);border-radius:var(--r-xs);color:${a.enabled ? window.CUP : 'var(--c-txt-dim)'};font-size:var(--font-size-xs);padding:2px 8px;cursor:pointer;">${a.enabled ? 'ON' : 'OFF'}</button>
-        <button onclick="pfDeleteAlert('${a.id}')" style="background:transparent;border:none;color:var(--c-txt-dim);cursor:pointer;font-size:var(--font-size-base);">🗑</button>
-      </span>
-    </div>`).join('');
-}
-function pfRenderAlertSummary() {
-  // [3차-T14] 다중 타깃 — 포트폴리오 위젯과 설정 페이지에 같은 요약을 동시 렌더
-  const els = ['pfAlertSummary', 'settingsAlertSummary']
-    .map(id => document.getElementById(id)).filter(Boolean);
-  if(!els.length) return;
-  if(!pfState.alerts.length) {
-    els.forEach(el => { el.textContent = '설정된 알림이 없습니다. 「투자 현황」 종목 행의 🔔 버튼으로 추가하세요.'; });
-    return;
-  }
-  const bySym = {};
-  pfState.alerts.forEach(a => {
-    const k = a.name || a.symbol;
-    (bySym[k] = bySym[k] || []).push(pfAlertLabel(a) + (a.enabled ? '' : ' (OFF)'));
-  });
-  const html = Object.keys(bySym).map(k =>
-    `<div style="margin-bottom:4px;"><b style="color:var(--c-txt);">${pfEsc(k)}</b>: ${pfEsc(bySym[k].join(' · '))}</div>`).join('');
-  els.forEach(el => { el.innerHTML = html; });
-}
+// ── 옛 카카오톡 종목 알림 조건 칸(종목 행 🔔 · 조건 창 · 요약)은 걷어냈다(2026-12 결정 2) ──
+// 알림 v2 전환 뒤 그 조건을 보는 발송 단계가 꺼져 있었는데 화면은 「1분마다 카카오톡」을 안내했다.
+// 종목 알림은 새 화면 알림 › 설정에서 정한다. pfState.alerts 는 서버 저장본을 지우지 않게 그대로 싣고만 간다.
 function pfMarkDirty() {
   _pfDirty = true;   // 페이지 이탈/새로고침 경고 플래그 — 죽은 첫 정의에만 있어 유실됐던 동작 복원
   const el = _pfSyncStatusEl();
   if(el) { el.textContent = '변경됨. ☁ 서버에 저장 필요'; el.style.color = '#f0c75e'; }
-  pfRenderAlertSummary();
 }
 
 // ── 서버 동기화 (Cloudflare Worker → 저장소 alerts_config.json) ───────────────
@@ -1266,7 +1135,7 @@ function _pfSyncStatusEl() {
   if (pg && pg.classList.contains('active')) {
     return document.getElementById('settingsSyncStatus') || document.getElementById('pfSyncStatus');
   }
-  return document.getElementById('pfSyncStatus') || document.getElementById('settingsSyncStatus');
+  return document.getElementById('pfSyncStatus') || document.getElementById('pfTrackSyncStatus') || document.getElementById('settingsSyncStatus');
 }
 // 📋 관심목록(지정 종목 트래킹) 서버 동기화 페이로드 — 기기 간 동일한 목록 표시용.
 // ⚠ 프라이버시(사용자 선택='관심목록만 공개 동기화'): 평단가/수량/매입환율은 절대 보내지 않는다.
@@ -1324,7 +1193,7 @@ async function pfSyncAlerts(stOverride) {
       pfSave();
       if(typeof pfClearDirty === 'function') pfClearDirty();   // 서버 저장 완료 → 미저장 경고 해제
       const _tc = (j.trackingCount != null) ? `관심 종목 ${j.trackingCount}개·` : '';
-      if(st) { st.textContent = `저장 완료 (${_tc}알림 ${j.count}개, ${new Date().toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit',hour12:false})})`; st.style.color = window.CUP; }
+      if(st) { st.textContent = `저장 완료 (${_tc}${new Date().toLocaleTimeString('ko-KR', {hour:'2-digit',minute:'2-digit',hour12:false})})`; st.style.color = window.CUP; }
       try { if(typeof showToast === 'function') showToast('☁ 서버에 저장됨', 'ok'); } catch(_){}
     } else {
       const why = j.error === 'unauthorized' ? '동기화 키가 맞지 않습니다. 「🔑 동기화 키」 버튼에서 키를 확인하세요' :
@@ -1336,66 +1205,8 @@ async function pfSyncAlerts(stOverride) {
     if(st) { st.textContent = '저장 실패. 네트워크 오류'; st.style.color = window.CDN; }
   }
 }
-// 🔔 알림 테스트 발송 — Worker POST /portfolio/test 가 repository_dispatch(alerts-test)로
-// stock-alerts 워크플로를 즉시 1회 깨운다. 설정 검증에 다음 5분 cron 을 기다릴 필요 없음.
-// 테스트 런은 장중/쿨다운 가드를 무시하고 평가하며, 메시지에 "[테스트]" 프리픽스가 붙는다.
-async function pfTestAlerts() {
-  const st = _pfSyncStatusEl();
-  const base = (typeof _cfProxyBase === 'function') ? _cfProxyBase() : '';
-  if(!base) { if(st) { st.textContent = '알림 서버 연결 안 됨'; st.style.color = window.CDN; } return; }
-  if(st) { st.textContent = '테스트 발송 요청 중…'; st.style.color = 'var(--c-txt-dim)'; }
-  try {
-    const r = await fetch(base + '/portfolio/test', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ keyHash: await pfGetSyncKeyHash() }),
-      signal: AbortSignal.timeout(20000),
-    });
-    const j = await r.json().catch(() => ({}));
-    if(r.ok && j.ok) {
-      if(st) { st.textContent = '테스트 실행 요청됨. 1~2분 내 카카오톡으로 결과가 도착합니다.'; st.style.color = window.CUP; }
-    } else {
-      const why = j.error === 'unauthorized' ? '동기화 키가 맞지 않습니다. 「🔑 동기화 키」 버튼에서 키를 확인하세요' :
-                  j.error === 'sync_key_not_configured' ? '알림 서버 설정 필요(관리자 문의)' :
-                  j.error === 'no_github_token' ? '알림 서버 설정 필요(관리자 문의)' : (j.error || ('HTTP ' + r.status));
-      if(st) { st.textContent = '테스트 실패: ' + why; st.style.color = window.CDN; }
-    }
-  } catch(_) {
-    if(st) { st.textContent = '테스트 실패. 네트워크 오류'; st.style.color = window.CDN; }
-  }
-}
-async function pfPullAlerts() {
-  const st = _pfSyncStatusEl();
-  const base = (typeof _cfProxyBase === 'function') ? _cfProxyBase() : '';
-  if(!base) { if(st) { st.textContent = '알림 서버 연결 안 됨'; st.style.color = window.CDN; } return; }
-  if(st) { st.textContent = '불러오는 중…'; st.style.color = 'var(--c-txt-dim)'; }
-  try {
-    // [이슈1] GET /portfolio 가 ALERTS_SYNC_KEY 인증을 요구 → keyHash 쿼리 동봉(키 없으면 빈 값→401 graceful).
-    const _kh = (typeof pfGetSyncKeyHash === 'function') ? await pfGetSyncKeyHash() : '';
-    if(!_kh) { if(st) { st.textContent = '이 기기에 동기화 키가 없습니다. ⚙ 설정에서 키 입력 후 다시 시도'; st.style.color = '#f0c75e'; } return; }
-    // 키 해시는 커스텀 헤더로만 전송 — URL 쿼리는 접근 로그·히스토리에 남아 재사용 가능한
-    // 베어러가 유출된다. (X-Sync-Key-Hash 수용 Worker ver e01d9f0f 배포 확인 후 쿼리 제거 완료.)
-    const r = await fetch(base + '/portfolio', { headers: { 'X-Sync-Key-Hash': _kh }, signal: AbortSignal.timeout(15000) });
-    if(r.status === 401 || r.status === 403) { if(st) { st.textContent = '동기화 키 불일치. ⚙ 설정에서 키를 확인하세요'; st.style.color = window.CDN; } return; }
-    if(r.status === 503) { if(st) { st.textContent = '서버에 동기화 키가 설정되지 않았습니다(관리자 설정 필요)'; st.style.color = window.CDN; } return; }
-    const j = await r.json().catch(() => null);
-    if(!r.ok || !j || !Array.isArray(j.alerts)) { if(st) { st.textContent = '서버에 저장된 설정이 없습니다.'; st.style.color = 'var(--c-txt-dim)'; } return; }
-    if(pfState.alerts.length && !confirm(`서버의 알림 ${j.alerts.length}개로 현재 설정(${pfState.alerts.length}개)을 덮어쓸까요?`)) return;
-    pfState.alerts = j.alerts;
-    pfSave(); pfRenderAll();
-    // [3차-T15] 서버에 저장된 전역 알림 설정도 함께 반영
-    if (j.settings && window.econSettings) {
-      econSettings.patch({ notif: {
-        globalEnabled: j.settings.enabled !== false,
-        defaultLimit: j.settings.defaultLimit === 'cool60' ? 'cool60' : 'daily'
-      } });
-      try { const pg = document.getElementById('page-settings'); if (pg && pg.classList.contains('active')) initSettingsPage(); } catch (_) {}
-    }
-    if(st) { st.textContent = `서버 설정 ${j.alerts.length}개 불러옴`; st.style.color = window.CUP; }
-  } catch(_) {
-    if(st) { st.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요'; st.style.color = window.CDN; }
-  }
-}
+// 「테스트 발송」 · 「서버에서 불러오기(알림 조건)」는 옛 카카오톡 종목 알림과 함께 걷어냈다(2026-12 결정 2) —
+// 테스트 요청(alerts-test)을 받는 단계가 알림 v2 전환 뒤 건너뛰어져 「1~2분 내 카카오톡」이 오지 않았다.
 
 // ── 📋 지정 종목 트래킹(관심목록) 서버 동기화 ──────────────────────────────────
 // 다른 기기/플랫폼에서도 같은 목록을 보기 위해 관심종목·그룹을 서버에 저장/복원한다.
@@ -1428,7 +1239,7 @@ async function pfPullTracking(auto) {
     // 키가 없으면 자동 복원도 부르지 않는다 — 서버는 무조건 401 을 주고, 그 실패가 키 없는 모든 방문자의
     // 콘솔에 찍혔다(2026-09-24 프로덕션 순찰). 종전 가드는 수동(!auto) 호출만 막고 있었다.
     if(!_kh) { if(!auto && st) { st.textContent = '이 기기에 동기화 키가 없습니다. ⚙ 설정에서 키 입력 후 다시 시도'; st.style.color = '#f0c75e'; } return; }
-    // 키 해시는 헤더로만 전송 (위 pfPullAlerts 와 동일 — URL 로그 유출 방지, Worker 배포 확인됨)
+    // 키 해시는 헤더로만 전송 — URL 로그 유출 방지(Worker 배포 확인됨)
     const r = await fetch(base + '/portfolio', { headers: { 'X-Sync-Key-Hash': _kh }, signal: AbortSignal.timeout(15000) });
     if(r.status === 401 || r.status === 403) { if(!auto && st) { st.textContent = '동기화 키 불일치. ⚙ 설정에서 키를 확인하세요'; st.style.color = window.CDN; } return; }
     if(r.status === 503) { if(!auto && st) { st.textContent = '서버에 동기화 키가 설정되지 않았습니다(관리자 설정 필요)'; st.style.color = window.CDN; } return; }
@@ -1598,7 +1409,7 @@ function initPortfolioPage() {
     })();
     // ESC 로 모달 닫기
     document.addEventListener('keydown', e => {
-      if(e.key === 'Escape') { pfCloseChart(); pfCloseAlerts(); }
+      if(e.key === 'Escape') pfCloseChart();
     });
     // 탭 닫기/새로고침 시 서버 미저장 변경이 있으면 브라우저 기본 경고로 한 번 더 상기 (item 3)
     window.addEventListener('beforeunload', e => {

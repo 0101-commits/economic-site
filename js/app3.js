@@ -1992,7 +1992,7 @@ function initGlobalDelayChip() {
   if(!sb) return;
   const chip = document.createElement('div');
   chip.id = 'globalDelayChip';
-  chip.title = '이 화면의 시세는 최대 15분 늦게 반영됩니다.\n무료 시세 출처를 쓰므로 현재가가 최대 15분까지 지연될 수 있습니다.\n(카카오톡 종목 알림은 장중 1분마다 확인해 보통 1~2분 안에 보냅니다)';
+  chip.title = '이 화면의 시세는 최대 15분 늦게 반영됩니다.\n무료 시세 출처를 쓰므로 현재가가 최대 15분까지 지연될 수 있습니다.';
   chip.innerHTML = '<span class="dot"></span>Market Data 15m Delayed';
   sb.appendChild(chip);
 }

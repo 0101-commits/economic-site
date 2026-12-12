@@ -2101,7 +2101,6 @@ function closeInfoModal() {
     {id:'infoDetailModal',      label:'infoModalTitle'},
     {id:'dataSourceDetailPopup',label:'dsDetailTitle'},
     {id:'pfChartModal',         label:null},
-    {id:'pfAlertModal',         label:'pfAlertModalName'},
   ];
   let active=null, lastFocus=null;
   const EXTRA=[];   // econOverlay.register 로 뒤늦게 붙는 오버레이(드로어 등)
@@ -13832,7 +13831,7 @@ async function _checkWorkerPipelineHealth() {
     if (lf && lf.t && (Date.now() - lf.t) < 24 * 3600 * 1000) {
       let when = '';
       try { when = new Date(lf.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }); } catch (_) {}
-      sub = ' · 최근 24시간 내 알림 발송 실패 감지' + (when ? ' (마지막 ' + when + ')' : '') + '. 카카오톡 알림이 누락될 수 있습니다.';
+      sub = ' · 최근 24시간 내 알림 발송 실패 감지' + (when ? ' (마지막 ' + when + ')' : '') + '. 카카오톡 브리핑이 누락될 수 있습니다.';
     }
     pipe.innerHTML = '<div class="seed-page-banner__root seed-page-banner__root--tone_warning-variant_weak halt-banner sidecar">'
       + '<div class="seed-page-banner__content"><span class="seed-page-banner__description">' + msg + sub + '</span></div>'

@@ -6,6 +6,7 @@
 // 전제: python -m http.server 8080 --bind 127.0.0.1
 //
 // L1 되살린 시세(change:null · stale) — 「null」 글자 · 상승색 없이 「—」 + 기준일(#32)
+// L2 옛 알림 칸 — 걷어냈고 새 화면 알림 설정을 가리킨다 · 남은 onclick 은 전부 있는 함수를 부른다(#33 · #38)
 import { chromium } from 'playwright';
 
 const arg = (k, d) => { const hit = process.argv.find(a => a.startsWith(`--${k}=`)); return hit ? hit.slice(k.length + 3) : d; };
@@ -73,6 +74,39 @@ if (want('L1')) {
     await ctx.close();
   }
   report('L1', '되살린 시세 = 「—」 · 중립색 · 기준일 (#32)', bad);
+}
+
+// ── L2 #33 · #38 ─────────────────────────────────────────────────────────
+if (want('L2')) {
+  const bad = [];
+  for (const q of ['p=settings', 'p=portfolio']) {
+    const { ctx, page, errs } = await open(q);
+    const r = await page.evaluate(() => {
+      const pg = document.querySelector('.page.active');
+      const txt = pg.innerText;
+      const link = [...pg.querySelectorAll('.econ-alert-moved a')].map(a => a.getAttribute('href'));
+      // onclick 안 첫 호출 이름이 전역 함수인지(문자열 안 글자는 빼고 본다) — 「새로고침」이 IIFE 안 함수를 불러 ReferenceError 를 냈다
+      const KW = new Set(['if', 'return', 'event', 'this', 'var', 'let', 'const', 'typeof', 'new', 'window', 'document', 'try', 'function']);
+      const missing = new Set();
+      for (const el of document.querySelectorAll('[onclick]')) {
+        const s = el.getAttribute('onclick').replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, "''");
+        for (const m of s.matchAll(/(?:^|[;{(\s!&|?:,])([A-Za-z_$][\w$]*)\s*\(/g))
+          if (!KW.has(m[1]) && typeof window[m[1]] !== 'function') missing.add(m[1]);
+      }
+      return {
+        stale: ['테스트 발송', '발송 이력', '카카오톡으로 알려', '재발송'].filter(w => txt.includes(w)),
+        modal: !!document.getElementById('pfAlertModal'),
+        link, missing: [...missing],
+      };
+    });
+    if (r.stale.length) bad.push(`${q} 옛 알림 글자 남음: ${r.stale.join(', ')}`);
+    if (r.modal) bad.push(`${q} pfAlertModal 남음`);
+    if (!r.link.includes('./#/alerts?v=cond')) bad.push(`${q} 새 화면 알림 설정 링크 없음`);
+    if (r.missing.length) bad.push(`${q} onclick 이 없는 함수를 부름: ${r.missing.join(', ')}`);
+    if (errs.length) bad.push(`${q} 콘솔 오류 ${errs[0]}`);
+    await ctx.close();
+  }
+  report('L2', '옛 알림 칸 걷어냄 · 새 화면 안내 · onclick 함수 실재 (#33 · #38)', bad);
 }
 
 await browser.close();

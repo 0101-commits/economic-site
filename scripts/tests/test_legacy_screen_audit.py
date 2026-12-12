@@ -106,3 +106,27 @@ def test_spot_maps_do_not_read_null_change_as_up():
     assert not bad, f"null 을 상승으로 읽는 비교: {bad[:5]}"
     assert "fmtPct(" not in body or "const fmtPct = v => fmtChgText(v)" in body
     assert "(월간)" in body and "c.up == null ? c.chg" in body   # 두바이: 모르는 등락엔 꼬리를 안 붙인다
+
+
+# ── #33 · #38 옛 화면 알림 칸 ──────────────────────────────────────────────
+GONE = ["loadAlertHistory", "pfTestAlerts", "pfPullAlerts", "pfOpenAlerts", "pfAlertModal",
+        "settingsToggleNotif", "settingsSetDefaultLimit", "alertHistoryList", "pfRenderAlertSummary"]
+
+
+def test_legacy_alert_section_is_gone():
+    html = _read(INDEX)
+    js = "\n".join(_app(n) for n in range(1, 8))
+    for name in GONE:
+        assert name not in html, f"index.html 에 {name} 가 남음"
+        # 함수 정의 · 호출이 남으면 안 된다(설명 주석에 이름이 나오는 것은 괜찮다)
+        assert not re.search(r"(?<![\w.'\"])" + name + r"\s*\(", js), f"js 에 {name}( 호출 · 정의가 남음"
+    visible = re.sub(r"<!--.*?-->", "", html, flags=re.S)
+    assert "카카오톡으로 알려" not in visible and "테스트 발송" not in visible and "발송 이력" not in visible
+
+
+def test_settings_points_to_new_alert_settings():
+    html = _read(INDEX)
+    s = html.index('id="page-settings"')
+    block = html[s:s + 40000]
+    assert './#/alerts?v=cond' in block, "설정 화면에 새 화면 알림 설정 링크가 없음"
+    assert "브리핑만" in block

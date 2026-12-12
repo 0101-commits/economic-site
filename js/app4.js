@@ -5,12 +5,10 @@
 
 /* ── 6.1 설정 페이지 초기화 ─────────────────────────────────────────────── */
 window.initSettingsPage = function () {
-  // 설정 페이지를 포트폴리오보다 먼저 열어도 알림 요약이 나오도록 상태를 선로드
+  // 설정 페이지를 포트폴리오보다 먼저 열어도 동기화 키 버튼이 맞게 보이도록 상태를 선로드
   try { if (typeof pfState !== 'undefined' && !pfState && typeof pfLoad === 'function') pfState = pfLoad(); } catch (_) {}
   var s = econSettings.get();
   var el;
-  if ((el = document.getElementById('setNotifEnabled'))) el.checked = !!s.notif.globalEnabled;
-  if ((el = document.getElementById('setNotifLimit')))   el.value   = s.notif.defaultLimit || 'daily';
   if ((el = document.getElementById('setSyncPeriods')))  el.checked = !!s.chart.syncPeriods;
   document.querySelectorAll('#setPresetGroup .tab-btn').forEach(function (b) {
     var on = (b.dataset.preset || '') === (s.chart.defaultPreset || '');
@@ -44,58 +42,12 @@ window.initSettingsPage = function () {
     var c = document.getElementById('setInd_' + k);
     if (c) c.checked = !!ind[k];
   });
-  try { if (typeof pfRenderAlertSummary === 'function' && pfState) pfRenderAlertSummary(); } catch (_) {}
   try { if (typeof pfUpdateSyncKeyBtn === 'function') pfUpdateSyncKeyBtn(); } catch (_) {}
-  try { if (typeof loadAlertHistory === 'function') loadAlertHistory(); } catch (_) {}
   _renderBackupCount();
 };
 
-// 📜 최근 발동 이력 — 서버(check_alerts.py)가 매 런 커밋하는 alerts_state.json 을 읽어
-// 실제 '발송된' 알림(ts 존재)을 시간 역순으로 표시. 알림 이름은 로컬 pfState.alerts 와 id 조인.
-// 서버 변경 없이 프론트 fetch 하나로 구현 — 카카오 무음 환경에서 알림 동작 여부를 확인하는 유일한 창.
-async function loadAlertHistory(manual) {
-  const el = document.getElementById('alertHistoryList');
-  if(!el) return;
-  if(manual) el.textContent = '불러오는 중…';
-  try {
-    const r = await fetch('./alerts_state.json?_=' + Date.now(), { cache: 'no-store' });
-    if(!r.ok) { el.textContent = '아직 발송 이력이 없습니다. 서버가 조건을 확인하기 전입니다.'; return; }
-    const st = await r.json();
-    const byId = {};
-    try { ((pfState && pfState.alerts) || []).forEach(a => { if(a && a.id) byId[a.id] = a; }); } catch(_) {}
-    const TYPE_TXT = { price_above:'목표가 이상', price_below:'지정가 이하', pct_change:'등락률 도달',
-                       high52:'52주 신고가', low52:'52주 신저가', vol_surge:'거래량 폭증',
-                       golden_cross:'골든크로스', dead_cross:'데드크로스' };
-    const rows = Object.entries(st)
-      .filter(([, v]) => v && v.ts)
-      .sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0))
-      .slice(0, 10)
-      .map(([id, v]) => {
-        const a = byId[id];
-        const name = a ? (a.name || a.symbol || id) : '(이 기기에 없는 알림)';
-        const cond = a ? (TYPE_TXT[a.type] || a.type || '') : '';
-        const when = new Date((v.ts || 0) * 1000).toLocaleString('ko-KR',
-          { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false });
-        return '<div>🔔 <b>' + escapeHtml(String(name)) + '</b> ' + escapeHtml(cond) +
-               '. <span style="color:var(--c-txt-muted);">' + when + ' 카카오톡 발송</span></div>';
-      });
-    el.innerHTML = rows.length ? rows.join('')
-      : '최근 발송된 알림이 없습니다. (조건이 맞지 않는 상태. 서버는 장중 1분마다 확인 중)';
-  } catch(_) { el.textContent = '데이터 갱신 실패. 잠시 뒤 새로고침해 주세요'; }
-}
-
-function _settingsMarkDirty() {
-  var st = document.getElementById('settingsSyncStatus');
-  if (st) { st.textContent = '변경됨. ☁ 서버에 저장 필요'; st.style.color = '#f0c75e'; }
-}
-window.settingsToggleNotif = function (on) {
-  econSettings.patch({ notif: { globalEnabled: !!on } });
-  _settingsMarkDirty();
-};
-window.settingsSetDefaultLimit = function (v) {
-  econSettings.patch({ notif: { defaultLimit: v === 'cool60' ? 'cool60' : 'daily' } });
-  _settingsMarkDirty();
-};
+// 옛 카카오톡 종목 알림의 발송 이력 · 전체 사용 스위치 · 재발송 주기는 걷어냈다(2026-12 결정 2) — 알림은 새 화면 알림 › 설정.
+// 이력의 「새로고침」은 이 IIFE 안 함수(loadAlertHistory)를 onclick 으로 불러 ReferenceError 를 냈다.
 window.settingsToggleSync = function (on) { econSettings.patch({ chart: { syncPeriods: !!on } }); };
 window.settingsSetPfStyle = function (v) { econSettings.patch({ chart: { pfStyle: v === 'line' ? 'line' : 'candle' } }); };
 window.settingsSetColorConv = function (v) {
@@ -540,7 +492,6 @@ window.pfRenderCards = function () {
   var fx = pfUsdKrw();
   wrap.innerHTML = items.map(function (it) {
     var q = pfQuotes[it.id];
-    var alerts = pfState.alerts.filter(function (a) { return a.symbol === it.symbol && a.market === it.market; });
     var pnl = '<span style="color:var(--c-txt-muted);">-</span>';
     if (q && it.avg && it.qty) {
       var pnlNative = (q.price - it.avg) * it.qty;
@@ -562,7 +513,6 @@ window.pfRenderCards = function () {
       '<div class="pf-card-foot">' +
         '<span>평가손익: ' + pnl + '</span>' +
         '<span style="white-space:nowrap;">' +
-          '<button onclick="pfOpenAlerts(\'' + it.id + '\')" title="카카오톡 알림 설정" style="background:transparent;border:none;cursor:pointer;font-size:var(--font-size-base);">' + (alerts.length ? '🔔' : '🕭') + '</button><span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">' + (alerts.length || '') + '</span> ' +
           '<button onclick="pfDeleteItem(\'' + it.id + '\')" title="삭제" style="background:transparent;border:none;cursor:pointer;font-size:var(--font-size-base);color:var(--c-txt-dim);">🗑</button>' +
         '</span>' +
       '</div>' +
