@@ -339,6 +339,18 @@ const dayKey = (d: string) => {
 const dayMs = (d: string) => new Date(dayKey(d) + 'T00:00:00Z').getTime()
 
 /**
+ * n 달 앞 같은 날(UTC). 그 달에 같은 날이 없으면 그 달 말일 — 05-31 의 3달 전 = 02-28(윤년 02-29), 02-29 의 1년 전 = 02-28.
+ * setUTCMonth 만 쓰면 02-31 이 03-03 으로 넘어가 기간 칩이 봉 2~3개를 잃었다. 기간 칩(slicePeriods · ta.ts spanCut)이 함께 쓴다.
+ */
+export function monthsBack(t: number, n: number): number {
+  const d = new Date(t)
+  const day = d.getUTCDate()
+  d.setUTCMonth(d.getUTCMonth() - n)
+  if (d.getUTCDate() !== day) d.setUTCDate(0)   // 다음 달로 넘어갔다 = 그 달에 그 날이 없다 → 앞 달(= 목표 달) 말일
+  return d.getTime()
+}
+
+/**
  * 일별·월별·분기 시계열을 기간 칩으로 자른다 — 끝 날짜에서 7일 · 3달 · 1년 · 2년 거꾸로, 그리고 전체.
  * 점이 2개 미만이거나 바로 앞 칩보다 점이 20% 넘게 많지 않으면 그 칩은 뺀다(칩은 있는데 그림이 거의 같은 일을 막는다 —
  * 1년치 일별 366점에 「2년」 366점 · 「1년」 365점이 따로 서지 않게).
@@ -351,12 +363,7 @@ export function slicePeriods(series: Pt[] | null | undefined): Partial<Record<Pe
   const endMs = dayMs(series[series.length - 1][0])
   if (Number.isNaN(endMs)) { out.all = series; return out }
   const coarse = (endMs - dayMs(series[0][0])) / (series.length - 1) >= 24 * 86_400_000
-  const cut = (days: number, months: number) => {
-    const d = new Date(endMs)
-    d.setUTCDate(d.getUTCDate() - days)
-    d.setUTCMonth(d.getUTCMonth() - months)
-    return d.toISOString().slice(0, 10)
-  }
+  const cut = (days: number, months: number) => new Date(monthsBack(endMs - days * 86_400_000, months)).toISOString().slice(0, 10)
   const plan: [PeriodKey, string | null][] = [['1w', cut(7, 0)], ['3m', cut(0, 3)], ['1y', cut(0, 12)], ['2y', cut(0, 24)], ['all', null]]
   let prev = 0
   for (const [k, c] of plan) {

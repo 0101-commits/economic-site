@@ -3,6 +3,7 @@
 // 계산 방식(시험으로 고정): 이동평균 = 단순 평균 · 볼린저 = 20일 평균 ± 2 × 모표준편차 · RSI = 와일더 평활(첫 평균은 단순 평균) ·
 // MACD = 12일 EMA − 26일 EMA, 신호선 = MACD 의 9일 EMA(EMA 첫 값은 앞 n 개 단순 평균).
 // 이 파일은 타입 표기 외의 TypeScript 전용 문법을 쓰지 않는다(node --test 로 바로 돌린다 — ta.test.ts).
+import { monthsBack } from './format.ts'
 
 /** 일봉 한 개 — 거래소 날짜 · 시가 · 고가 · 저가 · 종가 · 거래량(없으면 null). */
 export type Candle = { d: string; o: number; h: number; l: number; c: number; v: number | null }
@@ -118,12 +119,14 @@ export function resample(cs: Candle[], cyc: Cycle): Candle[] {
   return out
 }
 
-/** 기간 칩의 자르는 날 — 끝 날짜에서 7일 · 3달 · 1년 · 5년 거꾸로. 이 날보다 뒤의 봉이 보인다(format.ts slicePeriods 와 같은 규칙). */
+/**
+ * 기간 칩의 자르는 날 — 끝 날짜에서 7일 · 3달 · 1년 · 5년 거꾸로. 이 날보다 뒤의 봉이 보인다(format.ts slicePeriods 와 같은 규칙).
+ * 달 빼기는 monthsBack — 그 달에 같은 날이 없으면 말일(05-31 의 3달 전 = 02-28).
+ */
 export function spanCut(last: string, span: Span): string {
-  const d = new Date(ms(last))
-  if (span === '1w') d.setUTCDate(d.getUTCDate() - 7)
-  else d.setUTCMonth(d.getUTCMonth() - (span === '3m' ? 3 : span === '1y' ? 12 : 60))
-  return iso(d.getTime())
+  const t = ms(last)
+  if (span === '1w') return iso(t - 7 * 86_400_000)
+  return iso(monthsBack(t, span === '3m' ? 3 : span === '1y' ? 12 : 60))
 }
 
 /** 보이는 첫 봉 자리(자르는 날보다 뒤의 첫 봉). 없으면 봉 개수. */
