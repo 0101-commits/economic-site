@@ -174,3 +174,102 @@ def test_kostat_filled_act_keeps_asking_nasdaq_on_light_runs():
     calls = []
     apply_consensus(evs, prev, full=False, now=now, fetch=lambda q: calls.append(q) or _fetch(q), pause=0)
     assert calls == ["2026-10-02"] and evs[0]["actSrc"] == "나스닥 경제 일정" and evs[0]["act"] == "+2.9%"
+
+
+# ── 같은 이름 두 줄 — 지난 회차와 이어지는 쪽으로(2026-12-12 검수: 유로 GDP · 한국 광공업생산 뒤바뀜) ─────────────
+def _two(country, name, a, b):
+    """나스닥 묶음 두 줄 — a · b = (실제, 컨센서스, 이전)."""
+    return [_row(country, name, *a), _row(country, name, *b)]
+
+
+def test_pair_split_follows_last_release_not_size():
+    """한국 광공업생산 10-30(9월분): 두 줄 (1.2, 이전 −1.7) · (9.0, 이전 −4.6). 예전 규칙(이전 값 크기)은 1.2 를 전월비로
+    골랐지만, 9-30 회차 전월비 −4.8 · 전년비 −2.2 와 이어지는 쪽은 9.0(이전 −4.6 ≈ −4.8)이 전월비다."""
+    from consensus import memory_for, OFFICIAL_MAP
+    rows = _two("South Korea", "Industrial Production", ("1.2%", "", "-1.7%"), ("9.0%", "", "-4.6%"))
+    series = {"kr_ip_mom": [{"q": "2026-09-30", "a": -4.8, "c": 0.5, "p": 0.5}],
+              "kr_ip_yoy": [{"q": "2026-09-30", "a": -2.2, "c": 4.0, "p": 4.0}]}
+    mem = memory_for(series, OFFICIAL_MAP, "kr_ip_mom", "2026-10-30")
+    assert mem["fresh"] is True and (mem["short"], mem["long"]) == (-4.8, -2.2)
+    assert pick_row(rows, "South Korea", "industrial production", "short", mem)["actual"] == "9.0%"
+    assert pick_row(rows, "South Korea", "industrial production", "long", mem)["actual"] == "1.2%"
+    # 기억이 없으면 크기로 — 이 날은 컨센서스가 비어 있고 이전 값(1.7 · 4.6)으로 가른다(그래서 기억이 필요하다)
+    assert pick_row(rows, "South Korea", "industrial production", "short")["actual"] == "1.2%"
+
+
+def test_pair_split_same_period_rerelease_uses_actual():
+    """유로존 GDP 12-08(3분기 확정치): (0.4, 0.4, 이전 0.7) · (1.3, 1.3, 이전 0.5). 같은 분기를 다시 발표한 것이라
+    「실제」가 11-14 잠정치(전기비 0.4 · 전년비 1.3)와 이어진다 — 전기비 0.4. 예전 규칙은 이전 0.5 < 0.7 로 1.3 을 골랐다."""
+    rows = _two("Euro Zone", "GDP", ("0.4%", "0.4%", "0.7%"), ("1.3%", "1.3%", "0.5%"))
+    mem = {"short": 0.4, "long": 1.3, "fresh": True}
+    assert pick_row(rows, "Euro Zone", "gdp", "short", mem)["actual"] == "0.4%"
+    assert pick_row(rows, "Euro Zone", "gdp", "long", mem)["actual"] == "1.3%"
+    # 기억 없이도 컨센서스 크기(0.4 · 1.3)가 먼저다 — 이전 값 크기로 가르지 않는다
+    assert pick_row(rows, "Euro Zone", "gdp", "short")["actual"] == "0.4%"
+
+
+def test_pair_split_refuses_when_neither_reading_fits():
+    """두 해석이 다 지난 회차와 안 이어지면 고르지 않는다(크기로 도피하지 않는다)."""
+    rows = _two("South Korea", "Industrial Production", ("1.2%", "0.3%", "-1.7%"), ("9.0%", "6.0%", "-4.6%"))
+    far = {"short": 12.0, "long": -15.0, "fresh": True}
+    assert pick_row(rows, "South Korea", "industrial production", "short", far) is None
+    assert pick_row(rows, "South Korea", "industrial production", "long", far) is None
+
+
+def test_pair_split_ambiguous_or_stale_memory_falls_back_to_size():
+    """기억이 두 해석에 똑같이 맞거나(전월 · 전년 값이 같음) 오래됐으면(fresh 아님) 크기로 가른다."""
+    from consensus import memory_for, OFFICIAL_MAP
+    near = _two("United Kingdom", "CPI", ("0.5%", "0.3%", "0.5%"), ("0.6%", "3.0%", "0.6%"))   # 두 줄 값이 붙어 있다
+    tie = {"short": 0.55, "long": 0.55, "fresh": True}
+    assert pick_row(near, "United Kingdom", "cpi", "short", tie)["actual"] == "0.5%"           # 컨센서스 0.3 < 3.0
+    rows = DAYS["2026-10-15"][:2]                                   # 미국 CPI 3.7(전년) · 0.6(전월)
+    series = {"us_cpi_mom": [{"q": "2026-08-01", "a": 3.4, "p": 3.4}], "us_cpi_yoy": [{"q": "2026-08-01", "a": 0.4, "p": 0.4}]}
+    stale = memory_for(series, OFFICIAL_MAP, "us_cpi_mom", "2026-10-15")      # 75일 전 회차 — 바로 앞 회차가 아니다
+    assert stale["fresh"] is False
+    assert pick_row(rows, "United States", "cpi", "short", stale)["actual"] == "0.6%"
+
+
+def _swapped_history():
+    """2026-12-12 data.json 의 officialHistory 에서 옮긴 회차 — 예전 크기 규칙이 뒤바꾼 채 저장된 기록."""
+    ip = [  # (조회일, 전월비 기록 (a, c, p), 전년비 기록 (a, c, p))
+        ("2026-03-04", (7.1, 2.2, 1.4), (-1.9, 0.5, 1.5)), ("2026-03-31", (5.4, 1.8, -2.4), (-2.2, 6.0, 6.8)),
+        ("2026-04-30", (3.6, 3.8, -2.3), (0.3, 0.2, 5.3)), ("2026-05-29", (-0.7, 0.3, 0.6), (1.5, 2.2, 3.9)),
+        ("2026-06-30", (-3.0, None, -0.7), (-0.9, None, 1.5)), ("2026-07-31", (5.8, 2.5, -1.1), (6.4, 3.0, -2.9)),
+        ("2026-08-31", (3.6, None, 6.0), (0.2, None, 6.7)), ("2026-09-30", (-4.8, 0.5, 0.5), (-2.2, 4.0, 4.0)),
+        ("2026-10-30", (1.2, None, -1.7), (9.0, None, -4.6)), ("2026-11-30", (16.1, 14.1, 1.2), (-3.6, 0.1, 9.0))]
+    gdp = [("2026-09-08", (0.6, 0.4, -0.2), (0.5, 1.0, 0.3)), ("2026-10-31", (0.4, 0.2, 0.6), (1.3, 1.1, 1.2)),
+           ("2026-11-14", (0.4, 0.4, 0.6), (1.3, 1.3, 1.2)), ("2026-12-08", (1.3, 1.3, 0.5), (0.4, 0.4, 0.7))]
+    rec = lambda q, t: {"q": q, "a": t[0], "c": t[1], "p": t[2]}
+    return {"kr_ip_mom": [rec(q, s) for q, s, _l in ip], "kr_ip_yoy": [rec(q, l) for q, _s, l in ip],
+            "eu_gdp_qoq": [rec(q, s) for q, s, _l in gdp], "eu_gdp_yoy": [rec(q, l) for q, _s, l in gdp]}
+
+
+def test_relabel_fixes_swapped_history_in_place():
+    """다음 수집 런이 저장된 기록을 바로잡는다(data.json 을 손으로 고치지 않는다): 사슬로 잇고 다수결로 이름표를 단다."""
+    from consensus import OFFICIAL_MAP, relabel
+    s = _swapped_history()
+    n = relabel(s, OFFICIAL_MAP)
+    mom = {x["q"]: x["a"] for x in s["kr_ip_mom"]}
+    yoy = {x["q"]: x["a"] for x in s["kr_ip_yoy"]}
+    assert (mom["2026-11-30"], yoy["2026-11-30"]) == (-3.6, 16.1)     # 10월분 전월비 −3.6 · 전년비 +16.1(추석 기저)
+    assert (mom["2026-10-30"], yoy["2026-10-30"]) == (9.0, 1.2)
+    assert (mom["2026-09-30"], yoy["2026-09-30"]) == (-4.8, -2.2)    # 원래 맞던 회차는 그대로
+    assert [mom[q] for q in sorted(mom)] == [-1.9, 5.4, 0.3, -0.7, -3.0, 6.4, 0.2, -4.8, 9.0, -3.6]
+    qoq = {x["q"]: x for x in s["eu_gdp_qoq"]}
+    assert qoq["2026-12-08"]["a"] == 0.4 and qoq["2026-12-08"]["p"] == 0.7 and qoq["2026-11-14"]["a"] == 0.4
+    assert next(x for x in s["eu_gdp_yoy"] if x["q"] == "2026-12-08")["a"] == 1.3
+    assert n == 6 + 1
+    assert relabel(s, OFFICIAL_MAP) == 0                               # 같은 자료로 다시 돌려도 그대로
+
+
+def test_update_official_relabels_and_next_release_follows():
+    """update_official 이 저장 기록을 바로잡은 뒤 새 회차를 그 기억으로 가른다 — 12월 말 11월분이 와도 뒤집히지 않는다."""
+    from consensus import update_official
+    now = datetime(2026, 12, 31, 9, 0, tzinfo=KST)
+    day = {"2026-12-30": _two("South Korea", "Industrial Production", ("2.5%", "1.0%", "-3.4%"), ("7.0%", "6.0%", "15.8%"))}
+    off, st = update_official({"series": _swapped_history(), "scannedTo": "2025-11-01"}, day, full=False, now=now,
+                              fetch=lambda q: [], pause=0)
+    mom = {x["q"]: x["a"] for x in off["series"]["kr_ip_mom"]}
+    yoy = {x["q"]: x["a"] for x in off["series"]["kr_ip_yoy"]}
+    assert (mom["2026-12-30"], yoy["2026-12-30"]) == (2.5, 7.0) and mom["2026-11-30"] == -3.6
+    assert st["relabeled"] == 7
