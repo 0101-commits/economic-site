@@ -6043,6 +6043,13 @@ def _krx_vkospi_history_series(days_back=365):
     return history
 
 
+def _vkospi_asof(src_date=None):
+    """VKOSPI 기준일 — 원천이 준 날짜가 있으면 그것, 없으면 한국 증시의 최근 거래일(_kr_session_date: 휴장일 ·
+    개장 전이면 직전 거래일). 네이버 페이지 · investing.com · yfinance 폴백이 수집일을 적던 동안 토요일 런에
+    12-11(금) 종가가 「2026-12-12」로 찍혔다(2026-12-12 감사)."""
+    return src_date or _kr_session_date()
+
+
 def fetch_vkospi():
     """KSVKOSPI (KOSPI 200 변동성지수, 한국거래소 공식) 조회 — 범위(5~100) 검증.
 
@@ -6125,7 +6132,7 @@ def fetch_vkospi():
                 if _is_valid_vkospi(v):
                     log(f"[KSVKOSPI] Naver ({code}): {v} ({chg}%)")
                     return _attach_history({"value": round(v, 2), "change": round(chg or 0.0, 2),
-                            "as_of": datetime.now(KST).strftime("%Y-%m-%d"),
+                            "as_of": _vkospi_asof(),
                             "source": f"Naver Finance ({code})", "symbol": "KSVKOSPI"})
         except Exception as e:
             log(f"[KSVKOSPI] Naver {code} 폴백 오류: {e}")
@@ -6166,7 +6173,7 @@ def fetch_vkospi():
                         log(f"[KSVKOSPI] investing.com: {v} ({chg}%)")
                         return _attach_history({
                             "value": round(v, 2), "change": round(chg, 2),
-                            "as_of": datetime.now(KST).strftime("%Y-%m-%d"),
+                            "as_of": _vkospi_asof(),
                             "source": "investing.com KOSPI Volatility",
                             "symbol": "KSVKOSPI",
                         })
@@ -6179,7 +6186,7 @@ def fetch_vkospi():
         q = fetch_yf("^VKOSPI")
         if q and _is_valid_vkospi(q.get("price")):
             log(f"[KSVKOSPI] yfinance: {q['price']} ({q['change']}%)")
-            return _attach_history({"value": q["price"], "change": q["change"], "as_of": datetime.now(KST).strftime("%Y-%m-%d"), "source": "yfinance", "symbol": "KSVKOSPI"})
+            return _attach_history({"value": q["price"], "change": q["change"], "as_of": _vkospi_asof(q.get("as_of")), "source": "yfinance", "symbol": "KSVKOSPI"})
         elif q and q.get("price"):
             log(f"[KSVKOSPI] yfinance {q['price']} → 범위 벗어남 (KOSPI 오매핑 가능성), 무시")
     except Exception as e:
