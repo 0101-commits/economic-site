@@ -249,23 +249,54 @@ _KRX_DENIED = set()
 # 같은 런 안의 (엔드포인트, 날짜) 응답 — A19 등락 종목 수·업종이 등락상위·지수 폴백과 같은 표를 다시 부르지 않게.
 # 빈 응답(아직 안 나온 날짜)도 담는다. 예외·401 은 담지 않는다.
 _KRX_ROWS = {}
+# 연결 · 읽기 시간 상한(초). 연결은 짧게 — 받는 호스트라면 1초 안에 붙는다.
+KRX_TIMEOUT = (6, 20)
+# 호스트가 응답을 못 하는 실패(읽기 시간초과 · 연결 오류 · 403 · 429 · 5xx)가 이만큼 이어지면 그 런의 남은 KRX 호출을 건너뛴다.
+# _HostBreaker 는 연결 시간초과만 센다 — 12-12 KRX 장애(403 · 읽기 시간초과)엔 한 번도 끊지 않아 같은 표를 호출 지점마다
+# 20초씩 다시 기다렸고(읽기 시간초과 61회) 풀 런이 5분에서 24~31분이 됐다. 성공 한 번이면 다시 0 부터 센다.
+KRX_TROUBLE_LIMIT = 3
+# 같은 런의 실패 기억 — 실패한 (엔드포인트, 날짜)는 이 런에 다시 부르지 않는다(금 시세는 이름을 바꿔 같은 표를 두 번 읽는다).
+# 런 캐시(_KRX_ROWS)와 수명을 같이한다: 캐시가 새 dict 로 바뀌면(시험마다 새로 끼운다) 실패 기억도 새로 시작한다.
+_KRX_FAIL = {"of": None, "keys": set(), "streak": 0, "cut": None}
+
+
+def _krx_fail_state():
+    if _KRX_FAIL["of"] is not _KRX_ROWS:
+        _KRX_FAIL.update(of=_KRX_ROWS, keys=set(), streak=0, cut=None)
+    return _KRX_FAIL
+
+
+def _krx_trouble(st, key, why):
+    st["keys"].add(key)
+    st["streak"] += 1
+    if st["streak"] >= KRX_TROUBLE_LIMIT and not st["cut"]:
+        st["cut"] = f"{why} 등 {st['streak']}회 연속"
+        log(f"[KRX] 응답 없음 {st['cut']} — 이번 런 남은 KRX 호출 건너뜀")
 
 
 def fetch_krx(endpoint, bas_dd):
-    if (endpoint, bas_dd) in _KRX_ROWS:
-        return _KRX_ROWS[(endpoint, bas_dd)]
+    key = (endpoint, bas_dd)
+    if key in _KRX_ROWS:
+        return _KRX_ROWS[key]
     if not KRX_API_KEY or endpoint in _KRX_DENIED:
+        return None
+    st = _krx_fail_state()
+    if st["cut"] or key in st["keys"]:
         return None
     try:
         r = requests.get(
             f"{KRX_BASE}{endpoint}",
             params={"basDd": bas_dd},
             headers={"AUTH_KEY": KRX_API_KEY},
-            timeout=20,
+            timeout=KRX_TIMEOUT,
         )
         if r.status_code == 401:
             _KRX_DENIED.add(endpoint)
             log(f"[KRX] {endpoint} 인증 거부(401) — 이번 런 이 엔드포인트 호출 중단(서비스 이용신청 승인 필요)")
+            return None
+        if r.status_code in (403, 429) or r.status_code >= 500:
+            log(f"[KRX] {endpoint} {bas_dd}: HTTP {r.status_code}")
+            _krx_trouble(st, key, f"HTTP {r.status_code}")
             return None
         r.raise_for_status()
         data = r.json()
@@ -273,12 +304,18 @@ def fetch_krx(endpoint, bas_dd):
         # 결과 칸(OutBlock)이 있는 응답만 담는다 — 200 이라도 칸이 없으면(한도·점검 같은 오류 JSON) 휴장일과 다르다.
         # 종전엔 그것도 '빈 날'로 담겨, 52주 되짚기가 그날을 휴장으로 영구 기록했다(2026-10-02 리뷰).
         if isinstance(data, dict) and ("OutBlock_1" in data or "OutBlock" in data):
-            _KRX_ROWS[(endpoint, bas_dd)] = rows or None
+            _KRX_ROWS[key] = rows or None
+            st["streak"] = 0
         elif not rows:
+            st["keys"].add(key)
             log(f"[KRX] {endpoint} {bas_dd}: 결과 칸 없는 응답 — 키={list(data)[:5] if isinstance(data, dict) else type(data).__name__}")
         return rows if rows else None
     except Exception as e:
         log(f"[KRX] {endpoint} 오류: {e}")
+        if isinstance(e, (_requests.exceptions.Timeout, _requests.exceptions.ConnectionError)):
+            _krx_trouble(st, key, type(e).__name__)
+        else:
+            st["keys"].add(key)                 # 형식 오류(404 · JSON) — 같은 날을 다시 물어도 같다. 호스트 장애로는 세지 않는다
         return None
 
 
@@ -9203,6 +9240,9 @@ def build_data():
         # KRX 는 이용신청이 서비스별이라 호스트 실패 수만으로는 어느 표가 미승인인지 모른다 — 401 엔드포인트를 적는다
         if _KRX_DENIED and isinstance(_ss.get("data-dbg.krx.co.kr"), dict):
             _ss["data-dbg.krx.co.kr"]["denied"] = sorted(_KRX_DENIED)
+        # 응답 없음이 이어져 이번 런 남은 KRX 호출을 건너뛰었으면 그 사실도 적는다(실패 수가 적어 보여도 끊긴 런이다)
+        if _krx_fail_state()["cut"] and isinstance(_ss.get("data-dbg.krx.co.kr"), dict):
+            _ss["data-dbg.krx.co.kr"]["cut"] = _krx_fail_state()["cut"]
         data["diagnostics"]["sourceStatus"] = _ss
     except Exception as e:
         log(f"[sourceStatus] 기록 오류 (무시): {e}")
