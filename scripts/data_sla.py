@@ -316,7 +316,11 @@ _EXPECTED_TOPS = ("berkshire", "lmeInventory",
                   "realestate.kr.region", "realestate.kr.region_sub",
                   # A19(2026-09-30): 프런트(주식시장 시장 폭·업종 등락)가 읽기 시작해 기대 목록에 넣음 —
                   #   KRX /sto/·/idx/ 승인이 풀리면 채워지고, 그 전엔 실종으로 드러나는 것이 맞다.
-                  "marketBreadth", "sectorMoves")
+                  "marketBreadth", "sectorMoves",
+                  # KRX 금(원/g) — 원천이 KRX 한 곳이라 장애가 4일(직전 값 보존 상한)을 넘으면 키째 빠진다. 원자재 화면의
+                  #   금(KRX) 칸과 금 국내외 가격차가 읽는다(2026-12-12: 5시간 동안 키째 없었는데 판정표엔 흔적이 없었다).
+                  #   commodities.OilKR 는 읽는 화면이 없어 넣지 않는다(넣으면 상시 실종 경고).
+                  "commodities.GoldKRW")
 # A19 marketBreadth · sectorMoves 는 프런트가 읽기 시작하면 여기에 넣는다(리드가 프런트 연결 뒤 추가).
 # 읽는 화면이 없는데 넣으면 KRX 승인 전 매 런 missing 2줄이 상시 경고가 된다.
 
@@ -826,7 +830,8 @@ def _demo():
     bk_items = {i["path"]: i for i in build_health(bk, today=date(2026, 11, 4))["items"]}
     assert bk_items["berkshire"]["state"] == "ok" and "berkshire.holdings" not in bk_items   # 원자 블록 — reportDate 로 한 번
     assert by["lmeInventory"]["state"] == "missing", by["lmeInventory"]
-    assert h["summary"]["missing"] == 2 + 4          # berkshire·lme + 화면 공백 경로 2(region·region_sub)
+    assert h["summary"]["missing"] == 2 + 5          # berkshire·lme + 화면 공백 경로 2(region·region_sub) + A19 2 + KRX 금
+    assert by["commodities.GoldKRW"]["state"] == "missing" and "commodities.OilKR" not in by
     assert by["marketBreadth"]["state"] == "missing" and by["sectorMoves"]["state"] == "missing"    # A19 — 프런트가 읽어 기대 목록에 넣음
     assert _rule_for("marketBreadth") == (4, "important") and _rule_for("marketBreadth.kospi") == (4, "important")
     for gone in ("sentiment.pcr", "climate.enso.forecast", "realestate.kr.conversion_rate_kr"):

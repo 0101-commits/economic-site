@@ -341,6 +341,46 @@ def krx_commodity(endpoint, isu_match):
     }
 
 
+def _krx_gold_oil(data, prev, krx_available):
+    """KRX 금(원/g) · 휘발유(원/L) → data.commodities.GoldKRW · OilKR.
+
+    금은 KRX 한 곳에서만 받는다. 종전엔 KRX 가 막히면 키를 아예 쓰지 않아, 다음 풀 런이 KRX 를 받을 때까지 원자재 화면의
+    금(KRX) 칸과 금 국내외 가격차가 통째로 빠졌다(2026-12-12 KST 10~15시, 403 · 읽기 시간초과). 이제 다른 현재가와 같은 규칙으로
+    직전 값을 잇는다 — _prev_spot(4일 상한, change None · stale · staleSince) + preserved · preservedAt. 기준일(as_of)과 원천
+    시각(srcAt)은 그대로 둔다: 금은 전일 확정치라 묶음이 그 날짜로 나이를 재고(daily), 지어낸 새 날짜로 신선해 보이면 안 된다.
+    휘발유(OilKR)는 읽는 곳이 없어 잇지 않는다(판정표 기대 목록에도 넣지 않는다 — 넣으면 상시 실종 경고).
+    """
+    gold = None
+    if krx_available:
+        gold = krx_commodity("/gen/gold_bydd_trd", "금 99.99_1Kg")
+        if not gold:
+            gold = krx_commodity("/gen/gold_bydd_trd", "금")
+        oil = krx_commodity("/gen/oil_bydd_trd", "휘발유")
+        if oil:
+            data["commodities"]["OilKR"] = {
+                "price": oil["price"], "change": oil["change"], "as_of": oil.get("as_of")
+            }
+            log(f"[KRX] 휘발유(원/L): {oil['price']} ({oil['change']:+.2f}%)")
+    if gold:
+        # as_of = KRX 기준일(전일 확정치) — 버리면 화면 묶음이 장중 '실시간'으로 오판한다(2026-10-01)
+        data["commodities"]["GoldKRW"] = {
+            "price": gold["price"], "change": gold["change"], "as_of": gold.get("as_of")
+        }
+        if gold.get("as_of"):       # 원천 시각 = KRX 금시장 마감(15:30) — 전일 확정치(점검 판 3 6단계, 원천 시각 없는 잎 해소)
+            data["commodities"]["GoldKRW"]["srcAt"] = f"{str(gold['as_of'])[:10]}T15:30:00+09:00"
+        log(f"[KRX] Gold(KRW/g): {gold['price']} ({gold['change']:+.2f}%)")
+        return
+    fb = _prev_spot(prev, "commodities", "GoldKRW")
+    if fb:
+        # preservedAt = 처음 못 받은 시각 — 이어진 보존이면 직전 것을 유지한다(_mark_preserved 와 같은 규칙)
+        fb["preservedAt"] = ((fb.get("preserved") is True and fb.get("preservedAt"))
+                             or datetime.now(KST).isoformat(timespec="seconds"))
+        fb["preserved"] = True
+        data["commodities"]["GoldKRW"] = fb
+    log("[KRX] Gold(KRW/g): 수집 실패 — " + (f"직전 값 보존(기준일 {fb.get('as_of')}, {fb['staleSince']}부터)"
+                                         if fb else "직전 값도 없거나 4일 넘음, 생략"))
+
+
 # ============================================================
 # pykrx — KRX 정보데이터시스템 (data.krx.co.kr) 직접 호출 무인증 라이브러리
 # ============================================================
@@ -8120,24 +8160,7 @@ def build_data():
     data["sources"]["indices"] = f"{_kr_src} (KR) + yfinance (해외)"
 
     # ── 원자재: KRX 금·석유 → yfinance ────────────────────────
-    if krx_available:
-        gold = krx_commodity("/gen/gold_bydd_trd", "금 99.99_1Kg")
-        if not gold:
-            gold = krx_commodity("/gen/gold_bydd_trd", "금")
-        if gold:
-            # as_of = KRX 기준일(전일 확정치) — 버리면 화면 묶음이 장중 '실시간'으로 오판한다(2026-10-01)
-            data["commodities"]["GoldKRW"] = {
-                "price": gold["price"], "change": gold["change"], "as_of": gold.get("as_of")
-            }
-            if gold.get("as_of"):       # 원천 시각 = KRX 금시장 마감(15:30) — 전일 확정치(점검 판 3 6단계, 원천 시각 없는 잎 해소)
-                data["commodities"]["GoldKRW"]["srcAt"] = f"{str(gold['as_of'])[:10]}T15:30:00+09:00"
-            log(f"[KRX] Gold(KRW/g): {gold['price']} ({gold['change']:+.2f}%)")
-        oil = krx_commodity("/gen/oil_bydd_trd", "휘발유")
-        if oil:
-            data["commodities"]["OilKR"] = {
-                "price": oil["price"], "change": oil["change"], "as_of": oil.get("as_of")
-            }
-            log(f"[KRX] 휘발유(원/L): {oil['price']} ({oil['change']:+.2f}%)")
+    _krx_gold_oil(data, prev, krx_available)
 
     intl_com = {
         "Gold":      "GC=F",
@@ -8174,9 +8197,12 @@ def build_data():
                 data["commodities"][name] = fb
                 log(f"[yf] {name}: 수집 실패 — 직전 값 stale 보존")
 
+    # 출처 라벨 = 이번 런에 실제로 값을 준 원천. 직전 값으로 이은 KRX 금(stale)은 KRX 가 준 값이 아니다.
+    _krx_fresh = [k for k in ("GoldKRW", "OilKR") if k in data["commodities"] and not data["commodities"][k].get("stale")]
     data["sources"]["commodities"] = (
-        "KRX OpenAPI (한국 금·석유) + yfinance (국제·농산물·비철금속)"
-        if ("GoldKRW" in data["commodities"] or "OilKR" in data["commodities"]) else "yfinance"
+        "KRX OpenAPI (한국 금·석유) + yfinance (국제·농산물·비철금속)" if _krx_fresh else
+        "yfinance (국제·농산물·비철금속) + 한국 금 직전 값(KRX 수집 실패)" if "GoldKRW" in data["commodities"] else
+        "yfinance"
     )
 
     # ── FRED 경제 지표 (미국) ─────────────────────────────────
