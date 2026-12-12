@@ -2282,9 +2282,11 @@ const _fetchDataBusy = (env) => _wfBusy(env, 'fetch-data.yml', ['in_progress', '
 // 풀 런 중복 방지 — 최근 30분 안에 만들어진 '[full]' 런이 있으면(진행·대기·완료 무관) 이번 시간은 끝난 것.
 // isolate 메모리(_lastFullSlot)만으론 부족했다: Cloudflare cron 호출이 서로 다른 isolate 에서 돌아
 // :07·:08 틱이 둘 다 발화해 풀 런이 시간당 두 번 떴다(2026-09-24 14:07·14:08 실측).
+// 'pending' 도 센다 — 같은 동시성 그룹의 런이 돌고 있으면 새 런은 queued 가 아니라 pending 으로 기다린다. 그걸 못 보면
+//   :08 틱이 또 깨워 대기 런이 교체 취소됐다(「Canceled by higher priority waiting request」, 12-06~12-12 취소 6건 중 5건).
 const _fullQueued = (env) => _wfBusy(env, 'fetch-data.yml', ['queued', 'pending'], 'ecom-fetch-release', 90,
   (run) => /\[full\]/.test(run.display_title || ''));
-const _fullRecent = (env) => _wfBusy(env, 'fetch-data.yml', ['in_progress', 'queued', 'completed'], 'ecom-fetch-cron', 30,
+const _fullRecent = (env) => _wfBusy(env, 'fetch-data.yml', ['in_progress', 'queued', 'pending', 'completed'], 'ecom-fetch-cron', 30,
   (run) => /\[full\]/.test(run.display_title || ''));
 
 // 🔍 stock-alerts 에 '이미 대기 중인 런'이 있는지 조회 — cancelled 양산 차단 게이트.

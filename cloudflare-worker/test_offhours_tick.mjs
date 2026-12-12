@@ -195,5 +195,38 @@ check('장중 KST 11:03 → alerts-cron 1번(매분 그대로)', await alertsAt(
 
 check('발표 깨움 payload = 풀 런 + macro release', JSON.stringify(RELEASE_WAKE_PAYLOAD), '{"mode":"full","macro":"release"}');
 
+// 풀 런 중복 방지(_fullRecent) — 동시성 대기 중인 '[full]' 런은 상태가 pending 이다. 그것을 못 보면 :08 틱(다른 isolate)이
+//   또 깨워 대기 런이 교체 취소된다(「Canceled by higher priority waiting request」, 12-06~12-12 취소 6건 중 5건).
+{
+  const fullPosts = [];
+  const asked = [];
+  const runsBy = (status) => (status === 'pending'
+    ? [{ event: 'repository_dispatch', display_title: 'fetch-data [full] full', created_at: new Date().toISOString() }] : []);
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') {
+      const b = JSON.parse(init.body);
+      if (b.event_type === 'fetch-data' && b.client_payload && b.client_payload.mode) fullPosts.push(b.client_payload.mode);
+      return new Response(null, { status: 204 });
+    }
+    const st = new URL(String(url)).searchParams.get('status');
+    const ua = (init.headers && init.headers['User-Agent']) || '';
+    if (st && String(url).includes('/fetch-data.yml/') && ua === 'ecom-fetch-cron') asked.push(st);
+    const runs = runsBy(st);
+    return new Response(JSON.stringify({ workflow_runs: runs, total_count: runs.length }), { status: 200 });
+  };
+  const fullAt = async (ms) => { fullPosts.length = 0; const w = []; await worker.scheduled({ cron: '* * * * *', scheduledTime: ms }, { GH_DISPATCH_TOKEN: 't' }, { waitUntil: (p) => w.push(p) }); await Promise.all(w); return fullPosts.length; };
+  check('대기(pending) 풀 런 있음 · 수 03:07 UTC → 풀 런 안 깨움', await fullAt(Date.UTC(2026, 8, 9, 3, 7)), 0);
+  check('fetch-data 중복 검사(ecom-fetch-cron)가 pending 상태를 묻는다', asked.includes('pending'), true);
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') {
+      const b = JSON.parse(init.body);
+      if (b.event_type === 'fetch-data' && b.client_payload && b.client_payload.mode) fullPosts.push(b.client_payload.mode);
+      return new Response(null, { status: 204 });
+    }
+    return new Response(JSON.stringify({ workflow_runs: [], total_count: 0 }), { status: 200 });
+  };
+  check('대조: 아무 런도 없음 · 수 04:07 UTC → 풀 런 1번', await fullAt(Date.UTC(2026, 8, 9, 4, 7)), 1);
+}
+
 console.log(fails ? `실패 ${fails}건` : '실패 0건');
 process.exit(fails ? 1 : 0);
