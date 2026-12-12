@@ -6304,11 +6304,14 @@ def fetch_cnn_fear_greed():
 # ============================================================
 # 환율 (open.er-api.com + yfinance 보강)
 # ============================================================
-def _fx_cross(fxd, eurkrw_q=None):
+def _fx_cross(fxd, eurkrw_q=None, jpykrw_q=None):
     """교차 환율(EURKRW · JPYKRW)의 값과 원천 시각(srcAt)을 함께 맞춘다(점검 판 3 6단계, 풀 런 · 경량 런 공통).
     EURKRW 는 야후 EURKRW=X 라이브가 있고 교차값과 5% 안이면 그 값 · 시각 — 유로·달러 다리가 er-api 일 1회라
     교차값은 최대 하루 늦다. 아니면 USDKRW × EURUSD, JPYKRW = USDKRW ÷ USDJPY 이고 시각은 두 다리 중 옛 쪽
-    (값은 늦은 다리만큼만 새롭다). 다리 시각을 모르면 시각을 싣지 않는다."""
+    (값은 늦은 다리만큼만 새롭다). 다리 시각을 모르면 시각을 싣지 않는다.
+    JPYKRW 등락률은 야후 JPYKRW=X 일봉(이력 history.fx.JPYKRW 와 같은 쌍)이 교차값과 5% 안이면 그것 — 다리 등락률의 차로 두면
+    두 다리의 마지막 봉 세션이 어긋날 때(원·달러만 토요일 봉) 방향이 뒤집혔다(2026-12-11: −0.17 − 0.29 = −0.46%, 실제 +0.37%).
+    값은 교차값 그대로(fetch_yf 는 소수 2자리라 엔·원 값에는 거칠다)."""
     import market_dates
 
     def _leg_at(*keys):
@@ -6341,7 +6344,15 @@ def _fx_cross(fxd, eurkrw_q=None):
         else:
             _put(fxd["EURKRW"], cross, _leg_at("USDKRW", "EURUSD"))
     if usdkrw and usdjpy and isinstance(fxd.get("JPYKRW"), dict):
-        _put(fxd["JPYKRW"], round(usdkrw / usdjpy, 4), _leg_at("USDKRW", "USDJPY"))
+        cross = round(usdkrw / usdjpy, 4)
+        _put(fxd["JPYKRW"], cross, _leg_at("USDKRW", "USDJPY"))
+        q = jpykrw_q or {}
+        try:
+            same = bool(q.get("price")) and abs(float(q["price"]) / cross - 1) < 0.05
+        except (TypeError, ValueError, ZeroDivisionError):
+            same = False
+        if same and q.get("change") is not None:
+            fxd["JPYKRW"]["change"] = q["change"]
 
 
 _ERAPI_AT = [None]   # er-api 가 값을 매긴 시각(time_last_update_unix → KST ISO) — 일 1회 갱신이라 이 값으로 지은 잎의 원천 시각
@@ -7783,6 +7794,7 @@ def build_data():
                 data["fx"][pair].pop("srcAt", None)
             log(f"[FX] {pair}: {data['fx'][pair]['rate']} ({chg:+.2f}%)")
         # 교차 환율(EURKRW/JPYKRW)도 라이브 USDKRW 기준으로 재계산해 일관성 유지 — 값 · 시각은 아래 _fx_cross
+        # (다리 등락률의 합 · 차는 그 쌍의 Yahoo 일봉을 못 받았을 때만 남는다 — _fx_cross 가 EURKRW=X · JPYKRW=X 등락률로 바꾼다)
         data["fx"]["EURKRW"]["change"] = round(
             data["fx"].get("EURUSD", {}).get("change", 0) +
             data["fx"].get("USDKRW", {}).get("change", 0), 2
@@ -7791,7 +7803,7 @@ def build_data():
             data["fx"].get("USDKRW", {}).get("change", 0) -
             data["fx"].get("USDJPY", {}).get("change", 0), 2
         )
-        _fx_cross(data["fx"], fetch_yf("EURKRW=X"))
+        _fx_cross(data["fx"], fetch_yf("EURKRW=X"), fetch_yf("JPYKRW=X"))
     else:
         # 환율 소스 전멸 — 직전 값을 stale 로. 직전도 없으면 비워 두고 validate 가 커밋을 막는다.
         _fx_prev = {k: _prev_spot(prev, "fx", k) for k in ("USDKRW", "EURKRW", "JPYKRW", "EURUSD", "USDJPY")}
@@ -11002,7 +11014,7 @@ def build_light_data():
         # EURUSD 는 fetch_yf 가 소수 2자리 반올림이라 rate 정밀도가 부족 — change 만 갱신(build_data 와 동일).
         _apply(data.setdefault("fx", {}).setdefault(key, {}), "rate", sym, price_too=(key != "EURUSD"))
     # 교차 환율(EURKRW/JPYKRW) 재계산 — build_data 와 동일 규칙(값 · 원천 시각 일관성 유지)
-    _fx_cross(data.get("fx") or {}, fetch_yf("EURKRW=X"))
+    _fx_cross(data.get("fx") or {}, fetch_yf("EURKRW=X"), fetch_yf("JPYKRW=X"))
     for key, sym in _LIGHT_COMMODITIES:
         _apply(data.setdefault("commodities", {}).setdefault(key, {}), "price", sym)
     quotes = updated[0]

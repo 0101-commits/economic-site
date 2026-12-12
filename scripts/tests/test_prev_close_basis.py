@@ -125,6 +125,57 @@ def test_light_run_stores_change_of_last_two_daily_bars(monkeypatch, fake_yahoo)
     assert d["indices"]["KOSPI"]["as_of"] == "2026-12-11"
 
 
+# 2026-12-11 실측 Yahoo 환율 일봉(런던 날짜). 원·달러만 토요일(12-12) 봉이 있다 — 다리마다 마지막 두 봉의 세션이 다르다.
+FX_DEC11 = {
+    "USDKRW=X": (("2026-12-11", "2026-12-12"), (1325.91, 1323.7)),     # −0.17%
+    "EURUSD=X": (("2026-12-10", "2026-12-11"), (1.0892, 1.0763)),
+    "USDJPY=X": (("2026-12-10", "2026-12-11"), (161.094, 161.56)),     # +0.29%
+    "EURKRW=X": (("2026-12-10", "2026-12-11"), (1434.03, 1428.44)),    # −0.39%
+    "JPYKRW=X": (("2026-12-10", "2026-12-11"), (8.1756, 8.2061)),      # +0.37% — 이력(history.fx.JPYKRW)도 이 쌍의 일봉
+}
+
+
+class FxTicker(FakeTicker):
+    def __init__(self, sym):
+        days, closes = FX_DEC11[sym]
+        self.tz, self.days, self.closes = "Europe/London", list(days), list(closes)
+        self.history_metadata = {"regularMarketTime": dt.datetime(2026, 12, 11, 21, 59, tzinfo=dt.timezone.utc)}
+
+
+def test_fx_five_pairs_change_is_last_two_daily_bars(monkeypatch):
+    """환율 5종 — 저장된 등락률 = 그 쌍 Yahoo 일봉 마지막 두 칸(±0.05%p). 엔·원을 다리 등락률의 차(원·달러 −0.17 − 달러·엔 +0.29
+    = −0.46%)로 두면 두 다리의 세션이 어긋나(원·달러만 토요일 봉) 방향이 뒤집힌다(실제 +0.37%, 점검 「엔·원 방향 뒤집힘」)."""
+    pct = lambda s: _pct(*FX_DEC11[s][1])
+    prev = {"lastUpdated": "2026-12-12T09:00:00+09:00", "indices": {}, "commodities": {},
+            "fx": {"USDKRW": {"rate": 1325.91, "change": 9.99}, "EURUSD": {"rate": 1.0793, "change": 9.99},
+                   "USDJPY": {"rate": 161.094, "change": 9.99}, "EURKRW": {"rate": 1434.03, "change": 9.99},
+                   # 풀 런이 남긴 값 = 다리 차(−0.17 − 0.29)
+                   "JPYKRW": {"rate": 8.2306, "change": round(pct("USDKRW=X") - pct("USDJPY=X"), 2)}}}
+    monkeypatch.setattr(fd, "_LIGHT_INDICES", ())
+    monkeypatch.setattr(fd, "_LIGHT_COMMODITIES", ())
+    monkeypatch.setattr(fd, "_load_prev_data", lambda *a, **k: prev)
+    monkeypatch.setattr(fd, "_light_toss", lambda data: 0)
+    monkeypatch.setattr(fd.yf, "Ticker", FxTicker)
+    fx = fd.build_light_data()[0]["fx"]
+    for key, sym in (("USDKRW", "USDKRW=X"), ("EURUSD", "EURUSD=X"), ("USDJPY", "USDJPY=X"),
+                     ("EURKRW", "EURKRW=X"), ("JPYKRW", "JPYKRW=X")):
+        assert abs(fx[key]["change"] - pct(sym)) <= 0.05, (key, fx[key], pct(sym))
+    assert fx["JPYKRW"]["rate"] == round(1323.7 / 161.56, 4)            # 값은 그대로 교차값(소수 4자리) — 등락률만 그 쌍의 일봉
+
+
+def test_fx_cross_jpykrw_change_from_its_own_bars():
+    """풀 런 — 엔·원 등락률은 다리 차로 먼저 채운 뒤 _fx_cross 가 그 쌍의 일봉 등락률로 바꾼다. 값이 교차값과 5% 넘게 다르면(다른 심볼) 그대로."""
+    fxd = {"USDKRW": {"rate": 1323.7, "change": -0.17}, "USDJPY": {"rate": 161.56, "change": 0.29},
+           "JPYKRW": {"rate": 1.0, "change": -0.46}}
+    fd._fx_cross(fxd, None, {"price": 8.21, "change": 0.37})
+    assert fxd["JPYKRW"]["change"] == 0.37 and fxd["JPYKRW"]["rate"] == round(1323.7 / 161.56, 4)
+    fxd["JPYKRW"]["change"] = -0.46
+    fd._fx_cross(fxd, None, {"price": 0.82, "change": 0.37})              # 100엔 단위 등 엉뚱한 값 → 다리 차 유지
+    assert fxd["JPYKRW"]["change"] == -0.46
+    fd._fx_cross(fxd, None, None)
+    assert fxd["JPYKRW"]["change"] == -0.46
+
+
 # ── 2. 국내 지수 — 더 오래된 기준일은 덮지 못하고, 장 밖에서는 마감 값 하나만 ────────────────────────
 FINAL = {"price": 5064.32, "change": -5.36, "as_of": "2026-12-11", "srcAt": "2026-12-11T20:15:00+09:00"}   # 네이버 마감 뒤 값
 
