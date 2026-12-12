@@ -12,8 +12,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { BellPlus, ChevronRight } from 'lucide-react'
 import { useIsPc } from '../../lib/useIsPc'
 import { loadBundle, loadHome, loadIndicator, loadRegistry, loadStocks, useBundleRev, type MarketState, type NewsBundle, type RegRow, type StripItem } from '../../lib/bundle'
-import { changeLine, headChange, headPrev, headVolume, isKrStock, merMentions, merNames, rankNeighbors, reasonOf, type Post, type Reason, type StockRow } from '../../lib/detail'
-import { changeDir, fmtNumber, fmtShares, range52, shortDate } from '../../lib/format'
+import { changeLine, headChange, headPrev, headVolume, isKrStock, merMentions, merNames, rankNeighbors, reasonOf, regularClose, type Post, type Reason, type StockRow } from '../../lib/detail'
+import { changeDir, fmtNumber, fmtPct, fmtShares, range52, shortDate } from '../../lib/format'
 import { kstDay } from '../../lib/personal/calc'
 import { loadRootJson } from '../../lib/personal/data'
 import { chartBasis, stockSeries, type StockChart } from '../../lib/personal/quotes'
@@ -142,10 +142,20 @@ export default function StockDetail({ id }: { id: string }) {
   const decimals = kr ? 0 : 2
   const chartDay = chart?.asOf ? kstDay(new Date(chart.asOf)) : null
   const fromRow = row?.price != null && !(chart && (!row.asOf || (chartDay != null && row.asOf.slice(0, 10) < chartDay)))
-  const price = fromRow ? row!.price : chart?.price ?? null
-  const { chg, pct } = headChange(price, headPrev(row, fromRow, chart), fromRow ? row!.chgPct : null)
+  // 장 마감 뒤: 큰 숫자 = 정규장 종가, 묶음 행의 시간외(넥스트레이드) 값은 한 줄 아래 「시간외」(결정 1, lib/detail.ts regularClose)
+  const rc = kr && fromRow ? regularClose(row, chart) : null
+  const price = rc ? rc.price : fromRow ? row!.price : chart?.price ?? null
+  const prevClose = rc ? rc.prev : headPrev(row, fromRow, chart)
+  const { chg, pct } = headChange(price, prevClose, rc ? rc.pct : fromRow ? row!.chgPct : null)
   const dir = chg != null ? changeDir(chg, decimals) : changeDir(pct, 2)
-  const basis = fromRow ? { asOf: row!.asOf, state: row!.state, liveUntil: row!.liveUntil } : chart ? chartBasis(chart) : null
+  const basis = rc ? { asOf: rc.day, state: 'prev' } : fromRow ? { asOf: row!.asOf, state: row!.state, liveUntil: row!.liveUntil } : chart ? chartBasis(chart) : null
+  const afterLine = rc && (
+    <p className="m-0 mt-1 flex flex-wrap items-center gap-x-1.5 text-13 leading-[18px]">
+      <span className="inline-flex items-center h-5 px-1.5 rounded-badge bg-fill text-12 font-bold text-ink-2">시간외</span>
+      <span className="num text-ink-1">{fmtNumber(rc.after, decimals)}원</span>
+      <span className={`num ${changeDir(rc.vsClose, 2) === 'up' ? 'text-up' : changeDir(rc.vsClose, 2) === 'down' ? 'text-down' : 'text-ink-2'}`}>종가보다 {fmtPct(rc.vsClose)}</span>
+    </p>
+  )
   const market = row?.market ? MARKET_KO[row.market] ?? row.market : kr ? '국내' : '미국'
   const vol = headVolume(row, fromRow, chart?.vol)   // 묶음 행에 없으면 머리 값과 같은 날의 일봉 거래량
   const amt = fromRow && row?.amount != null ? row.amount : null
@@ -311,6 +321,7 @@ export default function StockDetail({ id }: { id: string }) {
             </div>
             <div className="mt-1"><NumBlock value={price} decimals={decimals} size="L" unit={kr ? '원' : undefined} /></div>
             {price != null && <p className={`m-0 mt-0.5 num text-16 font-medium leading-[22px] ${up}`}>{changeLine(chg, pct, decimals, kr ? '원' : '달러')}</p>}
+            {afterLine}
             <p className="m-0 mt-2 flex flex-wrap items-center gap-x-1.5 text-12 leading-[18px] text-ink-3">
               {basis?.asOf && <AsOfBadge {...basis} size={12} />}
               {info.mkLabel && <span className="inline-flex items-center gap-1"><LiveDot on={info.mkLabel.includes('중') || info.mkLabel.includes('정규')} />{info.mkLabel}</span>}
@@ -340,7 +351,7 @@ export default function StockDetail({ id }: { id: string }) {
         : pcSub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} state={info.flowState} flush />
           : merEl(true)
   const pcUp = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
-  const prev = headPrev(row, fromRow, chart)
+  const prev = prevClose
   const pcLeft = (
     <>
       <header>
@@ -355,6 +366,7 @@ export default function StockDetail({ id }: { id: string }) {
         <h1 className="m-0 text-20 leading-[26px] tracking-[-0.5px] font-bold text-ink-1 [overflow-wrap:anywhere]">{name}</h1>
         <div className="mt-0.5"><NumBlock value={price} decimals={decimals} size="L" unit={kr ? '원' : undefined} /></div>
         {price != null && <p className={`m-0 mt-0.5 num text-16 font-medium leading-[22px] ${pcUp}`}>{changeLine(chg, pct, decimals, kr ? '원' : '달러')}</p>}
+        {afterLine}
         <p className="m-0 mt-1 flex flex-wrap items-center gap-x-1.5 text-12 leading-[18px] text-ink-3">
           {basis?.asOf && <AsOfBadge {...basis} size={12} />}
           {info.mkLabel && <span className="inline-flex items-center gap-1"><LiveDot on={info.mkLabel.includes('중') || info.mkLabel.includes('정규')} />{info.mkLabel}</span>}
