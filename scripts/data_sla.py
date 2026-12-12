@@ -102,8 +102,9 @@ _PERIOD_MONTHS = {"monthly": 1, "quarterly": 3, "annual": 12}
 # 월간 70 일로는 정상 갱신 중에도 지연으로 뜬다. (한국 수출 달러액의 60일 여유는 2026-11-04 원천을 ECOS 관세청
 # 통관으로 바꾸며 지웠다 — 그 여유가 FRED OECD 계열의 2개월 지연을 '정상'으로 가리고 있었다.)
 EXTRA_LAG = [("realestate.us.case_shiller*", 30),
-             # ONS 실업률 = 3개월 이동 평균(끝 달 기준) · 끝 달 뒤 약 7주에 발표 — 다음 발표 직전엔 기간 끝에서 ~79일(2026-11-15 76일 「낡음」)
-             ("economicIndicators.uk.unemployment_uk", 20)]
+             # ONS 실업률 = 3개월 이동 평균(끝 달 기준) · 끝 달 뒤 약 6~7주(화요일)에 발표 — 다음 발표 직전엔 기간 끝에서
+             # 80일 안팎이 정상이다(2025-01-21 발표 직전 82일). 20(=70일)이던 동안 12-12 판정표가 73일 「낡음」이었다 → 35(=85일).
+             ("economicIndicators.uk.unemployment_uk", 35)]
 DEFAULT_SLA = (60, "normal")
 
 # as-of 로 인정하는 키 (우선순위 순)
@@ -653,7 +654,7 @@ def build_health(data, today=None, sources=None, cal_map=None, now=None, probe=N
                 item["state"] = "mixed"
                 item["reason"] = f"큰 숫자 {(node.get('read') or {}).get('ref')} · 차트 끝 {asof.isoformat()[:7]}"
         if top in ("economicIndicators", "realestate") and asof:
-            est = release_schedule.estimate(asof, cadence)
+            est = release_schedule.estimate(asof, cadence, path)
             if est:                                       # 오프라인 추정 — 확실한 일정(FRED · ONS · 연준)은 data_meta.releaseAt 이 쓴다
                 item["nextRelease"] = est.strftime("%Y-%m-%dT%H:%MZ")
         if top == "economicIndicators" and not preserved:
