@@ -160,7 +160,9 @@ NAVER_CLIENT_SECRET= os.environ.get("NAVER_CLIENT_SECRET","").strip()
 # OpenDART(금융감독원 전자공시) — 배당·실적 일정(corpEvents). fetch_fundamentals.py 와 같은 시크릿.
 OPENDART_API_KEY  = os.environ.get("OPENDART_API_KEY",  "").strip()
 
-KRX_BASE     = "http://data-dbg.krx.co.kr/svc/apis"
+# KRX Open API 는 인증키를 헤더(AUTH_KEY)로 받는다 — https 로만 부른다. http 로 부르면 KRX 가 https 로 302 를 돌려주지만
+# 첫 요청에 이미 키가 평문으로 실린다(2026-12-12 점검: CI 로그의 port=80).
+KRX_BASE     = "https://data-dbg.krx.co.kr/svc/apis"
 KIS_BASE     = "https://openapi.koreainvestment.com:9443"
 FRED_BASE    = "https://api.stlouisfed.org/fred"
 ECOS_BASE    = "https://ecos.bok.or.kr/api"
@@ -6020,7 +6022,7 @@ def _krx_vkospi_history_series(days_back=365):
     try:
         end_dt = datetime.now(KST)
         start_dt = end_dt - timedelta(days=days_back)
-        url = "http://data-dbg.krx.co.kr/svc/apis/idx/kospi_dd_trd"
+        url = f"{KRX_BASE}/idx/kospi_dd_trd"
         headers = {"AUTH_KEY": KRX_API_KEY}
         params = {
             "basDd":  end_dt.strftime("%Y%m%d"),  # KRX 는 단일 basDd 만 지원 → 최신만

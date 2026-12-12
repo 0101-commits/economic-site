@@ -29,6 +29,16 @@ def test_exim_moved_to_oapi_host():
     assert urlsplit(fd.EXIM_BASE).hostname == "oapi.koreaexim.go.kr"
 
 
+def test_krx_auth_key_goes_over_https_only():
+    """KRX 인증키(AUTH_KEY 헤더)는 암호화된 주소로만 — http 로 부르면 302 전에 첫 요청이 키를 평문으로 싣는다."""
+    assert urlsplit(fd.KRX_BASE).scheme == "https" and urlsplit(fd.KRX_BASE).hostname == "data-dbg.krx.co.kr"
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    for name in os.listdir(here):
+        if name.endswith(".py"):
+            with open(os.path.join(here, name), encoding="utf-8") as f:
+                assert "http://data-dbg.krx.co.kr" not in f.read(), name
+
+
 def test_breaker_counts_4xx_response_as_fail():
     hb = fd._HostBreaker()
     hb._call(lambda url, *a, **kw: _Resp(401), "https://data-dbg.krx.co.kr/svc/apis/idx/x?basDd=1")
