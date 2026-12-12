@@ -404,7 +404,9 @@ def swing_sigma(ctx: Context, ev: dict) -> list[Hit]:
         f = {"z": _r(z, 2), "abs_z": _r(abs(z), 2) if z is not None else None, "sigma": _r(sd, 3),
              "thr": _r(thr, 2), "peer": _swing_peer(ctx, t, up, states),
              "next_round": _next_round(ctx, t, v, up),
-             "zx": f"{abs(z):.1f}" if z is not None else None}               # 「평소의 2.1배」
+             # 「평소의 2.1배」 — 1배 미만이면 뺀다(결정 3): σ 가 극단일로 부푼 때 단계를 넘은 날도 「평소의 0.8배」가 되어
+             # 큰 움직임을 작게 읽히게 했다(2026-12 코스피 ±3% 대). 틀은 「{peer} 동반」 · 「{news}」로 내려간다.
+             "zx": f"{abs(z):.1f}" if z is not None and abs(z) >= 1.0 else None}
         if tiers:
             tier = max(x for x in tiers if abs(chg) >= x)
             top = float(_num(alarm_all.get(t)) or _num(alarm_all.get("default")) or tiers[-1])
