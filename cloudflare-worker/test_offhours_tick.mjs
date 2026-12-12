@@ -167,6 +167,13 @@ check('일 21:55 KST → 없음(주말)', preOpenKey(kst(2026, 8, 13, 21, 55)), 
 check('휴장일(10/5) 08:55 KST → 없음', preOpenKey(kst(2026, 9, 5, 8, 55)), null);
 check('휴장일(12/25) 21:55 KST → 없음', preOpenKey(kst(2026, 11, 25, 21, 55)), null);
 
+// 2027 제헌절 대체공휴일 — 제헌절(07-17)이 2026 년부터 다시 공휴일이고(2026-07-17 금 KRX 휴장 실측) 2027-07-17 은 토요일이라
+//   07-19(월)가 대체공휴일이다. 빠지면 그날 KR 장중 창에 알림 · 수집 런이 매분 깨어 「휴장 추정」만 찍는다(2026-10-05 300런).
+check('2027-07-19(월) 제헌절 대체공휴일 → 휴장', isKrHoliday(kst(2027, 6, 19, 10, 0)), true);
+check('2027-07-19 KST 10:00 → KR 장중 창 아님', inMarketHours(kst(2027, 6, 19, 10, 0)), false);
+check('2027-07-19 08:55 KST → 개장 직전 런 없음', preOpenKey(kst(2027, 6, 19, 8, 55)), null);
+check('2027-07-20(화) → 영업일', isKrHoliday(kst(2027, 6, 20, 10, 0)), false);
+
 // 배선 — GET(진행 중 조회)은 빈 목록, POST dispatch 만 센다
 const posts = [];
 globalThis.fetch = async (url, init = {}) => {
