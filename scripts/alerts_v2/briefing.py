@@ -483,15 +483,27 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
     if compose.has_relative_time(title):
         title = base
 
+    fixes, fixed = [], set()
     try:
-        stories = _stories(_window_rows(ledger, *_strip_window(slot, now)[:2]))
+        win = _window_rows(ledger, *_strip_window(slot, now)[:2])
+        # 정정 규칙(board.corrections)은 원장을 다시 싣는 모든 브리핑에 — 주간이 12/10 FOMC 「4.00% · 예상 밑돎」(07:10 에
+        # 4.25% 로 바뀜)을 이틀 뒤 그대로 다시 실었다(감사 es-alerts-07). 정정된 행은 빼고 「정정」 한 줄로 바꿔 적는다.
+        try:
+            fixes = board.corrections(ctx, win + list(ai_rows))
+        except Exception as e:                         # noqa: BLE001 — 정정 재료가 죽어도 브리핑은 나간다
+            print(f"[v2 brief] 정정 대조 실패: {type(e).__name__} {str(e)[:120]}")
+        fixed = {f["key"] for f in fixes}
+        stories = _stories([r for r in win if not _corrected(r, fixed)])
     except Exception as e:                             # noqa: BLE001 — 시간띠 재료가 죽어도 브리핑은 나간다
         print(f"[v2 brief] 시간띠 재료 실패: {type(e).__name__} {str(e)[:120]}")
         stories = []
+    ai_rows = [r for r in ai_rows if not _corrected(r, fixed)]          # 사전 문장 고르기에서도 뺀다(주간 「알림 N건」은 보낸 수 그대로)
+    fix_rows = [("정정", f"{f['name']} {f['new']}" + (f", {f['verdict']}" if f["verdict"] else "")
+                 + f" · {f['at']} 알림 {f['old']}는 틀린 값".replace("  ", " ")) for f in fixes]
     spec["strip"] = _strip_spec(slot, now, stories)
     spec["next"] = _next_event(slot, ctx)
     spec["info"] = []
-    items = [(lab, v) for lab, v in _feed_rows(stories, ctx) + facts
+    items = [(lab, v) for lab, v in fix_rows + _feed_rows(stories, ctx) + facts
              if v and not compose.has_relative_time(f"{lab} {v}")][:ITEMS_MAX]
     ai = k.slot_ai_line(d, lslot, title, [("", mid)] + items + list(ai_blocks))
     ai_from_rows = not ai or compose.has_relative_time(ai)
@@ -523,7 +535,8 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
                                          big_txt and f"가장 큰 움직임 {big_txt}") if x)
     if personal_in or ai_from_rows:
         part = "why" if slot == "morning" else "title"
-        pub_ai = next((r[part] for r in pub_rows if r.get(part) and r.get("level") in ("alarm", "alert")), "") \
+        pub_ai = next((r[part] for r in pub_rows if r.get(part) and r.get("level") in ("alarm", "alert")
+                       and not _corrected(r, fixed)), "") \
             or _moves(spec, pub_title)
     public_lines = [x if x and not compose.has_relative_time(x) else "" for x in (pub_ai, pub_mid)]
     try:
@@ -552,6 +565,11 @@ def _board_spec(spec: dict) -> dict:
     if spec.get("next"):
         secs.append({"head": "다음 일정", "rows": [{"name": spec["next"], "big": "", "plain": True}]})
     return {"title": spec.get("title", ""), "meta": "", "sections": secs, "foot": spec.get("foot", "ecom")}
+
+
+def _corrected(r: dict, fixed: set) -> bool:
+    """정정된 발표 알림(E2 · E3) 행 — 지금 일정 칸 실제 값과 다른 값을 실었던 것(board.corrections 의 key)."""
+    return bool(fixed) and r.get("event") in ("E2", "E3") and board._cal_key(r) in fixed
 
 
 def _personal(r: dict) -> bool:
