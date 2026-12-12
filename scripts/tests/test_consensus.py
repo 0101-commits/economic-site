@@ -273,3 +273,112 @@ def test_update_official_relabels_and_next_release_follows():
     yoy = {x["q"]: x["a"] for x in off["series"]["kr_ip_yoy"]}
     assert (mom["2026-12-30"], yoy["2026-12-30"]) == (2.5, 7.0) and mom["2026-11-30"] == -3.6
     assert st["relabeled"] == 7
+
+
+# ── 실패한 조회일 다시 묻기(감사 2026-12 — 미국 CPI 4월분 2026-05-13 이 공식값 기록에서 빠졌다) ─────────────
+# 거꾸로 채우기 표식(scannedTo)은 예외로 실패한 날도 지나가 그 날을 다시 묻는 길이 없었다.
+_CPI_0513 = [_row("United States", "CPI", "3.8%", "3.7%", "3.3%"), _row("United States", "CPI", "0.6%", "0.6%", "0.9%")]
+
+
+def _cpi_fetch(fail=(), calls=None, empty=()):
+    def f(q):
+        if calls is not None:
+            calls.append(q)
+        if q in fail:
+            raise TimeoutError("timed out")
+        if q in empty:
+            return []
+        return _CPI_0513 if q == "2026-05-13" else []
+    return f
+
+
+def test_official_failed_backfill_day_is_asked_again_next_daily_run():
+    from consensus import update_official
+    now = datetime(2026, 12, 12, 9, 0, tzinfo=KST)
+    prev = {"series": {}, "scannedTo": "2026-05-15"}
+    off, st = update_official(prev, {}, full=True, now=now, fetch=_cpi_fetch(fail={"2026-05-13"}), pause=0)
+    assert "us_cpi_mom" not in off["series"]
+    assert off["scannedTo"] < "2026-05-13"                        # 표식은 그 날을 지나간다
+    assert off["retry"] == {"2026-05-13": 1} and st["failed"] == 1
+    assert "failedDays" not in st                                 # 진단엔 목록 대신 수만
+    calls = []
+    off2, st2 = update_official(off, {}, full=True, now=now, fetch=_cpi_fetch(calls=calls), pause=0)
+    assert "2026-05-13" in calls
+    assert [(x["q"], x["a"]) for x in off2["series"]["us_cpi_mom"]] == [("2026-05-13", 0.6)]
+    assert [(x["q"], x["a"]) for x in off2["series"]["us_cpi_yoy"]] == [("2026-05-13", 3.8)]
+    assert st2["retried"] == 1 and st2["refilled"] == 1
+    calls.clear()
+    update_official(off2, {}, full=True, now=now, fetch=_cpi_fetch(calls=calls), pause=0)
+    assert "2026-05-13" not in calls                              # 받은 날은 다시 묻지 않는다
+
+
+def test_retry_only_on_daily_runs_and_capped():
+    from consensus import _RETRY_MAX, update_official
+    now = datetime(2026, 12, 12, 9, 0, tzinfo=KST)
+    off = {"series": {}, "scannedTo": "2025-11-01", "retry": {"2026-05-13": 1}}
+    calls = []
+    hourly, _ = update_official(off, {}, full=False, now=now, fetch=_cpi_fetch(calls=calls), pause=0)
+    assert calls == [] and hourly["retry"] == {"2026-05-13": 1}  # 매시 런은 묻지 않는다(다음 일일 런)
+    for n in range(2, _RETRY_MAX + 1):
+        off, st = update_official(off, {}, full=True, now=now, fetch=_cpi_fetch(fail={"2026-05-13"}), pause=0)
+        assert off["retry"]["2026-05-13"] == n
+    assert st["gaveUp"] == 1
+    calls.clear()
+    off, st = update_official(off, {}, full=True, now=now, fetch=_cpi_fetch(calls=calls), pause=0)
+    assert "2026-05-13" not in calls and st["retryPending"] == 0  # 상한에 닿으면 더 묻지 않는다(매일 예산을 먹지 않게)
+    later = datetime(2027, 6, 30, 9, 0, tzinfo=KST)
+    off, _ = update_official(off, {}, full=True, now=later, fetch=lambda q: [], pause=0)
+    assert off["retry"] == {}                                     # 1년 창 밖은 버린다
+
+
+def test_empty_day_and_blocked_day_are_not_retried():
+    """빈 묶음으로 답한 날(발표 없는 날)은 실패가 아니다. 막힘(403 · 429)으로 멈춘 런은 다시 묻기도 하지 않는다."""
+    from consensus import update_official
+    now = datetime(2026, 12, 12, 9, 0, tzinfo=KST)
+    off, _ = update_official({"series": {}, "scannedTo": "2026-05-15"}, {}, full=True, now=now,
+                             fetch=_cpi_fetch(empty={"2026-05-13"}), pause=0)
+    assert off.get("retry") == {}
+    calls = []
+
+    def blocked(q):
+        calls.append(q)
+        raise OSError("HTTP Error 429: Too Many Requests")
+    off2, st2 = update_official({"series": {}, "scannedTo": "2025-11-01", "retry": {"2026-05-13": 1}}, {}, full=True,
+                                now=now, fetch=blocked, pause=0)
+    assert len(calls) == 1 and off2["retry"] == {"2026-05-13": 1} and st2.get("blocked")
+
+
+def test_history_failed_day_is_retried_too():
+    """지난 회차 기록(consensusHistory)도 같은 구멍 — 2026-08-13 미국 CPI 가 빠졌다."""
+    from consensus import update_history
+    now = datetime(2026, 12, 12, 9, 0, tzinfo=KST)
+    h, _ = update_history({"series": {}, "scannedTo": "2026-05-15"}, {}, full=True, now=now,
+                          fetch=_cpi_fetch(fail={"2026-05-13"}), pause=0)
+    assert h["retry"] == {"2026-05-13": 1}
+    h2, st2 = update_history(h, {}, full=True, now=now, fetch=_cpi_fetch(), pause=0)
+    assert [x["q"] for x in h2["series"]["미국 CPI (전월비)"]] == ["2026-05-13"] and st2["refilled"] == 1
+
+
+def test_peer_history_gap_seeds_retry():
+    """이미 빠진 회차(이 고침 전에 생긴 구멍)는 다른 기록에 그 조회일이 있으면 다시 묻는다 — 한 번만."""
+    from consensus import update_history, update_official
+    now = datetime(2026, 12, 12, 9, 0, tzinfo=KST)
+    cons = {"미국 CPI (전월비)": [{"q": "2026-05-13", "a": 0.6, "c": 0.6, "p": 0.9}]}
+    calls = []
+    off, st = update_official({"series": {}, "scannedTo": "2025-11-01"}, {}, full=True, now=now,
+                              fetch=_cpi_fetch(calls=calls), pause=0, peer=cons)
+    assert "2026-05-13" in calls and st["peerGap"] == 1
+    assert [x["q"] for x in off["series"]["us_cpi_mom"]] == ["2026-05-13"]
+    # 받았는데도 그 회차가 없으면(나스닥 묶음에 없음) 다시 씨 뿌리지 않는다
+    calls.clear()
+    off2, _ = update_official({"series": {}, "scannedTo": "2025-11-01"}, {}, full=True, now=now,
+                              fetch=_cpi_fetch(calls=calls, empty={"2026-05-13"}), pause=0, peer=cons)
+    calls.clear()
+    update_official(off2, {}, full=True, now=now, fetch=_cpi_fetch(calls=calls), pause=0, peer=cons)
+    assert "2026-05-13" not in calls
+    # 거꾸로 — 공식값에만 있는 조회일은 지난 회차 기록이 다시 묻는다
+    calls.clear()
+    h, st = update_history({"series": {}, "scannedTo": "2025-11-01"}, {}, full=True, now=now,
+                           fetch=_cpi_fetch(calls=calls), pause=0,
+                           peer={"us_cpi_mom": [{"q": "2026-05-13", "a": 0.6, "c": 0.6, "p": 0.9}]})
+    assert "2026-05-13" in calls and [x["q"] for x in h["series"]["미국 CPI (전년비)"]] == ["2026-05-13"]

@@ -234,7 +234,8 @@ def fetch_day(q, timeout=15):
 
 
 def _fetch_days(qs, fetch, pause, st, budget_s=None):
-    """조회일 목록을 받는다. 새 날짜부터 · 막힘(403 · 429)이면 그 자리에서 멈추고 나머지 실패는 그 날짜만 건너뛴다.
+    """조회일 목록을 받는다. 새 날짜부터 · 막힘(403 · 429)이면 그 자리에서 멈추고 나머지 실패는 그 날짜만 건너뛴다
+    (건너뛴 날은 st["failedDays"] 에 적는다 — _retry_close 가 다시 묻기 목록에 올린다. 빈 묶음으로 답한 날은 실패가 아니다).
     budget_s 가 있으면 그 초를 넘기는 순간 멈춘다(나스닥이 요청당 2~7초로 느려지는 때가 있다 — 2026-10-30 저녁 실측)."""
     days = {}
     t0 = time.monotonic()
@@ -251,6 +252,7 @@ def _fetch_days(qs, fetch, pause, st, budget_s=None):
             if getattr(e, "code", None) in (403, 429) or re.search(r"\b(403|429)\b", str(e)):
                 st["blocked"] = True
                 break
+            st.setdefault("failedDays", []).append(q)   # 예외(네트워크 · 5xx)로 못 받은 날 — 다시 묻기 목록 후보
             continue
         if pause:
             time.sleep(pause)
@@ -340,6 +342,82 @@ _STATS_DAYS = 370         # 평소 폭은 최근 1년으로 잰다
 _BACKFILL_PER_RUN = 120   # 일일 런 한 번에 거꾸로 훑는 날 수(3번이면 1년)
 _BACKFILL_BUDGET_S = 300  # 거꾸로 훑기는 런마다 이 초 안에서만 — 느린 날 일일 런이 늘어지지 않게
 _UNIT = {"pct1": "%", "pct2": "%", "kd": "K", "raw1k": "", "bn": "B"}
+# 다시 묻기 목록(retry = {조회일: 물은 횟수}) — 거꾸로 채우기 표식(scannedTo)은 예외로 실패한 날도 지나가므로, 그 날을 여기
+# 적어 두었다가 다음 일일 런에서 다시 묻는다(2026-12 감사: 미국 CPI 4월분 2026-05-13 이 공식값 기록에서 빠져 있었다).
+# 받은 날 · 상한에 닿은 날은 _RETRY_MAX 로 두고 더 묻지 않는다(목록에 남겨야 짝 기록과의 차이로 다시 올라오지 않는다).
+_RETRY_MAX = 3            # 한 조회일을 묻는 상한(처음 실패 포함) — 영구 실패 날짜가 매일 예산을 먹지 않게
+_RETRY_PER_RUN = 30       # 일일 런 한 번에 다시 묻는 날 수
+_RETRY_BUDGET_S = 60
+
+
+def _retry_book(prev, floor):
+    """직전 기록의 다시 묻기 목록 — 1년 창 밖은 버린다."""
+    r = prev.get("retry")
+    if not isinstance(r, dict):
+        return {}
+    return {q: min(int(n), _RETRY_MAX) for q, n in r.items()
+            if isinstance(q, str) and q >= floor and isinstance(n, (int, float)) and n >= 0}
+
+
+def _peer_seed(book, series, table, peer, peer_table, floor, scanned_to, today, st):
+    """짝 기록(공식값 ↔ 지난 회차)에는 있는데 이 기록에 없는 조회일을 목록에 올린다 — 이 고침 전에 이미 생긴 구멍을 메운다.
+    거꾸로 채우기가 아직 닿지 않은 날(scannedTo 앞쪽)은 그 채우기가 묻는다."""
+    if not isinstance(peer, dict) or not scanned_to:
+        return
+    inv = {}
+    for k, v in peer_table.items():
+        inv.setdefault(v[:3], []).append(k)
+    gap = set()
+    for name, v in table.items():
+        own = {x.get("q") for x in series.get(name) or []}
+        for pk in inv.get(v[:3], []):
+            for x in peer.get(pk) or []:
+                q = x.get("q") if isinstance(x, dict) else None
+                if (isinstance(q, str) and x.get("a") is not None and max(floor, scanned_to) <= q <= today
+                        and q not in own):
+                    gap.add(q)
+    st["peerGap"] = len(gap)
+    for q in gap:
+        book.setdefault(q, 0)
+
+
+def _retry_run(book, got, fetch, pause, st, full):
+    """일일 런이면 목록에서 아직 못 받은 날을 새 날부터 다시 묻는다(이번 런에 이미 받았거나 방금 실패한 날은 빼고)."""
+    if not full or st.get("blocked"):
+        return
+    failed_now = set(st.get("failedDays") or [])
+    due = sorted((q for q, n in book.items() if n < _RETRY_MAX and q not in got and q not in failed_now),
+                 reverse=True)[:_RETRY_PER_RUN]
+    if not due:
+        return
+    before = len(st.get("failedDays") or [])
+    res = _fetch_days(due, fetch, pause, st, budget_s=_RETRY_BUDGET_S)
+    if st.pop("budgetHit", None):
+        st["retryBudgetHit"] = True        # 거꾸로 채우기 표식 계산(budgetHit)과 섞이지 않게 따로 적는다
+    got.update(res)
+    st["retried"] += len(res) + len(st.get("failedDays") or []) - before
+    st["refilled"] += len(res)
+
+
+def _retry_close(book, got, st, scanned_to, floor):
+    """런 끝 — 받은 날은 끝(_RETRY_MAX), 또 실패한 날은 횟수 + 1, 표식이 지나간 새 실패는 목록에 올린다. 창 밖은 버린다."""
+    for q in list(book):
+        if q < floor:
+            del book[q]
+        elif q in got:
+            book[q] = _RETRY_MAX
+    for q in st.pop("failedDays", None) or []:
+        if q < floor:
+            continue
+        if q in book:
+            if book[q] < _RETRY_MAX:
+                book[q] += 1
+                if book[q] >= _RETRY_MAX:
+                    st["gaveUp"] += 1
+        elif scanned_to and q >= scanned_to:
+            book[q] = 1
+    st["retryPending"] = sum(1 for n in book.values() if n < _RETRY_MAX)
+    return dict(sorted(book.items()))
 
 
 def _val(n, how):
@@ -503,19 +581,24 @@ def history_stats(series, today, table=None):
     return out
 
 
-def update_history(prev_hist, days, full=False, now=None, fetch=fetch_day, pause=0.4):
-    """직전 기록 + 이번 런이 받은 묶음 (+ 일일 런이면 거꾸로 훑기) → (새 기록, 진단)."""
+def update_history(prev_hist, days, full=False, now=None, fetch=fetch_day, pause=0.4, peer=None):
+    """직전 기록 + 이번 런이 받은 묶음 (+ 일일 런이면 다시 묻기 · 거꾸로 훑기) → (새 기록, 진단).
+    peer = 공식값 기록(officialHistory.series) — 거기만 있는 조회일을 다시 묻기 목록에 올린다."""
     now = now or datetime.now(KST)
     today = now.date()
     prev_hist = prev_hist if isinstance(prev_hist, dict) else {}
     series = {k: [dict(x) for x in v] for k, v in (prev_hist.get("series") or {}).items()
               if k in CONSENSUS_MAP and isinstance(v, list)}
-    st = {"requests": 0, "failed": 0, "added": 0}
+    st = {"requests": 0, "failed": 0, "added": 0, "retried": 0, "refilled": 0, "gaveUp": 0}
     st["relabeled"] = relabel(series)          # 예전 크기 규칙으로 뒤바뀐 회차를 먼저 바로잡아 기억(memory)이 맞게
-    st["added"] += harvest(days, series)
     floor = (today - timedelta(days=_HIST_DAYS)).isoformat()
     scanned_to = prev_hist.get("scannedTo")
-    if full and (not scanned_to or scanned_to > floor):
+    book = _retry_book(prev_hist, floor)
+    _peer_seed(book, series, CONSENSUS_MAP, peer, OFFICIAL_MAP, floor, scanned_to, today.isoformat(), st)
+    days = dict(days)
+    _retry_run(book, days, fetch, pause, st, full)
+    st["added"] += harvest(days, series)
+    if full and not st.get("blocked") and (not scanned_to or scanned_to > floor):
         start = date_from(scanned_to) - timedelta(days=1) if scanned_to else today
         qs = []
         d = start
@@ -528,10 +611,12 @@ def update_history(prev_hist, days, full=False, now=None, fetch=fetch_day, pause
         if got:
             # 막혀서 중간에 멈췄으면 실제로 받은 가장 오랜 날까지만 훑은 것으로 친다(빈 구멍이 남지 않게)
             scanned_to = min(got) if (st.get("blocked") or st.get("budgetHit")) else min(qs)
+        days.update(got)
     st["relabeled"] += relabel(series)
     for k in series:
         series[k] = sorted((x for x in series[k] if x.get("q", "") >= floor), key=lambda x: x["q"])
     hist = {"series": series, "stats": history_stats(series, today), "scannedTo": scanned_to,
+            "retry": _retry_close(book, days, st, scanned_to, floor),
             "source": SOURCE, "updatedAt": now.isoformat(timespec="minutes")}
     st["scannedTo"] = scanned_to
     st["series"] = sum(1 for v in series.values() if v)
@@ -591,21 +676,25 @@ _BACKFILL_HOURLY = 20     # 1년을 다 채우기 전엔 매시 풀 런도 이�
 _BACKFILL_HOURLY_S = 60
 
 
-def update_official(prev_off, days, full=False, now=None, fetch=fetch_day, pause=0.4):
-    """직전 공식값 기록 + 이번 런이 받은 묶음 (+ 일일 런: 최근 10일 다시 훑기 · 1년 거꾸로 채우기) → (새 기록, 진단)."""
+def update_official(prev_off, days, full=False, now=None, fetch=fetch_day, pause=0.4, peer=None):
+    """직전 공식값 기록 + 이번 런이 받은 묶음 (+ 일일 런: 최근 10일 다시 훑기 · 다시 묻기 · 1년 거꾸로 채우기)
+    → (새 기록, 진단). peer = 지난 회차 기록(consensusHistory.series) — 거기만 있는 조회일을 다시 묻기 목록에 올린다."""
     now = now or datetime.now(KST)
     today = now.date()
     prev_off = prev_off if isinstance(prev_off, dict) else {}
     series = {k: [dict(x) for x in v] for k, v in (prev_off.get("series") or {}).items()
               if k in OFFICIAL_MAP and isinstance(v, list)}
-    st = {"requests": 0, "failed": 0, "added": 0}
+    st = {"requests": 0, "failed": 0, "added": 0, "retried": 0, "refilled": 0, "gaveUp": 0}
     st["relabeled"] = relabel(series, OFFICIAL_MAP)   # 예전 크기 규칙으로 뒤바뀐 회차(유로 GDP 12-08 · 한국 광공업생산)
     got = dict(days)
     floor = (today - timedelta(days=_HIST_DAYS)).isoformat()
     scanned_to = prev_off.get("scannedTo")
+    book = _retry_book(prev_off, floor)
+    _peer_seed(book, series, OFFICIAL_MAP, peer, CONSENSUS_MAP, floor, scanned_to, today.isoformat(), st)
     if full:
         recent = [(today - timedelta(days=i)).isoformat() for i in range(_RECENT_SCAN + 1)]
         got.update(_fetch_days([q for q in recent if q not in got], fetch, pause, st))
+    _retry_run(book, got, fetch, pause, st, full)
     if not st.get("blocked") and (not scanned_to or scanned_to > floor):
         # 1년 채우기 — 일일 런은 120일(300초), 매시 풀 런은 20일(60초). 다 채우면 이 가지는 돌지 않는다
         per, budget = (_BACKFILL_PER_RUN, _BACKFILL_BUDGET_S) if full else (_BACKFILL_HOURLY, _BACKFILL_HOURLY_S)
@@ -625,6 +714,7 @@ def update_official(prev_off, days, full=False, now=None, fetch=fetch_day, pause
     for k in series:
         series[k] = sorted((x for x in series[k] if x.get("q", "") >= floor), key=lambda x: x["q"])
     off = {"series": series, "stats": history_stats(series, today, OFFICIAL_MAP), "scannedTo": scanned_to,
+           "retry": _retry_close(book, got, st, scanned_to, floor),
            "source": SOURCE, "updatedAt": now.isoformat(timespec="minutes")}
     st["scannedTo"] = scanned_to
     st["series"] = sum(1 for v in series.values() if v)

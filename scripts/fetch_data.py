@@ -9093,9 +9093,12 @@ def build_data():
                                        hist=(_prev_hist or {}).get("series"))
                 _prev_off = ((prev or {}).get("economicCalendar") or {}).get("officialHistory")
                 if not _cst.get("blocked"):
-                    cal_data["consensusHistory"], _cst["history"] = update_history(_prev_hist, _days, full=_full)
+                    # 두 기록은 서로의 조회일을 견줘 한쪽에만 빠진 날을 다시 묻는다(실패한 날 다시 묻기 — consensus._retry_*)
+                    cal_data["consensusHistory"], _cst["history"] = update_history(
+                        _prev_hist, _days, full=_full, peer=(_prev_off or {}).get("series"))
                     # 공식 발표값 기록 — 읽는 값(scripts/read_values.py)의 큰 숫자. 일일 런은 최근 10일 다시 훑기 + 1년 채우기
-                    cal_data["officialHistory"], _cst["official"] = update_official(_prev_off, _days, full=_full)
+                    cal_data["officialHistory"], _cst["official"] = update_official(
+                        _prev_off, _days, full=_full, peer=cal_data["consensusHistory"].get("series"))
                 else:
                     if _prev_hist:
                         cal_data["consensusHistory"] = _prev_hist
