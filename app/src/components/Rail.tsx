@@ -65,7 +65,7 @@ export function useItems(ids: string[], names?: Record<string, string>, withLive
         ? await loadBundle<ListedBundle>('stocks-kr').then(b => new Map(listedRows(b).map(r => [r.code, r.name])), () => null) : null
       for (const id of ask) {
         const row = rows.get(id), nm = row?.short || row?.name || names?.[id] || listed?.get(id)
-        if (q?.has(id) || nm) out.set(id, quoteItem(id, nm, q?.get(id)))
+        if (q?.has(id) || nm) out.set(id, quoteItem(id, nm, q?.get(id), home?.market))
       }
       if (live) setGot(out)
     }, 250)

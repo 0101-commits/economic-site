@@ -107,8 +107,11 @@ export function liveSrcLabel(srcAt: string | null | undefined, now: Date = new D
 /**
  * 멈춘 시세(결정 1): 장이 열려 있는데(state live · stale) 원천 시각(srcAt, 없으면 시각 있는 asOf)이 2시간 넘게 그대로면
  * 「n시간 전 값」 — 값은 회색, 등락 색은 끈다. 닫힌 장(prev)은 해당 없음(「M/D 마감」). 아니면 null.
+ * 닫힌 장의 값을 prev 로 내리는 일은 값을 만드는 쪽이 한다(묶음 build_bundles · 종목 시세 quoteItem).
  */
 export const STALE_SRC_MS = 2 * 3_600_000
+/** 「n시간 전 값」 배지의 설명 — stale 은 휴장 · 마감 뒤(수집이 멈춘 때)에도 뜨므로 장이 열려 있다고 말하지 않는다. */
+export const STALE_TITLE = '자료 시각이 2시간 넘게 그대로예요'
 export function staleHours(it: { state?: string; srcAt?: string | null; asOf?: string | null } | null | undefined, now: Date = new Date()): number | null {
   if (!it || (it.state !== 'live' && it.state !== 'stale')) return null
   const at = it.srcAt || (it.asOf && !/^\d{4}-\d{2}-\d{2}$/.test(it.asOf) ? it.asOf : null)
