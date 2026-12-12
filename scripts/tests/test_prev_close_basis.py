@@ -6,6 +6,7 @@
   날짜로 묶은 값이라 정산가 · 공식 종가가 아니었다. 저장되는 등락률은 마지막 두 일봉으로 잰 값과 같아야 한다.
 · 12-11(금) 장 마감 뒤 커밋마다 코스피가 −5.70 · +1.71 · −5.36% 로 바뀌었다 — 하루 앞(12-10) KRX 값이 새 값을 덮었다.
   더 오래된 기준일 값은 새 값을 덮지 못하고, 장 밖에서는 그 거래일 마감 값 하나만 잇는다.
+· AI 요약이 12-10 값에 이력 끝 날짜를 붙여 「12/11(금) 상승 마감」이라고 썼다 — 날짜는 그 값의 것만.
 
 자료 파일(data.json)을 읽지 않는다 — 고정 값으로만 잰다."""
 import copy
@@ -17,6 +18,7 @@ import pandas as pd
 import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import ai_briefing as ab  # noqa: E402
 import fetch_data as fd  # noqa: E402
 import merge_newer  # noqa: E402
 
@@ -226,3 +228,36 @@ def test_naver_value_carries_session_date(monkeypatch):
     d = {"indices": {"KOSPI": dict(newer)}}
     fd._apply_naver_kr_indices(d)
     assert d["indices"]["KOSPI"] == newer                            # 더 새 기준일 값은 덮지 않는다
+
+
+# ── 3. AI 요약의 기준일 = 그 값의 날짜만 ──────────────────────────────────────────────────────
+class _Sat(dt.datetime):
+    @classmethod
+    def now(cls, tz=None):
+        return SAT
+
+
+def _brief(kospi):
+    return {"lastUpdated": SAT.isoformat(), "indices": {"KOSPI": kospi},
+            "history": {"indices": {"KOSPI": [{"date": "2026-12-10", "close": 5351.09},
+                                              {"date": "2026-12-11", "close": 5064.32}]}}}
+
+
+def test_brief_date_comes_from_value_not_history_end(monkeypatch):
+    """12-10 값(날짜 칸 없음)에 이력 끝 12-11 을 붙여 「12/11(금) 상승 마감」이라고 썼다 — 날짜를 모르면 비운다."""
+    monkeypatch.setattr(ab, "datetime", _Sat)
+    d = _brief({"price": 5351.09, "change": 1.71})
+    snap = ab.build_snapshot(d)
+    assert "기준일" not in snap["KOSPI"]
+    src = ab.build_sources(d, snap, SAT)
+    assert "at" not in next(s for s in src if s.get("_key") == "KOSPI")
+
+
+def test_brief_date_is_value_as_of(monkeypatch):
+    monkeypatch.setattr(ab, "datetime", _Sat)
+    d = _brief({"price": 5351.09, "change": 1.71, "as_of": "2026-12-10"})
+    snap = ab.build_snapshot(d)
+    assert snap["KOSPI"]["기준일"] == "12/10(목)"
+    assert next(s for s in ab.build_sources(d, snap, SAT) if s.get("_key") == "KOSPI")["at"] == "12/10(목)"
+    d = _brief(dict(FINAL))
+    assert ab.build_snapshot(d)["KOSPI"]["기준일"] == "12/11(금)"

@@ -295,7 +295,8 @@ def test_briefing_snapshot_carries_today_and_real_dates(monkeypatch):
         def now(cls, tz=None):
             return datetime(2026, 10, 12, 11, 7, tzinfo=KST)
     monkeypatch.setattr(ab, "datetime", D)
-    d = {"indices": {"KOSPI": {"price": 6479.88, "change": -2.82}, "SP500": {"price": 7811.54, "change": 0.59}},
+    d = {"indices": {"KOSPI": {"price": 6479.88, "change": -2.82, "as_of": "2026-10-12"},
+                     "SP500": {"price": 7811.54, "change": 0.59, "srcAt": "2026-10-10T05:00:00+09:00"}},   # 뉴욕 10/9(금) 16:00
          "history": {"indices": {"KOSPI": [{"date": "2026-10-12", "close": 6479.88}],
                                  "SP500": [{"date": "2026-10-08", "close": 7765.36}, {"date": "2026-10-09", "close": 7811.54}]}},
          "economicCalendar": {"events": [
