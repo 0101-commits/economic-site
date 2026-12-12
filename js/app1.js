@@ -3809,7 +3809,13 @@ function selectGlobalIndex(idx, el) {
   const changeEl= document.getElementById('mainChartChangeVal');
   if(nameEl)  nameEl.textContent = d.name + ' 지수';
   if(priceEl && d.val != null) priceEl.textContent = d.val.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
-  if(changeEl && d.chg != null){ changeEl.textContent = fmtChgText(d.chg); changeEl.className=d.chg>=0?'up-txt':'down-txt'; changeEl.style.cssText='font-size:var(--font-size-md);margin-left:6px;'; }
+  // 값은 있는데 등락을 모르면(되살린 값) 「— · 기준일」 · 중립색 — 종전엔 이 줄을 건너뛰어 앞서 고른 지수의 등락이 남았다.
+  if(changeEl && (d.chg != null || d.val != null)){
+    const up = econUpOf(d.chg);
+    changeEl.textContent = up != null ? fmtChgText(d.chg) : (d.staleTag ? '— · ' + d.staleTag : '—');
+    changeEl.className = econDirCls(up);
+    changeEl.style.cssText='font-size:var(--font-size-md);margin-left:6px;';
+  }
   // 스크린리더용 차트 설명 동적 갱신
   try {
     const cv = document.getElementById('mainChart');
@@ -12567,7 +12573,7 @@ function applyRealData(d) {
   const idxKey = {'KOSPI':'KOSPI','KOSDAQ':'KOSDAQ','S&P 500':'SP500','NASDAQ':'NASDAQ','닛케이':'Nikkei','상하이':'Shanghai'};
   globalIndices.forEach(g => {
     const k = idxKey[g.name];
-    if (k && idx[k]) { g.val = idx[k].price; g.chg = idx[k].change; }
+    if (k && idx[k]) { g.val = idx[k].price; g.chg = idx[k].change; g.staleTag = econStaleTag(idx[k]); }
   });
   buildGlobalTable();
 
@@ -13876,6 +13882,7 @@ async function loadRealtimeFx() {
         fxPairs[i].cur = q.price.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
         fxPairs[i].pct = q.change;
         fxPairs[i].chg = +(q.price * q.change / 100).toFixed(4);
+        fxPairs[i].staleTag = '';   // 방금 받은 값 — 되살린 값의 기준일 꼬리표를 떼어 낸다
         updated++;
       }
     } catch (_) { /* 다른 통화쌍 계속 시도 */ }
@@ -13893,6 +13900,7 @@ async function loadRealtimeFx() {
         const setRate = (i, val, dec) => {
           if (val && fxPairs[i]) {
             fxPairs[i].cur = val.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+            fxPairs[i].staleTag = '';
             updated++;
           }
         };
@@ -13922,20 +13930,22 @@ async function loadRealtimeFx() {
   const kpiFxPriceEl = document.getElementById('kpi-fx-price');
   const kpiFxChgEl   = document.getElementById('kpi-fx-chg');
   if (kpiFxPriceEl) kpiFxPriceEl.textContent = fxPairs[0].cur;
+  // 실시간 조회가 실패하면 pct 는 data.json 의 되살린 값(null) 그대로다 — 0 으로 바꾸면 「▲ 0.00%」 상승색이 되어
+  // applyRealData 가 세운 「—」를 1~5분마다 덮었다. 방향 · 글자는 applyRealData(kpiUpd · econChgCell)와 같은 규칙.
   if (kpiFxChgEl) {
-    const up = (fxPairs[0].pct || 0) >= 0;
-    kpiFxChgEl.className = up ? 'up-txt' : 'down-txt';
+    kpiFxChgEl.className = econDirCls(econUpOf(fxPairs[0].pct));
     kpiFxChgEl.style.cssText = 'font-size:var(--font-size-md);margin-top:4px;';
-    kpiFxChgEl.textContent = fmtChgText(fxPairs[0].pct || 0);
+    kpiFxChgEl.textContent = fmtChgText(fxPairs[0].pct);
   }
   // 티커 바의 USD/KRW · EUR/KRW 갱신 (값+일변화율)
   const setTickerFx = (name, pairIdx) => {
     const t = tickerData.find(x => x.name === name);
-    if (t && fxPairs[pairIdx]) {
-      const pct = fxPairs[pairIdx].pct || 0;
-      t.val = fxPairs[pairIdx].cur;
-      t.chg = (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
-      t.up  = pct >= 0;
+    const p = fxPairs[pairIdx];
+    if (t && p) {
+      const up = econUpOf(p.pct);
+      t.val = p.cur;
+      t.chg = up != null ? fmtChgText(p.pct) : (p.staleTag ? `— · ${p.staleTag}` : '—');
+      t.up  = up;
     }
   };
   setTickerFx('USD/KRW', 0);

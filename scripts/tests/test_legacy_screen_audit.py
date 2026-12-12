@@ -28,7 +28,7 @@ def _app(n):
 
 def _func(src, name):
     """`function name(` 부터 짝 맞는 `}` 까지 잘라 낸다(문자열 · 정규식 안 괄호는 이 함수들에 없다)."""
-    m = re.search(r"(?m)^\s*function\s+" + re.escape(name) + r"\s*\(", src)
+    m = re.search(r"(?m)^\s*(?:async\s+)?function\s+" + re.escape(name) + r"\s*\(", src)
     assert m, f"{name} 정의 없음"
     i = src.index("{", m.end())
     depth = 0
@@ -108,6 +108,22 @@ def test_spot_maps_do_not_read_null_change_as_up():
     assert "(월간)" in body and "c.up == null ? c.chg" in body   # 두바이: 모르는 등락엔 꼬리를 안 붙인다
 
 
+def test_realtime_fx_refresh_does_not_turn_unknown_change_into_zero_up():
+    """실시간 환율 보강(loadRealtimeFx)이 실패하면 fxPairs 의 pct 는 되살린 값의 null 그대로다 — 종전엔 `pct || 0` 으로
+    KPI 카드 「▲ 0.00%」 · 티커 「+0.00%」 상승색을 지어내, applyRealData 가 세운 「— · 기준일」을 1~5분마다 덮었다."""
+    body = _func(_app(1), "loadRealtimeFx")
+    assert not re.search(r"\.pct\s*\|\|\s*0", body), "모르는 등락(null)을 0 으로 바꿔 상승으로 칠한다"
+    assert "econUpOf(" in body
+
+
+def test_main_chart_header_for_index_with_unknown_change_is_dash():
+    """홈 메인 차트 머리 — 등락을 모르는 지수(되살린 값)를 고르면 앞서 고른 지수의 등락이 그대로 남았다."""
+    body = _func(_app(1), "selectGlobalIndex")
+    assert not re.search(r"d\.chg\s*>=\s*0\s*\?\s*'up-txt'", body), "등락 판정은 econUpOf/econDirCls 로"
+    assert "econUpOf(d.chg)" in body and "staleTag" in body
+    assert "staleTag: econStaleTag(" in _apply_real_data_src()
+
+
 # ── #33 · #38 옛 화면 알림 칸 ──────────────────────────────────────────────
 GONE = ["loadAlertHistory", "pfTestAlerts", "pfPullAlerts", "pfOpenAlerts", "pfAlertModal",
         "settingsToggleNotif", "settingsSetDefaultLimit", "alertHistoryList", "pfRenderAlertSummary"]
@@ -130,6 +146,15 @@ def test_settings_points_to_new_alert_settings():
     block = html[s:s + 40000]
     assert './#/alerts?v=cond' in block, "설정 화면에 새 화면 알림 설정 링크가 없음"
     assert "브리핑만" in block
+
+
+def test_unsaved_label_names_a_button_that_still_exists():
+    """관심 종목을 바꾸면 뜨는 「변경됨 …」 줄이 누를 단추를 가리켜야 한다 — 알림 칸과 함께 「☁ 서버에 저장」 단추가
+    사라졌는데 이 줄은 그 이름을 그대로 적고 있었다. 지금 저장 단추는 「☁ 목록 저장」(pfSyncTracking)이다."""
+    body = _func(_app(2), "pfMarkDirty")
+    m = re.search(r"'변경됨\. (☁ [^']+?) 필요'", body)
+    assert m, body
+    assert f">{m.group(1)}</span></button>" in _read(INDEX), f"「{m.group(1)}」 단추가 화면에 없음"
 
 
 # ── #34 옛 주소 안내 띠 · 390 서랍 「새 화면」 ───────────────────────────────
@@ -357,6 +382,14 @@ def _s18_bundles():
     m = re.search(r"const S18_SCREEN_BUNDLES = \[(.*?)\];", _read(STRUCTURE), re.S)
     assert m, "structure.mjs 에 S18_SCREEN_BUNDLES 가 없다 — S18 이 새 화면 묶음을 안 센다"
     return re.findall(r"'([^']+)'", m.group(1))
+
+
+def test_s18_bundle_tests_are_marked_live_data():
+    """S18 두 시험은 봇이 런마다 다시 쓰는 bundles/ 를 읽는다 — live_data 로 묶지 않으면 수집 런의 시험 관문
+    (`-m "not live_data"`)이 자료 한 번 흔들림에 떨어져, 그 자료를 고칠 수집이 막힌다(conftest 의 교착 설명)."""
+    from conftest import LIVE_DATA
+    assert {"test_s18_counts_new_screen_bundles_that_exist", "test_s18_no_indicator_is_collected_without_any_screen"} \
+        <= LIVE_DATA.get(os.path.basename(__file__), set())
 
 
 def test_s18_counts_new_screen_bundles_that_exist():

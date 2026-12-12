@@ -1032,7 +1032,7 @@ function pfMACD(closes, fast, slow, sig) {
 function pfMarkDirty() {
   _pfDirty = true;   // 페이지 이탈/새로고침 경고 플래그 — 죽은 첫 정의에만 있어 유실됐던 동작 복원
   const el = _pfSyncStatusEl();
-  if(el) { el.textContent = '변경됨. ☁ 서버에 저장 필요'; el.style.color = '#f0c75e'; }
+  if(el) { el.textContent = '변경됨. ☁ 목록 저장 필요'; el.style.color = '#f0c75e'; }
 }
 
 // ── 서버 동기화 (Cloudflare Worker → 저장소 alerts_config.json) ───────────────

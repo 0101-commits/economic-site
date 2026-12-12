@@ -5,7 +5,8 @@
 //
 // 전제: python -m http.server 8080 --bind 127.0.0.1
 //
-// L1 되살린 시세(change:null · stale) — 「null」 글자 · 상승색 없이 「—」 + 기준일(#32)
+// L1 되살린 시세(change:null · stale) — 「null」 글자 · 상승색 없이 「—」 + 기준일(#32) · 실시간 환율 보강이 실패해도 ·
+//    홈 메인 차트 머리에서 다른 지수를 골라도 그대로
 // L2 옛 알림 칸 — 걷어냈고 새 화면 알림 설정을 가리킨다 · 남은 onclick 은 전부 있는 함수를 부른다(#33 · #38)
 // L3 옛 주소(0101-commits.github.io)로 들어오면 새 주소 안내 띠(지금 화면 그대로) · 390 서랍에 「새 화면」(#34)
 // L4 거시 나라별 차트 — 값이 없는 차트는 빈 축 대신 「자료 없음 — 이유」 한 줄(#35) · 수출 값 레이블은 테마 글자색 · 토큰 크기(#37)
@@ -27,7 +28,7 @@ const report = (id, name, bad) => {
   console.log(`${bad.length ? 'FAIL' : 'PASS'} ${id} ${name}${bad.length ? '\n     ' + bad.join('\n     ') : ''}`);
 };
 
-async function open(q, { w = 1440, mutate, init, clock } = {}) {
+async function open(q, { w = 1440, mutate, init, clock, offline } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 }, locale: 'ko-KR', timezoneId: 'Asia/Seoul' });
   await ctx.addInitScript(() => {
     try { sessionStorage.setItem('econLockOk_v1', '1'); sessionStorage.setItem('econLockAt_v1', String(Date.now())); } catch (_) {}
@@ -35,6 +36,9 @@ async function open(q, { w = 1440, mutate, init, clock } = {}) {
   if (init) await ctx.addInitScript(init);
   const page = await ctx.newPage();
   if (clock) await page.clock.install({ time: clock });
+  // offline: 이 서버 · 글꼴 · 라이브러리 CDN 밖은 끊는다 — 실시간 보강을 켠 시험이 Worker · 공개 프록시를 부르지 않고,
+  // 실시간 조회가 실패한 경우(값은 data.json 그대로)를 그대로 재현한다.
+  if (offline) await page.route(u => !u.href.startsWith(BASE) && !/jsdelivr|cdnjs|unpkg|fonts\./.test(u.href), r => r.abort());
   const errs = [];
   page.on('pageerror', e => { if (!/oapi\.map\.naver|maps\.js/.test(e.stack || '')) errs.push(String(e.message).slice(0, 120)); });
   if (mutate) {
@@ -77,6 +81,40 @@ if (want('L1')) {
     for (const h of [r.head, r.fxHead]) if (h != null && /▲|▼/.test(h)) bad.push(`${q} 머리 등락에 화살표: ${h}`);
     if (q === 'p=market&t=commodity' && !(r.head && /12\/1\d 기준/.test(r.head))) bad.push(`${q} 머리 등락에 기준일 꼬리표 없음: ${r.head}`);
     if (errs.length) bad.push(`${q} 콘솔 오류 ${errs[0]}`);
+    await ctx.close();
+  }
+  // 실시간 환율 보강(브라우저 기본 켬)이 실패해도 「—」 가 「▲ 0.00%」 상승색으로 바뀌지 않는다 — 보강은 webdriver 에서 꺼지므로
+  // 켜고(localStorage realtimeBoost) 밖 주소를 끊은 채 loadRealtimeFx 를 직접 부른다.
+  {
+    const { ctx, page, errs } = await open('p=dashboard', { mutate, offline: true, init: () => { try { localStorage.setItem('realtimeBoost', '1'); } catch (_) {} } });
+    const r = await page.evaluate(async () => {
+      const n = await loadRealtimeFx();
+      const k = document.getElementById('kpi-fx-chg');
+      const tick = [...document.querySelectorAll('#ticker .ticker-item')].filter(a => /USD\/KRW|EUR\/KRW|원·달러|유로/.test(a.innerText))
+        .map(a => ({ t: a.innerText.replace(/\s+/g, ' '), st: (a.children[2] && a.children[2].getAttribute('style')) || '' }));
+      return { n, kpi: k ? { cls: k.className, t: k.textContent } : null, tick };
+    });
+    if (r.n !== 0) bad.push(`실시간 환율 경우: 밖 주소를 끊었는데 ${r.n}개 갱신됨(재현 실패)`);
+    if (!r.kpi || /up-txt|down-txt/.test(r.kpi.cls) || /▲|▼/.test(r.kpi.t)) bad.push(`실시간 환율 실패 뒤 KPI 등락: ${JSON.stringify(r.kpi)}`);
+    if (!r.tick.length) bad.push('실시간 환율 경우: 티커에 환율 칸 없음');
+    for (const x of r.tick) if (/[+▲▼]\s?0\.00|▲|▼/.test(x.t) || /--c-up|--c-down/.test(x.st)) bad.push(`실시간 환율 실패 뒤 티커: ${x.t} [${x.st}]`);
+    if (errs.length) bad.push(`실시간 환율 경우 콘솔 오류 ${errs[0]}`);
+    await ctx.close();
+  }
+  // 홈 메인 차트 머리 — 등락을 아는 지수(상하이)를 고른 뒤 모르는 지수(S&P 500)를 고르면 앞 지수의 등락이 남지 않는다.
+  {
+    const { ctx, page, errs } = await open('p=dashboard', { mutate });
+    const r = await page.evaluate(() => {
+      const at = n => globalIndices.findIndex(g => g.name === n);
+      const head = () => { const e = document.getElementById('mainChartChangeVal'); return { cls: e.className, t: e.textContent }; };
+      selectGlobalIndex(at('상하이')); const a = head();
+      selectGlobalIndex(at('S&P 500')); const b = head();
+      return { a, b };
+    });
+    if (!/▲|▼/.test(r.a.t)) bad.push(`메인 차트 머리 경우: 상하이 등락이 숫자가 아님(재현 실패) ${r.a.t}`);
+    if (/▲|▼/.test(r.b.t) || /up-txt|down-txt/.test(r.b.cls)) bad.push(`등락 모르는 S&P 500 머리에 앞 지수 등락이 남음: ${r.b.t} [${r.b.cls}]`);
+    if (!/12\/1\d 기준/.test(r.b.t)) bad.push(`등락 모르는 S&P 500 머리에 기준일 없음: ${r.b.t}`);
+    if (errs.length) bad.push(`메인 차트 경우 콘솔 오류 ${errs[0]}`);
     await ctx.close();
   }
   report('L1', '되살린 시세 = 「—」 · 중립색 · 기준일 (#32)', bad);
