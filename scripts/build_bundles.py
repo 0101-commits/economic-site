@@ -655,6 +655,9 @@ class Quotes:
                 # 소스 등락률과 우리 등락이 서로 다른 말을 하면 둘 다 믿지 않는다(지어내지 않기)
                 if abs((value / prev - 1) * 100 - pct) > 0.1:
                     change = pct = None
+            if rv.partial_span(leaf):
+                # 월 중간 잠정치(관세청 수출 1~10일 누계)는 한 달 값이 아니다 — 지난 한 달과 견주면 −67%(2026-12-11 실측)
+                change = pct = None
             # 호·건·명 단위(미분양·착공·인허가·준공·거래량·실업수당) = 정수 — 소수 자리를 쓰지 않는다
             desc = leaf.get("desc") or ""
             if (leaf.get("unit") in COUNT_UNITS or row.get("unit") in COUNT_UNITS

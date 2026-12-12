@@ -757,3 +757,18 @@ def test_investor_daily_includes_kosdaq_when_collected():
         {"date": "2026-12-02", "foreign": 1.0, "inst": -2.0, "retail": 3.0, "src": "naver"}]}))
     v = bb.build_all(d, _mer(), _now(), bb.load("toss_snapshot.json", {}))["market-flows"]["views"]["investorDaily"]
     assert v["markets"]["KOSDAQ"] == [{"d": "2026-12-02", "retail": 3.0, "foreign": 1.0, "inst": -2.0}]
+
+
+def test_partial_month_has_no_change():
+    """월 중간 잠정치(관세청 1~10일 누계)는 지난 한 달 값과 견주지 않는다 — 12월 1~10일을 10월 한 달과 견줘 −67% 로 실었다."""
+    data = json.loads(json.dumps(_data()))
+    ex = _settled_exports(data)["economicIndicators"]["kr"]["exports_kr"]
+    k = max(ex["history"])
+    nxt = "%04d-%02d-01" % ((int(k[:4]) + 1, 1) if k[5:7] == "12" else (int(k[:4]), int(k[5:7]) + 1))
+    ex.update(value=ex["history"][k] * 0.33, period=nxt, kind="1~10일 잠정", final_period=k)
+    q = bb.Quotes(data, bb.bi.build(data, _mer())[0], bb.Clock(_now(), data.get("marketCalendarKr"))).get("exports_kr")
+    assert q["value"] == ex["value"] and q["change"] is None and q["changePct"] is None
+    ex.update(kind="잠정")                                          # 한 달 전체 잠정은 그대로 견준다
+    ex["history"][nxt] = ex["value"]
+    q = bb.Quotes(data, bb.bi.build(data, _mer())[0], bb.Clock(_now(), data.get("marketCalendarKr"))).get("exports_kr")
+    assert q["change"] is not None
