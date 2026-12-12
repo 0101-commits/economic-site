@@ -210,6 +210,12 @@ STOCK_TOKENS = [("코스닥", "코닥"), ("선물", ""), ("레버리지", "레�
 # 평균 전세가는 천원 단위 → 1e5 로 나눠 억원.
 SCALE_BY_ID = {"jpykrw": (0.01, 2, None), "avg_jeonse_price_kr": (1e5, 2, "억원")}
 
+# 자릿수 — 금리 · 스프레드 · 국채는 0.25%p · 0.01%p 단위가 뜻이라 2자리다. 거시 자산군 기본(1자리)이면 기준금리 3.25 가 「3.3」,
+# 변화 0.25 가 「+0.3」, 장단기 금리차 0.14 가 「0.1」로 보였다(감사 es-app-05). 지표 레지스트리(js/app0.js · build_indicators)는
+# 옛 화면 표기라 건드리지 않고 묶음 표기만 덮는다 — 레지스트리 묶음(registry.json) 행도 이 값을 따른다(아래 「묶음이 정한 표기」).
+DECIMALS_BY_ID = {i: 2 for i in ("base_rate_kr", "ff_target", "ff_rate", "base_rate_eu", "base_rate_jp", "base_rate_uk",
+                                 "t10y2y_us", "hy_spread", "bond10y_jp", "mortgage_rate_kr")}
+
 
 def macro_scales():
     """{dataPath: 나누는 수} — macroIndicators 의 fmt 가 v/1e8·v/1000 꼴로 나누는 행만."""
@@ -526,7 +532,7 @@ class Quotes:
         out["short"], out["shortM"] = self.shorts[ind_id]
         if row.get("unit"):
             out["unit"] = row["unit"]
-        out["decimals"] = row.get("decimals", 2)
+        out["decimals"] = DECIMALS_BY_ID.get(ind_id, row.get("decimals", 2))
         nd = max(out["decimals"], 2)          # 등락은 2자리 이상 — 공포탐욕(0자리) 30.8→30.7 이 -0.0 이 되지 않게
         sc = self.scales.get(row.get("data"))
         if ind_id in SCALE_BY_ID:

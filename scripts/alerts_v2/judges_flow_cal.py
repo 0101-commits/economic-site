@@ -499,8 +499,12 @@ def surprise(ctx: Context, ev: dict) -> list[Hit]:
 
 @judge("policy_rate_change")
 def policy_rate_change(ctx: Context, ev: dict) -> list[Hit]:
-    """E4 — 정책금리 history 의 마지막 변경점이 오늘 · 어제(일간) 또는 이번 달 · 지난달(월간 계열).
+    """E4 — 정책금리 history 의 마지막 변경점이 「처음 관측된」 것(일간) 또는 이번 달 · 지난달(월간 계열).
 
+    일간 계열은 변경일이 아니라 처음 관측한 런 기준이다 — FRED 일별(DFEDTARU)은 1~2일 늦게 실려, 변경일 기준 「오늘 · 어제」만
+    보던 때 12/10 FOMC 인상(12/12 00:10 런에 처음 보임, 이미 이틀 지남)이 한 번도 울리지 않았다. 변경점이 자료 끝(가장 늦은
+    관측)에서 하루 안이고 변경일이 max_age_days(FRED 지연 + 주말) 안이면 새 변경이다. 같은 변경은 원장 key(asOf = 변경일)가
+    한 번만 들인다(_unseen).
     params.record_targets(한국 기준금리) = 등급을 기록(record)으로 내린다 — 한국은 ECOS 월간 계열이라 변경 알림이 결정일보다 ~6일 늦다
     (2026-12-03 감사). 결정 당일 알림은 E2(금통위 결과)가 한 번만 낸다. 원장 행은 그대로 남는다(화면 기록용)."""
     today = _today(ctx)
@@ -522,8 +526,11 @@ def policy_rate_change(ctx: Context, ev: dict) -> list[Hit]:
         if kd is None:
             continue
         daily = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(k)))
-        age = (today - kd).days if daily else (today.year - kd.year) * 12 + today.month - kd.month
-        if not 0 <= age <= (max_age if daily else 1):
+        if daily:
+            last = _pdate(pts[-1][0])                    # 자료 끝 — 변경이 막 실린 것인지(처음 관측)
+            if not (0 <= (today - kd).days <= max_age and last is not None and (last - kd).days <= 1):
+                continue
+        elif not 0 <= (today.year - kd.year) * 12 + today.month - kd.month <= 1:
             continue
         up = new > old
         prev_up = [c[2] > c[1] for c in chg[:-1]]

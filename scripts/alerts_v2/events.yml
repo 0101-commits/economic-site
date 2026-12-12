@@ -346,7 +346,9 @@
   targets: [ff_target, base_rate_kr]
   default_on: [ff_target, base_rate_kr]
   judge: policy_rate_change
-  params: {record_targets: [base_rate_kr]}   # 한국 = 월간 ECOS 라 ~6일 늦다 → 기록만(결정 당일 알림은 E2 금통위 결과). 미국 ff_target 은 그대로
+  params: {record_targets: [base_rate_kr], max_age_days: 3, decimals: 2}   # 한국 = 월간 ECOS 라 ~6일 늦다 → 기록만(결정 당일 알림은 E2 금통위 결과). 미국 ff_target 은 그대로
+  # max_age_days 3 = FRED 일별 1~2일 지연 + 하루 여유(변경은 「처음 관측한 런」에 울린다 — judges_flow_cal.policy_rate_change).
+  # decimals 2 = 정책금리는 0.25%p 단위라 레지스트리 자릿수(거시 1자리)로 자르면 3.25 → 「3.2%」가 된다.
   run: full
   cooldown: {per: [target, asof], days: 1}
   title: "{name} {value} · {chg_bp:+d}bp {verb_ko}"

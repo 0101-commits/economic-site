@@ -359,6 +359,20 @@ def test_commodity_groups_and_korean_names():
     assert (names["gasoline"], names["heatingoil"], names["dubai"]) == ("휘발유", "난방유", "두바이유")
 
 
+def test_rates_and_spreads_keep_two_decimals():
+    """금리 · 스프레드 · 국채는 2자리 — 거시 자산군 1자리면 기준금리 3.25 가 「3.3」, 변화 0.25 가 「+0.3」으로 보였다(감사 es-app-05).
+    지표 레지스트리(js/app0.js)는 옛 화면 것이라 그대로 두고 묶음 표기(bb.DECIMALS_BY_ID)만 덮는다 — 레지스트리 행도 그 값을 따른다."""
+    reg = {r["id"]: r for r in bundles()["registry"]["rows"]}
+    for i in ("base_rate_kr", "ff_target", "ff_rate", "base_rate_eu", "base_rate_jp", "base_rate_uk",
+              "t10y2y_us", "hy_spread", "bond10y_jp", "mortgage_rate_kr"):
+        if i in reg:
+            assert reg[i]["decimals"] == 2, i
+    assert reg["base_rate_kr"]["decimals"] == 2 and reg["hy_spread"]["decimals"] == 2
+    money = {x["id"]: x for x in bundles()["market-macro"]["views"]["topics"]["money"]}
+    assert money["base_rate_kr"]["decimals"] == 2                        # 화면 칸이 보는 값도 같은 자릿수
+    assert reg["unemployment"]["decimals"] == 1                         # 금리가 아닌 거시 행은 그대로
+
+
 def test_count_units_have_no_decimals():
     reg = {r["id"]: r for r in bundles()["registry"]["rows"]}
     for i in ("unsold_total_kr", "housing_start_kr", "housing_permit_kr", "housing_complete_kr", "trade_count_kr",

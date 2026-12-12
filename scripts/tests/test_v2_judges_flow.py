@@ -220,6 +220,40 @@ def test_e4_policy_rate(tmp_path):
     assert _run("E4", _ctx(tmp_path, "2026-10-05T09:00:00+09:00")) == []      # 변경 5일 뒤 → 지난 일
 
 
+def test_e4_fires_on_first_observation_after_fred_delay(tmp_path):
+    """FRED 일별은 1~2일 늦게 실린다 — 12/10 FOMC 인상이 12/12 00:10 런에 처음 보였을 때 울려야 한다(감사 es-alerts-missed-1)."""
+    def fomc(d, m):
+        d["economicIndicators"]["us"]["ff_target"]["history"] = {
+            "2026-12-08": 4.0, "2026-12-09": 4.0, "2026-12-10": 4.25, "2026-12-11": 4.25}
+    hits = _run("E4", _ctx(tmp_path, "2026-12-12T00:15:00+09:00", fomc))
+    assert [(h.target, h.dir, h.value, h.asOf) for h in hits] == [("ff_target", "up", 4.25, "2026-12-10")]
+
+    def old_change(d, m):                                   # 변경이 자료에 이미 사흘째 실려 있던 것 = 이미 본 변경
+        d["economicIndicators"]["us"]["ff_target"]["history"] = {
+            "2026-12-07": 4.0, "2026-12-08": 4.25, "2026-12-09": 4.25, "2026-12-10": 4.25, "2026-12-11": 4.25}
+    assert _run("E4", _ctx(tmp_path, "2026-12-11T09:00:00+09:00", old_change)) == []
+
+    _ledger(tmp_path, "2026-12-12", {"key": "E4:ff_target:up:2026-12-10", "event": "E4", "target": "ff_target",
+                                     "dir": "up", "asOf": "2026-12-10"})
+    assert _run("E4", _ctx(tmp_path, "2026-12-12T09:00:00+09:00", fomc)) == []   # 같은 변경은 원장이 한 번만
+
+
+def test_e4_title_keeps_two_decimals():
+    """정책금리는 0.25%p 단위가 뜻이다 — 레지스트리 자릿수(거시 1자리)로 자르면 3.25 가 「3.2%」로 나갔다(감사 es-alerts-05)."""
+    class Ctx:
+        registry = {"ff_target": {"id": "ff_target", "label": "미국 기준금리", "decimals": 1},
+                    "base_rate_kr": {"id": "base_rate_kr", "label": "기준금리", "decimals": 1}}
+        now = dt.datetime(2026, 12, 12, 0, 15, tzinfo=dt.timezone(dt.timedelta(hours=9)))
+
+        def rid(self, t):
+            return t
+    ev = EV["E4"]
+    for t, v, want in (("ff_target", 3.75, "3.75%"), ("ff_target", 4.25, "4.25%"), ("base_rate_kr", 3.25, "3.25%")):
+        h = J.Hit(target=t, dir="up", value=v, unit="%", asOf="2026-12-10", fresh="live",
+                  fields={"name": Ctx.registry[t]["label"], "chg_bp": 25, "verb_ko": "인상", "prev_n": 0, "prev_dir_ko": ""})
+        assert want in compose.render(ev, h, Ctx())["title"], (t, v)
+
+
 def test_e5_holiday(tmp_path):
     hits = _run("E5", _ctx(tmp_path))
     assert len(hits) == 1
