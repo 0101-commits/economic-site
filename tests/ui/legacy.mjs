@@ -11,6 +11,8 @@
 // L4 거시 나라별 차트 — 값이 없는 차트는 빈 축 대신 「자료 없음 — 이유」 한 줄(#35) · 수출 값 레이블은 테마 글자색 · 토큰 크기(#37)
 // L5 거시 「전체 지표」 묶음 — 머리의 「N개국」 = 고유 국기 수, 같은 국기가 두 칸이면 칸마다 지표 이름(#36)
 // L6 한국 아침 08:00(UTC 전날 23:00)에도 「오늘」이 한국 날짜 — 오른쪽 「오늘 일정」 · 입출금 기본 날짜(#39)
+// L7 390 화면 길이(R3) 원인 셋이 돌아오지 않는다 — 시장 지표 탭 줄 한 줄 · 원자재 결론 줄의 「아래 카드」 꼬리 없음 ·
+//    메르 렌즈 발동 사슬 좁은 화면 2줄(넓은 화면 3줄) + 나머지는 전이 경로 맵 안내(#41)
 import { chromium } from 'playwright';
 
 const arg = (k, d) => { const hit = process.argv.find(a => a.startsWith(`--${k}=`)); return hit ? hit.slice(k.length + 3) : d; };
@@ -290,6 +292,49 @@ if (want('L6')) {
     await ctx.close();
   }
   report('L6', '한국 아침에도 「오늘」 = 한국 날짜 (#39)', bad);
+}
+
+// ── L7 #41 ───────────────────────────────────────────────────────────────
+if (want('L7')) {
+  const bad = [];
+  {
+    const { ctx, page, errs } = await open('p=market&t=commodity', { w: 390 });
+    const r = await page.evaluate(() => {
+      const t = document.getElementById('marketMainTabs'), a = document.getElementById('naverMarketLink');
+      const tab = t && t.querySelector('[role="tab"], .tab-btn');
+      const lead = document.querySelector('.page.active .econ-lead--page');
+      return {
+        h: t ? Math.round(t.getBoundingClientRect().height) : null,
+        dy: (a && tab) ? Math.round(Math.abs(a.getBoundingClientRect().top + a.getBoundingClientRect().height / 2 - (tab.getBoundingClientRect().top + tab.getBoundingClientRect().height / 2))) : null,
+        lead: lead ? lead.textContent : '',
+      };
+    });
+    if (r.h == null) bad.push('시장 지표 탭 줄(#marketMainTabs)을 못 찾음');
+    else if (r.dy == null || r.dy > 8) bad.push(`390 에서 「네이버 시장지표」 링크가 탭과 다른 줄(세로 차 ${r.dy}px, 줄 높이 ${r.h}px)`);
+    if (/아래 엘니뇨·라니냐 카드/.test(r.lead)) bad.push(`원자재 결론 줄에 「아래 카드」 꼬리가 돌아옴: ${r.lead.slice(0, 90)}`);
+    if (errs.length) bad.push(`commodity 콘솔 오류 ${errs[0]}`);
+    await ctx.close();
+  }
+  for (const [w, cap] of [[390, 2], [1440, 3]]) {
+    const { ctx, page, errs } = await open('p=merlens', { w });
+    await page.waitForSelector('#merlensChain h4', { timeout: 30000 }).catch(() => {});
+    const r = await page.evaluate(() => {
+      const box = document.getElementById('merlensChain');
+      if (!box) return null;
+      const head = (box.querySelector('h4') || {}).textContent || '';
+      const m = head.match(/발동 중인 전이 경로 ([0-9]+)개/);
+      return { n: box.querySelectorAll('.econ-chain').length, hot: m ? +m[1] : 0, rest: /나머지 전이 경로/.test(box.textContent) };
+    });
+    if (!r) bad.push(`${w} 메르 렌즈 사슬 칸(#merlensChain)을 못 찾음`);
+    else {
+      if (r.n > cap) bad.push(`${w} 발동 사슬 ${r.n}줄 — 상한 ${cap}`);
+      if (r.hot > r.n && !r.rest) bad.push(`${w} 발동 ${r.hot}개 중 ${r.n}줄만 폈는데 「나머지 전이 경로」 안내가 없음`);
+      if (w === 1440 && r.hot >= 3 && r.n < 2) bad.push(`1440 발동 ${r.hot}개인데 사슬이 ${r.n}줄 — 넓은 화면까지 줄었다`);
+    }
+    if (errs.length) bad.push(`${w} merlens 콘솔 오류 ${errs[0]}`);
+    await ctx.close();
+  }
+  report('L7', '390 화면 길이 원인(탭 줄 · 결론 줄 꼬리 · 사슬 수) (#41)', bad);
 }
 
 await browser.close();

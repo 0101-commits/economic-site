@@ -2496,8 +2496,10 @@ main a { color: var(--c-primary); }
   .page-toc { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .page-toc > * { flex: 0 0 auto; }
   .page-toc-h { font-size: var(--font-size-base); }
-  #macroCountryTabs, #macroTopicTabs, #investorTopTabs { flex-wrap: nowrap !important; overflow-x: auto; }
-  #macroCountryTabs > *, #macroTopicTabs > *, #investorTopTabs > * { flex: 0 0 auto; }
+  /* 시장 지표 탭 줄(#marketMainTabs)도 — 위 `main div[style*="display:flex"]{flex-wrap:wrap}` 에 걸려
+     「네이버 시장지표 →」 링크가 둘째 줄로 내려가 머리가 83px 이었다(2026-12-12 실측, R3 원자재 390). */
+  #macroCountryTabs, #macroTopicTabs, #investorTopTabs, #marketMainTabs { flex-wrap: nowrap !important; overflow-x: auto; }
+  #macroCountryTabs > *, #macroTopicTabs > *, #investorTopTabs > *, #marketMainTabs > * { flex: 0 0 auto; }
   /* 화면 머리 = 목차 + 탭 한 줄(6차 §4.9). 거시는 '보기 방식' 탭과 나라 탭이 한 줄에서 두 줄로
      감겨 머리가 160px 이었다 — 둘을 한 줄 가로 스크롤로. */
   .macro-head-row { flex-wrap: nowrap !important; overflow-x: auto; gap: 8px !important; }

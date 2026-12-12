@@ -336,3 +336,82 @@ def test_market_tab_links_point_to_current_naver_pages():
     html = _read(INDEX)
     hm = re.search(r'<a id="naverMarketLink" href="([^"]+)"', html)
     assert hm and hm.group(1) == links["fx"], (hm and hm.group(1), links["fx"])
+
+
+# ── #41 UI 게이트 두 개(화면 없는 지표 · 390 화면수)가 지금 자료로 실패 ─────────────────────
+STRUCTURE = os.path.join(ROOT, "tests", "ui", "structure.mjs")
+BUNDLES = os.path.join(ROOT, "bundles")
+
+
+def _registry_rows():
+    rows = []
+    for line in _read(os.path.join(JS, "app0.js")).splitlines():
+        t = line.strip()
+        if t.startswith('{"id":'):
+            rows.append(json.loads(t.rstrip(",")))
+    assert rows, "js/app0.js 에서 레지스트리 행을 못 읽음"
+    return rows
+
+
+def _s18_bundles():
+    m = re.search(r"const S18_SCREEN_BUNDLES = \[(.*?)\];", _read(STRUCTURE), re.S)
+    assert m, "structure.mjs 에 S18_SCREEN_BUNDLES 가 없다 — S18 이 새 화면 묶음을 안 센다"
+    return re.findall(r"'([^']+)'", m.group(1))
+
+
+def test_s18_counts_new_screen_bundles_that_exist():
+    names = _s18_bundles()
+    # 화면 묶음 다섯 갈래(홈 · 렌즈 · 시장 7)는 빠짐없이 — 하나라도 빠지면 그 화면에만 있는 지표가 「화면 없음」이 된다
+    assert {"home", "lens"} <= set(names), names
+    assert {n for n in names if n.startswith("market-")} == {
+        os.path.splitext(f)[0] for f in os.listdir(BUNDLES) if f.startswith("market-") and f.endswith(".json")}, names
+    for n in names:
+        assert os.path.exists(os.path.join(BUNDLES, n + ".json")), n
+    # 레지스트리 전체 목록 · 종목 목록은 화면이 아니다 — 세면 모든 지표가 「화면 있음」이 된다
+    assert "registry" not in names and "stocks-kr" not in names, names
+
+
+def test_s18_no_indicator_is_collected_without_any_screen():
+    # structure.mjs S18 과 같은 셈: 옛 화면에 없고(onScreen:false · collectOnly 아님) 새 화면 묶음에도 없는 지표 = 0
+    on_new = set()
+
+    def walk(v):
+        if isinstance(v, list):
+            for x in v:
+                walk(x)
+        elif isinstance(v, dict):
+            if isinstance(v.get("id"), str):
+                on_new.add(v["id"])
+            for x in v.values():
+                walk(x)
+
+    for n in _s18_bundles():
+        with open(os.path.join(BUNDLES, n + ".json"), encoding="utf-8") as f:
+            walk(json.load(f))
+    hidden = [r["id"] for r in _registry_rows()
+              if r.get("onScreen") is False and not r.get("collectOnly") and r["id"] not in on_new]
+    assert not hidden, f"수집만 하고 어느 화면에도 없는 지표: {hidden}"
+
+
+def test_commodity_lead_has_no_pointer_tail():
+    # 「원자재 방향은 아래 엘니뇨·라니냐 카드」 — 바로 아래 카드가 같은 말을 한다. 390 에서 결론 줄을 세 줄로 늘렸다.
+    body = "\n".join(l for l in _func(_app(1), "_leadMarket").splitlines() if not l.strip().startswith("//"))
+    assert "원자재 방향은 아래" not in body
+    assert "' 진행 중'" in body   # 국면 한 마디는 남긴다
+
+
+def test_market_tab_row_stays_one_line_on_narrow_screens():
+    html = _read(INDEX)
+    m = re.search(r"@media \(max-width: 480px\) \{\s*:root \{ --gap-w: 12px; \}(.*?)\n\}", html, re.S)
+    assert m, "390 화면 머리 블록을 못 찾음"
+    block = re.sub(r"/\*.*?\*/", "", m.group(1), flags=re.S)
+    rule = re.search(r"([^{}]*#marketMainTabs[^{}]*)\{([^}]*)\}", block)
+    assert rule and "nowrap" in rule.group(2) and "overflow-x: auto" in rule.group(2), \
+        "#marketMainTabs 가 좁은 화면 한 줄 가로 스크롤 규칙에 없다"
+
+
+def test_merlens_fired_chains_capped_on_narrow_screens():
+    body = _func(_app(7), "_merChainHTML")
+    assert re.search(r"\.slice\(0,\s*_merNarrow\(\)\s*\?\s*2\s*:\s*3\)", body), "좁은 화면 사슬 상한(2)이 없다"
+    # 줄인 만큼은 「나머지 전이 경로 N개(발동 M 포함)」 줄이 전이 경로 맵으로 보낸다
+    assert "나머지 전이 경로" in body

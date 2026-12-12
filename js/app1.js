@@ -15596,7 +15596,9 @@ function _leadMarket() {
     var one = function (c, nm) { return nm + ' <b>' + _leadEsc(c.price) + '</b>' + (c.up != null && /\d/.test(c.chg || '') ? ' ' + _leadEsc(String(c.chg).replace(/^\+/, '▲').replace(/^-/, '▼')) : ''); };
     var live = (typeof ensoData === 'function') ? ensoData() : null;
     var enso = (live && live.oni && typeof live.oni.value === 'number')
-      ? ': ' + ((ensoStrengthLabel(live.strength) + ' ' + ensoPhaseLabel(live.phase)).trim()) + ' 진행 중, 원자재 방향은 아래 엘니뇨·라니냐 카드' : '';
+      ? ': ' + ((ensoStrengthLabel(live.strength) + ' ' + ensoPhaseLabel(live.phase)).trim()) + ' 진행 중' : '';
+    // 「원자재 방향은 아래 엘니뇨·라니냐 카드」 꼬리는 뺐다 — 바로 아래 카드가 같은 말을 제 결론 줄로 한다.
+    // 390 에서 이 꼬리가 결론 줄을 세 줄로 늘려 화면수(R3 ≤3.0)를 3.02 로 넘겼다(2026-12-12 실측).
     return one(wti, 'WTI') + (gold && /\d/.test(gold.price || '') ? ' · ' + one(gold, '금') : '') + enso;
   }
   return null;
