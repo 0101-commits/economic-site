@@ -42,6 +42,7 @@ import zoneinfo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_indicators as bi  # noqa: E402
 import data_sla  # noqa: E402
+import market_dates as md  # noqa: E402
 import news_tags  # noqa: E402
 import nyse_calendar  # noqa: E402
 import read_values as rv  # noqa: E402
@@ -65,11 +66,12 @@ STATES = ("live", "prev", "stale", "kept", "missing")
 STATE_LABEL = {"live": "실시간", "prev": "직전 종가", "stale": "지연", "kept": "직전 값", "missing": "자료 없음"}
 
 # 시세 칸이 어느 장을 따르나(없는 id = globex).
-#   kr     코스피·코스닥 — 한국 정규장 09:00~15:30, 휴장은 marketCalendarKr
+#   kr     코스피·코스닥 — 한국 정규장 09:00~15:30, 휴장은 marketCalendarKr(오늘 것이 아니면 market_dates 휴장일 목록)
 #   us     미국 지수 — 뉴욕 09:30~16:00, 휴장은 nyse_calendar, 서머타임은 zoneinfo
 #   globex 환율·선물 원자재 — 뉴욕 일 18:00 ~ 금 17:00(매일 17~18시 휴식)
 #   daily  KRX 금 — 전일 확정치 일봉이라 실시간일 수 없다. 기준일 = 소스 as_of
-#   asia   닛케이·상하이·항셍 — 거래소 달력이 없어 실시간이라 하지 않는다(10/1 상하이 국경절 휴장)
+#   asia   닛케이·상하이·항셍 — 실시간이라 하지 않는다. 휴장일 · 마지막 장 · 마감 시각은 현지 거래소 표(market_dates)로 잰다
+#          (종전엔 한국 휴장만 봐 평일 저녁 현지 마감 4시간 뒤 · 현지 공휴일마다 「지연」이 됐다, 2026-12-11 점검)
 # ponytail: globex 는 미국 공휴일 단축 거래를 모른다 — 그날은 '실시간'이 과하게 나올 수 있다.
 MARKET_OF = {"kospi": "kr", "kosdaq": "kr", "sp500": "us", "nasdaq": "us", "sox": "us",
              "nikkei": "asia", "shanghai": "asia", "hsi": "asia", "goldkrw": "daily"}
@@ -354,21 +356,34 @@ def _round(x, nd):
 
 # ── 장 상태 ────────────────────────────────────────────────────────────────
 def kr_market(now, cal):
-    """한국 정규장 상태 — marketCalendarKr 가 오늘 날짜를 갖고 있을 때만 휴장을 믿는다."""
-    today = now.date().isoformat()
-    t = (cal or {}).get("today") or {}
+    """한국 정규장 상태 — marketCalendarKr(토스, KRX 달력)가 오늘 날짜를 갖고 있으면 그것을 믿는다(calendarKnown).
+
+    토스 수집기는 평일에만 달력을 새로 쓴다 — 주말과 평일 아침 첫 수집 전엔 today 가 지난 날이다. 그때 세션 · 다음 개장을
+    비워 두면 「마감 뒤 확인 값은 수집 시각으로 잰다」 보정이 빠져 코스피 · 코스닥이 「19시간 전 값」(stale)이 됐다
+    (2026-12-12 토 · 12-11 07:35 실측). 그래서 ① 남은 달력이 오늘을 덮으면(달력 today < 오늘 < nextBusinessDay) 그 사이는
+    휴장으로 확정하고 그 달력의 날짜를 쓰고, ② 그 밖은 휴장일 목록(market_dates = worker.js KR_HOLIDAYS)으로 거래일을 센다."""
+    now = now.astimezone(KST)
+    today_d = now.date()
+    today = today_d.isoformat()
+    cal = cal or {}
+    t = cal.get("today") or {}
     known = t.get("date") == today
-    open_day = bool(t.get("open")) if known else now.weekday() < 5
+    prev_d = (cal.get("previousBusinessDay") or {}).get("date")
+    next_d = (cal.get("nextBusinessDay") or {}).get("date")
+    if known:
+        open_day = bool(t.get("open"))
+    elif t.get("date") and next_d and t["date"] < today < next_d:
+        open_day = False                                    # 지난 달력의 오늘 ~ 다음 영업일 사이 = 휴장(KRX 달력)
+        prev_d = t["date"] if t.get("open") else prev_d
+    else:
+        open_day = md.is_open_day("KR", today_d)
+        prev_d = next_d = None
+    prev_d = prev_d or md.step_open_day("KR", today_d, -1).isoformat()
+    next_d = next_d or md.step_open_day("KR", today_d, 1).isoformat()
     hm = now.hour * 60 + now.minute
     state = "holiday" if not open_day else "open" if 9 * 60 <= hm < 15 * 60 + 30 else "closed"
-    if open_day and hm < 9 * 60:
-        nxt = today
-    else:
-        nxt = ((cal or {}).get("nextBusinessDay") or {}).get("date") if known else None
-    if open_day and hm >= 9 * 60:
-        session = today
-    else:
-        session = ((cal or {}).get("previousBusinessDay") or {}).get("date") if known else None
+    nxt = today if open_day and hm < 9 * 60 else next_d
+    session = today if open_day and hm >= 9 * 60 else prev_d
     return {"state": state, "label": {"open": "정규장", "closed": "장마감", "holiday": "휴장"}[state],
             "today": today, "session": session, "nextOpen": (nxt + "T09:00:00+09:00") if nxt else None,
             "calendarKnown": known,
@@ -428,6 +443,9 @@ def globex_market(now):
     return not weekend and h != 17, weekend, d.isoformat()
 
 
+ASIA_MARKET = {"nikkei": "JP", "shanghai": "CN", "hsi": "HK"}   # asia 칸 → market_dates 시장 코드
+
+
 class Clock:
     def __init__(self, now, cal):
         self.now = now
@@ -446,7 +464,20 @@ class Clock:
             return (kind,) + self.us
         if kind == "globex":
             return (kind,) + self.globex
+        mk = ASIA_MARKET.get(ind_id)
+        if mk:                                               # 현지 거래소 휴장일 · 주말(세션 날짜는 칸 이력이 말한다)
+            return kind, False, not md.is_open_day(mk, md.local_today(mk, self.now)), None
         return kind, False, self.kr["state"] == "holiday" or self.now.weekday() >= 5, None
+
+    def last_close(self, ind_id):
+        """마지막으로 열린 장의 정규장 마감 시각(aware) — 이 시각 뒤에 확인된 값은 그 장의 마지막 값이다. 모르면 None.
+        kr = 세션 날짜 15:30 KST, asia = 현지 거래소 표의 마지막 장 · 마감 시각(아직 장중이면 오늘 마감 = 미래)."""
+        kind = MARKET_OF.get(ind_id, "globex")
+        if kind == "kr":
+            s = self.kr["session"]
+            return dt.datetime.fromisoformat(s + "T15:30:00+09:00") if s else None
+        mk = ASIA_MARKET.get(ind_id) if kind == "asia" else None
+        return md.session_close(mk, self.now) if mk else None
 
 
 def freshness(age_min, is_open, off_day, kept=False):
@@ -575,9 +606,10 @@ class Quotes:
                 t = self._spot_time(ind_id, value, leaf)
                 basis = t
                 # 장이 닫혔고 값이 그 세션 마감 뒤에 확인된 것이면 나이는 수집 시각으로 잰다 — 토스 스냅샷은
-                # 값이 그대로면 시각을 올리지 않아 저녁·주말 내내 '지연'으로 오판했다(검토 2026-10-01).
-                if (kind == "kr" and not is_open and t and self.updated and session
-                        and t >= dt.datetime.fromisoformat(session + "T15:30:00+09:00")):
+                # 값이 그대로면 시각을 올리지 않아 저녁·주말 내내 '지연'으로 오판했다(검토 2026-10-01). 아시아 지수도
+                # 현지 마감 뒤 값이면 같다(평일 저녁마다 닛케이 · 상하이 · 항셍이 「지연」이던 것, 2026-12-11).
+                close_at = self.clock.last_close(ind_id) if kind in ("kr", "asia") else None
+                if not is_open and t and self.updated and close_at and t >= close_at:
                     basis = max(t, self.updated)
                 age = max(0.0, (self.clock.now - basis).total_seconds() / 60) if (basis and value is not None) else None
                 state = freshness(age, is_open, off_day, kept)
