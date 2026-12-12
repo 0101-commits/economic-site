@@ -160,18 +160,29 @@ jobs:
           restore-keys: |
             kis-token-
 
+      # 시험 통과 마커 복원 — 아래 한글 폰트 단계가 「시험이 도는 경량 런」을 알아야 해서 폰트보다 앞에 둔다(설명은 Run tests 위).
+      - name: Restore test pass marker
+        id: tests-ok
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .pytest_ok
+          key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}-nolive
+
       # 한글 폰트 — 알림 카드의 한글 라벨용. apt 대신 정적 OTF 2종을 actions/cache 로
       # 재사용한다(stock-alerts.yml 과 같은 키라 캐시를 공유). 실패해도 카드가 영문
       # 라벨로 강등될 뿐 발송엔 지장 없음.
+      # 경량 런도 시험이 도는 런(통과 마커 없음)이면 복원한다 — 카드 시험은 한글 폰트가 없으면 RuntimeError 로 떨어지고,
+      #   코드가 바뀐 뒤 첫 시험을 경량 런이 맡으면 그 런의 수집이 통째로 빠졌다(2026-12-11 13:00·13:10·14:15Z 3회).
+      #   시험을 건너뛰는 평소 경량 런은 그대로 폰트 없이 돈다. 검사: scripts/tests/test_workflow_fonts.py.
       - name: Korean fonts (cache)
-        if: env.FETCH_LIGHT != '1'
+        if: env.FETCH_LIGHT != '1' || steps.tests-ok.outputs.cache-hit != 'true'
         id: kofonts
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~/kofonts
           key: noto-sans-kr-static-v1
       - name: Korean fonts (download on cache miss)
-        if: env.FETCH_LIGHT != '1' && steps.kofonts.outputs.cache-hit != 'true'
+        if: (env.FETCH_LIGHT != '1' || steps.tests-ok.outputs.cache-hit != 'true') && steps.kofonts.outputs.cache-hit != 'true'
         continue-on-error: true
         run: |
           mkdir -p ~/kofonts
@@ -208,19 +219,12 @@ jobs:
       #   continue-on-error 를 달지 말 것 — scripts/tests/test_workflows_have_pytest.py 가 글자로 지킨다.
       #   시크릿·외부 네트워크 없이 통과한다(scripts/tests/conftest.py 가 외부 접속을 막는다) — 이 스텝엔 env 비밀값을 넣지 않는다.
       #   패키지는 위 「Install dependencies」 가 이미 깔았다(yfinance·PyYAML·matplotlib …) — pytest 만 더한다.
-      #   KO_FONT_PATH: 위 폰트 캐시(경량 런은 건너뜀 → 없으면 카드가 영문 라벨로 강등돼 그대로 판정한다).
+      #   KO_FONT_PATH: 위 폰트 캐시(경량 런도 시험이 돌면 복원한다 — 없으면 카드 시험이 「한글 폰트 없음」으로 실패한다).
       #   git checkout: 테스트가 저장소 파일을 건드렸다면(예: mer_signals.json 재생성) 되돌린다 — 아래 커밋 스텝이
       #   그 파일을 「이번 런이 바꾼 산출물」로 오인해 봇 커밋에 실어 버리지 않게.
       #   통과 마커: 키 = scripts 아래 파이썬(+사건 사전) 해시. 같은 코드 상태에서 이미 통과했다면(캐시 적중) 이 스텝을 건너뛴다
       #   (stock-alerts·kakao-daily 와 같은 키 — 한 곳에서 통과하면 다른 곳도 건너뛴다). 마커는 테스트가 통과한 직후에만 저장한다.
-      #   검사: test_workflows_have_pytest.py.
-      - name: Restore test pass marker
-        id: tests-ok
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: .pytest_ok
-          key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}-nolive
-
+      #   (마커 복원 단계는 위 한글 폰트 단계 앞에 있다.) 검사: test_workflows_have_pytest.py.
       - name: Run tests
         if: steps.tests-ok.outputs.cache-hit != 'true'
         env:
