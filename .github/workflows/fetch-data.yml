@@ -545,7 +545,8 @@ jobs:
             # 왜: 실측 2026-09-30 — 풀 런 재시도가 그 사이 푸시된 경량 런의 최신 시세를
             #   (백업본 통째 덮어쓰기로) 더 오래된 값으로 되돌렸다. data.json 만 병합한다:
             #   reset 직후 워킹트리의 data.json 이 origin 본이므로 run 본과 비교해 새 시세를 살린다.
-            #   (data_meta.json 은 병합기가 lastUpdated 에 맞춰 다시 쓰므로 그 뒤에 cp 하지 않는다.)
+            #   (data_meta.json 은 병합기가 lastUpdated 에 맞춰 다시 쓰므로 그 뒤에 cp 하지 않는다. releaseAt 은 이번 런
+            #    사본(/tmp/data_meta.json.run)에서 병합기가 옮긴다 — 빠지면 발표 직후 깨우기가 빈다.)
             for f in $CHANGED; do
               [ "$f" = "data.json" ] && continue
               [ "$f" = "data_meta.json" ] && [ -f "/tmp/data.json.run" ] && continue
@@ -561,7 +562,7 @@ jobs:
             fi
             if [ -f "/tmp/data.json.run" ]; then
               cp data.json /tmp/data.json.origin 2>/dev/null || true
-              python scripts/merge_newer.py "/tmp/data.json.run" /tmp/data.json.origin data.json || cp "/tmp/data.json.run" data.json
+              python scripts/merge_newer.py "/tmp/data.json.run" /tmp/data.json.origin data.json "/tmp/data_meta.json.run" || cp "/tmp/data.json.run" data.json
             fi
             # 화면 묶음은 지금 워킹트리의 data.json(병합본 또는 원격본)으로 다시 만든다 — 백업본을 얹으면
             #   원격이 그사이 올린 더 새 시세와 묶음이 어긋난다(위 data.json 병합과 같은 이유).
