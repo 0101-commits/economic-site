@@ -150,6 +150,31 @@ def test_asia_is_still_never_live():
         assert _q(d, t("2026-12-11T11:00:00+09:00"), ind)["state"] != "live", ind
 
 
+# ── 미국 지수: 뉴욕 마감 뒤 값이면 직전 종가 ─────────────────────────────────────────────
+def _us_data(updated, srcat):
+    return {"lastUpdated": updated, "marketCalendarKr": FRI_CAL,
+            "indices": {"SP500": {"price": 7046.57, "change": -2.91, "srcAt": srcat},
+                        "NASDAQ": {"price": 23500.0, "change": -3.1, "srcAt": srcat},
+                        "SOX": {"price": 7100.0, "change": -4.0, "srcAt": srcat}}}
+
+
+def test_us_close_is_prev_through_korean_day_and_weekend():
+    """12-11(금) 21:07 KST 실측 번들에서 S&P 500 · 나스닥이 stale(「12/10 기준」 주의색)이었다 — 뉴욕 12-10 16:26 ET 종가가
+    마감 4시간 뒤부터 한국 낮 동안 내내 「지연」이 됐다. 마감 뒤 확인 값은 코스피 · 아시아처럼 수집 시각으로 잰다."""
+    d = _us_data("2026-12-11T20:36:44+09:00", "2026-12-11T06:26:47+09:00")
+    for ind in ("sp500", "nasdaq", "sox"):
+        assert _q(d, t("2026-12-11T21:07:00+09:00"), ind)["state"] == "prev", ind
+    d = _us_data("2026-12-13T19:55:00+09:00", "2026-12-12T06:39:52+09:00")      # 일요일 저녁 — 금 16:39 ET 종가
+    for ind in ("sp500", "nasdaq", "sox"):
+        assert _q(d, t("2026-12-13T20:00:00+09:00"), ind)["state"] == "prev", ind
+
+
+def test_us_missing_session_is_still_stale():
+    """금 21:07 KST 인데 값이 수요일 종가(12-10 06:26 KST)에 머물러 있으면 목요일 장을 못 받은 것 — 지연이다."""
+    d = _us_data("2026-12-11T20:36:44+09:00", "2026-12-10T06:26:47+09:00")
+    assert _q(d, t("2026-12-11T21:07:00+09:00"), "sp500")["state"] == "stale"
+
+
 # ── 휴장표: 중국 2027 · 다음 해 목록이 시장마다 있는지 ─────────────────────────────────────
 def test_cn_2027_holidays_from_state_council_notice():
     md._WARNED.clear()

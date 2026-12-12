@@ -67,7 +67,7 @@ STATE_LABEL = {"live": "실시간", "prev": "직전 종가", "stale": "지연", 
 
 # 시세 칸이 어느 장을 따르나(없는 id = globex).
 #   kr     코스피·코스닥 — 한국 정규장 09:00~15:30, 휴장은 marketCalendarKr(오늘 것이 아니면 market_dates 휴장일 목록)
-#   us     미국 지수 — 뉴욕 09:30~16:00, 휴장은 nyse_calendar, 서머타임은 zoneinfo
+#   us     미국 지수 — 뉴욕 09:30~16:00, 휴장은 nyse_calendar, 서머타임은 zoneinfo. 마감(16:00 ET) 뒤 값은 수집 시각으로 잰다
 #   globex 환율·선물 원자재 — 뉴욕 일 18:00 ~ 금 17:00(매일 17~18시 휴식)
 #   daily  KRX 금 — 전일 확정치 일봉이라 실시간일 수 없다. 기준일 = 소스 as_of
 #   asia   닛케이·상하이·항셍 — 실시간이라 하지 않는다. 휴장일 · 마지막 장 · 마감 시각은 현지 거래소 표(market_dates)로 잰다
@@ -471,12 +471,13 @@ class Clock:
 
     def last_close(self, ind_id):
         """마지막으로 열린 장의 정규장 마감 시각(aware) — 이 시각 뒤에 확인된 값은 그 장의 마지막 값이다. 모르면 None.
-        kr = 세션 날짜 15:30 KST, asia = 현지 거래소 표의 마지막 장 · 마감 시각(아직 장중이면 오늘 마감 = 미래)."""
+        kr = 세션 날짜 15:30 KST, us = 뉴욕 마지막 장 16:00 ET, asia = 현지 거래소 표의 마지막 장 · 마감 시각
+        (아직 장중이면 오늘 마감 = 미래). globex · daily 는 None(24시간 거래 · 일봉 기준일로 잰다)."""
         kind = MARKET_OF.get(ind_id, "globex")
         if kind == "kr":
             s = self.kr["session"]
             return dt.datetime.fromisoformat(s + "T15:30:00+09:00") if s else None
-        mk = ASIA_MARKET.get(ind_id) if kind == "asia" else None
+        mk = "US" if kind == "us" else ASIA_MARKET.get(ind_id) if kind == "asia" else None
         return md.session_close(mk, self.now) if mk else None
 
 
@@ -607,8 +608,9 @@ class Quotes:
                 basis = t
                 # 장이 닫혔고 값이 그 세션 마감 뒤에 확인된 것이면 나이는 수집 시각으로 잰다 — 토스 스냅샷은
                 # 값이 그대로면 시각을 올리지 않아 저녁·주말 내내 '지연'으로 오판했다(검토 2026-10-01). 아시아 지수도
-                # 현지 마감 뒤 값이면 같다(평일 저녁마다 닛케이 · 상하이 · 항셍이 「지연」이던 것, 2026-12-11).
-                close_at = self.clock.last_close(ind_id) if kind in ("kr", "asia") else None
+                # 현지 마감 뒤 값이면 같다(평일 저녁마다 닛케이 · 상하이 · 항셍이 「지연」이던 것, 2026-12-11). 미국 지수도
+                # 뉴욕 마감 뒤 값이면 같다(한국 낮 내내 S&P 500 · 나스닥이 「12/10 기준」 주의색이던 것, 2026-12-11 21:07 번들).
+                close_at = self.clock.last_close(ind_id) if kind in ("kr", "asia", "us") else None
                 if not is_open and t and self.updated and close_at and t >= close_at:
                     basis = max(t, self.updated)
                 age = max(0.0, (self.clock.now - basis).total_seconds() / 60) if (basis and value is not None) else None
