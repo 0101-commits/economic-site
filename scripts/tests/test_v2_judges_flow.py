@@ -228,10 +228,16 @@ def test_e4_fires_on_first_observation_after_fred_delay(tmp_path):
     hits = _run("E4", _ctx(tmp_path, "2026-12-12T00:15:00+09:00", fomc))
     assert [(h.target, h.dir, h.value, h.asOf) for h in hits] == [("ff_target", "up", 4.25, "2026-12-10")]
 
-    def old_change(d, m):                                   # 변경이 자료에 이미 사흘째 실려 있던 것 = 이미 본 변경
+    def batch(d, m):                                        # FRED 는 며칠을 한꺼번에 싣는다(12/10 · 12/11 이 함께 왔다) — 하루 더 늦어
+        d["economicIndicators"]["us"]["ff_target"]["history"] = {   # 12/10~12/12 가 한 번에 와도 처음 본 런에 울린다
+            "2026-12-09": 4.0, "2026-12-10": 4.25, "2026-12-11": 4.25, "2026-12-12": 4.25}
+    hits = _run("E4", _ctx(tmp_path, "2026-12-13T00:15:00+09:00", batch))
+    assert [(h.target, h.asOf) for h in hits] == [("ff_target", "2026-12-10")]
+
+    def old_change(d, m):                                   # 변경일이 max_age_days(3) 넘게 지난 것 = 지난 일
         d["economicIndicators"]["us"]["ff_target"]["history"] = {
             "2026-12-07": 4.0, "2026-12-08": 4.25, "2026-12-09": 4.25, "2026-12-10": 4.25, "2026-12-11": 4.25}
-    assert _run("E4", _ctx(tmp_path, "2026-12-11T09:00:00+09:00", old_change)) == []
+    assert _run("E4", _ctx(tmp_path, "2026-12-12T09:00:00+09:00", old_change)) == []
 
     _ledger(tmp_path, "2026-12-12", {"key": "E4:ff_target:up:2026-12-10", "event": "E4", "target": "ff_target",
                                      "dir": "up", "asOf": "2026-12-10"})
