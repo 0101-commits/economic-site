@@ -172,3 +172,49 @@ def test_moved_band_and_drawer_item_in_markup():
     assert 'econ-newui-drawer' in nav and 'href="./"' in nav
     # 머리줄 링크가 숨는 폭(≤480)과 서랍 항목이 보이는 폭이 같은 규칙 안에 있다
     assert re.search(r"@media \(max-width: 480px\) \{ \.econ-newui \{ display: none; \} \.econ-sidenav \.econ-newui-drawer \{ display: flex; \} \}", html)
+
+
+# ── #35 거시 나라별 빈 차트 · #37 수출 값 레이블 ──────────────────────────────────
+def _macro_src_block():
+    src = _app(1)
+    m = re.search(r"(?m)^const MACRO_SRC = \{.*?^\};", src, re.S)
+    assert m, "MACRO_SRC 표 없음"
+    return m.group(0) + "\n" + _func(src, "macroCollected")
+
+
+def test_macro_collected_table_says_which_charts_have_no_source():
+    code = r"""
+const vm = require('vm');
+const ctx = {};
+vm.createContext(ctx);
+vm.runInContext(process.env.SRC.replace('const MACRO_SRC', 'var MACRO_SRC'), ctx);
+const ccs = ['kr','us','eu','cn','jp','de','uk'];
+const out = {};
+for (const k of ['gdp','cpi','unemp','trade']) out[k] = ccs.filter(c => vm.runInContext(`macroCollected('${c}','${k}')`, ctx));
+process.stdout.write(JSON.stringify(out));
+"""
+    got = _node(code, env={"SRC": _macro_src_block()})
+    assert got["trade"] == ["kr"], got           # 수출은 한국만 모은다
+    assert "cn" not in got["unemp"], got        # 중국 실업률은 모으지 않는다
+    assert len(got["gdp"]) == 7 and len(got["cpi"]) == 7, got
+
+
+def test_macro_empty_chart_is_a_reason_line_not_blank_axes():
+    body = _func(_app(1), "initMacroPage")
+    # 값이 없으면 캔버스 대신 「자료 없음 — 이유」 한 줄, 차트는 만들지 않는다
+    assert "econ-chart-empty" in body and "<b>자료 없음</b> — ${why[k]}" in body
+    assert "수집하지 않습니다" in body and "값을 아직 받지 못했습니다" in body
+    for k, cid in (("gdp", "gdpMacro"), ("cpi", "cpiMacro"), ("unemp", "unempMacro"), ("trade", "tradeMacro")):
+        assert re.search(r"if\s*\(\s*!why\." + k + r"\s*\)\s*charts\['" + cid + r"'\]\s*=", body), cid
+
+
+def test_trade_value_labels_use_theme_text_and_token_size():
+    src = _app(1)
+    i = src.index("id:'tradeValueLabels'")
+    plug = src[i:src.index("ctx.restore()", i)]
+    plug = re.sub(r"(?m)^\s*//.*$", "", plug)        # 주석(옛 값 설명)은 빼고 코드만 본다
+    assert "getThemeColors().txt" in plug
+    assert "econTokFontPx('--font-size-xs'" in plug
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b", plug), "값 레이블에 색 글자(hex)가 남아 있다"
+    assert not re.search(r"\b600\b", plug), "SEED 에 없는 굵기 600"
+    assert not re.search(r"\d+px\s", plug.replace("${econTokFontPx", "")), "글자 크기를 직접 적었다"

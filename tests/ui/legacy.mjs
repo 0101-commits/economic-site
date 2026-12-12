@@ -8,6 +8,7 @@
 // L1 되살린 시세(change:null · stale) — 「null」 글자 · 상승색 없이 「—」 + 기준일(#32)
 // L2 옛 알림 칸 — 걷어냈고 새 화면 알림 설정을 가리킨다 · 남은 onclick 은 전부 있는 함수를 부른다(#33 · #38)
 // L3 옛 주소(0101-commits.github.io)로 들어오면 새 주소 안내 띠(지금 화면 그대로) · 390 서랍에 「새 화면」(#34)
+// L4 거시 나라별 차트 — 값이 없는 차트는 빈 축 대신 「자료 없음 — 이유」 한 줄(#35) · 수출 값 레이블은 테마 글자색 · 토큰 크기(#37)
 import { chromium } from 'playwright';
 
 const arg = (k, d) => { const hit = process.argv.find(a => a.startsWith(`--${k}=`)); return hit ? hit.slice(k.length + 3) : d; };
@@ -168,6 +169,54 @@ if (want('L3')) {
     await ctx.close();
   }
   report('L3', '옛 주소 안내 띠 · 390 서랍 「새 화면」 (#34)', bad);
+}
+
+// ── L4 #35 · #37 ─────────────────────────────────────────────────────────
+if (want('L4')) {
+  const bad = [];
+  const CCS = ['kr', 'us', 'eu', 'cn', 'jp', 'de', 'uk'];
+  for (const theme of ['light', 'dark']) {
+    const { ctx, page, errs } = await open('p=macro', {
+      init: `(() => { try { localStorage.setItem('econ_theme', '${theme}'); } catch (_) {}
+        const orig = CanvasRenderingContext2D.prototype.fillText;
+        window.__ft = [];
+        CanvasRenderingContext2D.prototype.fillText = function (t, x, y, m) {
+          // 값 레이블만 — 점 위 가운데(baseline bottom)에 숫자. 축 눈금(baseline middle)은 뺀다
+          if (this.canvas && this.canvas.id === 'tradeMacro' && this.textBaseline === 'bottom' && /^-?[0-9.,]+$/.test(String(t))) window.__ft.push({ fill: String(this.fillStyle), font: this.font });
+          return orig.call(this, t, x, y, m);
+        };
+      })()`,
+    });
+    for (const cc of CCS) {
+      await page.evaluate(cc => { const b = [...document.querySelectorAll('#macroCountryTabs .tab-btn')].find(x => (x.getAttribute('onclick') || '').includes(`'${cc}'`)); if (b) b.click(); window.__ft = []; }, cc);
+      await page.waitForTimeout(700);
+      const r = await page.evaluate(() => {
+        const mc = document.getElementById('macroContent');
+        const val = v => (v && typeof v === 'object') ? v.y : v;
+        const zero = [...mc.querySelectorAll('canvas')].filter(c => { const ch = Chart.getChart(c); return ch && !ch.data.datasets.some(ds => (ds.data || []).some(v => val(v) != null)); }).map(c => c.id);
+        const empties = [...mc.querySelectorAll('.econ-chart-empty')].map(e => e.dataset.chart + ':' + e.textContent.trim());
+        const tc = getThemeColors();
+        return { zero, empties, canvases: [...mc.querySelectorAll('canvas')].map(c => c.id), ft: window.__ft.slice(0, 3), txt: tc.txt,
+          xs: (() => { const e = document.createElement('span'); e.style.fontSize = 'var(--font-size-xs)'; document.body.appendChild(e); const v = parseFloat(getComputedStyle(e).fontSize); e.remove(); return v; })() };
+      });
+      if (r.zero.length) bad.push(`${theme} ${cc} 값 없는 빈 축 차트: ${r.zero.join(',')}`);
+      for (const e of r.empties) if (!/:자료 없음 — \S/.test(e)) bad.push(`${theme} ${cc} 빈 차트 줄이 「자료 없음 — 이유」가 아님: ${e}`);
+      if (cc !== 'kr' && !r.empties.some(e => e.startsWith('tradeMacro:자료 없음 — ') && e.includes('수출은 수집하지 않습니다'))) bad.push(`${theme} ${cc} 수출 「수집하지 않습니다」 줄 없음: ${r.empties.join(' | ')}`);
+      if (cc === 'cn' && !r.empties.some(e => e.includes('중국 실업률은 수집하지 않습니다'))) bad.push(`${theme} cn 실업률 줄 없음: ${r.empties.join(' | ')}`);
+      if (cc === 'kr') {
+        if (!r.canvases.includes('tradeMacro')) bad.push(`${theme} kr 수출 차트가 없음`);
+        else if (!r.ft.length) bad.push(`${theme} kr 수출 값 레이블이 안 그려짐`);
+        for (const f of r.ft) {
+          if (f.fill.toLowerCase() !== String(r.txt).toLowerCase()) bad.push(`${theme} 수출 값 레이블 색 ${f.fill} ≠ 테마 글자색 ${r.txt}`);
+          if (!/^(400|500|700|normal|bold) /.test(f.font) && !/^\d+px/.test(f.font)) bad.push(`${theme} 수출 값 레이블 굵기 규격 밖: ${f.font}`);
+          if (!f.font.includes(`${r.xs}px`)) bad.push(`${theme} 수출 값 레이블 크기가 토큰(--font-size-xs ${r.xs}px)이 아님: ${f.font}`);
+        }
+      }
+    }
+    if (errs.length) bad.push(`${theme} 콘솔 오류 ${errs[0]}`);
+    await ctx.close();
+  }
+  report('L4', '거시 빈 차트 「자료 없음 — 이유」 · 수출 값 레이블 토큰색 (#35 · #37)', [...new Set(bad)]);
 }
 
 await browser.close();

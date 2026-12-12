@@ -104,11 +104,19 @@ function collect(cardSel) {
   });
   const worstRep = Object.entries(rep).sort((a, b) => b[1] - a[1])[0] || null;
 
-  // R7 — 보이는 캔버스 중 그려지지 않은 것(width 없음) 또는 '데이터 추가 필요' 덧판이 있는 것
+  // R7 — 보이는 캔버스 중 그려지지 않은 것(width 없음) · '데이터 추가 필요' 덧판이 있는 것 · 값 점이 0개인 것
   const canv = [...pg.querySelectorAll('canvas')].filter(vis);
   // 덧판(.no-data-overlay)은 숨긴 채 남아 있을 수 있다 — 보이는 덧판만 '빈 차트'다.
   const overlayOn = c => { const o = c.parentElement && c.parentElement.querySelector('.no-data-overlay'); return !!(o && vis(o) && o.getBoundingClientRect().height > 0); };
-  const empty = canv.filter(c => !c.getAttribute('width') || +c.getAttribute('width') === 0 || overlayOn(c));
+  // 그려졌지만 점이 하나도 없는 차트(빈 축)도 빈 차트다 — 거시 나라별 수출·실업률이 값 없이 축만 그려져
+  // 「빈차트 0/4」로 통과하던 자리(2026-12 검수 #35). 보이는 계열의 값이 전부 null 이면 빈 것으로 센다.
+  const noPoints = c => {
+    const ch = window.Chart && window.Chart.getChart && window.Chart.getChart(c);
+    if (!ch || !ch.data || !Array.isArray(ch.data.datasets) || !ch.data.datasets.length) return false;
+    const val = v => (v && typeof v === 'object') ? (v.y ?? v.r ?? v.v ?? null) : v;
+    return !ch.data.datasets.some((ds, i) => ch.isDatasetVisible(i) && (ds.data || []).some(v => { const x = val(v); return x != null && !Number.isNaN(+x); }));
+  };
+  const empty = canv.filter(c => !c.getAttribute('width') || +c.getAttribute('width') === 0 || overlayOn(c) || noPoints(c));
 
   // R8 — 말 사전: 상태어 {돌파·주시·정상·자료 없음} · 방향어 {상방·하방·혼조} 밖의 판정어, 이모지(국기 제외), 한자 등급.
   // 외부 링크 글자(뉴스 제목)는 남이 쓴 말이라 빼고 잰다.

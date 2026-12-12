@@ -7023,6 +7023,20 @@ const MACRO_CCS = ['kr','us','eu','cn','jp','de','uk'];
 const macroData = Object.fromEntries(MACRO_CCS.map(cc => [cc, {gdpLabels:[], gdp:[], cpiLabels:[], cpi:[], unemp:[], exports:[]}]));
 // 계열 정의가 나라마다 다른 곳은 범례에 적는다(같은 축에 다른 정의를 몰래 섞지 않는다).
 const MACRO_DEF_NOTE = { gdp: { kr:' (전기 대비)', us:' (연율 전기 대비)', cn:' (연간)' }, exports: { kr:' (월평균)' } };
+// 나라 × 지표 → data.json.economicIndicators 키. 여기 없는 칸은 수집하지 않는 지표다(수출은 한국만, 실업률은 중국 없음) —
+// 나라별 차트가 그 칸을 빈 축으로 그리지 않고 「자료 없음 — 이유」 한 줄로 말할 때 이 표를 본다(initMacroPage).
+const MACRO_SRC = {
+  gdp:    { kr:'gdp_kr', us:'gdp_growth_us', eu:'gdp_yoy_eu', de:'gdp_yoy_de', uk:'gdp_yoy_uk', jp:'gdp_yoy_jp', cn:'gdp_yoy_cn' },
+  cpiIdx: { us:'cpi_us', kr:'cpi_kr', eu:'cpi_eu', de:'cpi_de' },        // 지수 → 전년비 계산
+  cpiYoy: { cn:'cpi_cn', uk:'cpi_uk', jp:'cpi_jp' },                     // 이미 전년비
+  unemp:  { us:'unemployment', kr:'unemployment_kr', eu:'unemployment_eu', jp:'unemployment_jp', de:'unemployment_de', uk:'unemployment_uk' },
+  exports:{ kr:'exports_kr' },
+};
+function macroCollected(cc, chart) {
+  if (chart === 'cpi') return !!(MACRO_SRC.cpiIdx[cc] || MACRO_SRC.cpiYoy[cc]);
+  const m = MACRO_SRC[chart === 'trade' ? 'exports' : chart];
+  return !!(m && m[cc]);
+}
 function applyMacroDataFromReal(d) {
   const e = (d && d.economicIndicators) || {};
   const node = (cc, key) => ((e[cc] || {})[key]) || null;
@@ -7033,10 +7047,7 @@ function applyMacroDataFromReal(d) {
     const mm = toMonth(k); return mm ? `${mm.slice(0,4)}Q${Math.floor((+mm.slice(5,7) - 1) / 3) + 1}` : null; };
   const series = (n, keyFn) => { const out = {}; Object.entries((n && n.history) || {}).forEach(([k, v]) => { const kk = keyFn(k); if(kk && v != null && !isNaN(v)) out[kk] = Math.round(v * 100) / 100; }); return out; };
   const yoy = m => { const out = {}; Object.keys(m).forEach(k => { const [y, mo] = k.split('-'); const p = m[`${+y - 1}-${mo}`]; if(p) out[k] = +((m[k] / p - 1) * 100).toFixed(2); }); return out; };
-  const GDP = { kr:'gdp_kr', us:'gdp_growth_us', eu:'gdp_yoy_eu', de:'gdp_yoy_de', uk:'gdp_yoy_uk', jp:'gdp_yoy_jp', cn:'gdp_yoy_cn' };
-  const CPI_IDX = { us:'cpi_us', kr:'cpi_kr', eu:'cpi_eu', de:'cpi_de' };       // 지수 → 전년비 계산
-  const CPI_YOY = { cn:'cpi_cn', uk:'cpi_uk', jp:'cpi_jp' };                                  // 이미 전년비
-  const UNEMP = { us:'unemployment', kr:'unemployment_kr', eu:'unemployment_eu', jp:'unemployment_jp', de:'unemployment_de', uk:'unemployment_uk' };
+  const GDP = MACRO_SRC.gdp, CPI_IDX = MACRO_SRC.cpiIdx, CPI_YOY = MACRO_SRC.cpiYoy, UNEMP = MACRO_SRC.unemp;
   const q = {}, mCpi = {}, mUn = {}, mEx = {};
   MACRO_CCS.forEach(cc => {
     q[cc] = GDP[cc] ? series(node(cc, GDP[cc]), toQuarter) : {};
@@ -7044,7 +7055,9 @@ function applyMacroDataFromReal(d) {
     mUn[cc] = UNEMP[cc] ? series(node(cc, UNEMP[cc]), toMonth) : {};
     mEx[cc] = {};
   });
-  Object.entries(series(node('kr', 'exports_kr'), toMonth)).forEach(([k, v]) => { mEx.kr[k] = +(v / 1e8).toFixed(0); });   // USD → 억$
+  Object.entries(MACRO_SRC.exports).forEach(([cc, key]) => {
+    Object.entries(series(node(cc, key), toMonth)).forEach(([k, v]) => { mEx[cc][k] = +(v / 1e8).toFixed(0); });   // USD → 억$
+  });
   // 실업·수출은 화면이 분기 격자(gdpLabels)에 맞춰 그린다 — 월값을 분기 평균으로 접는다.
   const toQ = m => { const acc = {}; Object.entries(m).forEach(([k, v]) => { const qq = toQuarter(k); (acc[qq] = acc[qq] || []).push(v); });
     return Object.fromEntries(Object.entries(acc).map(([k, vs]) => [k, +(vs.reduce((a, b) => a + b, 0) / vs.length).toFixed(2)])); };
@@ -7850,47 +7863,6 @@ function initMacroPage(t){
     </div>`;
   };
 
-  mc.innerHTML= periodRow + `
-    <div class="g-2" style="margin-bottom:var(--gap-w);">
-      <div class="widget">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
-          <h3 class="widget-title" style="margin-bottom:0;">GDP 성장률 (전년 대비, %)</h3>
-          ${unitButtons('gdp')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="gdpMacro" onclick="toggleYoY('gdpMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
-          ${infoBlock(meta.gdpSrc,meta.gdpNext)}
-        </div>
-        <div class="h-260" style="position:relative;"><canvas id="gdpMacro" role="img" aria-label="GDP 차트">GDP</canvas></div>
-      </div>
-      <div class="widget">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
-          <h3 class="widget-title" style="margin-bottom:0;">소비자물가 (CPI, 전년 대비 %)</h3>
-          ${unitButtons('cpi')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="cpiMacro" onclick="toggleYoY('cpiMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
-          ${infoBlock(meta.cpiSrc,meta.cpiNext)}
-        </div>
-        <div class="h-260" style="position:relative;"><canvas id="cpiMacro" role="img" aria-label="CPI 차트">CPI</canvas></div>
-      </div>
-    </div>
-    <div class="g-2">
-      <div class="widget">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
-          <h3 class="widget-title" style="margin-bottom:0;">실업률 (%)</h3>
-          ${unitButtons('unemp')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="unempMacro" onclick="toggleYoY('unempMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
-          ${infoBlock(meta.unempSrc,meta.unempNext)}
-        </div>
-        <div class="h-260" style="position:relative;"><canvas id="unempMacro" role="img" aria-label="실업률 차트">실업률</canvas></div>
-      </div>
-      <div class="widget">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
-          <h3 class="widget-title" style="margin-bottom:0;">수출 (억 달러)</h3>
-          ${unitButtons('trade')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="tradeMacro" onclick="toggleYoY('tradeMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
-          ${infoBlock(meta.tradeSrc,meta.tradeNext)}
-        </div>
-        <div class="h-260" style="position:relative;"><canvas id="tradeMacro" role="img" aria-label="수출 차트">수출</canvas></div>
-      </div>
-    </div>`;
   // 기간 필터 적용 (분기 기준 N개 데이터)
   const sliceN = (arr) => macroCountryPeriod==='all' ? arr : arr.slice(-parseInt(macroCountryPeriod,10));
   // GDP/실업/수출 — 분기 데이터에서 단위 변환 적용
@@ -7912,6 +7884,40 @@ function initMacroPage(t){
   const _unempFull = aggregateQuarterly(d.gdpLabels, d.unemp,   macroChartUnit.unemp);
   const _expFull   = aggregateQuarterly(d.gdpLabels, d.exports, macroChartUnit.trade);
   const _cpiFull   = aggregateMonthly(d.cpiLabels, d.cpi,       macroChartUnit.cpi);
+  // 값이 하나도 없는 차트는 빈 축 대신 「자료 없음 — 이유」 한 줄이다(2026-12 검수: 수출은 한국만 모으는데
+  // 나머지 6개국 수출 차트와 중국 실업률이 축만 그려졌다). 이유는 셋 — 수집하지 않는 지표 · 받은 값이 없음 · 고른 기간에 없음.
+  const _has = a => (a || []).some(v => v != null && !isNaN(v));
+  const _ccName = { kr:'한국', us:'미국', eu:'유로존', cn:'중국', jp:'일본', de:'독일', uk:'영국' }[t] || '';
+  const _nm = { gdp:'GDP 성장률', cpi:'소비자물가', unemp:'실업률', trade:'수출' };
+  const _josa = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return (c >= 0 && c < 11172 && c % 28) ? '은' : '는'; };
+  const _shown = { gdp:gdpVal, cpi:cpiVal, unemp:unempVal, trade:expVal };
+  const _full  = { gdp:_gdpFull.vals, cpi:_cpiFull.vals, unemp:_unempFull.vals, trade:_expFull.vals };
+  const why = {};
+  ['gdp','cpi','unemp','trade'].forEach(k => {
+    if (_has(_shown[k])) { why[k] = null; return; }
+    const nm = `${_ccName} ${_nm[k]}`;
+    why[k] = !macroCollected(t, k) ? `${nm}${_josa(_nm[k])} 수집하지 않습니다`
+           : !_has(_full[k]) ? `${nm} 값을 아직 받지 못했습니다`
+           : '고른 기간에 발표된 값이 없습니다';
+  });
+  const yoyBtn = id => `<button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="${id}" onclick="toggleYoY('${id}',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>`;
+  const card = (k, id, title, aria) => `
+      <div class="widget">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
+          <h3 class="widget-title" style="margin-bottom:0;">${title}</h3>
+          ${why[k] ? '' : unitButtons(k) + yoyBtn(id)}
+          ${infoBlock(meta[k + 'Src'], meta[k + 'Next'])}
+        </div>
+        ${why[k]
+          ? `<p class="note-line econ-chart-empty" data-chart="${id}" style="margin:0;color:var(--c-txt-dim);"><b>자료 없음</b> — ${why[k]}</p>`
+          : `<div class="h-260" style="position:relative;"><canvas id="${id}" role="img" aria-label="${aria}">${aria}</canvas></div>`}
+      </div>`;
+
+  mc.innerHTML= periodRow + `
+    <div class="g-2" style="margin-bottom:var(--gap-w);">${card('gdp', 'gdpMacro', 'GDP 성장률 (전년 대비, %)', 'GDP 차트')}${card('cpi', 'cpiMacro', '소비자물가 (CPI, 전년 대비 %)', 'CPI 차트')}
+    </div>
+    <div class="g-2">${card('unemp', 'unempMacro', '실업률 (%)', '실업률 차트')}${card('trade', 'tradeMacro', '수출 (억 달러)', '수출 차트')}
+    </div>`;
   const tc = getThemeColors();
   const chartOpts=(color,isBar,yMin)=>({
     responsive:true,maintainAspectRatio:false,
@@ -7928,13 +7934,14 @@ function initMacroPage(t){
     plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,backgroundColor:tc.tooltip,titleColor:tc.ttTitle,bodyColor:color,borderColor:tc.ttBorder,borderWidth:1}}
   });
   // 수출은 절대값 차이가 작을 때 0에서 시작하면 변동이 안 보이므로 데이터 최솟값 - 5% 부근으로 시작
-  const expMin = expVal.length ? Math.min(...expVal.filter(v=>v!=null)) : 0;
+  const _expNums = expVal.filter(v=>v!=null);
+  const expMin = _expNums.length ? Math.min(..._expNums) : 0;
   const expYMin = Math.floor(expMin * 0.92);
-  charts['gdpMacro']=new Chart(document.getElementById('gdpMacro'),{type:'bar',data:{labels:gdpLab,datasets:[{data:gdpVal,backgroundColor:gdpVal.map(v=>v>=0?(window.CUP+'99'):(window.CDN+'99')),borderRadius:3}]},options:chartOpts(window.CUP,true)});
-  charts['cpiMacro']=new Chart(document.getElementById('cpiMacro'),{type:'line',data:{labels:cpiLab,datasets:[{data:cpiVal,borderColor:getThemeColors().accent,borderWidth:2,pointRadius: 0,fill:true,backgroundColor:getThemeColors().accent+'20',tension:0.3}]},options:chartOpts(getThemeColors().accent,false)});
-  charts['unempMacro']=new Chart(document.getElementById('unempMacro'),{type:'line',data:{labels:unempLab,datasets:[{data:unempVal,borderColor:window.CDN,borderWidth:2,pointRadius: 0,fill:false,tension:0.3}]},options:chartOpts(window.CDN,false)});
+  if(!why.gdp) charts['gdpMacro']=new Chart(document.getElementById('gdpMacro'),{type:'bar',data:{labels:gdpLab,datasets:[{data:gdpVal,backgroundColor:gdpVal.map(v=>v>=0?(window.CUP+'99'):(window.CDN+'99')),borderRadius:3}]},options:chartOpts(window.CUP,true)});
+  if(!why.cpi) charts['cpiMacro']=new Chart(document.getElementById('cpiMacro'),{type:'line',data:{labels:cpiLab,datasets:[{data:cpiVal,borderColor:getThemeColors().accent,borderWidth:2,pointRadius: 0,fill:true,backgroundColor:getThemeColors().accent+'20',tension:0.3}]},options:chartOpts(getThemeColors().accent,false)});
+  if(!why.unemp) charts['unempMacro']=new Chart(document.getElementById('unempMacro'),{type:'line',data:{labels:unempLab,datasets:[{data:unempVal,borderColor:window.CDN,borderWidth:2,pointRadius: 0,fill:false,tension:0.3}]},options:chartOpts(window.CDN,false)});
   // 수출 차트는 라인 + 데이터 레이블로 변경 (값 차이가 작아 바차트로는 구분 어려움)
-  charts['tradeMacro']=new Chart(document.getElementById('tradeMacro'),{
+  if(!why.trade) charts['tradeMacro']=new Chart(document.getElementById('tradeMacro'),{
     type:'line',
     data:{labels:expLab,datasets:[{
       data:expVal,
@@ -7963,15 +7970,25 @@ function initMacroPage(t){
         const meta = chart.getDatasetMeta(0);
         if(!meta || meta.hidden) return;
         ctx.save();
-        ctx.font = '600 10px Inter, sans-serif';
-        ctx.fillStyle = '#dfe2f2';
+        // 값 레이블 색 · 크기는 토큰에서 — 종전 '#dfe2f2'(어두운 바탕 전용 밝은 회색)는 라이트 테마에서 흰 바탕에 거의 안 보였다.
+        // 그릴 때마다 읽으므로 테마를 바꾸면 다음 그리기부터 따라온다(rebuildChartsForTheme 손댈 것 없음).
+        ctx.font = `500 ${econTokFontPx('--font-size-xs', 12)}px ${(Chart.defaults.font && Chart.defaults.font.family) || 'sans-serif'}`;
+        ctx.fillStyle = getThemeColors().txt;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        meta.data.forEach((point, i) => {
+        // 억 달러 단위라 소수는 읽을 거리가 아니다(분기 평균의 .33 · .67) — 정수로 적고, 옆 레이블과 겹치면 건너뛴다.
+        // 최근 값이 먼저다: 끝에서부터 그려 가장 늦은 칸은 늘 보인다(390 에서 13칸 레이블이 서로 덮였다).
+        let leftEdge = Infinity;
+        for (let i = meta.data.length - 1; i >= 0; i--) {
           const v = chart.data.datasets[0].data[i];
-          if(v == null) return;
-          ctx.fillText(String(v), point.x, point.y - 6);
-        });
+          const point = meta.data[i];
+          if(v == null || !point) continue;
+          const txt = Math.round(v).toLocaleString('ko-KR');
+          const w = ctx.measureText(txt).width;
+          if (point.x + w / 2 + 4 > leftEdge) continue;
+          ctx.fillText(txt, point.x, point.y - 6);
+          leftEdge = point.x - w / 2;
+        }
         ctx.restore();
       },
     }],
@@ -14875,6 +14892,23 @@ function getThemeColors() {
 }
 // 테마 토글 시 캐시 무효화 (applyChartJsThemeDefaults 직전에 호출됨)
 function invalidateThemeColors() { _tcCache = null; _tcKey = ''; }
+// 캔버스는 var() 를 못 읽는다 — 글자 크기 토큰(--font-size-xs …)을 px 숫자로 잰다. 모바일 블록(≤480)이 토큰을
+// 다시 매기므로 그 경계로 나눠 기억한다. 캔버스 위 글자(값 레이블 등)도 화면 글자와 같은 눈금을 쓰게 하는 창구다.
+var _tokPxCache = {};
+function econTokFontPx(name, fallback) {
+  const k = name + '|' + ((window.innerWidth || 1024) <= 480 ? 'm' : 'd');
+  if (_tokPxCache[k]) return _tokPxCache[k];
+  let px = fallback || 12;
+  try {
+    const el = document.createElement('span');
+    el.style.cssText = 'position:absolute;visibility:hidden;font-size:var(' + name + ')';
+    document.body.appendChild(el);
+    const v = parseFloat(getComputedStyle(el).fontSize);
+    el.remove();
+    if (isFinite(v) && v > 0) px = v;
+  } catch (_) {}
+  return (_tokPxCache[k] = px);
+}
 
 // Chart.js 전역 기본값 설정 — 테마 변경 시 새로 생성되는 차트도 자동 반영
 function applyChartJsThemeDefaults() {
