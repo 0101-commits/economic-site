@@ -56,6 +56,15 @@ export function invMetrics(row: FundaRow | undefined, price: number | null, kr: 
   return out
 }
 
+/**
+ * 투자 지표 줄이 없을 때 한 줄. 국내는 수집기가 시가총액 · 거래대금 상위 종목부터 모은다.
+ * 미국은 그렇게 모으지 않는다(수집 대상 목록이 비어 있다) — 곧 채워질 것처럼 말하지 않는다.
+ */
+export function fundaEmpty(loading: boolean, kr: boolean): string {
+  if (loading) return '투자 지표를 불러오는 중이에요'
+  return kr ? '아직 투자 지표를 모으지 않은 종목이에요. 시가총액, 거래대금 상위 종목부터 모아요.' : '미국 종목은 아직 투자 지표를 모으지 않아요.'
+}
+
 /** 기준 글 — 국내 「2025년 사업보고서 · OpenDART」, 미국 「미국 종목 요약 값」. PER · PBR · 배당수익률은 지금 가격으로 계산한다는 꼬리. */
 export function fundaBasis(row: FundaRow | undefined, kr: boolean): string | null {
   if (!row) return null

@@ -18,7 +18,7 @@ import { kstDay } from '../../lib/personal/calc'
 import { loadRootJson } from '../../lib/personal/data'
 import { chartBasis, stockSeries, type StockChart } from '../../lib/personal/quotes'
 import { useWatch } from '../../lib/watch'
-import { fundaBasis, fundaRow, invMetrics, type Funda } from '../../lib/fundamentals'
+import { fundaBasis, fundaEmpty, fundaRow, invMetrics, type Funda } from '../../lib/fundamentals'
 import { watchArticles } from '../../lib/newsView'
 import { useViewParam } from '../../lib/useViewParam'
 import { range52Ohlc } from '../../lib/ta'
@@ -190,7 +190,7 @@ export default function StockDetail({ id }: { id: string }) {
     <p className="m-0 text-13 text-ink-3">「왜 움직였나」를 아직 모으지 않은 종목이에요. 시세, 차트, 수급, 알림은 그대로 돼요</p>
   )
 
-  /* 투자 지표 — 이름을 누르면 뜻 · 쉬운 풀이 · 지금 값 시트. 행이 없으면 「아직 모으지 않은 종목」 한 줄 */
+  /* 투자 지표 — 이름을 누르면 뜻 · 쉬운 풀이 · 지금 값 시트. 행이 없으면 fundaEmpty 한 줄(국내 · 미국 글이 다르다) */
   const fundPanel = (
     <Panel id="stock-invest" title="투자 지표" source={fundaBasis(fRow, kr) ?? undefined} className="scroll-mt-[calc(var(--sticky-top)+46px)]">
       {metrics.length ? (
@@ -199,7 +199,7 @@ export default function StockDetail({ id }: { id: string }) {
           label: <button type="button" onClick={() => setGloss(m.id)} className="p-0 border-0 bg-transparent cursor-pointer text-14 text-ink-3 underline decoration-faint underline-offset-4 hover:text-ink-1">{m.label}</button>,
           value: m.value,
         }))} />
-      ) : <p className="m-0 text-13 text-ink-3">{funda === null ? '투자 지표를 불러오는 중이에요' : '아직 투자 지표를 모으지 않은 종목이에요. 시가총액, 거래대금 상위 종목부터 모아요.'}</p>}
+      ) : <p className="m-0 text-13 text-ink-3">{fundaEmpty(funda === null, kr)}</p>}
     </Panel>
   )
 
@@ -395,7 +395,7 @@ export default function StockDetail({ id }: { id: string }) {
           label: <button type="button" onClick={() => setGloss(m.id)} className="p-0 border-0 bg-transparent cursor-pointer text-14 text-ink-3 underline decoration-faint underline-offset-4 hover:text-ink-1">{m.label}</button>,
           value: m.value,
         }))} />
-      ) : <p className="m-0 text-13 text-ink-3">{funda === null ? '투자 지표를 불러오는 중이에요' : '아직 투자 지표를 모으지 않은 종목이에요. 시가총액, 거래대금 상위 종목부터 모아요.'}</p>}
+      ) : <p className="m-0 text-13 text-ink-3">{fundaEmpty(funda === null, kr)}</p>}
       {/* 알림 구역 — 주소 bell=1 로 오면 시트를 연다(BellPanel). 카드 안 여백을 왼쪽 칸 여백에 맞춘다 */}
       <div className="mt-2 -mx-5">{bell}</div>
     </>
