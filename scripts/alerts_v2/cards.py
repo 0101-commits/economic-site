@@ -668,3 +668,196 @@ def wide_fig(spec: dict):
 def wide_card_png(spec: dict) -> bytes:
     """브리핑 넓은 그림 1600×800 PNG(카톡 dims = WIDE["dims"])."""
     return _png(wide_fig(spec))
+
+
+# ---------- 주간 그림(토 09:00, 2026-12-12 기획 판 2 「ecom 주간 브리핑 개편 기획」 3안 무광 3D 요일 블록) ----------
+# 색은 앱 디자인 판 3 토큰(app/src/styles/tokens.css 밝은 화면) 그대로 — 카톡에서 누르면 가는 앱과 같은 색(결정 D7).
+# 값을 바꾸면 tokens.css 와 같이 바꾼다(test_v2_brief_weekly 가 대조한다). 일간 넓은 그림은 아직 discord_card 색이다(D6 = 12/19 확인 뒤).
+APP = {"card": "#FFFFFF", "fill": "#F6F8FA", "ink-1": "#1E1E23", "ink-2": "#404048", "ink-3": "#767678",
+       "faint": "#BCBDBF", "line": "#EDEFF2", "seg": "#E8ECEF", "accent": "#006F3A", "flat": "#B0B4B9",
+       "up": "#F73631", "up-fill": "#ED3738", "down": "#007EFF", "down-fill": "#097DF3"}
+WEEK = {"head": 34, "name": 34, "big": 52, "block": 34, "day": 34, "foot": 34, "floor": 34,
+        "pad_x": 16, "head_top": 12, "row_top": 54, "row_pitch": 122, "base": 116,
+        "bx": 282, "bw": 62, "pitch": 98, "max_h": 50, "dx": 16, "dy": 10, "slab_th": 7,
+        "big_w": 240, "foot_top": 350}
+SLAB = ("#E9ECF0", "#D9DEE4", "#C9CFD6")             # 받침 윗면 · 앞면 · 옆면(무광 회색 세 단)
+_PRET: dict = {}
+
+
+def pret_font() -> str | None:
+    """Pretendard(앱 판 3 글꼴) 등록 → 글꼴 이름. PRET_FONT_PATH(정적 OTF 폴더 — briefing.yml 이 캐시로 받는다)가
+    없거나 못 읽으면 None — 그때 주간 그림은 지금 한글 글꼴(Noto)로 그린다(글자 폭이 달라도 칸 맞춤이 다시 잰다)."""
+    if "name" not in _PRET:
+        name = None
+        fp = os.path.expanduser(os.environ.get("PRET_FONT_PATH", "").strip())
+        if fp and os.path.isdir(fp):
+            try:
+                from matplotlib import font_manager
+                for n in sorted(os.listdir(fp)):
+                    if n.lower().startswith("pretendard") and n.lower().endswith((".otf", ".ttf")):
+                        f1 = os.path.join(fp, n)
+                        font_manager.fontManager.addfont(f1)
+                        name = font_manager.FontProperties(fname=f1).get_name()
+            except Exception as e:                     # noqa: BLE001
+                print(f"[card] PRET_FONT_PATH 등록 실패({type(e).__name__}) — 한글 기본 글꼴로 그림")
+                name = None
+        _PRET["name"] = name
+    return _PRET["name"]
+
+
+def _mix(hexc: str, other: str, t: float) -> str:
+    a = [int(hexc[i:i + 2], 16) for i in (1, 3, 5)]
+    b = [int(other[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(a, b))
+
+
+def week_text_color(v) -> str:
+    """글자 — 상승 · 하락 앱 글자색, 0(반올림 뒤)은 검정."""
+    if v is None or abs(v) < 1e-9:
+        return APP["ink-1"]
+    return APP["up"] if v > 0 else APP["down"]
+
+
+def week_fill_color(v) -> str:
+    """블록 — 상승 · 하락 앱 도형색, 0 은 보합 회색."""
+    if v is None or abs(v) < 1e-9:
+        return APP["flat"]
+    return APP["up-fill"] if v > 0 else APP["down-fill"]
+
+
+class _WeekCanvas:
+    """800×400 좌표(위 → 아래) 위에 그린다 — 그림은 그 2배(1600×800). 글자는 800 기준 px(34px 하한은 시험이 잰다)."""
+
+    def __init__(self, plt):
+        w, h = WIDE["dims"]
+        self.fig = plt.figure(figsize=(w * WIDE["scale"] / WIDE["dpi"], h * WIDE["scale"] / WIDE["dpi"]), dpi=WIDE["dpi"])
+        self.fig.patch.set_facecolor(APP["card"])
+        ax = self.fig.add_axes([0, 0, 1, 1])
+        ax.set_xlim(0, w)
+        ax.set_ylim(h, 0)
+        ax.set_xticks([])                              # 눈금 글자 없음(축을 꺼도 눈금 글자는 남아 겹침 검사에 잡힌다)
+        ax.set_yticks([])
+        ax.set_axis_off()
+        self.ax, self.w, self.h = ax, w, h
+        self.font = pret_font()
+        self.r = self.fig.canvas.get_renderer()
+
+    def _kw(self, weight: str) -> dict:
+        if self.font:
+            return {"fontfamily": self.font, "fontweight": weight}
+        return {"fontweight": "bold" if weight == "bold" else "normal"}   # Noto 정적 글꼴은 Regular · Bold 둘뿐
+
+    def text(self, x, y, s, px, color, weight="normal", ha="left", va="top", z=9):
+        return self.ax.text(x, y, s, fontsize=_wpt(px), color=color, ha=ha, va=va, zorder=z, **self._kw(weight))
+
+    def width(self, s, px, weight="normal") -> float:
+        t = self.ax.text(0, 0, s, fontsize=_wpt(px), **self._kw(weight))
+        try:
+            return t.get_window_extent(self.r).width / (self.fig.dpi * self.fig.get_figwidth()) * self.w
+        finally:
+            t.remove()
+
+    def fit(self, s, px, room, weight="bold", floor=None) -> float:
+        floor = WEEK["floor"] if floor is None else floor
+        while px > floor and self.width(s, px, weight) > room:
+            px -= 1
+        return px
+
+    def poly(self, pts, fc, z=2):
+        from matplotlib.patches import Polygon
+        self.ax.add_patch(Polygon(pts, closed=True, fc=fc, lw=0, zorder=z))
+
+    def rect(self, x, y, wd, ht, fc, z=2):
+        from matplotlib.patches import Rectangle
+        self.ax.add_patch(Rectangle((x, y), wd, ht, fc=fc, lw=0, zorder=z))
+
+
+def _week_block(c: _WeekCanvas, x, base, h, colr) -> None:
+    """무광 블록 — 면 셋(앞 · 윗면 밝게 · 옆면 어둡게)을 명암 세 단으로만. 그러데이션 · 반사광 · 그림자 없음."""
+    W = WEEK
+    wd, dx, dy, h = W["bw"], W["dx"], W["dy"], max(h, 3)
+    c.poly([(x, base - h), (x + dx, base - h - dy), (x + wd + dx, base - h - dy), (x + wd, base - h)], _mix(colr, "#FFFFFF", 0.38), 3)
+    c.poly([(x + wd, base - h), (x + wd + dx, base - h - dy), (x + wd + dx, base - dy), (x + wd, base)], _mix(colr, "#000000", 0.16), 3)
+    c.rect(x, base - h, wd, h, colr, 3)
+
+
+def _week_slab(c: _WeekCanvas, base) -> None:
+    W = WEEK
+    x, wd, dx, dy, th = W["bx"], W["pitch"] * 4 + W["bw"], W["dx"], W["dy"], W["slab_th"]
+    c.poly([(x - 8, base), (x - 8 + dx, base - dy), (x + wd + dx + 8, base - dy), (x + wd + 8, base)], SLAB[0], 2)
+    c.rect(x - 8, base, wd + 16, th, SLAB[1], 2)
+    c.poly([(x + wd + 8, base), (x + wd + dx + 8, base - dy), (x + wd + dx + 8, base - dy + th), (x + wd + 8, base + th)], SLAB[2], 2)
+
+
+def _draw_week(c: _WeekCanvas, spec: dict) -> None:
+    """spec = {head, tails:[…], rows:[{name, big, chg, gray?, days:[{wd, v|None, txt}]×5}]×2, foot:{label, big, chg, subs:[…]}}.
+
+    맨 위 「주간 12/7(월)~12/11(금)」(+ 오른쪽 「미국 4거래일」 — 폭에 맞는 첫 후보, 없으면 뺌) → 두 줄(이름 · 주간 큰 숫자 ·
+    요일 블록 다섯: 높이 = |그날 등락| ÷ 두 줄 가장 큰 움직임, 숫자는 블록 위) → 요일 글자 → 맨 아래 외국인 한 줄."""
+    W = WEEK
+    rows = list(spec.get("rows") or [])[:2]
+    if not rows:
+        raise ValueError("주간 그림에 줄이 없다")
+    x0, right = W["pad_x"], c.w - W["pad_x"]
+    c.text(x0, W["head_top"], spec.get("head", ""), W["head"], APP["ink-1"], "bold")
+    head_w = c.width(spec.get("head", ""), W["head"], "bold")
+    tail = next((t for t in spec.get("tails") or [] if head_w + 24 + c.width(t, W["head"], "medium") <= right - x0), "")
+    if tail:
+        c.text(right, W["head_top"], tail, W["head"], APP["ink-3"], "medium", ha="right")
+    vals = [abs(d["v"]) for r in rows for d in r.get("days") or [] if isinstance(d.get("v"), (int, float))]
+    top = max(vals, default=0) or 1
+    for i, r in enumerate(rows):
+        y0 = W["row_top"] + i * W["row_pitch"]
+        base = y0 + W["base"]
+        c.text(x0, y0 + 6, r["name"], W["name"], APP["ink-2"], "medium")
+        big_px = c.fit(r["big"], W["big"], W["big_w"])
+        c.text(x0, y0 + 50, r["big"], big_px, APP["ink-3"] if r.get("gray") else week_text_color(r.get("chg")), "bold")
+        _week_slab(c, base)
+        for j, d in enumerate((r.get("days") or [])[:5]):
+            x = W["bx"] + j * W["pitch"]
+            mid = x + W["bw"] / 2 + W["dx"] / 2
+            v = d.get("v")
+            if not isinstance(v, (int, float)):           # 휴장 · 값 없음 — 블록 없이 그 자리에 글자
+                c.text(mid, base - 14, d.get("txt") or "—", W["block"], APP["ink-3"], "medium", ha="center", va="bottom")
+                continue
+            h = abs(v) / top * W["max_h"]
+            _week_block(c, x, base, h, week_fill_color(v))
+            c.text(mid, base - h - 14, d["txt"], W["block"], week_text_color(v), "bold", ha="center", va="bottom")
+    days = (rows[0].get("days") or [])[:5]
+    day_y = W["row_top"] + W["row_pitch"] + W["base"] + 14
+    for j, d in enumerate(days):
+        c.text(W["bx"] + j * W["pitch"] + W["bw"] / 2, day_y, d.get("wd", ""), W["day"], APP["ink-3"], "medium", ha="center")
+    foot = spec.get("foot") or {}
+    if foot.get("label"):
+        x = x0
+        parts = [(foot["label"] + " ", APP["ink-2"], "medium"), (foot.get("big") or "", week_text_color(foot.get("chg")), "bold")]
+        used = sum(c.width(t, W["foot"], wt) for t, _c, wt in parts)
+        sub = next((s for s in foot.get("subs") or [] if used + c.width(" · " + s, W["foot"], "medium") <= right - x0), "")
+        if sub:
+            parts.append((" · " + sub, APP["ink-3"], "medium"))
+        for t, col, wt in parts:
+            if t:
+                c.text(x, W["foot_top"], t, W["foot"], col, wt)
+                x += c.width(t, W["foot"], wt)
+
+
+def weekly_fig(spec: dict):
+    """주간 그림 figure(시험이 글자 상자를 재려고 쓴다 — 닫는 것은 부른 쪽)."""
+    c = _WeekCanvas(_plt())
+    try:
+        _draw_week(c, spec)
+    except BaseException:
+        dc._STATE["plt"].close(c.fig)
+        raise
+    return c.fig
+
+
+def weekly_card_png(spec: dict) -> bytes:
+    """주간 브리핑 그림 1600×800 PNG(카톡 dims = WIDE["dims"] — 일간 넓은 그림과 같은 2:1)."""
+    fig = weekly_fig(spec)
+    try:
+        buf = io.BytesIO()
+        fig.savefig(buf, format="png", facecolor=APP["card"])
+        return buf.getvalue()
+    finally:
+        dc._STATE["plt"].close(fig)
