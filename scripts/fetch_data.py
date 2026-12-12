@@ -202,6 +202,38 @@ def _prev_spot(prev, group, name):
     return out
 
 
+KRX_SPOTS = (("GoldKRW", "Gold(KRW/g)"), ("OilKR", "휘발유(원/L)"))
+
+
+def _carry_krx_spots(com, prev):
+    """KRX 금 · 휘발유 중 이번 런에 못 받은 칸을 직전 값(stale)으로 잇는다 — 4일 상한, 해외 원자재와 같은 규칙.
+
+    종전엔 KRX 시간 초과 한 번에 키째 사라져 화면 칸 · 지표 레지스트리에서 금 KRX 가 빠졌고, 그 자료를 읽는
+    시험이 떨어졌다(2026-12-12 09:08 뒤 data-dbg.krx.co.kr ReadTimeout 연속, 4런).
+    """
+    kept = []
+    for name, label in KRX_SPOTS:
+        if name in com:
+            continue
+        fb = _prev_spot(prev, "commodities", name)
+        if fb:
+            com[name] = fb
+            kept.append(name)
+        log(f"[KRX] {label}: 수집 실패 — " + ("직전 값 stale 보존" if fb else "직전 값도 없음, 생략"))
+    return kept
+
+
+def _commodities_source(com):
+    """원자재 출처 라벨 = 이번 런에 실제로 값을 채운 경로. 직전 값으로 이은 KRX 칸은 KRX 수집이라 적지 않는다
+    (지수 라벨의 「직전 값(수집 실패)」와 같은 규칙)."""
+    krx = [com[k] for k, _ in KRX_SPOTS if isinstance(com.get(k), dict)]
+    if any(not v.get("stale") for v in krx):
+        return "KRX OpenAPI (한국 금·석유) + yfinance (국제·농산물·비철금속)"
+    if krx:
+        return "KRX 직전 값(한국 금·석유, 수집 실패) + yfinance (국제·농산물·비철금속)"
+    return "yfinance"
+
+
 # 로그 레다크션 대상 시크릿 — ECOS 처럼 키가 URL '경로'에 들어가는 API 는 예외 메시지
 # (requests 가 URL 전체를 포함)로 키 원문이 공개 Actions 로그에 유출될 수 있다.
 # GitHub 의 Secrets 자동 마스킹에만 의존하지 않고 출력 직전에 직접 치환한다.
@@ -8138,6 +8170,7 @@ def build_data():
                 "price": oil["price"], "change": oil["change"], "as_of": oil.get("as_of")
             }
             log(f"[KRX] 휘발유(원/L): {oil['price']} ({oil['change']:+.2f}%)")
+        _carry_krx_spots(data["commodities"], prev)
 
     intl_com = {
         "Gold":      "GC=F",
@@ -8174,10 +8207,7 @@ def build_data():
                 data["commodities"][name] = fb
                 log(f"[yf] {name}: 수집 실패 — 직전 값 stale 보존")
 
-    data["sources"]["commodities"] = (
-        "KRX OpenAPI (한국 금·석유) + yfinance (국제·농산물·비철금속)"
-        if ("GoldKRW" in data["commodities"] or "OilKR" in data["commodities"]) else "yfinance"
-    )
+    data["sources"]["commodities"] = _commodities_source(data["commodities"])
 
     # ── FRED 경제 지표 (미국) ─────────────────────────────────
     if FRED_API_KEY:

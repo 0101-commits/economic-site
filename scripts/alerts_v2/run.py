@@ -311,6 +311,22 @@ def _pipeline_b(ctx, new_rows, ledger, dry_run: bool, mode: str = "") -> dict | 
 BRIEF_SENT_MARKER = ".brief_sent_marker"            # briefing.yml 의 중복 발송 방지 캐시가 이 파일을 저장한다
 
 
+def brief_done(slot: str, res: dict, settings: dict | None) -> bool:
+    """중복 발송 방지 마커를 쓸 만큼 나갔나(W1, 2026-12-12 주간 기획).
+    폰 알림이 있는 슬롯(아침 · 점심 · 마감)은 폰 알림 또는 카톡 친구 발송이 나가야 성공 — 메모만 나간 건 두 번째 깨움이
+    폰 알림을 다시 시도한다. 폰 알림이 없는 슬롯(주간 · 저녁 · 미국 개장)은 나와의 채팅 메모가 곧 발송이라 메모도 성공이다 —
+    종전엔 이것도 실패로 봐 11/14~12/12 주간 다섯 주 중 네 주가 09:00 · 09:01 두 번 나갔다.
+    마스터가 그 슬롯을 껐고 멤버만 받았으면 그것으로 성공(마스터 실패 + 멤버 성공이면 마커 없음 — 두 번째 깨움이 마스터를
+    다시 시도하고 멤버는 한 번 더 받을 수 있다)."""
+    from alerts_v2 import briefing
+    from alerts_v2.model import BRIEF_PUSH_SLOTS
+    if res.get("push") or res.get("kakao"):
+        return True
+    if res.get("memo") and slot not in BRIEF_PUSH_SLOTS:
+        return True
+    return bool(not briefing.enabled(slot, settings) and res.get("members"))
+
+
 def _brief(slot: str, now, dry_run: bool) -> int:
     """브리핑 한 통 — 추출 없음. ALERTS_V2=1 이고 --dry-run 이 아닐 때만 실제 발송, 아니면 드라이런 출력."""
     import send_kakao_digest as kakao
@@ -341,9 +357,7 @@ def _brief(slot: str, now, dry_run: bool) -> int:
                         uid=owner_uid, members=[(u, (p or {}).get("settings")) for u, p in members])
     if live:
         Ledger.rebuild_latest()
-        # 메모만 나간 건 성공이 아니다 — 두 번째 깨움이 다시 시도. 마스터가 그 슬롯을 껐고 멤버만 받았으면 그것으로 성공
-        # (마스터 실패 + 멤버 성공이면 마커 없음 — 두 번째 깨움이 마스터를 다시 시도하고 멤버는 한 번 더 받을 수 있다)
-        if res["push"] or res["kakao"] or (not briefing.enabled(slot, settings) and res.get("members")):
+        if brief_done(slot, res, settings):
             open(BRIEF_SENT_MARKER, "w").close()
     return 0
 

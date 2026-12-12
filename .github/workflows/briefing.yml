@@ -110,6 +110,45 @@ jobs:
               "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/KR/NotoSansKR-$w.otf"
           done
 
+      # Pretendard(앱 판 3 글꼴) — 주간 그림(cards.weekly_card_png)만 쓴다(일간은 위 Noto, 2026-12-12 주간 기획 판 2).
+      # 정적 OTF 3종을 태그 v1.3.9 에서 받아 sha256 을 맞춰 보고, 셋 다 맞을 때만 캐시에 저장한다(빈 폴더가 영영 캐시되지 않게).
+      # 못 받으면 주간 그림은 Noto 로 그린다(cards.pret_font — 칸 맞춤이 글자 폭을 다시 잰다).
+      - name: Pretendard font (restore)
+        if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
+        id: pretfonts
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/pretfonts
+          key: pretendard-static-v1.3.9
+      - name: Pretendard font (download on cache miss)
+        if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && steps.pretfonts.outputs.cache-hit != 'true'
+        id: pretdl
+        continue-on-error: true
+        run: |
+          mkdir -p ~/pretfonts
+          base="https://raw.githubusercontent.com/orioncactus/pretendard/v1.3.9/packages/pretendard/dist/public/static"
+          ok=0
+          while read -r w sum; do
+            f=~/pretfonts/Pretendard-$w.otf
+            if curl -fsSL --max-time 30 -o "$f" "$base/Pretendard-$w.otf" && echo "$sum  $f" | sha256sum -c --quiet -; then
+              ok=$((ok + 1))
+            else
+              rm -f "$f"
+            fi
+          done <<'SUMS'
+          Regular 3ffbacde6ab8411f1d2db54bb9b1f0b3ee2a738932033722cf0388c06aed1c93
+          Medium d39e50e4bb52b4993b6a4eeb821a171254745bd824446af01e1f616b89fface0
+          Bold 2e91915fab54df71cc9598ebf608b2bdb54c6fe3c066ac61dff0bc44fca71cc7
+          SUMS
+          echo "complete=$([ "$ok" = 3 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Pretendard font (save)
+        if: steps.pretdl.outputs.complete == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/pretfonts
+          key: pretendard-static-v1.3.9
+
       # 🧪 테스트 관문(A1) — kakao-daily · alerts-v2 와 같은 모양 · 같은 통과 마커 캐시.
       - name: Restore test pass marker
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
@@ -123,6 +162,7 @@ jobs:
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && steps.tests-ok.outputs.cache-hit != 'true'
         env:
           KO_FONT_PATH: ~/kofonts
+          PRET_FONT_PATH: ~/pretfonts
         run: |
           pip install pytest PyYAML yfinance
           python -m pytest scripts/tests -q -x -m "not live_data"
@@ -142,6 +182,7 @@ jobs:
         env:
           SLOT: ${{ steps.gate.outputs.slot }}
           KO_FONT_PATH: ~/kofonts
+          PRET_FONT_PATH: ~/pretfonts
           ALERTS_V2: ${{ vars.ALERTS_V2 || '0' }}
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}
           PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}
