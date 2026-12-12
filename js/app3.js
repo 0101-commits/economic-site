@@ -24,7 +24,7 @@ function renderAiBriefing(b) {
                  : (b.source === 'gemini' ? 'Gemini' : b.source === 'openai' ? 'OpenAI' : 'AI');
   // 면책 상시 노출 + 생성일이 오늘(KST)이 아니면 스테일 경고 — 파이프라인이 며칠 멈춰도
   // 이전 날짜 요약이 '오늘의' 제목으로 최신처럼 보이는 문제 방지.
-  const _kstToday = new Date(Date.now() + 9*36e5).toISOString().slice(0,10);
+  const _kstToday = kstToday();
   const _isOld = typeof b.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(b.date) && b.date < _kstToday;
   // 생성 시각까지 표기 — 요약 속 수치는 이 시점의 스냅샷이라 실시간 KPI 와 다를 수 있다.
   // (첫 화면에서 KOSPI 가 요약/칩/티커 세 값으로 다르게 보이던 혼란의 표기 해소 — 감사 A3)
@@ -87,7 +87,7 @@ async function refreshAiBriefing(btn) {
       new Promise(res => setTimeout(res, 10000)),
     ]);
     const lines = composeClientBriefingLines();
-    renderAiBriefing({ date: new Date().toISOString().slice(0, 10), lines, source: 'client-rule' });
+    renderAiBriefing({ date: kstToday(), lines, source: 'client-rule' });
     _refreshFeedback(btn, 'success', '요약 갱신');
   } catch(_) {
     _refreshFeedback(btn, 'error', '갱신 실패');
@@ -543,8 +543,7 @@ var _styState = {
 
 /* ── 날짜 유틸 (KST 기준) ── */
 function _styTodayStr() {
-  try { return new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10); }
-  catch(_) { return new Date().toISOString().slice(0, 10); }
+  return kstToday();
 }
 function _styUid(p) { return (p || 'x') + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 function _styFmtSize(b) {

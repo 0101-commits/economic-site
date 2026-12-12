@@ -10,6 +10,7 @@
 // L3 옛 주소(0101-commits.github.io)로 들어오면 새 주소 안내 띠(지금 화면 그대로) · 390 서랍에 「새 화면」(#34)
 // L4 거시 나라별 차트 — 값이 없는 차트는 빈 축 대신 「자료 없음 — 이유」 한 줄(#35) · 수출 값 레이블은 테마 글자색 · 토큰 크기(#37)
 // L5 거시 「전체 지표」 묶음 — 머리의 「N개국」 = 고유 국기 수, 같은 국기가 두 칸이면 칸마다 지표 이름(#36)
+// L6 한국 아침 08:00(UTC 전날 23:00)에도 「오늘」이 한국 날짜 — 오른쪽 「오늘 일정」 · 입출금 기본 날짜(#39)
 import { chromium } from 'playwright';
 
 const arg = (k, d) => { const hit = process.argv.find(a => a.startsWith(`--${k}=`)); return hit ? hit.slice(k.length + 3) : d; };
@@ -256,6 +257,39 @@ if (want('L5')) {
     await ctx.close();
   }
   report('L5', '거시 묶음 나라 수 = 고유 국기 · 겹치는 칸 지표 이름 (#36)', [...new Set(bad)]);
+}
+
+// ── L6 #39 ───────────────────────────────────────────────────────────────
+if (want('L6')) {
+  const bad = [];
+  const KST_AM = '2026-12-12T08:00:00+09:00';        // = 2026-12-11T23:00Z — UTC 로 세면 「오늘」이 12-11
+  const evs = [
+    { name: '시험 일정 어제', iso: '2026-12-11T10:00:00+09:00', date: '2026-12-11', dt: '12/11 10:00', stars: 2 },
+    { name: '시험 일정 오늘', iso: '2026-12-12T22:30:00+09:00', date: '2026-12-12', dt: '12/12 22:30', stars: 2 },
+  ];
+  {
+    const { ctx, page, errs } = await open('p=dashboard', { clock: KST_AM, mutate: d => { d.economicCalendar = { ...(d.economicCalendar || {}), events: evs }; } });
+    const today = await page.evaluate(() => typeof kstToday === 'function' ? kstToday() : '(kstToday 없음)');
+    if (today !== '2026-12-12') bad.push(`kstToday() = ${today}, 한국 날짜 2026-12-12 이어야`);
+    await page.click('#econRail .econ-rail__btn[data-rail="cal"]');
+    await page.waitForTimeout(500);
+    const txt = await page.evaluate(() => (document.getElementById('econRailPanel') || {}).textContent || '');
+    if (!txt.includes('시험 일정 오늘')) bad.push(`오른쪽 「오늘 일정」에 오늘 일정이 없음: ${txt.slice(0, 120)}`);
+    if (txt.includes('시험 일정 어제')) bad.push('오른쪽 「오늘 일정」에 한국 날짜로 어제인 일정이 섞임(UTC 날짜로 셈)');
+    if (errs.length) bad.push(`콘솔 오류 ${errs[0]}`);
+    await ctx.close();
+  }
+  {
+    const { ctx, page, errs } = await open('p=portfolio', { clock: KST_AM });
+    await page.evaluate(() => { try { pfRiskRender(); } catch (_) {} });
+    await page.waitForTimeout(500);
+    const v = await page.evaluate(() => { const e = document.getElementById('pfLedDate'); return e ? e.value : null; });
+    if (v == null) bad.push('입출금 기록 날짜 칸(#pfLedDate)을 못 찾음');
+    else if (v !== '2026-12-12') bad.push(`입출금 기본 날짜 ${v} — 한국 날짜 2026-12-12 이어야`);
+    if (errs.length) bad.push(`portfolio 콘솔 오류 ${errs[0]}`);
+    await ctx.close();
+  }
+  report('L6', '한국 아침에도 「오늘」 = 한국 날짜 (#39)', bad);
 }
 
 await browser.close();

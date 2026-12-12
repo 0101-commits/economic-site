@@ -407,7 +407,7 @@ window.exportAllUserData = async function (encrypt) {
     _collectBackupKeys().forEach(function (k) { data[k] = localStorage.getItem(k); });
     var payload = { schema: 'econ-terminal-backup', version: 1, exportedAt: new Date().toISOString(), origin: location.origin, data: data };
     var fileObj, fname;
-    var stamp = new Date().toISOString().slice(0, 10);
+    var stamp = kstToday();
     if (encrypt) {
       var p1 = prompt('백업 암호를 입력하세요 (복구 시 동일 암호 필요. 분실 시 복구 불가):');
       if (!p1) return;
@@ -659,7 +659,7 @@ function pfExportCsv() {
     return;
   }
   var fx = pfUsdKrw();
-  var today = new Date().toISOString().slice(0, 10);
+  var today = kstToday();
   var groupMap = {};
   (pfState.groups || []).forEach(function(g) { groupMap[g.id] = g.name; });
   var rows = [['종목코드','종목명','시장','유형','통화','평단가','보유수량','현재가','평가금액(원)','매입금액(원)','평가손익(원)','수익률(%)','그룹']];
@@ -1040,7 +1040,7 @@ function pfExportCsv() {
     if (kind === 'cal') {
       var d = econData();
       var ev = (d && d.economicCalendar && d.economicCalendar.events) || [];
-      var today = new Date().toISOString().slice(0, 10);
+      var today = kstToday();
       var next = ev.filter(function (e) { return String(e.iso || e.date || '').slice(0, 10) >= today; })
                    .sort(function (a, b) { return String(a.iso || a.date).localeCompare(String(b.iso || b.date)); })
                    .slice(0, 6);

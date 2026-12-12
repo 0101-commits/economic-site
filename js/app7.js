@@ -258,7 +258,7 @@ function _merKpisHTML(d) {
   var hot = (d.chains || []).filter(function (c) { return c.hotStep; }).sort(function (a, b) { return (b.n || 0) - (a.n || 0); });
   var v3 = hot.length ? _merEsc(hot[0].label) + (hot.length > 1 ? '<small>외 ' + (hot.length - 1) + '</small>' : '') : '없음';
   var c3 = hot.length ? '글 ' + (hot[0].n || 0) + '편 · ' + _merEsc(hot[0].note || '') : '전이 경로 ' + (d.chains || []).length + '개 중 발동 단계 없음';
-  var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  var today = kstToday();
   var ev = (d.events || []).filter(function (e) { return e.date >= today; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
   var evDay = ev.length ? ev.filter(function (e) { return e.date === ev[0].date; }) : [];
   var v4 = ev.length ? '<span class="econ-num">' + _merMD(ev[0].date) + '</span><small>' + evDay.length + '건</small>' : '없음';
@@ -341,7 +341,7 @@ function _merRenderLead(d) {
   if (ch) ch.innerHTML = _merChainHTML(d);
   var folds = document.getElementById('merlensFolds');
   if (folds) {
-    var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    var today = kstToday();
     var counts = {
       monitor: (d.indicators || []).length,
       graph: (d.graph && d.graph.nodes ? d.graph.nodes.length + '노드' : ''),

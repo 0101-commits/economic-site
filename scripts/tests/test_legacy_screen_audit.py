@@ -259,3 +259,42 @@ def test_macro_group_header_uses_unique_count():
     body = _func(_app(1), "buildMacroIndicatorTable")
     assert "${items.length}개국" not in body, "같은 나라 두 지표를 2개국으로 센다"
     assert "_macroGroupMeta(items)" in body and "_macroCellName(r)" in body
+
+
+# ── #39 「오늘」은 한국 날짜 — toISOString() 은 UTC 라 한국 00~09시엔 어제가 된다 ──────────
+_UTC_TODAY = re.compile(r"new Date\(\)\.toISOString\(\)\.(?:slice|substring)\(0,\s*10\)")
+_KST_INLINE = re.compile(r"new Date\(Date\.now\(\)\s*\+\s*(?:9\s*\*\s*36|8\s*\*\s*86400)[^)]*\)\.toISOString\(\)\.slice\(0,\s*10\)")
+
+
+def test_kst_today_is_korean_calendar_day_whatever_the_device_zone():
+    code = r"""
+const vm = require('vm');
+const out = {};
+for (const [tz, now] of [['UTC', '2026-12-11T23:30:00Z'], ['America/New_York', '2026-12-11T23:30:00Z'], ['Asia/Seoul', '2026-12-12T14:59:00Z'], ['UTC', '2026-12-12T15:00:00Z']]) {
+  const fixed = Date.parse(now);
+  const D = class extends Date { constructor(...a) { a.length ? super(...a) : super(fixed); } static now() { return fixed; } };
+  const ctx = { Date: D };
+  vm.createContext(ctx);
+  vm.runInContext(process.env.SRC, ctx);
+  out[tz + ' ' + now] = [vm.runInContext('kstToday()', ctx), vm.runInContext('kstToday(8)', ctx), vm.runInContext('kstToday(-1)', ctx)];
+}
+process.stdout.write(JSON.stringify(out));
+"""
+    got = _node(code, env={"SRC": _func(_app(1), "kstToday")})
+    assert got["UTC 2026-12-11T23:30:00Z"] == ["2026-12-12", "2026-12-20", "2026-12-11"], got   # 한국 08:30
+    assert got["America/New_York 2026-12-11T23:30:00Z"][0] == "2026-12-12", got
+    assert got["Asia/Seoul 2026-12-12T14:59:00Z"][0] == "2026-12-12", got                    # 한국 23:59
+    assert got["UTC 2026-12-12T15:00:00Z"][0] == "2026-12-13", got                          # 한국 자정
+
+
+def test_no_utc_date_used_as_today_in_legacy_screen():
+    bad = []
+    for n in range(1, 8):
+        src = _app(n)
+        body = _func(src, "kstToday") if n == 1 else ""
+        for i, line in enumerate(src.splitlines(), 1):
+            if "utc-ok" in line or (body and line.strip() and line in body):
+                continue
+            if _UTC_TODAY.search(line) or _KST_INLINE.search(line):
+                bad.append(f"app{n}.js:{i}: {line.strip()[:110]}")
+    assert not bad, "「오늘」을 kstToday() 로:\n" + "\n".join(bad)

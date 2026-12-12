@@ -27,6 +27,12 @@ function fmtChg(v, unit) {
   if (v == null || isNaN(+v)) return '<span>—</span>';
   return `<span class="${+v >= 0 ? 'up-txt' : 'down-txt'}">${fmtChgText(v, unit)}</span>`;
 }
+// 오늘 = 한국 날짜 'YYYY-MM-DD'(offsetDays 만큼 뒤). 장 · 일정 · 기록 키가 전부 한국 날짜다.
+// new Date().toISOString() 은 UTC 라 한국 00~09시엔 어제가 되어 — 오른쪽 일정 · 내 자산 브리핑 일정 · 하루 평가 기록 키 ·
+// 입출금 기본 날짜 · AI 요약 날짜 · 등락 상위 as_of 가 아홉 시간 동안 하루 밀렸다(2026-12 검수 #39). 기기 시간대와 무관하다.
+function kstToday(offsetDays) {
+  return new Date(Date.now() + 9 * 3600e3 + (offsetDays || 0) * 86400e3).toISOString().slice(0, 10);
+}
 // 등락을 모르는 값은 방향이 없다 — 수집이 실패해 직전 값을 되살린 시세(change:null · stale, fetch_data._prev_spot)가
 // 그 경우다. `null >= 0` 은 true 라 그대로 두면 상승색으로 칠해졌고 글자 「null」이 티커 · 원자재 화면에 찍혔다(2026-12 검수).
 // 방향(true 상승 · false 하락 · null 모름)은 econUpOf, 색 클래스는 econDirCls 한 곳에서 정한다.
@@ -7460,7 +7466,7 @@ function getHistoricalSeries(category, name) {
     const last = series[series.length - 1];
     if(isFinite(spot) && spot > 0 && last) {
       // KST 기준 오늘 (data.json 날짜가 KST 이므로 UTC off-by-one 방지)
-      const today = new Date(Date.now() + 9*3600000).toISOString().slice(0,10);
+      const today = kstToday();
       if(last.x === today) {
         last.y = spot;                                    // 오늘 점이 있으면 값 갱신
       } else if(last.x < today) {
@@ -9302,7 +9308,7 @@ function exportNotesJsonFile() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = '분석노트_백업_' + new Date().toISOString().slice(0,10) + '.json';
+  a.download = '분석노트_백업_' + kstToday() + '.json';
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -10597,7 +10603,7 @@ async function fetchNaverStockMoversClient(market='KOSPI', direction='up') {
     if(!data) continue;
     const stocks = data.stocks || data.result || [];
     if(!Array.isArray(stocks) || !stocks.length) continue;
-    const today = new Date().toISOString().slice(0,10);
+    const today = kstToday();
     // 필드명 폴백 — 서버측 fetch_naver_api_movers 와 동일하게 다양한 키 시도
     // (Naver API 응답 스키마 변경/엔드포인트별 차이에 견디도록)
     const parsed = stocks.slice(0,10).map(s=>({
@@ -10624,7 +10630,7 @@ async function fetchNaverETFMoversClient() {
   // Naver ETF 시세 — 전통 API(etfItemList.nhn)가 가장 안정적이라 1순위. 단, 이 .nhn 응답은
   // EUC-KR 인코딩이라 반드시 _fetchEucKrJson 로 받아야 한글 종목명이 안 깨진다(기존 �� 버그 원인).
   // 모바일 API(etf/domestic, domesticEtfList)는 UTF-8 JSON 이라 _fetchViaProxies 로 폴백한다.
-  const today = new Date().toISOString().slice(0,10);
+  const today = kstToday();
   const mapRow = (s)=>{
     const name = (s.itemname || s.stockName || s.name || s.itemName || '').trim();
     const code = (s.itemcode || s.itemCode || s.code || '').trim();
@@ -10694,7 +10700,7 @@ async function fetchNaverInvestorTradingClient(lookbackDays=400) {
   const agg = {};                 // 'YYYY-MM-DD' → {foreign, inst, retail}
   const marketsOk = [];
   const PAGES = 10;               // 10p × 10행 = 최근 100영업일
-  const bizdate = new Date(Date.now() + 9*3600*1000).toISOString().slice(0,10).replace(/-/g,'');
+  const bizdate = kstToday().replace(/-/g,'');
   // 한 페이지 HTML → [{dstr,f,ins,ret}] (표/컬럼 헤더 키워드 매핑; 구조 불일치 시 null)
   const parsePage = (html) => {
     let doc;
@@ -10836,7 +10842,7 @@ async function fetchNaverStockMoversHtmlClient(market='KOSPI', direction='up') {
     catch(_) { html = new TextDecoder('utf-8').decode(new Uint8Array(buf)); }
   } catch(_) { return null; }
   if(!html) return null;
-  const today = new Date().toISOString().slice(0,10);
+  const today = kstToday();
   const items = [];
   // <a href="/item/main.naver?code=NNNNNN" ... class="tltle">종목명</a> … </tr>
   const rowRe = /<a\s+href="\/item\/main\.naver\?code=(\d+)"[^>]*class="tltle"[^>]*>([^<]+)<\/a>([\s\S]*?)<\/tr>/g;
@@ -11679,8 +11685,8 @@ async function fetchSentimentClient() {
             out.vkospi = {
               value: +val.toFixed(2),
               change: +chg.toFixed(2),
-              as_of: new Date().toISOString().slice(0,10),
-              history: { [new Date().toISOString().slice(0,10)]: +val.toFixed(2) },
+              as_of: kstToday(),
+              history: { [kstToday()]: +val.toFixed(2) },
               source: 'investing.com KOSPI Volatility',
               symbol: 'KSVKOSPI',
             };
@@ -11800,7 +11806,7 @@ async function fetchSentimentClient() {
         value: val,
         prev,
         rating: fg.rating,                    // 'extreme fear' / 'fear' / 'neutral' / 'greed' / 'extreme greed'
-        as_of: new Date().toISOString().slice(0,10),
+        as_of: new Date().toISOString().slice(0,10),   // utc-ok: 미국 지수(CNN) — 한국 아침에도 UTC 날짜가 미국 장 날짜에 가깝다
         history,
         source: 'CNN Fear & Greed Index',
       };
@@ -12896,7 +12902,7 @@ function applyRealData(d) {
       if(Array.isArray(rateHistoryData[cc])) rateHistoryData[cc][rateHistoryData[cc].length - 1] = cur;
     });
     // 다음 회의일은 정의부 상수라 지나면 거짓이 된다 — 지난 날짜는 비운다.
-    const _todayDot = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '.');
+    const _todayDot = kstToday().replace(/-/g, '.');
     currentRates.forEach(r => { if(r.next && r.next !== '—' && r.next < _todayDot) r.next = '—'; });
     if(Array.isArray(rateHistoryData.labels) && rateHistoryData.labels.length) rateHistoryData.labels[rateHistoryData.labels.length - 1] = '현재';
     // rateHistoryData 의 us 마지막 값도 갱신 (대시보드/페이지 일관성)
@@ -13555,7 +13561,7 @@ function _dhStale(p) {
    '09/24 업데이트' 아래 09-23 값이 오늘 것처럼 보였다). */
 function _sessionBasisHtml() {
   const cal = window._mktCal;
-  const todayK = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const todayK = kstToday();
   const closed = !!(cal && cal.today && cal.today.date === todayK && cal.today.open === false);
   const sess = closed ? ((cal.previousBusinessDay || {}).date || window._kospiLast) : window._kospiLast;
   if (!sess) return '';
@@ -14824,7 +14830,7 @@ async function exportSelectedToExcel() {
   ws['!cols'] = headers.map((h,i) => ({wch: i === 0 ? 20 : i < 4 ? 12 : 40}));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '분석노트');
-  XLSX.writeFile(wb, '분석노트_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  XLSX.writeFile(wb, '분석노트_'+kstToday()+'.xlsx');
 }
 
 // ============================
@@ -15571,7 +15577,7 @@ async function _merDoDownload(posts, tag, btns){
   const blob = new Blob([JSON.stringify(out,null,2)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `merblog_${tag}_${(_merLastQuery||'search').replace(/[^\w가-힣]+/g,'_')}_${new Date().toISOString().slice(0,10)}.json`;
+  a.download = `merblog_${tag}_${(_merLastQuery||'search').replace(/[^\w가-힣]+/g,'_')}_${kstToday()}.json`;
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(a.href);
   status.textContent = `다운로드 완료: ${posts.length}건(원문 ${withFull}건 포함).`;

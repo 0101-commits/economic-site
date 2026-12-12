@@ -636,7 +636,7 @@ function pfRecordSnapshot() {
     ct += it.avg * it.qty * (q.ccy === 'USD' ? (it.fxBuy || fx) : 1);
   });
   if(!(ev > 0) || !(ct > 0)) return;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = kstToday();
   const snaps = _pfLoadSnaps().filter(s => s && s.d && s.d !== today);
   snaps.push({ d: today, ev: Math.round(ev), ct: Math.round(ct) });
   snaps.sort((a, b) => a.d < b.d ? -1 : 1);
@@ -674,7 +674,7 @@ function pfRenderBench() {
   if(note) note.style.display = 'block';
   // 일별 축: 첫 스냅샷일 ~ 오늘(또는 마지막 스냅샷일).
   const startDate = snaps[0].d;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = kstToday();
   const lastSnap = snaps[snaps.length - 1].d;
   const endDate = today > lastSnap ? today : lastSnap;
   const axis = [];
