@@ -202,7 +202,7 @@ def corrections(ctx, rows: list[dict]) -> list[dict]:
         seen.add((day, name))
         fore = _val(e.get("fore"))
         verdict = "" if fore is None else "예상 웃돎" if new > fore + 1e-9 else "예상 밑돎" if new < fore - 1e-9 else "예상대로"
-        out.append({"key": (day, name), "at": cards._hhmm(r.get("ts")), "name": compose.short_event(name),
+        out.append({"key": (day, name), "at": cards._hhmm(r.get("ts")), "ts": r.get("ts"), "name": compose.short_event(name),
                     "old": compose._tidy(str(r.get("value"))), "new": compose._tidy(str(e.get("act"))), "verdict": verdict})
     return out
 

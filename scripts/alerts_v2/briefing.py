@@ -499,7 +499,7 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
         stories = []
     ai_rows = [r for r in ai_rows if not _corrected(r, fixed)]          # 사전 문장 고르기에서도 뺀다(주간 「알림 N건」은 보낸 수 그대로)
     fix_rows = [("정정", f"{f['name']} {f['new']}" + (f", {f['verdict']}" if f["verdict"] else "")
-                 + f" · {f['at']} 알림 {f['old']}는 틀린 값".replace("  ", " ")) for f in fixes]
+                 + f" · {_fix_when(f, now)} 알림 {f['old']}는 틀린 값".replace("  ", " ")) for f in fixes]
     spec["strip"] = _strip_spec(slot, now, stories)
     spec["next"] = _next_event(slot, ctx)
     spec["info"] = []
@@ -565,6 +565,17 @@ def _board_spec(spec: dict) -> dict:
     if spec.get("next"):
         secs.append({"head": "다음 일정", "rows": [{"name": spec["next"], "big": "", "plain": True}]})
     return {"title": spec.get("title", ""), "meta": "", "sections": secs, "foot": spec.get("foot", "ecom")}
+
+
+def _fix_when(f: dict, now: dt.datetime) -> str:
+    """정정 한 줄의 알림 시각 — 오늘(KST) 알림이면 「04:06」, 지난 날이면 「12/10 04:06」. 주간은 7일치를 다시 실어
+    시각만 적으면 토요일 아침의 「04:06 알림」이 오늘 것처럼 읽힌다."""
+    kst = lambda x: (x.astimezone(KST) if x.tzinfo else x).date()      # noqa: E731
+    try:
+        d = kst(dt.datetime.fromisoformat(str(f.get("ts") or "")))
+    except ValueError:
+        return f.get("at") or ""
+    return f"{_md(d)} {f.get('at') or ''}".strip() if d != kst(now) else (f.get("at") or "")
 
 
 def _corrected(r: dict, fixed: set) -> bool:
