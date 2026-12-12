@@ -1962,14 +1962,11 @@ def fetch_krx_etf_movers(top_n=10):
 
 
 def fetch_naver_etf_movers(top_n=10):
-    """Naver Finance ETF 페이지에서 등락 상위 조회.
+    """Naver Finance ETF 목록(finance.naver.com/api/sise/etfItemList.nhn)에서 등락 상위 조회.
 
-    여러 엔드포인트를 시도하여 등락률을 안정적으로 수집:
-    1) finance.naver.com/api/sise/etfItemList.nhn (전통 API)
-    2) m.stock.naver.com/api/stocks/etf/domesticEtfList (모바일 신 API)
-    3) finance.naver.com/sise/etf.naver HTML 스크래핑
-
-    GHA IP 차단 회피 — 모든 엔드포인트를 CORS 프록시로도 시도.
+    GHA IP 차단 회피 — 일일 런은 중계 프록시로도 시도(_get_via_proxies).
+    m.stock.naver.com 모바일 ETF JSON 두 곳(domesticEtfList · domestic)은 HTTP 400 만 받아(2026-12 확인) 지웠다 —
+    남겨 두면 일일 런마다 중계 Worker 가 400 으로 실패 원천에 찍혔다(종목 등락 쪽은 2026-12-03 에 먼저 지움).
     """
     today = datetime.now(KST).strftime("%Y-%m-%d")
     desktop_headers = {
@@ -1979,14 +1976,8 @@ def fetch_naver_etf_movers(top_n=10):
         "Accept-Language": "ko-KR,ko;q=0.9",
         "Referer": "https://finance.naver.com/",
     }
-    mobile_headers = {
-        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 "
-                      "(KHTML, like Gecko) Mobile/15E148 Safari/604.1",
-        "Accept": "application/json,text/plain,*/*",
-        "Referer": "https://m.stock.naver.com/",
-    }
 
-    # 시도 1: 전통 API (직접 + 프록시)
+    # 전통 API (직접 + 프록시)
     data = _get_via_proxies(
         "https://finance.naver.com/api/sise/etfItemList.nhn?etfType=0",
         headers=desktop_headers, timeout=15, expect_json=True,
@@ -2010,57 +2001,11 @@ def fetch_naver_etf_movers(top_n=10):
             if len(non_zero) >= 3:
                 gainers = sorted(parsed, key=lambda x: x["chg"], reverse=True)[:top_n]
                 losers  = sorted(parsed, key=lambda x: x["chg"])[:top_n]
-                log(f"[NaverETF] 1차(전통 API) 성공: {len(parsed)}건 (non-zero {len(non_zero)})")
+                log(f"[NaverETF] 성공: {len(parsed)}건 (non-zero {len(non_zero)})")
                 return gainers, losers
-            log(f"[NaverETF] 1차 등락률 모두 0 — 다음 endpoint 시도")
+            log(f"[NaverETF] 등락률 모두 0")
 
-    # 시도 2: 모바일 신 API (직접 + 프록시)
-    data = _get_via_proxies(
-        "https://m.stock.naver.com/api/stocks/etf/domesticEtfList?category=domestic&page=1&pageSize=200",
-        headers=mobile_headers, timeout=15, expect_json=True,
-    )
-    if data:
-        rows = data.get("stocks") or data.get("result", {}).get("stocks") or []
-        parsed = []
-        for row in rows:
-            name = row.get("stockName") or row.get("itemName") or ""
-            code = (row.get("itemCode") or "").strip()
-            price = _parse_num(row.get("closePrice") or row.get("nowVal"))
-            chg = _parse_num(row.get("fluctuationsRatio") or row.get("changeRate"))
-            if name and price and chg is not None:
-                parsed.append({"name": name.strip(), "code": code, "price": price, "chg": chg, "as_of": today})
-        if parsed:
-            non_zero = [p for p in parsed if p["chg"] != 0]
-            if len(non_zero) >= 3:
-                gainers = sorted(parsed, key=lambda x: x["chg"], reverse=True)[:top_n]
-                losers  = sorted(parsed, key=lambda x: x["chg"])[:top_n]
-                log(f"[NaverETF] 2차(모바일) 성공: {len(parsed)}건")
-                return gainers, losers
-
-    # 시도 3: 다른 모바일 엔드포인트 (구조 변경 대비)
-    data = _get_via_proxies(
-        "https://m.stock.naver.com/api/stocks/etf/domestic?category=domestic&page=1&pageSize=200",
-        headers=mobile_headers, timeout=15, expect_json=True,
-    )
-    if data:
-        rows = data.get("stocks") or data.get("result", {}).get("stocks") or []
-        parsed = []
-        for row in rows:
-            name = row.get("stockName") or row.get("itemName") or ""
-            code = (row.get("itemCode") or "").strip()
-            price = _parse_num(row.get("closePrice") or row.get("nowVal"))
-            chg = _parse_num(row.get("fluctuationsRatio") or row.get("changeRate"))
-            if name and price and chg is not None:
-                parsed.append({"name": name.strip(), "code": code, "price": price, "chg": chg, "as_of": today})
-        if parsed:
-            non_zero = [p for p in parsed if p["chg"] != 0]
-            if len(non_zero) >= 3:
-                gainers = sorted(parsed, key=lambda x: x["chg"], reverse=True)[:top_n]
-                losers  = sorted(parsed, key=lambda x: x["chg"])[:top_n]
-                log(f"[NaverETF] 3차(대체 모바일) 성공: {len(parsed)}건")
-                return gainers, losers
-
-    log(f"[NaverETF] 모든 endpoint 실패 또는 등락률 0")
+    log(f"[NaverETF] 실패 또는 등락률 0")
     return None, None
 
 

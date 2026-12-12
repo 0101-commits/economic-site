@@ -195,3 +195,21 @@ def test_early_alert_skips_relay_hosts(monkeypatch):
     ss = {"api.allorigins.win": {"consecutiveFailRuns": 20, "lastError": "x"}}
     fd._alert_dead_sources(ss, preserved_n=4)
     assert sent == [] and "earlyAlertedAt" not in ss["api.allorigins.win"]   # 예비 중계는 잎을 낡게 하지 않는다
+
+
+def test_etf_fallback_never_calls_dead_mobile_paths(monkeypatch):
+    """m.stock.naver.com 모바일 ETF JSON 은 2026-11 부터 HTTP 400 만 준다 — 부르면 중계 Worker 가 실패 원천으로 찍힌다."""
+    asked = []
+
+    def fake(url, **kw):
+        asked.append(url)
+        return None                       # 1차도 실패한 날 = 예비 주소까지 다 도는 길
+
+    monkeypatch.setattr(fd, "_get_via_proxies", fake)
+    assert fd.fetch_naver_etf_movers(10) == (None, None)
+    assert asked and all("m.stock.naver.com" not in u for u in asked), asked
+    here = os.path.join(os.path.dirname(__file__), "..")
+    for name in os.listdir(here):
+        if name.endswith(".py"):
+            with open(os.path.join(here, name), encoding="utf-8") as f:
+                assert "m.stock.naver.com/api/stocks/etf" not in f.read(), name
