@@ -25,7 +25,7 @@ const KS = { code: 'KS', zoneId: 'Asia/Seoul', delayTime: 0, startTime: '0900', 
 const NAVER_KR_CLOSED = { pollingInterval: 70000, datas: [
   { itemCode: 'KOSPI', stockExchangeType: KS, closePriceRaw: '5518.27', compareToPreviousClosePriceRaw: '169.41', fluctuationsRatioRaw: '3.17', marketStatus: 'CLOSE', localTradedAt: '2026-12-03T20:15:00+09:00' },
   { itemCode: 'KOSDAQ', stockExchangeType: { ...KS, code: 'KQ' }, closePriceRaw: '756.13', compareToPreviousClosePriceRaw: '23.93', fluctuationsRatioRaw: '3.27', marketStatus: 'CLOSE', localTradedAt: '2026-12-03T20:15:00+09:00' },
-  { itemCode: 'FUT', stockExchangeType: { ...KS, endTime: '1545' }, closePriceRaw: '859.00', compareToPreviousClosePriceRaw: '28.20', fluctuationsRatioRaw: '3.39', marketStatus: 'CLOSE', localTradedAt: '2026-12-03T15:34:59+09:00' },
+  { itemCode: 'FUT', stockExchangeType: KS, closePriceRaw: '859.00', compareToPreviousClosePriceRaw: '28.20', fluctuationsRatioRaw: '3.39', marketStatus: 'CLOSE', localTradedAt: '2026-12-03T15:34:59+09:00' },   // 선물도 끝 1530(12-11 실측)
 ] };
 const NAVER_KR_OPEN = { datas: [
   { itemCode: 'KOSPI', stockExchangeType: KS, closePriceRaw: '5501.10', compareToPreviousClosePriceRaw: '-17.17', fluctuationsRatioRaw: '-0.31', marketStatus: 'OPEN', localTradedAt: '2026-12-04T11:00:07+09:00' },
@@ -51,7 +51,8 @@ const Y_TNX = yahoo({ regularMarketPrice: 5.076, chartPreviousClose: 5.054, regu
 
 console.log('네이버 시각 — 장이 닫히면 정규장 끝으로 내린다');
 check('코스피 CLOSE 20:15 → 15:30 KST', new Date(naverTime(NAVER_KR_CLOSED.datas[0]).ms).toISOString(), '2026-12-03T06:30:00.000Z');
-check('선물 CLOSE 15:34:59 (끝 15:45 전) → 그대로', new Date(naverTime(NAVER_KR_CLOSED.datas[2]).ms).toISOString(), '2026-12-03T06:34:59.000Z');
+check('선물 CLOSE 15:34:59 (끝 15:30 뒤) → 15:30 KST', new Date(naverTime(NAVER_KR_CLOSED.datas[2]).ms).toISOString(), '2026-12-03T06:30:00.000Z');
+check('CLOSE 인데 끝 전 시각이면 그대로', new Date(naverTime({ ...NAVER_KR_CLOSED.datas[2], localTradedAt: '2026-12-03T15:20:00+09:00' }).ms).toISOString(), '2026-12-03T06:20:00.000Z');
 check('나스닥 CLOSE 17:15:59-05:00 → 16:00-05:00', new Date(naverTime(NAVER_US_CLOSED.datas[1]).ms).toISOString(), '2026-12-02T21:00:00.000Z');
 check('OPEN 은 그대로 + open', naverTime(NAVER_KR_OPEN.datas[0]), { ms: Date.parse('2026-12-04T11:00:07+09:00'), open: true });
 check('시각 못 읽음 → null', naverTime({ localTradedAt: 'x' }), null);
@@ -92,6 +93,22 @@ check('장 창(worker.js): 목 11:00 KST = 국내', hub0.windows(new Date('2026-
 check('장 창: 목 23:40 KST = 미국', hub0.windows(new Date('2026-12-03T14:40:00Z')), { kr: false, us: true });
 check('장 창: 12/25 휴장 국내 창 닫힘', hub0.windows(new Date('2026-12-25T02:00:00Z')), { kr: false, us: false });
 check('장 창: 토요일 닫힘', hub0.windows(new Date('2026-12-05T02:00:00Z')), { kr: false, us: false });
+
+console.log('마감 확정 값 합치기 — 같은 날이면 시각이 앞서도 장중 값을 덮는다');
+{
+  const hm = new LiveHub({ storage: {} }, {});
+  const FUT = { itemCode: 'FUT', stockExchangeType: KS, closePriceRaw: '771.80', compareToPreviousClosePriceRaw: '-47.30', fluctuationsRatioRaw: '-5.77' };
+  const open = parseNaverRow({ ...FUT, closePriceRaw: '770.10', fluctuationsRatioRaw: '-5.98', marketStatus: 'OPEN', localTradedAt: '2026-12-11T15:34:30+09:00' });
+  const close = parseNaverRow({ ...FUT, marketStatus: 'CLOSE', localTradedAt: '2026-12-11T15:34:59+09:00' });
+  check('견본: 장중 15:34:30 · 마감 값은 15:30 으로 내림', [open.t, open.closed, close.t, close.closed], ['2026-12-11T06:34:30.000Z', undefined, '2026-12-11T06:30:00.000Z', true]);
+  hm._merge({ kospi200f: open }, Date.parse('2026-12-11T06:34:40Z'));
+  check('OPEN 먼저 → CLOSE: 마감 값이 이긴다', [hm._merge({ kospi200f: close }, Date.parse('2026-12-11T06:35:10Z')), hm.items.kospi200f.p, hm.items.kospi200f.closed], [1, 771.8, true]);
+  check('마감 뒤 늦게 온 장중 값(더 이른 시각)은 덮지 못함', [hm._merge({ kospi200f: parseNaverRow({ ...FUT, closePriceRaw: '769', marketStatus: 'OPEN', localTradedAt: '2026-12-11T15:29:00+09:00' }) }, 0), hm.items.kospi200f.p], [0, 771.8]);
+  const old = parseNaverRow({ ...FUT, closePriceRaw: '819.10', fluctuationsRatioRaw: '1.10', marketStatus: 'CLOSE', localTradedAt: '2026-12-10T15:34:59+09:00' });
+  check('이미 마감 값이 있으면 옛날 마감 값은 덮지 못함', [hm._merge({ kospi200f: old }, 0), hm.items.kospi200f.p], [0, 771.8]);
+  hm._merge({ kospi200f: parseNaverRow({ ...FUT, closePriceRaw: '775', fluctuationsRatioRaw: '0.42', marketStatus: 'OPEN', localTradedAt: '2026-12-14T09:01:00+09:00' }) }, 0);
+  check('다음 날 장중 값을 전날 마감 값이 덮지 못함', [hm._merge({ kospi200f: close }, 0), hm.items.kospi200f.p], [0, 775]);
+}
 
 console.log('코드 거르기');
 check('중복 · 틀린 꼴 빼고 정렬 · 대문자', liveCodes('005930, 000660,005930,abc,12345,0001a0,AAPL'), ['0001A0', '000660', '005930']);
