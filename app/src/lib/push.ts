@@ -103,6 +103,57 @@ export function pushDiagText(d: PushDiag): string {
   ].filter(Boolean).join(' · ')
 }
 
+/**
+ * 이 브라우저에서 폰 알림을 켤 수 없는 이유. null = 켤 수 있다(스위치를 보인다).
+ *   kakao · inapp = 앱 안 브라우저(카카오톡 · 네이버 · 그 밖의 안드로이드 앱 화면) — 알림 등록 · 표시가 없다(2026-12-13 멤버 캡처 ①).
+ *   samsungApp = 삼성 인터넷으로 「홈 화면에 추가」한 앱 — 알림 셋이 다 있다고 나오지만 허락 요청이 끝나지 않아 스위치가 흐린 채 멈추고,
+ *     허락해도 알림이 표시되지 않는다(삼성 쪽 결함: SamsungInternet/support #123, 2026-11-21 댓글 · 삼성 인터넷 31, 같은 사이트를 크롬으로
+ *     설치한 앱 · 삼성 인터넷 일반 창은 된다). 2026-12-13 멤버 캡처 ②가 그대로였다 — 삼성 인터넷 31 · 홈 화면 앱 · ○○○ · 허락 묻기 전.
+ *   unsupported = 셋 중 하나가 없다(아이폰 사파리 창 등).
+ */
+export type PushBlockKind = 'kakao' | 'inapp' | 'samsungApp' | 'unsupported'
+export function pushBlockKind(d: PushDiag): PushBlockKind | null {
+  if (/KAKAOTALK/i.test(d.ua)) return 'kakao'
+  if (/NAVER\(inapp|; wv\)/i.test(d.ua)) return 'inapp'
+  if (d.standalone && /Android/i.test(d.ua) && /SamsungBrowser\//.test(d.ua)) return 'samsungApp'
+  return d.sw && d.pm && d.notif ? null : 'unsupported'
+}
+
+/** 안드로이드에서 지금 주소를 크롬으로 연다(크롬이 없으면 같은 주소를 기본 브라우저로). 주소의 # 뒤(화면 위치)는 그대로 간다. */
+export const chromeIntent = (href: string) =>
+  `intent://${href.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(href)};end`
+
+export type PushBlock = { text: string; open?: { label: string; href: string } }
+const IOS_HOME = '아이폰은 Safari 공유 메뉴의 「홈 화면에 추가」로 연 앱에서만 켤 수 있습니다.'
+const AGAIN = '크롬에서는 앱키로 한 번 더 들어와야 합니다.'
+
+/** 스위치 대신 적을 안내와 옮겨 갈 버튼. null = 켤 수 있다. href = 지금 주소(옮겨 가서도 같은 화면이 열린다). */
+export function pushBlock(d: PushDiag, href: string): PushBlock | null {
+  const kind = pushBlockKind(d)
+  if (!kind) return null
+  const android = /Android/i.test(d.ua), ios = /iPhone|iPad|iPod/i.test(d.ua)
+  const chrome = { label: '크롬으로 열기', href: chromeIntent(href) }
+  if (kind === 'kakao') return {
+    text: ios
+      ? '카카오톡 안 브라우저에서는 폰 알림을 받을 수 없습니다. 아래 버튼으로 Safari에서 연 뒤 공유 메뉴의 「홈 화면에 추가」로 연 앱에서 켜 주세요.'
+      : '카카오톡 안 브라우저에서는 폰 알림을 받을 수 없습니다. 아래 버튼으로 기본 브라우저에서 연 뒤 켜 주세요. 버튼이 안 되면 카카오톡 화면 메뉴(⋮)의 「다른 브라우저로 열기」를 누르세요.',
+    open: { label: '기본 브라우저로 열기', href: 'kakaotalk://web/openExternal?url=' + encodeURIComponent(href) },
+  }
+  if (kind === 'samsungApp') return {
+    text: `삼성 인터넷으로 홈 화면에 추가한 앱에서는 폰 알림이 오지 않습니다(삼성 인터넷 결함 — 허락 창이 뜨지 않음). 아래 버튼으로 크롬에서 연 뒤 크롬 메뉴의 「홈 화면에 추가」로 설치한 앱에서 켜 주세요. ${AGAIN}`,
+    open: chrome,
+  }
+  if (kind === 'inapp') return android
+    ? { text: `앱 안 브라우저에서는 폰 알림을 받을 수 없습니다. 아래 버튼으로 크롬에서 연 뒤 켜 주세요. ${AGAIN}`, open: chrome }
+    : { text: `앱 안 브라우저에서는 폰 알림을 받을 수 없습니다. ${IOS_HOME}` }
+  return android
+    ? { text: `이 브라우저는 폰 알림을 받을 수 없습니다. 아래 버튼으로 크롬에서 연 뒤 켜 주세요. ${AGAIN}`, open: chrome }
+    : { text: `이 브라우저는 폰 알림을 받을 수 없습니다. ${IOS_HOME}` }
+}
+
+/** 이 브라우저에서 폰 알림을 켜도 되는지 — 허락을 묻는 곳(들어오기 · 스위치 · 다시 올리기)은 모두 이것을 먼저 본다. */
+export const pushUsable = () => pushSupported() && !pushBlockKind(readPushDiag())
+
 /** 서비스 워커를 등록한다. 지원하지 않거나 실패하면 null. */
 export async function registerSW(): Promise<ServiceWorkerRegistration | null> {
   if (!pushSupported()) return null
@@ -145,6 +196,9 @@ const sameKey = (a: ArrayBuffer | null | undefined, b: Uint8Array) =>
  */
 export async function subscribePush(getKeyHash: GetKeyHash): Promise<{ endpoint: string; known?: boolean }> {
   if (!pushSupported()) throw new Error('이 브라우저는 폰 알림을 받을 수 없습니다.')
+  // 허락을 묻기 전에 막힌 곳을 가른다 — 삼성 인터넷 홈 화면 앱은 묻는 순간 끝나지 않는다(pushBlockKind).
+  const block = pushBlock(readPushDiag(), typeof location !== 'undefined' ? location.href : '')
+  if (block) throw new Error(block.text)
   const hash = await getKeyHash()
   if (!hash) throw new Error('앱키로 먼저 들어와 주세요.')
   const perm = Notification.permission === 'granted' ? 'granted' : await within(Notification.requestPermission(), WAIT_MS.ask, STEP_MSG.ask)
@@ -181,7 +235,7 @@ export async function subscribePush(getKeyHash: GetKeyHash): Promise<{ endpoint:
  * 허락이 granted 가 아니면 묻지도 올리지도 않는다. 반환 = 서버에 올렸는지. 서버 요청이 실패하면 던진다.
  */
 export async function ensurePush(getKeyHash: GetKeyHash, now = Date.now()): Promise<boolean> {
-  if (!pushSupported() || Notification.permission !== 'granted') return false
+  if (!pushUsable() || Notification.permission !== 'granted') return false
   if (now - triedAt < RETRY_MS || now - Number(ls.get(SYNCED_KEY) || 0) < RESYNC_MS) return false
   const hash = await getKeyHash()
   if (!hash) return false

@@ -2,7 +2,7 @@
 // 설정 · 보유는 앱키로 들어온 기기끼리 저절로 맞춘다(lib/personal/sync.ts — 고를 범위도 맞추는 단추도 없다). 폰 알림은 lib/push.ts. 앱키 칸은 autocomplete="new-password"(B13).
 import { useEffect, useState, type FormEvent } from 'react'
 import { BTN, BTN2, Field, INPUT, Switch } from './bits'
-import { pushCount, pushDiagText, pushSubscribed, pushSupported, readPushDiag, subscribePush, unsubscribePush } from '../../lib/push'
+import { pushBlock, pushCount, pushDiagText, pushSubscribed, pushSupported, readPushDiag, subscribePush, unsubscribePush } from '../../lib/push'
 import { changeKey, getKeyHash, useSyncStatus } from '../../lib/personal/sync'
 
 const PUSH_MAX = 5   // Worker PUSH_MAX 와 같은 값 — 넘으면 가장 먼저 켠 기기가 빠진다
@@ -52,12 +52,15 @@ export function PushScope() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState('')
   const [diag, setDiag] = useState(() => pushDiagText(readPushDiag()))
+  // 켤 수 없는 브라우저(카카오톡 · 앱 안 브라우저 · 삼성 인터넷 홈 화면 앱 …)면 스위치 대신 안내와 옮겨 갈 버튼
+  const block = pushBlock(readPushDiag(), typeof location !== 'undefined' ? location.href : '')
+  const blocked = block !== null
   useEffect(() => {
     setDiag(pushDiagText(readPushDiag()))
-    if (supported && Notification.permission === 'denied') setMsg('알림이 막혀 있습니다. 브라우저 사이트 설정에서 풀어야 합니다.')
+    if (supported && !blocked && Notification.permission === 'denied') setMsg('알림이 막혀 있습니다. 브라우저 사이트 설정에서 풀어야 합니다.')
     pushSubscribed().then(setOn, () => {})
     pushCount(getKeyHash).then(setN, () => {})
-  }, [pushAt, supported])
+  }, [pushAt, supported, blocked])
   const toggle = async (want: boolean) => {
     setBusy(true); setMsg('')
     try {
@@ -65,13 +68,16 @@ export function PushScope() {
       setOn(want)
       setMsg(want ? '이 기기로 알림을 받습니다.' : '이 기기 알림을 껐습니다.')
       setN(await pushCount(getKeyHash))
-    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)) } finally { setBusy(false) }
+    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)) } finally { setBusy(false); setDiag(pushDiagText(readPushDiag())) }
   }
   return (
     <li className="py-2 border-t border-line">
-      {supported
-        ? <Switch on={on} onChange={v => void toggle(v)} disabled={busy} label="이 기기로 폰 알림 받기" />
-        : <p className="m-0 text-13 text-ink-2">이 브라우저는 폰 알림을 받을 수 없습니다. 아이폰은 Safari 공유 메뉴의 「홈 화면에 추가」로 연 앱에서만 켤 수 있습니다.</p>}
+      {block
+        ? <>
+            <p className="m-0 text-13 text-ink-2">{block.text}</p>
+            {block.open && <a href={block.open.href} className={`${BTN2} mt-2 inline-flex items-center no-underline`}>{block.open.label}</a>}
+          </>
+        : <Switch on={on} onChange={v => void toggle(v)} disabled={busy} label="이 기기로 폰 알림 받기" />}
       <p className={NOTE}>받는 기기 <span className="num">{n ?? '—'}/{PUSH_MAX}</span> · {PUSH_MAX}대를 넘으면 가장 먼저 켠 기기가 빠집니다.</p>
       {msg && <p role="status" className="mt-1 mb-0 text-13 text-ink-2">{msg}</p>}
       <p className={NOTE}>점검 · {diag}</p>

@@ -9,7 +9,7 @@ import { Card } from '../components/ui'
 import { BTN } from '../components/personal/bits'
 import { readMe, signIn } from '../lib/personal/account'
 import { getKeyHash } from '../lib/personal/sync'
-import { pushSupported } from '../lib/push'
+import { pushUsable } from '../lib/push'
 import { STORAGE_NOTE } from '../lib/personal/members'
 import { safeNext, welcomeAway, whyText } from '../lib/welcome'
 
@@ -44,7 +44,7 @@ export default function Welcome() {
     const raw = key
     if (busy || !raw.trim()) return
     // 폰 알림 허락은 누른 그 순간에 묻는다(아이폰 · 사파리는 사용자 동작 안에서만 묻는다). 들어가면 이 기기를 구독한다.
-    const perm = pushSupported() && Notification.permission === 'default' ? Notification.requestPermission().catch(() => 'default') : undefined
+    const perm = pushUsable() && Notification.permission === 'default' ? Notification.requestPermission().catch(() => 'default') : undefined
     setKey('')
     setErr('')
     setBusy(true)
