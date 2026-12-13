@@ -28,7 +28,7 @@
 //   쓰는 곳이 늘어 폴링이 무거워지면 저장 함수마다 알림을 쏘는 방식으로 바꾼다.
 import { useSyncExternalStore } from 'react'
 import { samePin } from '../pin'
-import { dropLocalPush, ensurePush, pushSubscribed, pushSupported, subscribePush, unsubscribePush } from '../push'
+import { dropLocalPush, ensurePush, pushSubscribed, pushUsable, subscribePush, unsubscribePush } from '../push'
 import { clearMe, markPaused } from './account'
 import { applyUpdown, KEYS, quietIfAway, readPrefs, storeKey, writePrefs } from './store'
 import { fromServer, ifMatchOf, keyChangeText, keyHash, portfolioGet, portfolioPost, prefsCall, prefsVersion, sameVersion, snapsGet, snapsPut, syncedOf, syncKeyChange, toServer, type Local, type PrefsDoc, type Reply } from './remote'
@@ -379,7 +379,7 @@ export async function connectSync(key: string, perm?: Promise<unknown>): Promise
 async function autoPush() {
   const p = permAsk
   permAsk = null
-  if (!pushSupported() || ((await p) ?? Notification.permission) !== 'granted') return
+  if (!pushUsable() || ((await p) ?? Notification.permission) !== 'granted') return
   await subscribePush(getKeyHash).catch(() => checkPushSoon(70_000))   // 들어올 때 요청이 몰려 429 면 조금 뒤 다시(조용히 넘기면 스위치만 켜짐)
   set({ pushAt: Date.now() })
 }

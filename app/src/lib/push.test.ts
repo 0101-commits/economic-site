@@ -197,3 +197,14 @@ test('이미 허락된 기기는 허락 창을 다시 띄우지 않는다', asyn
   await subscribePush(hash)
   assert.equal(asked, 0)
 })
+
+test('삼성 인터넷으로 홈 화면에 추가한 앱: 허락을 묻지 않고 바로 크롬 안내로 끝낸다(묻는 순간 끝나지 않는 결함)', async () => {
+  let asked = 0
+  setGlobal('Notification', { permission: 'default', requestPermission: () => { asked++; return new Promise(() => {}) } })
+  const nav = (globalThis as unknown as { navigator: Record<string, unknown> }).navigator
+  setGlobal('navigator', { ...nav, userAgent: 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/31.0 Chrome/136.0.0.0 Mobile Safari/537.36' })
+  setGlobal('window', { PushManager: function PushManager() {}, matchMedia: (q: string) => ({ matches: q.includes('standalone') }), location: { host: 'ecom-terminal.pages.dev' } })
+  await assert.rejects(subscribePush(() => 'h'.repeat(64)), /크롬/)
+  assert.equal(asked, 0)
+  assert.deepEqual(calls, [])
+})
