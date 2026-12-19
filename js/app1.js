@@ -27,6 +27,54 @@ function fmtChg(v, unit) {
   if (v == null || isNaN(+v)) return '<span>—</span>';
   return `<span class="${+v >= 0 ? 'up-txt' : 'down-txt'}">${fmtChgText(v, unit)}</span>`;
 }
+// 오늘 = 한국 날짜 'YYYY-MM-DD'(offsetDays 만큼 뒤). 장 · 일정 · 기록 키가 전부 한국 날짜다.
+// new Date().toISOString() 은 UTC 라 한국 00~09시엔 어제가 되어 — 오른쪽 일정 · 내 자산 브리핑 일정 · 하루 평가 기록 키 ·
+// 입출금 기본 날짜 · AI 요약 날짜 · 등락 상위 as_of 가 아홉 시간 동안 하루 밀렸다(2026-12 검수 #39). 기기 시간대와 무관하다.
+function kstToday(offsetDays) {
+  return new Date(Date.now() + 9 * 3600e3 + (offsetDays || 0) * 86400e3).toISOString().slice(0, 10);
+}
+// 등락을 모르는 값은 방향이 없다 — 수집이 실패해 직전 값을 되살린 시세(change:null · stale, fetch_data._prev_spot)가
+// 그 경우다. `null >= 0` 은 true 라 그대로 두면 상승색으로 칠해졌고 글자 「null」이 티커 · 원자재 화면에 찍혔다(2026-12 검수).
+// 방향(true 상승 · false 하락 · null 모름)은 econUpOf, 색 클래스는 econDirCls 한 곳에서 정한다.
+function econUpOf(v) { return (v == null || v === '' || isNaN(+v)) ? null : +v >= 0; }
+function econDirCls(up) { return up === true ? 'up-txt' : up === false ? 'down-txt' : ''; }
+// 되살린 값의 기준일 꼬리표 「12/11 기준」 — 값이 실제로 잡힌 날(as_of · srcAt), 없으면 처음 못 받은 날(staleSince).
+function econStaleTag(rec) {
+  if (!rec || !rec.stale) return '';
+  const m = String(rec.as_of || rec.srcAt || rec.staleSince || '').match(/^\d{4}-(\d{2})-(\d{2})/);
+  return m ? `${+m[1]}/${+m[2]} 기준` : '';
+}
+// 등락 칸 글자 — 숫자면 ▲/▼, 모르면 「—」(되살린 값이면 「— · 12/11 기준」).
+function econChgCell(rec, key) {
+  const v = rec ? rec[key || 'change'] : null;
+  if (econUpOf(v) != null) return fmtChgText(v);
+  const tag = econStaleTag(rec);
+  return tag ? `— · ${tag}` : '—';
+}
+
+// 옛 주소 안내 — 새 화면 app/src/lib/moved.ts 와 같은 규칙(그 주소일 때만, 지금 화면을 새 주소에서 그대로 연다).
+// 새 주소(Cloudflare Pages)는 원본 경로를 1:1 로 넘겨 주므로 /economic-site 만 떼면 같은 화면이다(legacy.html?p=…).
+var ECON_OLD_HOST = '0101-commits.github.io';
+var ECON_NEW_ORIGIN = 'https://ecom-terminal.pages.dev';
+function econMovedInfo(hostname, pathname, search, hash) {
+  if (hostname !== ECON_OLD_HOST) return { show: false, newUrl: '' };
+  const path = String(pathname || '/').replace(/^\/economic-site(?=\/|$)/, '') || '/';
+  return { show: true, newUrl: ECON_NEW_ORIGIN + path + (search || '') + (hash || '') };
+}
+function econMovedBand() {
+  const band = document.getElementById('econMovedBand');
+  if (!band) return;
+  const m = econMovedInfo(location.hostname, location.pathname, location.search, location.hash);
+  if (!m.show) return;
+  const a = document.getElementById('econMovedLink');
+  if (a) {
+    a.href = m.newUrl;
+    // 화면을 옮기면 주소(?p=…)가 바뀐다 — 누르는 순간의 화면으로 보낸다
+    a.addEventListener('click', () => { a.href = econMovedInfo(location.hostname, location.pathname, location.search, location.hash).newUrl; });
+  }
+  band.hidden = false;
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', econMovedBand); else econMovedBand();
 
 // ============================
 // 시계 업데이트
@@ -474,16 +522,6 @@ async function refreshInvestorTrading(btn) {
   try {
     if(typeof loadRealData==='function') await loadRealData().catch(()=>{});  // 서버 data.json 최신화
     investorRawData = (typeof _getInvestorRawData==='function') ? _getInvestorRawData() : investorRawData;
-    // 서버 data.json 에 투자자 데이터가 없으면(=Actions 의 네이버 IP 차단) 브라우저에서 직접 끌어온다.
-    if((!investorRawData || !investorRawData.length) && window._REALTIME_BOOST && typeof fetchNaverInvestorTradingClient==='function') {
-      try {
-        const inv = await fetchNaverInvestorTradingClient();
-        if(inv && inv.daily && inv.daily.length) {
-          applyRealData({ investorTrading: inv, sources: { investorTrading: inv.source } });
-          investorRawData = _getInvestorRawData();
-        }
-      } catch(_) {}
-    }
     if(typeof buildInvestorChart==='function') buildInvestorChart();
     const ok = investorRawData && investorRawData.length;
     if(btn && typeof _refreshFeedback==='function') _refreshFeedback(btn, ok ? 'success' : 'warn', ok ? `${investorRawData.length}일 갱신` : '응답 없음');
@@ -2083,7 +2121,6 @@ function closeInfoModal() {
     {id:'infoDetailModal',      label:'infoModalTitle'},
     {id:'dataSourceDetailPopup',label:'dsDetailTitle'},
     {id:'pfChartModal',         label:null},
-    {id:'pfAlertModal',         label:'pfAlertModalName'},
   ];
   let active=null, lastFocus=null;
   const EXTRA=[];   // econOverlay.register 로 뒤늦게 붙는 오버레이(드로어 등)
@@ -3660,7 +3697,7 @@ function buildGlobalTable() {
   tb.innerHTML = globalIndices.map((d,i)=>`
     <tr aria-selected="${i===mainSelectedGlobalIdx}" title="${d.name}. 행을 누르면 주요 차트가 바뀝니다">
       <td><button type="button" class="gidx-btn" onclick="selectGlobalIndex(${i},this.closest('tr'))" aria-pressed="${i===mainSelectedGlobalIdx}" aria-label="${d.name}. 주요 차트에 표시">${d.name}</button></td>
-      <td class="econ-table--num" onclick="selectGlobalIndex(${i},this.parentElement)"><span class="econ-numcell"><span class="econ-numcell__val">${fmtVal(d.val)}</span><span class="econ-numcell__chg">${d.chg == null ? skel('44%') : fmtChg(d.chg)}</span></span></td>
+      <td class="econ-table--num" onclick="selectGlobalIndex(${i},this.parentElement)"><span class="econ-numcell"><span class="econ-numcell__val">${fmtVal(d.val)}</span><span class="econ-numcell__chg">${d.chg == null ? (d.val == null ? skel('44%') : '—') : fmtChg(d.chg)}</span></span></td>
       <td class="econ-table--num econ-table--tiny">
         <button onclick="event.stopPropagation(); showGlobalIndexDetail('${d.name}')" class="seed-action-button seed-action-button--variant_ghost seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_iconOnly" aria-label="${d.name} 상세 차트" title="상세 차트"><span class="mat" aria-hidden="true">candlestick_chart</span></button>
       </td>
@@ -3772,7 +3809,13 @@ function selectGlobalIndex(idx, el) {
   const changeEl= document.getElementById('mainChartChangeVal');
   if(nameEl)  nameEl.textContent = d.name + ' 지수';
   if(priceEl && d.val != null) priceEl.textContent = d.val.toLocaleString(undefined, {minimumFractionDigits:2, maximumFractionDigits:2});
-  if(changeEl && d.chg != null){ changeEl.textContent = fmtChgText(d.chg); changeEl.className=d.chg>=0?'up-txt':'down-txt'; changeEl.style.cssText='font-size:var(--font-size-md);margin-left:6px;'; }
+  // 값은 있는데 등락을 모르면(되살린 값) 「— · 기준일」 · 중립색 — 종전엔 이 줄을 건너뛰어 앞서 고른 지수의 등락이 남았다.
+  if(changeEl && (d.chg != null || d.val != null)){
+    const up = econUpOf(d.chg);
+    changeEl.textContent = up != null ? fmtChgText(d.chg) : (d.staleTag ? '— · ' + d.staleTag : '—');
+    changeEl.className = econDirCls(up);
+    changeEl.style.cssText='font-size:var(--font-size-md);margin-left:6px;';
+  }
   // 스크린리더용 차트 설명 동적 갱신
   try {
     const cv = document.getElementById('mainChart');
@@ -4563,12 +4606,14 @@ function initMarketPage() {
   if(marketTab==='commodity') buildCommodityPage();
 }
 // 마켓 탭별 '관련 네이버 금융 시장지표' 링크 (상단 네이버 시장지표 버튼이 탭에 맞춰 이동)
+// 2026-12-12 실측: 옛 finance.naver.com 의 exchangeList · interestDailyQuote 는 410, bondList 는 404 —
+// 네이버가 옛 주소를 넘기는 곳(stock.naver.com/market/…)의 같은 칸으로 바꿨다(검수 #40). 전부 200.
 const NAVER_MARKET_LINKS = {
-  fx:        'https://finance.naver.com/marketindex/exchangeList.naver',
-  rate:      'https://finance.naver.com/marketindex/interestDailyQuote.naver',
-  bond:      'https://finance.naver.com/marketindex/bondList.naver',
-  equity:    'https://finance.naver.com/sise/',
-  commodity: 'https://finance.naver.com/marketindex/',
+  fx:        'https://stock.naver.com/market/marketindex/exchangeRate/exchange',
+  rate:      'https://stock.naver.com/market/marketindex/bondAndInterest/standardInterest',
+  bond:      'https://stock.naver.com/market/marketindex/bondAndInterest/bond/KOR',
+  equity:    'https://stock.naver.com/market/stock/kr',
+  commodity: 'https://stock.naver.com/market/marketindex/energy',
 };
 function setMarketTab(tab, btn) {
   if(tab === 'equity') { showPage('equity', menuItemFor('equity')); return; }   // 별도 페이지로 분리됨
@@ -4616,8 +4661,8 @@ let comData=[
   // 비철금속
   {name:'구리 (Copper)',      price:'$4.65',     chg:'-0.82%', up:false, unit:'$/lb',  cat:'base'},
   {name:'알루미늄',           price:'$2,248',    chg:'+0.21%', up:true,  unit:'$/톤',  cat:'base'},
-  {name:'아연 (Zinc)',        price:'—',         chg:'—',      up:false, unit:'$/톤',  cat:'base'},   // 가격 소스 없음(상수였다)
-  {name:'니켈 (Nickel)',      price:'—',         chg:'—',      up:false, unit:'$/톤',  cat:'base'},
+  {name:'아연 (Zinc)',        price:'—',         chg:'—',      up:null,  unit:'$/톤',  cat:'base'},   // 가격 소스 없음(상수였다)
+  {name:'니켈 (Nickel)',      price:'—',         chg:'—',      up:null,  unit:'$/톤',  cat:'base'},
   // 에너지·농산물
   {name:'천연가스',           price:'$2.18',     chg:'-1.24%', up:false, unit:'$/MMBtu',cat:'energy'},
   {name:'밀 (Wheat)',         price:'$5.84',     chg:'+1.10%', up:true,  unit:'$/bu',  cat:'agri'},
@@ -4815,7 +4860,12 @@ function updateFxHeader() {
       asOfEl.textContent = `기준 시점: ${tsStr} · 출처: ${srcLabel}`;
     }
   }
-  if (chgEl) {
+  if (chgEl && econUpOf(pair.pct) == null) {
+    // 등락을 모르는 값(직전 값을 되살린 시세) — 「▲ 0.00 (0.00%)」 상승색으로 찍히던 자리
+    chgEl.className = '';
+    chgEl.style.fontSize = '14px';
+    chgEl.textContent = pair.staleTag ? '— · ' + pair.staleTag : '—';
+  } else if (chgEl) {
     const up = (pair.pct || 0) >= 0;
     chgEl.className = up ? 'up-txt' : 'down-txt';
     chgEl.style.fontSize = '14px';
@@ -4944,7 +4994,7 @@ function buildFxPage() {
     return `<tr style="border-bottom:1px solid var(--c-border);cursor:pointer;${i===fxCurrentPair?'border-left:2px solid var(--c-accent)':''}" onclick="selectFxPair(${i},this)">
       <td style="padding:8px 0;font-weight:var(--font-weight-medium);"><button type="button" class="btn-plain btn-inline">${r.displayTitle||r.pair}</button></td>
       <td style="text-align:right;padding:8px;">${dispCur}</td>
-      <td style="text-align:right;padding:8px;" class="${r.chg>=0?'up-txt':'down-txt'}">${r.chg>=0?'+':''}${(+r.chg).toFixed(2)}%</td>
+      <td style="text-align:right;padding:8px;" class="${econDirCls(econUpOf(r.chg))}">${econUpOf(r.chg) == null ? '—' : (r.chg>=0?'+':'') + (+r.chg).toFixed(2) + '%'}</td>
       <td style="text-align:right;padding:8px;">${fmtChg(r.pct)}</td>
       <td class="c-opt" style="text-align:right;padding:8px;color:var(--c-txt-dim);">${h52d}</td>
       <td class="c-opt" style="text-align:right;padding:8px;color:var(--c-txt-dim);">${l52d}</td>
@@ -5713,19 +5763,6 @@ function buildEquityPage() {
       }
     } catch(_) {}
   }
-  // 투자자 데이터가 비어있으면(서버 Actions 미수집) 브라우저에서 1회 자동으로 끌어온다 — 주식/ETF Top10 과 동일 UX.
-  if((!investorRawData || !investorRawData.length) && window._REALTIME_BOOST && !window._investorClientTried
-     && typeof fetchNaverInvestorTradingClient === 'function') {
-    window._investorClientTried = true;
-    fetchNaverInvestorTradingClient().then(inv => {
-      if(inv && inv.daily && inv.daily.length) {
-        applyRealData({ investorTrading: inv, sources: { investorTrading: inv.source } });
-        investorRawData = _getInvestorRawData();
-        const mp = document.getElementById('page-market');
-        if(mp && mp.classList.contains('active')) buildInvestorChart();
-      }
-    }).catch(()=>{});
-  }
   // Top10 상승/하락(주식) — 시장 고르기(KOSPI|KOSDAQ)·시장 폭·업종까지 한 함수가 그린다
   buildEquityMoverTables();
   const noDataETF = `<tr><td colspan="4" style="padding:12px;text-align:center;color:var(--c-txt-muted);font-size:var(--font-size-sm);">네이버 증권에서 데이터 가져오는 중…<br><button class="seed-action-button seed-action-button--variant_neutralWeak seed-action-button--size_xsmall seed-action-button--size_xsmall-layout_withText" onclick="refreshETFFromClient(this)" style="margin-top:6px;">다시 시도</button></td></tr>`;
@@ -5935,9 +5972,11 @@ function updateComHeader(c) {
     return;
   }
   if(chgEl) {
-    chgEl.className = c.up ? 'up-txt' : 'down-txt';
+    chgEl.className = econDirCls(c.up);
     // chg 문자열에 이미 부호·화살표가 들어오면(실시간 갱신 경로) 겹쳐 '▼ ▼ 2.44%' 가 떴다 — 앞 기호를 떼고 하나만 붙인다
-    chgEl.textContent = (c.up ? '▲ ' : '▼ ') + String(c.chg).replace(/^[▲▼△▽+\-−]\s*/, '');
+    // 등락을 모르면(up null — 직전 값을 되살린 시세) 화살표 없이 「—」(+ 기준일) 그대로. 종전엔 「▲ null」이 찍혔다.
+    chgEl.textContent = c.up == null ? (c.chg == null ? '—' : String(c.chg))
+      : (c.up ? '▲ ' : '▼ ') + String(c.chg).replace(/^[▲▼△▽+\-−]\s*/, '');
   }
   // 52주 범위 — FX 와 같은 문제였다: comData 정의부의 하드코딩 상수가 그대로 떴다.
   // history 에서 실제로 세고, 없으면 지어내지 않고 '—' 를 쓴다(구조 통일 S1).
@@ -6703,7 +6742,7 @@ function buildCommodityPage() {
           <span style="font-size:var(--font-size-sm);flex:1;">${r.name}</span>
           <span style="display:flex;flex-direction:column;align-items:flex-end;gap:1px;">
             <span style="font-weight:var(--font-weight-medium);font-size:var(--font-size-sm);">${r.price}</span>
-            <span class="${r.up?'up-txt':'down-txt'}" style="font-size:var(--font-size-sm);">${r.chg}</span>
+            <span class="${econDirCls(r.up)}" style="font-size:var(--font-size-sm);">${r.chg == null ? '—' : r.chg}</span>
           </span>
         </label>`;
       });
@@ -6975,6 +7014,20 @@ const MACRO_CCS = ['kr','us','eu','cn','jp','de','uk'];
 const macroData = Object.fromEntries(MACRO_CCS.map(cc => [cc, {gdpLabels:[], gdp:[], cpiLabels:[], cpi:[], unemp:[], exports:[]}]));
 // 계열 정의가 나라마다 다른 곳은 범례에 적는다(같은 축에 다른 정의를 몰래 섞지 않는다).
 const MACRO_DEF_NOTE = { gdp: { kr:' (전기 대비)', us:' (연율 전기 대비)', cn:' (연간)' }, exports: { kr:' (월평균)' } };
+// 나라 × 지표 → data.json.economicIndicators 키. 여기 없는 칸은 수집하지 않는 지표다(수출은 한국만, 실업률은 중국 없음) —
+// 나라별 차트가 그 칸을 빈 축으로 그리지 않고 「자료 없음 — 이유」 한 줄로 말할 때 이 표를 본다(initMacroPage).
+const MACRO_SRC = {
+  gdp:    { kr:'gdp_kr', us:'gdp_growth_us', eu:'gdp_yoy_eu', de:'gdp_yoy_de', uk:'gdp_yoy_uk', jp:'gdp_yoy_jp', cn:'gdp_yoy_cn' },
+  cpiIdx: { us:'cpi_us', kr:'cpi_kr', eu:'cpi_eu', de:'cpi_de' },        // 지수 → 전년비 계산
+  cpiYoy: { cn:'cpi_cn', uk:'cpi_uk', jp:'cpi_jp' },                     // 이미 전년비
+  unemp:  { us:'unemployment', kr:'unemployment_kr', eu:'unemployment_eu', jp:'unemployment_jp', de:'unemployment_de', uk:'unemployment_uk' },
+  exports:{ kr:'exports_kr' },
+};
+function macroCollected(cc, chart) {
+  if (chart === 'cpi') return !!(MACRO_SRC.cpiIdx[cc] || MACRO_SRC.cpiYoy[cc]);
+  const m = MACRO_SRC[chart === 'trade' ? 'exports' : chart];
+  return !!(m && m[cc]);
+}
 function applyMacroDataFromReal(d) {
   const e = (d && d.economicIndicators) || {};
   const node = (cc, key) => ((e[cc] || {})[key]) || null;
@@ -6985,10 +7038,7 @@ function applyMacroDataFromReal(d) {
     const mm = toMonth(k); return mm ? `${mm.slice(0,4)}Q${Math.floor((+mm.slice(5,7) - 1) / 3) + 1}` : null; };
   const series = (n, keyFn) => { const out = {}; Object.entries((n && n.history) || {}).forEach(([k, v]) => { const kk = keyFn(k); if(kk && v != null && !isNaN(v)) out[kk] = Math.round(v * 100) / 100; }); return out; };
   const yoy = m => { const out = {}; Object.keys(m).forEach(k => { const [y, mo] = k.split('-'); const p = m[`${+y - 1}-${mo}`]; if(p) out[k] = +((m[k] / p - 1) * 100).toFixed(2); }); return out; };
-  const GDP = { kr:'gdp_kr', us:'gdp_growth_us', eu:'gdp_yoy_eu', de:'gdp_yoy_de', uk:'gdp_yoy_uk', jp:'gdp_yoy_jp', cn:'gdp_yoy_cn' };
-  const CPI_IDX = { us:'cpi_us', kr:'cpi_kr', eu:'cpi_eu', de:'cpi_de' };       // 지수 → 전년비 계산
-  const CPI_YOY = { cn:'cpi_cn', uk:'cpi_uk', jp:'cpi_jp' };                                  // 이미 전년비
-  const UNEMP = { us:'unemployment', kr:'unemployment_kr', eu:'unemployment_eu', jp:'unemployment_jp', de:'unemployment_de', uk:'unemployment_uk' };
+  const GDP = MACRO_SRC.gdp, CPI_IDX = MACRO_SRC.cpiIdx, CPI_YOY = MACRO_SRC.cpiYoy, UNEMP = MACRO_SRC.unemp;
   const q = {}, mCpi = {}, mUn = {}, mEx = {};
   MACRO_CCS.forEach(cc => {
     q[cc] = GDP[cc] ? series(node(cc, GDP[cc]), toQuarter) : {};
@@ -6996,7 +7046,9 @@ function applyMacroDataFromReal(d) {
     mUn[cc] = UNEMP[cc] ? series(node(cc, UNEMP[cc]), toMonth) : {};
     mEx[cc] = {};
   });
-  Object.entries(series(node('kr', 'exports_kr'), toMonth)).forEach(([k, v]) => { mEx.kr[k] = +(v / 1e8).toFixed(0); });   // USD → 억$
+  Object.entries(MACRO_SRC.exports).forEach(([cc, key]) => {
+    Object.entries(series(node(cc, key), toMonth)).forEach(([k, v]) => { mEx[cc][k] = +(v / 1e8).toFixed(0); });   // USD → 억$
+  });
   // 실업·수출은 화면이 분기 격자(gdpLabels)에 맞춰 그린다 — 월값을 분기 평균으로 접는다.
   const toQ = m => { const acc = {}; Object.entries(m).forEach(([k, v]) => { const qq = toQuarter(k); (acc[qq] = acc[qq] || []).push(v); });
     return Object.fromEntries(Object.entries(acc).map(([k, vs]) => [k, +(vs.reduce((a, b) => a + b, 0) / vs.length).toFixed(2)])); };
@@ -7399,7 +7451,7 @@ function getHistoricalSeries(category, name) {
     const last = series[series.length - 1];
     if(isFinite(spot) && spot > 0 && last) {
       // KST 기준 오늘 (data.json 날짜가 KST 이므로 UTC off-by-one 방지)
-      const today = new Date(Date.now() + 9*3600000).toISOString().slice(0,10);
+      const today = kstToday();
       if(last.x === today) {
         last.y = spot;                                    // 오늘 점이 있으면 값 갱신
       } else if(last.x < today) {
@@ -7502,6 +7554,23 @@ function _macroGroupKey(r) {
   return r.name;
 }
 
+// 한 묶음(같은 지표 · 여러 나라)의 머리 꼬리와 칸 이름. 묶음 키가 지표 종류라 한 나라가 두 번 설 수 있다
+// (한국 수출 금액 · 수출금액지수, 미국 국채 10Y · 2Y). 그런 묶음을 「2개국」이라 세고 칸에 국기만 적으면
+// 같은 국기 두 칸이 무엇인지 읽을 수 없었다(2026-12 검수 #36) — 나라는 고유하게 세고, 겹치는 묶음은 칸마다 지표 이름을 단다.
+function _macroGroupMeta(items) {
+  const n = new Set(items.map(r => r.cc)).size;
+  const named = n < items.length;
+  return { countries: n, named, tail: named ? `${n}개국 · 지표 ${items.length}개` : `${n}개국` };
+}
+// 칸 이름 = 지표 레지스트리 이름(ECON_IND.label)에서 앞의 나라 이름만 뺀 것 — 국기가 이미 나라를 말한다.
+function _macroCellName(r) {
+  const E = window.ECON_IND;
+  const row = (E && Array.isArray(E.rows) && r.dataPath)
+    ? E.rows.find(x => x.data === r.dataPath || (x.alsoData || []).indexOf(r.dataPath) >= 0) : null;
+  const label = row ? E.label(row.id, r.name) : r.name;
+  return String(label || '').replace(/^(한국|미국|유로존|중국|일본|독일|영국)\s+/, '');
+}
+
 // 거시 분류 중 원본이 다른 화면에 있는 것들(IA v3 P2 단일 원천 지도).
 // 나머지 분류(경기·물가·고용·무역·통화·소비)는 거시 화면 자신이 원본이라 링크가 없다.
 var MACRO_CAT_CANONICAL = { '금리': 'market#bond', '외환': 'market#fx',
@@ -7572,6 +7641,7 @@ function buildMacroIndicatorTable() {
     const topicHtml = Object.entries(topicGroups).map(([topic, items]) => {
       // 같은 토픽에 2+ 국가 → 토픽 헤더 + 국가별 미니 카드
       if(items.length >= 2) {
+        const gm = _macroGroupMeta(items);
         const cards = items.map(r => {
           let valStr = '—', periodStr = '—', valColor = 'var(--c-txt-muted,#8b90a8)';
           let unitStr = r.unit, staleMark = '';
@@ -7589,12 +7659,12 @@ function buildMacroIndicatorTable() {
           }
           const indIdx = macroIndicators.indexOf(r);
           return `<button type="button" class="clickable-card btn-plain econ-inner" onclick="showMacroHistoryChartByIdx(${indIdx})" style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;" title="${r.name} · ${r.src} · ${unitStr||''}${periodStr!=='—'?' · '+periodStr:''}">
-            <span style="display:block;font-size:var(--font-size-sm);color:var(--c-txt);">${r.cc}</span>
+            <span style="display:block;font-size:var(--font-size-sm);color:var(--c-txt);">${r.cc}${gm.named ? ' ' + escapeHtml(_macroCellName(r)) : ''}</span>
             <span style="display:block;font-size:var(--font-size-base);font-weight:var(--font-weight-bold);font-family:var(--font-num);color:${valColor};">${staleMark}${valStr}</span>
           </button>`;
         }).join('');
         return `<div>
-          <div style="font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);color:var(--c-txt);margin-bottom:6px;">${topic} <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">· ${items.length}개국</span></div>
+          <div style="font-size:var(--font-size-sm);font-weight:var(--font-weight-semibold);color:var(--c-txt);margin-bottom:6px;">${topic} <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">· ${gm.tail}</span></div>
           <div class="g-2" style="gap:4px;">${cards}</div>
         </div>`;
       }
@@ -7802,47 +7872,6 @@ function initMacroPage(t){
     </div>`;
   };
 
-  mc.innerHTML= periodRow + `
-    <div class="g-2" style="margin-bottom:var(--gap-w);">
-      <div class="widget">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
-          <h3 class="widget-title" style="margin-bottom:0;">GDP 성장률 (전년 대비, %)</h3>
-          ${unitButtons('gdp')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="gdpMacro" onclick="toggleYoY('gdpMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
-          ${infoBlock(meta.gdpSrc,meta.gdpNext)}
-        </div>
-        <div class="h-260" style="position:relative;"><canvas id="gdpMacro" role="img" aria-label="GDP 차트">GDP</canvas></div>
-      </div>
-      <div class="widget">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
-          <h3 class="widget-title" style="margin-bottom:0;">소비자물가 (CPI, 전년 대비 %)</h3>
-          ${unitButtons('cpi')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="cpiMacro" onclick="toggleYoY('cpiMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
-          ${infoBlock(meta.cpiSrc,meta.cpiNext)}
-        </div>
-        <div class="h-260" style="position:relative;"><canvas id="cpiMacro" role="img" aria-label="CPI 차트">CPI</canvas></div>
-      </div>
-    </div>
-    <div class="g-2">
-      <div class="widget">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
-          <h3 class="widget-title" style="margin-bottom:0;">실업률 (%)</h3>
-          ${unitButtons('unemp')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="unempMacro" onclick="toggleYoY('unempMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
-          ${infoBlock(meta.unempSrc,meta.unempNext)}
-        </div>
-        <div class="h-260" style="position:relative;"><canvas id="unempMacro" role="img" aria-label="실업률 차트">실업률</canvas></div>
-      </div>
-      <div class="widget">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
-          <h3 class="widget-title" style="margin-bottom:0;">수출 (억 달러)</h3>
-          ${unitButtons('trade')}
-          <button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="tradeMacro" onclick="toggleYoY('tradeMacro',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>
-          ${infoBlock(meta.tradeSrc,meta.tradeNext)}
-        </div>
-        <div class="h-260" style="position:relative;"><canvas id="tradeMacro" role="img" aria-label="수출 차트">수출</canvas></div>
-      </div>
-    </div>`;
   // 기간 필터 적용 (분기 기준 N개 데이터)
   const sliceN = (arr) => macroCountryPeriod==='all' ? arr : arr.slice(-parseInt(macroCountryPeriod,10));
   // GDP/실업/수출 — 분기 데이터에서 단위 변환 적용
@@ -7864,6 +7893,40 @@ function initMacroPage(t){
   const _unempFull = aggregateQuarterly(d.gdpLabels, d.unemp,   macroChartUnit.unemp);
   const _expFull   = aggregateQuarterly(d.gdpLabels, d.exports, macroChartUnit.trade);
   const _cpiFull   = aggregateMonthly(d.cpiLabels, d.cpi,       macroChartUnit.cpi);
+  // 값이 하나도 없는 차트는 빈 축 대신 「자료 없음 — 이유」 한 줄이다(2026-12 검수: 수출은 한국만 모으는데
+  // 나머지 6개국 수출 차트와 중국 실업률이 축만 그려졌다). 이유는 셋 — 수집하지 않는 지표 · 받은 값이 없음 · 고른 기간에 없음.
+  const _has = a => (a || []).some(v => v != null && !isNaN(v));
+  const _ccName = { kr:'한국', us:'미국', eu:'유로존', cn:'중국', jp:'일본', de:'독일', uk:'영국' }[t] || '';
+  const _nm = { gdp:'GDP 성장률', cpi:'소비자물가', unemp:'실업률', trade:'수출' };
+  const _josa = w => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return (c >= 0 && c < 11172 && c % 28) ? '은' : '는'; };
+  const _shown = { gdp:gdpVal, cpi:cpiVal, unemp:unempVal, trade:expVal };
+  const _full  = { gdp:_gdpFull.vals, cpi:_cpiFull.vals, unemp:_unempFull.vals, trade:_expFull.vals };
+  const why = {};
+  ['gdp','cpi','unemp','trade'].forEach(k => {
+    if (_has(_shown[k])) { why[k] = null; return; }
+    const nm = `${_ccName} ${_nm[k]}`;
+    why[k] = !macroCollected(t, k) ? `${nm}${_josa(_nm[k])} 수집하지 않습니다`
+           : !_has(_full[k]) ? `${nm} 값을 아직 받지 못했습니다`
+           : '고른 기간에 발표된 값이 없습니다';
+  });
+  const yoyBtn = id => `<button class="yoy-btn seed-toggle-button seed-toggle-button--variant_neutralWeak seed-toggle-button--size_xsmall" data-yoy="${id}" onclick="toggleYoY('${id}',this)" aria-pressed="false" title="전년 같은 기간 값을 점선으로 겹쳐 표시합니다"><span aria-hidden="true" class="mat">compare_arrows</span><span class="yoy-btn-lbl">전년 비교</span></button>`;
+  const card = (k, id, title, aria) => `
+      <div class="widget">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:4px;">
+          <h3 class="widget-title" style="margin-bottom:0;">${title}</h3>
+          ${why[k] ? '' : unitButtons(k) + yoyBtn(id)}
+          ${infoBlock(meta[k + 'Src'], meta[k + 'Next'])}
+        </div>
+        ${why[k]
+          ? `<p class="note-line econ-chart-empty" data-chart="${id}" style="margin:0;color:var(--c-txt-dim);"><b>자료 없음</b> — ${why[k]}</p>`
+          : `<div class="h-260" style="position:relative;"><canvas id="${id}" role="img" aria-label="${aria}">${aria}</canvas></div>`}
+      </div>`;
+
+  mc.innerHTML= periodRow + `
+    <div class="g-2" style="margin-bottom:var(--gap-w);">${card('gdp', 'gdpMacro', 'GDP 성장률 (전년 대비, %)', 'GDP 차트')}${card('cpi', 'cpiMacro', '소비자물가 (CPI, 전년 대비 %)', 'CPI 차트')}
+    </div>
+    <div class="g-2">${card('unemp', 'unempMacro', '실업률 (%)', '실업률 차트')}${card('trade', 'tradeMacro', '수출 (억 달러)', '수출 차트')}
+    </div>`;
   const tc = getThemeColors();
   const chartOpts=(color,isBar,yMin)=>({
     responsive:true,maintainAspectRatio:false,
@@ -7880,13 +7943,14 @@ function initMacroPage(t){
     plugins:{legend:{display:false},tooltip:{mode:'index',intersect:false,backgroundColor:tc.tooltip,titleColor:tc.ttTitle,bodyColor:color,borderColor:tc.ttBorder,borderWidth:1}}
   });
   // 수출은 절대값 차이가 작을 때 0에서 시작하면 변동이 안 보이므로 데이터 최솟값 - 5% 부근으로 시작
-  const expMin = expVal.length ? Math.min(...expVal.filter(v=>v!=null)) : 0;
+  const _expNums = expVal.filter(v=>v!=null);
+  const expMin = _expNums.length ? Math.min(..._expNums) : 0;
   const expYMin = Math.floor(expMin * 0.92);
-  charts['gdpMacro']=new Chart(document.getElementById('gdpMacro'),{type:'bar',data:{labels:gdpLab,datasets:[{data:gdpVal,backgroundColor:gdpVal.map(v=>v>=0?(window.CUP+'99'):(window.CDN+'99')),borderRadius:3}]},options:chartOpts(window.CUP,true)});
-  charts['cpiMacro']=new Chart(document.getElementById('cpiMacro'),{type:'line',data:{labels:cpiLab,datasets:[{data:cpiVal,borderColor:getThemeColors().accent,borderWidth:2,pointRadius: 0,fill:true,backgroundColor:getThemeColors().accent+'20',tension:0.3}]},options:chartOpts(getThemeColors().accent,false)});
-  charts['unempMacro']=new Chart(document.getElementById('unempMacro'),{type:'line',data:{labels:unempLab,datasets:[{data:unempVal,borderColor:window.CDN,borderWidth:2,pointRadius: 0,fill:false,tension:0.3}]},options:chartOpts(window.CDN,false)});
+  if(!why.gdp) charts['gdpMacro']=new Chart(document.getElementById('gdpMacro'),{type:'bar',data:{labels:gdpLab,datasets:[{data:gdpVal,backgroundColor:gdpVal.map(v=>v>=0?(window.CUP+'99'):(window.CDN+'99')),borderRadius:3}]},options:chartOpts(window.CUP,true)});
+  if(!why.cpi) charts['cpiMacro']=new Chart(document.getElementById('cpiMacro'),{type:'line',data:{labels:cpiLab,datasets:[{data:cpiVal,borderColor:getThemeColors().accent,borderWidth:2,pointRadius: 0,fill:true,backgroundColor:getThemeColors().accent+'20',tension:0.3}]},options:chartOpts(getThemeColors().accent,false)});
+  if(!why.unemp) charts['unempMacro']=new Chart(document.getElementById('unempMacro'),{type:'line',data:{labels:unempLab,datasets:[{data:unempVal,borderColor:window.CDN,borderWidth:2,pointRadius: 0,fill:false,tension:0.3}]},options:chartOpts(window.CDN,false)});
   // 수출 차트는 라인 + 데이터 레이블로 변경 (값 차이가 작아 바차트로는 구분 어려움)
-  charts['tradeMacro']=new Chart(document.getElementById('tradeMacro'),{
+  if(!why.trade) charts['tradeMacro']=new Chart(document.getElementById('tradeMacro'),{
     type:'line',
     data:{labels:expLab,datasets:[{
       data:expVal,
@@ -7915,15 +7979,25 @@ function initMacroPage(t){
         const meta = chart.getDatasetMeta(0);
         if(!meta || meta.hidden) return;
         ctx.save();
-        ctx.font = '600 10px Inter, sans-serif';
-        ctx.fillStyle = '#dfe2f2';
+        // 값 레이블 색 · 크기는 토큰에서 — 종전 '#dfe2f2'(어두운 바탕 전용 밝은 회색)는 라이트 테마에서 흰 바탕에 거의 안 보였다.
+        // 그릴 때마다 읽으므로 테마를 바꾸면 다음 그리기부터 따라온다(rebuildChartsForTheme 손댈 것 없음).
+        ctx.font = `500 ${econTokFontPx('--font-size-xs', 12)}px ${(Chart.defaults.font && Chart.defaults.font.family) || 'sans-serif'}`;
+        ctx.fillStyle = getThemeColors().txt;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'bottom';
-        meta.data.forEach((point, i) => {
+        // 억 달러 단위라 소수는 읽을 거리가 아니다(분기 평균의 .33 · .67) — 정수로 적고, 옆 레이블과 겹치면 건너뛴다.
+        // 최근 값이 먼저다: 끝에서부터 그려 가장 늦은 칸은 늘 보인다(390 에서 13칸 레이블이 서로 덮였다).
+        let leftEdge = Infinity;
+        for (let i = meta.data.length - 1; i >= 0; i--) {
           const v = chart.data.datasets[0].data[i];
-          if(v == null) return;
-          ctx.fillText(String(v), point.x, point.y - 6);
-        });
+          const point = meta.data[i];
+          if(v == null || !point) continue;
+          const txt = Math.round(v).toLocaleString('ko-KR');
+          const w = ctx.measureText(txt).width;
+          if (point.x + w / 2 + 4 > leftEdge) continue;
+          ctx.fillText(txt, point.x, point.y - 6);
+          leftEdge = point.x - w / 2;
+        }
         ctx.restore();
       },
     }],
@@ -9219,7 +9293,7 @@ function exportNotesJsonFile() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = '분석노트_백업_' + new Date().toISOString().slice(0,10) + '.json';
+  a.download = '분석노트_백업_' + kstToday() + '.json';
   a.click();
   URL.revokeObjectURL(url);
 }
@@ -10514,7 +10588,7 @@ async function fetchNaverStockMoversClient(market='KOSPI', direction='up') {
     if(!data) continue;
     const stocks = data.stocks || data.result || [];
     if(!Array.isArray(stocks) || !stocks.length) continue;
-    const today = new Date().toISOString().slice(0,10);
+    const today = kstToday();
     // 필드명 폴백 — 서버측 fetch_naver_api_movers 와 동일하게 다양한 키 시도
     // (Naver API 응답 스키마 변경/엔드포인트별 차이에 견디도록)
     const parsed = stocks.slice(0,10).map(s=>({
@@ -10541,7 +10615,7 @@ async function fetchNaverETFMoversClient() {
   // Naver ETF 시세 — 전통 API(etfItemList.nhn)가 가장 안정적이라 1순위. 단, 이 .nhn 응답은
   // EUC-KR 인코딩이라 반드시 _fetchEucKrJson 로 받아야 한글 종목명이 안 깨진다(기존 �� 버그 원인).
   // 모바일 API(etf/domestic, domesticEtfList)는 UTF-8 JSON 이라 _fetchViaProxies 로 폴백한다.
-  const today = new Date().toISOString().slice(0,10);
+  const today = kstToday();
   const mapRow = (s)=>{
     const name = (s.itemname || s.stockName || s.name || s.itemName || '').trim();
     const code = (s.itemcode || s.itemCode || s.code || '').trim();
@@ -10589,115 +10663,6 @@ async function fetchNaverETFMoversClient() {
     if(out) return out;
   }
   return null;
-}
-
-// 투자자별(외국인/기관/개인) 일별 순매수 — 네이버 '일자별 순매수'(investorDealTrendDay) HTML 파싱.
-// 서버 fetch_data.py 의 fetch_naver_investor_trading 과 '동일' 경로/로직이지만, 브라우저는 전용
-// CF Worker 경유라 GitHub Actions 데이터센터 IP 차단 시에도 동작하는 보강 경로다.
-// (이전 경로 sise_index_buyer.naver 는 2026-06 네이버 개편으로 404 삭제 확인 — 교체.)
-// **KOSPI(sosok=01) 기준**, 단위 억원. (2026-06 정정: KOSPI+KOSDAQ 합산 → KOSPI 단일 —
-// 합산값이 네이버/증권사 'KOSPI 투자자별 매매동향'과 달라 보이는 문제의 원인이었음.)
-// 페이지당 10영업일이라 여러 page 를 병렬 페치(클라 보강은 최근 ~100영업일이면 충분;
-// 전체 시계열은 서버 data.json 담당). 표/컬럼은 헤더 키워드로 동적 매핑, 단위는
-// 페이지 '단위:…' 캡션 1순위 + 값 크기 자동 감지 보조 (서버와 동일).
-async function fetchNaverInvestorTradingClient(lookbackDays=400) {
-  const _num = (s) => {
-    s = (s||'').replace(/,/g,'').replace(/\+/g,'').replace(/ /g,' ').trim();
-    if(!s || s === '-' || s === '—' || s === '·') return null;
-    const v = parseFloat(s);
-    return isFinite(v) ? v : null;
-  };
-  const dateRe = /^\d{2,4}\.\d{1,2}\.\d{1,2}$/;
-  const agg = {};                 // 'YYYY-MM-DD' → {foreign, inst, retail}
-  const marketsOk = [];
-  const PAGES = 10;               // 10p × 10행 = 최근 100영업일
-  const bizdate = new Date(Date.now() + 9*3600*1000).toISOString().slice(0,10).replace(/-/g,'');
-  // 한 페이지 HTML → [{dstr,f,ins,ret}] (표/컬럼 헤더 키워드 매핑; 구조 불일치 시 null)
-  const parsePage = (html) => {
-    let doc;
-    try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch(_) { return null; }
-    let tbl = null, colmap = null;
-    for(const t of doc.querySelectorAll('table')) {
-      const tt = t.textContent || '';
-      if(!(tt.includes('개인') && tt.includes('외국인') && tt.includes('기관'))) continue;
-      for(const tr of t.querySelectorAll('tr')) {
-        const cells = [...tr.querySelectorAll('th,td')].map(c => (c.textContent||'').trim());
-        const cm = {};
-        cells.forEach((ct, i) => {
-          if(ct.includes('개인') && cm.retail === undefined) cm.retail = i;
-          else if(ct.includes('외국인') && !ct.includes('기타') && cm.foreign === undefined) cm.foreign = i;
-          else if(ct.includes('기관') && !ct.includes('기타') && cm.inst === undefined) cm.inst = i;
-        });
-        if(cm.retail !== undefined && cm.foreign !== undefined && cm.inst !== undefined) { colmap = cm; tbl = t; break; }
-      }
-      if(tbl) break;
-    }
-    if(!tbl || !colmap) return null;
-    const maxIdx = Math.max(colmap.retail, colmap.foreign, colmap.inst);
-    const rows = [];
-    for(const tr of tbl.querySelectorAll('tr')) {
-      const cells = [...tr.querySelectorAll('td,th')].map(c => (c.textContent||'').trim());
-      if(cells.length <= maxIdx) continue;
-      const dcell = cells.find(c => dateRe.test(c.replace(/\s/g,'')));
-      if(!dcell) continue;
-      const f = _num(cells[colmap.foreign]), ins = _num(cells[colmap.inst]), ret = _num(cells[colmap.retail]);
-      if(f === null && ins === null && ret === null) continue;
-      const p = dcell.replace(/\s/g,'').split('.');
-      if(p.length !== 3) continue;
-      let y = p[0];
-      if(y.length === 2) y = '20'+y; else if(y.length !== 4) y = String(new Date().getFullYear());
-      const dstr = `${y}-${String(parseInt(p[1],10)).padStart(2,'0')}-${String(parseInt(p[2],10)).padStart(2,'0')}`;
-      rows.push({ dstr, f, ins, ret });
-    }
-    return rows;
-  };
-  let unitLabel = null;   // 페이지 '단위:…' 캡션 (억원/백만원) — 스케일 결정의 1순위 근거
-  for(const [mkt, sosok] of [['KOSPI','01']]) {   // KOSPI 기준 (KOSDAQ 합산 금지 — 상단 주석 참고)
-    const htmls = await Promise.all(
-      Array.from({length: PAGES}, (_, i) => _fetchEucKrText(
-        `https://finance.naver.com/sise/investorDealTrendDay.naver?bizdate=${bizdate}&sosok=${sosok}&page=${i+1}`
-      ).catch(() => null))
-    );
-    const seen = new Set();   // 마지막 페이지 초과 시 같은 표 반복 반환 → 시장 내 중복 합산 방지
-    let n = 0;
-    for(const html of htmls) {
-      if(!html) continue;
-      if(!unitLabel) {
-        const mu = html.match(/단위\s*[:：]?\s*(억\s*원|백만\s*원)/);
-        if(mu) unitLabel = mu[1].replace(/\s/g,'');
-      }
-      const rows = parsePage(html);
-      if(!rows) continue;
-      for(const { dstr, f, ins, ret } of rows) {
-        if(seen.has(dstr)) continue;
-        seen.add(dstr);
-        if(!agg[dstr]) agg[dstr] = {foreign:0, inst:0, retail:0};
-        agg[dstr].foreign += (f||0); agg[dstr].inst += (ins||0); agg[dstr].retail += (ret||0);
-        n++;
-      }
-    }
-    if(n) marketsOk.push(mkt);
-  }
-  const dates = Object.keys(agg);
-  if(!dates.length) return null;
-  // 단위 정규화(→억원) — ① 페이지 '단위:…' 캡션 1순위, ② 없으면 값 크기 자동 감지 (서버와 동일)
-  const allvals = [];
-  dates.forEach(d => ['foreign','inst','retail'].forEach(k => { if(agg[d][k]) allvals.push(Math.abs(agg[d][k])); }));
-  allvals.sort((a,b)=>a-b);
-  const median = allvals.length ? allvals[Math.floor(allvals.length/2)] : 0;
-  const scale = unitLabel === '백만원' ? 0.01 : unitLabel === '억원' ? 1.0 : (median > 100000 ? 0.01 : 1.0);
-  const daily = dates.sort().map(d => ({
-    date: d,
-    foreign: Math.round(agg[d].foreign * scale * 10) / 10,
-    inst:    Math.round(agg[d].inst    * scale * 10) / 10,
-    retail:  Math.round(agg[d].retail  * scale * 10) / 10,
-  })).slice(-lookbackDays);
-  console.info(`[투자자-client] ${daily.length}일 수집 (${marketsOk.join('+')}) 캡션단위=${unitLabel||'미검출'} scale=${scale}`);
-  return {
-    daily, markets: marketsOk, unit: '억원',
-    source: 'Naver 금융 KOSPI 투자자별 매매동향 (클라이언트 실시간)',
-    lastFetched: new Date().toISOString(),
-  };
 }
 
 // 수동 재시도 (버튼 클릭) — 자동 시도 카운터 무관하게 재시도
@@ -10753,7 +10718,7 @@ async function fetchNaverStockMoversHtmlClient(market='KOSPI', direction='up') {
     catch(_) { html = new TextDecoder('utf-8').decode(new Uint8Array(buf)); }
   } catch(_) { return null; }
   if(!html) return null;
-  const today = new Date().toISOString().slice(0,10);
+  const today = kstToday();
   const items = [];
   // <a href="/item/main.naver?code=NNNNNN" ... class="tltle">종목명</a> … </tr>
   const rowRe = /<a\s+href="\/item\/main\.naver\?code=(\d+)"[^>]*class="tltle"[^>]*>([^<]+)<\/a>([\s\S]*?)<\/tr>/g;
@@ -11596,8 +11561,8 @@ async function fetchSentimentClient() {
             out.vkospi = {
               value: +val.toFixed(2),
               change: +chg.toFixed(2),
-              as_of: new Date().toISOString().slice(0,10),
-              history: { [new Date().toISOString().slice(0,10)]: +val.toFixed(2) },
+              as_of: kstToday(),
+              history: { [kstToday()]: +val.toFixed(2) },
               source: 'investing.com KOSPI Volatility',
               symbol: 'KSVKOSPI',
             };
@@ -11717,7 +11682,7 @@ async function fetchSentimentClient() {
         value: val,
         prev,
         rating: fg.rating,                    // 'extreme fear' / 'fear' / 'neutral' / 'greed' / 'extreme greed'
-        as_of: new Date().toISOString().slice(0,10),
+        as_of: new Date().toISOString().slice(0,10),   // utc-ok: 미국 지수(CNN) — 한국 아침에도 UTC 날짜가 미국 장 날짜에 가깝다
         history,
         source: 'CNN Fear & Greed Index',
       };
@@ -12551,7 +12516,10 @@ function applyRealData(d) {
   };
   // 등락 표기는 fmtChgText 한 곳이 정한다 — 티커만 부호형(+0.35%)이라
   // 같은 화면의 카드(▲ 0.35%)와 표기가 갈렸다.
-  const fmtPct = v => v != null ? fmtChgText(v) : null;
+  // 값이 없으면 「—」 — 종전엔 null 을 그대로 돌려줘 화면에 글자 「null」이 찍혔다.
+  const fmtPct = v => fmtChgText(v);
+  // 티커 · 원자재 칸 = {등락 글자, 방향}. 등락을 모르면(직전 값을 되살린 시세) 「—」 + 기준일, 방향 null(중립색).
+  const chgOf = rec => ({ chg: econChgCell(rec), up: econUpOf(rec && rec.change) });
 
   // ── 티커 바 업데이트 ──────────────────────────
   // 금리/채권 티커 — 하드코딩 값(2.75%, 4.48%) 대신 data.json 실데이터 사용
@@ -12560,16 +12528,16 @@ function applyRealData(d) {
   const krRate = _ecosKrPre.base_rate_kr;
   const us10y  = _ecosUsPre.us10y;
   const tickerMap = {
-    'KOSPI':    idx.KOSPI   && {val: fmt(idx.KOSPI.price,'index'),   chg: fmtPct(idx.KOSPI.change),   up: idx.KOSPI.change   >= 0},
-    'KOSDAQ':   idx.KOSDAQ  && {val: fmt(idx.KOSDAQ.price,'index'),  chg: fmtPct(idx.KOSDAQ.change),  up: idx.KOSDAQ.change  >= 0},
-    'USD/KRW':  fx.USDKRW   && {val: fmt(fx.USDKRW.rate,'fx'),   chg: fmtPct(fx.USDKRW.change),   up: fx.USDKRW.change   >= 0},
-    'EUR/KRW':  fx.EURKRW   && {val: fmt(fx.EURKRW.rate,'fx'),   chg: fmtPct(fx.EURKRW.change),   up: fx.EURKRW.change   >= 0},
-    'WTI':      com.WTI     && {val: '$'+fmt(com.WTI.price,'oil'), chg: fmtPct(com.WTI.change),     up: com.WTI.change     >= 0},
-    'BRENT':    com.Brent   && {val: '$'+fmt(com.Brent.price,'oil'),chg: fmtPct(com.Brent.change),  up: com.Brent.change   >= 0},
-    '금(Gold)': com.Gold    && {val: '$'+fmt(com.Gold.price,'gold'), chg: fmtPct(com.Gold.change),   up: com.Gold.change    >= 0},
-    'S&P 500':  idx.SP500   && {val: fmt(idx.SP500.price,'index'),   chg: fmtPct(idx.SP500.change),   up: idx.SP500.change   >= 0},
-    'NASDAQ':   idx.NASDAQ  && {val: fmt(idx.NASDAQ.price,'index'),  chg: fmtPct(idx.NASDAQ.change),  up: idx.NASDAQ.change  >= 0},
-    '닛케이':   idx.Nikkei  && {val: fmt(idx.Nikkei.price,'index'),  chg: fmtPct(idx.Nikkei.change),  up: idx.Nikkei.change  >= 0},
+    'KOSPI':    idx.KOSPI   && {val: fmt(idx.KOSPI.price,'index'),   ...chgOf(idx.KOSPI)},
+    'KOSDAQ':   idx.KOSDAQ  && {val: fmt(idx.KOSDAQ.price,'index'),  ...chgOf(idx.KOSDAQ)},
+    'USD/KRW':  fx.USDKRW   && {val: fmt(fx.USDKRW.rate,'fx'),   ...chgOf(fx.USDKRW)},
+    'EUR/KRW':  fx.EURKRW   && {val: fmt(fx.EURKRW.rate,'fx'),   ...chgOf(fx.EURKRW)},
+    'WTI':      com.WTI     && {val: '$'+fmt(com.WTI.price,'oil'), ...chgOf(com.WTI)},
+    'BRENT':    com.Brent   && {val: '$'+fmt(com.Brent.price,'oil'),...chgOf(com.Brent)},
+    '금(Gold)': com.Gold    && {val: '$'+fmt(com.Gold.price,'gold'), ...chgOf(com.Gold)},
+    'S&P 500':  idx.SP500   && {val: fmt(idx.SP500.price,'index'),   ...chgOf(idx.SP500)},
+    'NASDAQ':   idx.NASDAQ  && {val: fmt(idx.NASDAQ.price,'index'),  ...chgOf(idx.NASDAQ)},
+    '닛케이':   idx.Nikkei  && {val: fmt(idx.Nikkei.price,'index'),  ...chgOf(idx.Nikkei)},
     '한국 기준금리': krRate?.value != null && (() => {
       // 직전 값 추출 — history 에서 가장 최근의 다른 값
       let prev = krRate.value;
@@ -12605,17 +12573,17 @@ function applyRealData(d) {
   const idxKey = {'KOSPI':'KOSPI','KOSDAQ':'KOSDAQ','S&P 500':'SP500','NASDAQ':'NASDAQ','닛케이':'Nikkei','상하이':'Shanghai'};
   globalIndices.forEach(g => {
     const k = idxKey[g.name];
-    if (k && idx[k]) { g.val = idx[k].price; g.chg = idx[k].change; }
+    if (k && idx[k]) { g.val = idx[k].price; g.chg = idx[k].change; g.staleTag = econStaleTag(idx[k]); }
   });
   buildGlobalTable();
 
   // ── FX 페이지 데이터 업데이트 ────────────────
   const fxMap = [
-    [fx.USDKRW, 0, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change})],
-    [fx.EURKRW, 1, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change})],
-    [fx.JPYKRW, 2, v => ({cur: fmt(v.rate,4),  chg: v.change, pct: v.change})],
-    [fx.EURUSD, 3, v => ({cur: fmt(v.rate,4),  chg: v.change, pct: v.change})],
-    [fx.USDJPY, 4, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change})],
+    [fx.USDKRW, 0, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change, staleTag: econStaleTag(v)})],
+    [fx.EURKRW, 1, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change, staleTag: econStaleTag(v)})],
+    [fx.JPYKRW, 2, v => ({cur: fmt(v.rate,4),  chg: v.change, pct: v.change, staleTag: econStaleTag(v)})],
+    [fx.EURUSD, 3, v => ({cur: fmt(v.rate,4),  chg: v.change, pct: v.change, staleTag: econStaleTag(v)})],
+    [fx.USDJPY, 4, v => ({cur: fmt(v.rate,2),  chg: v.change, pct: v.change, staleTag: econStaleTag(v)})],
   ];
   fxMap.forEach(([src, i, mapper]) => { if (src) Object.assign(fxPairs[i], mapper(src)); });
   // 값을 갈아끼웠으면 표도 다시 그린다 — 실시간 갱신 경로(아래 updateFxRealtime)에는 이 호출이
@@ -12626,14 +12594,14 @@ function applyRealData(d) {
   // ── 원자재 데이터 업데이트 ───────────────────
   // comData 인덱스: 0:WTI 1:Brent 2:두바이 3:금 4:은 5:백금 6:구리 7:알루미늄 8:아연 9:니켈
   //                10:천연가스 11:밀 12:옥수수 13:콩 14:쌀 15:팔라듐 16:휘발유 17:난방유 18:커피 19:설탕 20:코코아
-  const priceFmt2 = v => ({price:'$'+fmt(v.price,2), chg:fmtPct(v.change), up:v.change>=0});
-  const priceFmt0 = v => ({price:'$'+fmt(v.price,0), chg:fmtPct(v.change), up:v.change>=0});
+  const priceFmt2 = v => ({price:'$'+fmt(v.price,2), ...chgOf(v)});
+  const priceFmt0 = v => ({price:'$'+fmt(v.price,0), ...chgOf(v)});
   // 커피·설탕은 ICE 에서 센트/lb 로 호가 → '¢' 표기 (yfinance price 가 이미 센트값)
-  const priceFmtCents = v => ({price:fmt(v.price,2)+'¢', chg:fmtPct(v.change), up:v.change>=0});
+  const priceFmtCents = v => ({price:fmt(v.price,2)+'¢', ...chgOf(v)});
   const comMap = [
     [com.WTI,        0,  priceFmt2],
     [com.Brent,      1,  priceFmt2],
-    [com.Dubai,      2,  v => ({price:'$'+fmt(v.price,2), chg:fmtPct(v.change)+'(월간)', up:v.change>=0})],   // 두바이 현물유 (FRED POILDUBUSDM) — FRED 월간 MoM 변동률
+    [com.Dubai,      2,  v => { const c = chgOf(v); return {price:'$'+fmt(v.price,2), chg: c.up == null ? c.chg : c.chg+'(월간)', up: c.up}; }],   // 두바이 현물유 (FRED POILDUBUSDM) — FRED 월간 MoM 변동률
     [com.Gold,       3,  priceFmt2],
     [com.Silver,     4,  priceFmt2],
     [com.Platinum,   5,  priceFmt2],
@@ -12697,8 +12665,7 @@ function applyRealData(d) {
     const cEl = document.getElementById(chgId);
     if (pEl) pEl.textContent = priceStr;
     if (cEl) {
-      const up = changePct >= 0;
-      cEl.className = up ? 'up-txt' : 'down-txt';
+      cEl.className = econDirCls(econUpOf(changePct));   // 등락을 모르면 중립(null >= 0 이 상승색이 되던 자리)
       cEl.style.cssText = 'font-size:var(--font-size-md);margin-top:4px;';
       cEl.textContent = fmtChgText(changePct);
     }
@@ -12811,7 +12778,7 @@ function applyRealData(d) {
       if(Array.isArray(rateHistoryData[cc])) rateHistoryData[cc][rateHistoryData[cc].length - 1] = cur;
     });
     // 다음 회의일은 정의부 상수라 지나면 거짓이 된다 — 지난 날짜는 비운다.
-    const _todayDot = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10).replace(/-/g, '.');
+    const _todayDot = kstToday().replace(/-/g, '.');
     currentRates.forEach(r => { if(r.next && r.next !== '—' && r.next < _todayDot) r.next = '—'; });
     if(Array.isArray(rateHistoryData.labels) && rateHistoryData.labels.length) rateHistoryData.labels[rateHistoryData.labels.length - 1] = '현재';
     // rateHistoryData 의 us 마지막 값도 갱신 (대시보드/페이지 일관성)
@@ -12920,9 +12887,8 @@ function applyRealData(d) {
     const chEl = document.getElementById('mainChartChangeVal');
     if (phEl) phEl.textContent = fmt(idx.KOSPI.price, 2);
     if (chEl) {
-      const up = idx.KOSPI.change >= 0;
-      chEl.textContent = fmtChgText(idx.KOSPI.change);
-      chEl.className = up ? 'up-txt' : 'down-txt';
+      chEl.textContent = econChgCell(idx.KOSPI);
+      chEl.className = econDirCls(econUpOf(idx.KOSPI.change));
       chEl.style.cssText = 'font-size:var(--font-size-md);margin-left:6px;';
     }
   }
@@ -13471,7 +13437,7 @@ function _dhStale(p) {
    '09/24 업데이트' 아래 09-23 값이 오늘 것처럼 보였다). */
 function _sessionBasisHtml() {
   const cal = window._mktCal;
-  const todayK = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+  const todayK = kstToday();
   const closed = !!(cal && cal.today && cal.today.date === todayK && cal.today.open === false);
   const sess = closed ? ((cal.previousBusinessDay || {}).date || window._kospiLast) : window._kospiLast;
   if (!sess) return '';
@@ -13806,7 +13772,7 @@ async function _checkWorkerPipelineHealth() {
     if (lf && lf.t && (Date.now() - lf.t) < 24 * 3600 * 1000) {
       let when = '';
       try { when = new Date(lf.t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false }); } catch (_) {}
-      sub = ' · 최근 24시간 내 알림 발송 실패 감지' + (when ? ' (마지막 ' + when + ')' : '') + '. 카카오톡 알림이 누락될 수 있습니다.';
+      sub = ' · 최근 24시간 내 알림 발송 실패 감지' + (when ? ' (마지막 ' + when + ')' : '') + '. 카카오톡 브리핑이 누락될 수 있습니다.';
     }
     pipe.innerHTML = '<div class="seed-page-banner__root seed-page-banner__root--tone_warning-variant_weak halt-banner sidecar">'
       + '<div class="seed-page-banner__content"><span class="seed-page-banner__description">' + msg + sub + '</span></div>'
@@ -13916,6 +13882,7 @@ async function loadRealtimeFx() {
         fxPairs[i].cur = q.price.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
         fxPairs[i].pct = q.change;
         fxPairs[i].chg = +(q.price * q.change / 100).toFixed(4);
+        fxPairs[i].staleTag = '';   // 방금 받은 값 — 되살린 값의 기준일 꼬리표를 떼어 낸다
         updated++;
       }
     } catch (_) { /* 다른 통화쌍 계속 시도 */ }
@@ -13933,6 +13900,7 @@ async function loadRealtimeFx() {
         const setRate = (i, val, dec) => {
           if (val && fxPairs[i]) {
             fxPairs[i].cur = val.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+            fxPairs[i].staleTag = '';
             updated++;
           }
         };
@@ -13962,20 +13930,22 @@ async function loadRealtimeFx() {
   const kpiFxPriceEl = document.getElementById('kpi-fx-price');
   const kpiFxChgEl   = document.getElementById('kpi-fx-chg');
   if (kpiFxPriceEl) kpiFxPriceEl.textContent = fxPairs[0].cur;
+  // 실시간 조회가 실패하면 pct 는 data.json 의 되살린 값(null) 그대로다 — 0 으로 바꾸면 「▲ 0.00%」 상승색이 되어
+  // applyRealData 가 세운 「—」를 1~5분마다 덮었다. 방향 · 글자는 applyRealData(kpiUpd · econChgCell)와 같은 규칙.
   if (kpiFxChgEl) {
-    const up = (fxPairs[0].pct || 0) >= 0;
-    kpiFxChgEl.className = up ? 'up-txt' : 'down-txt';
+    kpiFxChgEl.className = econDirCls(econUpOf(fxPairs[0].pct));
     kpiFxChgEl.style.cssText = 'font-size:var(--font-size-md);margin-top:4px;';
-    kpiFxChgEl.textContent = fmtChgText(fxPairs[0].pct || 0);
+    kpiFxChgEl.textContent = fmtChgText(fxPairs[0].pct);
   }
   // 티커 바의 USD/KRW · EUR/KRW 갱신 (값+일변화율)
   const setTickerFx = (name, pairIdx) => {
     const t = tickerData.find(x => x.name === name);
-    if (t && fxPairs[pairIdx]) {
-      const pct = fxPairs[pairIdx].pct || 0;
-      t.val = fxPairs[pairIdx].cur;
-      t.chg = (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
-      t.up  = pct >= 0;
+    const p = fxPairs[pairIdx];
+    if (t && p) {
+      const up = econUpOf(p.pct);
+      t.val = p.cur;
+      t.chg = up != null ? fmtChgText(p.pct) : (p.staleTag ? `— · ${p.staleTag}` : '—');
+      t.up  = up;
     }
   };
   setTickerFx('USD/KRW', 0);
@@ -14740,7 +14710,7 @@ async function exportSelectedToExcel() {
   ws['!cols'] = headers.map((h,i) => ({wch: i === 0 ? 20 : i < 4 ? 12 : 40}));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, '분석노트');
-  XLSX.writeFile(wb, '분석노트_'+new Date().toISOString().slice(0,10)+'.xlsx');
+  XLSX.writeFile(wb, '분석노트_'+kstToday()+'.xlsx');
 }
 
 // ============================
@@ -14826,6 +14796,23 @@ function getThemeColors() {
 }
 // 테마 토글 시 캐시 무효화 (applyChartJsThemeDefaults 직전에 호출됨)
 function invalidateThemeColors() { _tcCache = null; _tcKey = ''; }
+// 캔버스는 var() 를 못 읽는다 — 글자 크기 토큰(--font-size-xs …)을 px 숫자로 잰다. 모바일 블록(≤480)이 토큰을
+// 다시 매기므로 그 경계로 나눠 기억한다. 캔버스 위 글자(값 레이블 등)도 화면 글자와 같은 눈금을 쓰게 하는 창구다.
+var _tokPxCache = {};
+function econTokFontPx(name, fallback) {
+  const k = name + '|' + ((window.innerWidth || 1024) <= 480 ? 'm' : 'd');
+  if (_tokPxCache[k]) return _tokPxCache[k];
+  let px = fallback || 12;
+  try {
+    const el = document.createElement('span');
+    el.style.cssText = 'position:absolute;visibility:hidden;font-size:var(' + name + ')';
+    document.body.appendChild(el);
+    const v = parseFloat(getComputedStyle(el).fontSize);
+    el.remove();
+    if (isFinite(v) && v > 0) px = v;
+  } catch (_) {}
+  return (_tokPxCache[k] = px);
+}
 
 // Chart.js 전역 기본값 설정 — 테마 변경 시 새로 생성되는 차트도 자동 반영
 function applyChartJsThemeDefaults() {
@@ -15470,7 +15457,7 @@ async function _merDoDownload(posts, tag, btns){
   const blob = new Blob([JSON.stringify(out,null,2)], {type:'application/json'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `merblog_${tag}_${(_merLastQuery||'search').replace(/[^\w가-힣]+/g,'_')}_${new Date().toISOString().slice(0,10)}.json`;
+  a.download = `merblog_${tag}_${(_merLastQuery||'search').replace(/[^\w가-힣]+/g,'_')}_${kstToday()}.json`;
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(a.href);
   status.textContent = `다운로드 완료: ${posts.length}건(원문 ${withFull}건 포함).`;
@@ -15616,10 +15603,12 @@ function _leadMarket() {
     if (typeof comData === 'undefined' || !_latestDataForIndicators) return null;
     var wti = comData.find(function (c) { return /WTI/.test(c.name); }), gold = comData.find(function (c) { return /금 \(Gold\)|^금\b/.test(c.name); });
     if (!wti || !/\d/.test(wti.price || '')) return null;
-    var one = function (c, nm) { return nm + ' <b>' + _leadEsc(c.price) + '</b>' + (/\d/.test(c.chg || '') ? ' ' + _leadEsc(String(c.chg).replace(/^\+/, '▲').replace(/^-/, '▼')) : ''); };
+    var one = function (c, nm) { return nm + ' <b>' + _leadEsc(c.price) + '</b>' + (c.up != null && /\d/.test(c.chg || '') ? ' ' + _leadEsc(String(c.chg).replace(/^\+/, '▲').replace(/^-/, '▼')) : ''); };
     var live = (typeof ensoData === 'function') ? ensoData() : null;
     var enso = (live && live.oni && typeof live.oni.value === 'number')
-      ? ': ' + ((ensoStrengthLabel(live.strength) + ' ' + ensoPhaseLabel(live.phase)).trim()) + ' 진행 중, 원자재 방향은 아래 엘니뇨·라니냐 카드' : '';
+      ? ': ' + ((ensoStrengthLabel(live.strength) + ' ' + ensoPhaseLabel(live.phase)).trim()) + ' 진행 중' : '';
+    // 「원자재 방향은 아래 엘니뇨·라니냐 카드」 꼬리는 뺐다 — 바로 아래 카드가 같은 말을 제 결론 줄로 한다.
+    // 390 에서 이 꼬리가 결론 줄을 세 줄로 늘려 화면수(R3 ≤3.0)를 3.02 로 넘겼다(2026-12-12 실측).
     return one(wti, 'WTI') + (gold && /\d/.test(gold.price || '') ? ' · ' + one(gold, '금') : '') + enso;
   }
   return null;

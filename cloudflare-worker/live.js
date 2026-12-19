@@ -130,6 +130,17 @@ export function naverTime(r) {
   return { ms, open };
 }
 
+const kstDay = t => iso(Date.parse(t) + 9 * 3600_000).slice(0, 10);
+
+/**
+ * 같은 날(KST) 장 마감 확정 값(closed)이 장중 값(old)보다 시각이 앞서도 덮는가. 마감 값은 시각을 정규장 끝으로 내리므로
+ * (naverTime · parseYahoo) 끝 시각 뒤에 찍힌 장중 값(선물 15:34 OPEN · 동시호가 직후)보다 이르다 — 시각만 보면 마감 값을 버려
+ * 장중 값이 그날 밤까지 남았다. 다른 날 마감 값 · 이미 마감 값이 있을 때는 시각 규칙 그대로.
+ */
+export function closesSameDay(old, it) {
+  return !!(it && it.closed && old && !old.closed && kstDay(old.t) === kstDay(it.t));
+}
+
 /** 네이버 한 줄 → 칸 {p, c, cp, t, src, closed?}. 값 · 등락률 · 시각 중 하나라도 없으면 null. */
 export function parseNaverRow(r) {
   if (!r || typeof r !== 'object') return null;
@@ -481,7 +492,7 @@ export class LiveHub {
     for (const [k, it] of Object.entries(got)) {
       if (!isMarketKey(k)) this.fetched.set(k, at);   // 갱신 「시작」 시각 — 갱신 도중에 처음 물은 사람은 다음 갱신 값부터 받는다(보안 검토 2차)
       const old = this.items[k];
-      if (old && Date.parse(old.t) > Date.parse(it.t)) continue;
+      if (old && Date.parse(old.t) > Date.parse(it.t) && !closesSameDay(old, it)) continue;
       this.items[k] = it;
       n++;
     }

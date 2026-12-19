@@ -15,7 +15,9 @@ export type StockAt = { asOf?: string | null; state?: string; liveUntil?: string
  * 묶음의 종목 한 줄. asOf · state · liveUntil 은 그 행이 든 위쪽 칸의 것(없으면 없음).
  * amountAt · volumeAt = 거래대금 · 거래량을 다른 기준(같은 날 다른 시각 · 날짜만)의 목록에서 붙였을 때 그 목록의 기준 — 화면이 따로 배지를 단다.
  */
-export type StockRow = { code: string; name: string; short?: string; market?: string | null; price: number | null; chgPct: number | null; prev?: number; amount?: number | null; volume?: number | null; amountAt?: StockAt; volumeAt?: StockAt } & StockAt
+export type StockRow = { code: string; name: string; short?: string; market?: string | null; price: number | null; chgPct: number | null; prev?: number; amount?: number | null; volume?: number | null; amountAt?: StockAt; volumeAt?: StockAt
+  /** KRX 순위 4목록(정규장 확정 종가)에서 본 값 — 머리 후보는 아니고, 장 마감 뒤 정규장 종가와 시간외 값을 가를 때만 쓴다(regularClose). */
+  krx?: { price: number; chgPct: number | null; asOf?: string | null } } & StockAt
 
 /**
  * 묶음 아무 깊이의 종목 행(code · name 이 글자인 칸)을 코드별로 모은다. 위쪽 칸의 asOf · state 를 물려받는다.
@@ -30,6 +32,7 @@ export type StockRow = { code: string; name: string; short?: string; market?: st
 export function stockRows(roots: unknown[]): Map<string, StockRow> {
   const out = new Map<string, StockRow>()
   const extra: { code: string; at: StockAt; amount: number | null; volume: number | null }[] = []
+  const krxSeen = new Map<string, NonNullable<StockRow['krx']>>()
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null)
   type At = StockAt
   const atOf = (r: Record<string, unknown> | undefined, up: At): At =>
@@ -49,11 +52,14 @@ export function stockRows(roots: unknown[]): Map<string, StockRow> {
         out.set(r.code, { code: r.code, name: r.name, short: typeof r.short === 'string' ? r.short : undefined, market: typeof r.market === 'string' ? r.market : null, price, chgPct: krx ? null : num(r.chgPct), ...(prev != null && prev > 0 ? { prev } : {}), asOf, state, ...(liveUntil ? { liveUntil } : {}) })
       }
       extra.push({ code: r.code, at, amount: amt ? num(r.amount) : null, volume: num(r.volume) })
+      const kp = krx ? num(r.price) : null
+      if (kp != null && kp > 0 && !krxSeen.has(r.code)) krxSeen.set(r.code, { price: kp, chgPct: num(r.chgPct), asOf: asOf ?? null })
     }
     const bm = r.byMarket && typeof r.byMarket === 'object' ? r.byMarket as Record<string, Record<string, unknown>> : undefined
     Object.entries(r).forEach(([k, x]) => walk(x, atOf(bm?.[k], at), krx || KRX_PREV.has(k), amt || k === 'amount'))
   }
   roots.forEach(x => walk(x, {}, false, false))
+  for (const [code, k] of krxSeen) out.get(code)!.krx = k
   for (const e of extra) {
     const row = out.get(e.code)!
     if ((e.at.asOf ?? '').slice(0, 10) !== (row.asOf ?? '').slice(0, 10)) continue
@@ -84,6 +90,35 @@ export function headPrev(row: StockRow | undefined, fromRow: boolean, chart?: { 
   if (row?.prev != null) return row.prev
   const last = chart?.pts[chart.pts.length - 1]?.[0]
   return chart?.prev != null && last != null && row?.asOf?.slice(0, 10) === last ? chart.prev : null
+}
+
+/** 정규장 마감 시각(KST) — 동시호가가 끝나 그날 종가가 정해지는 때. */
+const KR_CLOSE_HM = '15:30'
+
+/**
+ * 장 마감 뒤 국내 종목 머리를 정규장 종가와 시간외 값으로 가른다(결정 1). 묶음 행(토스 목록)은 정규장 뒤 넥스트레이드 시간외 거래까지
+ * 이어진 값이라 마감 뒤엔 정규장 종가가 아니다(2026-12-11 삼성전자: 행 179,500 · −3.95% ↔ 정규장 종가 175,900 · −5.89%).
+ * 행 기준일 D 의 정규장이 끝났을 때(D 가 오늘(KST) 전이거나 지금이 D 15:30 뒤)만 본다 — 장중 값은 가르지 않는다.
+ * 종가 = ① 같은 날(D) KRX 확정 목록 값 → ② 일봉 마지막 봉이 D 이고 그 값 시각이 D 15:30 뒤(마감 뒤 받은 봉)면 그 봉 종가.
+ * 등락폭의 전일 종가는 일봉 마지막 봉이 D 일 때 그 앞 봉 종가(chart.prev)만 — 모르면 null(등락률만).
+ * 종가를 모르거나 행 값과 같으면 null — 화면은 종전대로 행 값을 쓴다. after = 시간외 값(행 값), vsClose = 종가 대비 %.
+ */
+export function regularClose(row: StockRow | undefined, chart: { pts: Pt[]; prev: number | null; asOf?: string } | null | undefined, now = Date.now()):
+  { price: number; prev: number | null; pct: number | null; day: string; after: number; vsClose: number } | null {
+  const day = row?.asOf?.slice(0, 10)
+  if (row?.price == null || !day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null
+  const closeAt = Date.parse(`${day}T${KR_CLOSE_HM}:00+09:00`)
+  if (!(day < kstDay(now) || now >= closeAt)) return null
+  const last = chart?.pts[chart.pts.length - 1]
+  const chartPrev = last && last[0] === day ? chart?.prev ?? null : null
+  let price: number | null = null, pct: number | null = null
+  if (row.krx && row.krx.asOf?.slice(0, 10) === day) {
+    price = row.krx.price; pct = row.krx.chgPct
+  } else if (last && last[0] === day && chart?.asOf && Date.parse(chart.asOf) >= closeAt) {
+    price = last[1]
+  }
+  if (price == null || price <= 0 || price === row.price) return null
+  return { price, prev: chartPrev, pct, day, after: row.price, vsClose: (row.price / price - 1) * 100 }
 }
 
 /**

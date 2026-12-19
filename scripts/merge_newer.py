@@ -1,6 +1,6 @@
 """push 재시도 시 origin 의 더 새로운 시세를 되돌리지 않도록 data.json 을 병합한다.
 
-사용: python scripts/merge_newer.py <run.json> <origin.json> <out.json>
+사용: python scripts/merge_newer.py <run.json> <origin.json> <out.json> [<run data_meta.json>]
 규칙: run.json 이 기준. 시세 잎(indices/fx/commodities)은 잎마다 (기간 as_of, 원천 시각 srcAt) 로 비교한다(점검 판 3 6단계).
   - 둘 다 기간이 있고 다르면 새 기간, 아니면 둘 다 원천 시각이 있으면 새 시각 쪽(같으면 run). origin 이 stale 이면 run 유지.
   - 시각을 모르는 잎은 주인 표(LIGHT_OWNED)로 — 이 런이 그 잎의 주인이면 run, 아니면 origin.lastUpdated 가 더 새로울 때 origin.
@@ -213,7 +213,22 @@ def merge(run, origin, this_run=None, now=None):
     return run
 
 
-def main(run_p, origin_p, out_p):
+def _release_at(paths):
+    """메타 파일들에서 처음 찾은 releaseAt(발표 직후 풀 런 깨우기 시각 목록). 없으면 None."""
+    for p in paths:
+        try:
+            with open(p, encoding="utf-8") as f:
+                rel = json.load(f).get("releaseAt")
+        except Exception:                                  # noqa: BLE001 — 파일 없음 · 깨짐은 다음 후보로
+            continue
+        if isinstance(rel, list):
+            return rel
+    return None
+
+
+def main(run_p, origin_p, out_p, run_meta_p=None):
+    """run_meta_p = 이번 런이 쓴 data_meta.json 사본(재시도 루프의 /tmp/data_meta.json.run)."""
+    meta_p = os.path.join(os.path.dirname(os.path.abspath(out_p)), "data_meta.json")
     try:
         with open(run_p, encoding="utf-8") as f:
             run = json.load(f)
@@ -225,7 +240,12 @@ def main(run_p, origin_p, out_p):
         with open(out_p, "w", encoding="utf-8") as f:
             f.write(payload)
         meta = {"lastUpdated": merged.get("lastUpdated"), "bytes": os.path.getsize(out_p)}
-        with open(os.path.join(os.path.dirname(os.path.abspath(out_p)), "data_meta.json"), "w", encoding="utf-8") as f:
+        # releaseAt(Worker 가 발표 직후 풀 런을 깨우는 시각 목록)을 잇는다 — 이번 런 것, 없으면 원격(지금 자리의 data_meta.json) 것.
+        # 종전엔 {lastUpdated, bytes} 만 써서 재시도 병합이 일어날 때마다 그 목록이 지워졌다(다음 풀 런까지 깨우기 없음).
+        rel = _release_at([p for p in (run_meta_p, meta_p) if p])
+        if rel is not None:
+            meta["releaseAt"] = rel
+        with open(meta_p, "w", encoding="utf-8") as f:
             json.dump(meta, f, ensure_ascii=False)
         print(f"[merge_newer] 병합 완료 lastUpdated {before} → {merged.get('lastUpdated')}")
     except Exception as e:
@@ -233,10 +253,12 @@ def main(run_p, origin_p, out_p):
         try:
             if os.path.abspath(run_p) != os.path.abspath(out_p):
                 shutil.copyfile(run_p, out_p)
+            if run_meta_p and os.path.exists(run_meta_p):
+                shutil.copyfile(run_meta_p, meta_p)        # 메타도 그 산출물 것(lastUpdated · releaseAt 짝)
         except Exception as e2:
             print(f"[merge_newer] 복사도 실패: {e2!r}")
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])
     sys.exit(0)

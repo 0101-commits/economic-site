@@ -107,7 +107,7 @@ def _brief_data():
             for d, f, i in ((7, 300.0, 10.0), (8, -100.0, 5.0), (12, -20103.0, -1345.0), (13, -45789.0, 16685.0),
                             (14, -11715.0, 8005.0))]
     return {"lastUpdated": "2026-10-14T14:35:00+09:00",
-            "indices": {"KOSPI": {"price": 6077.57, "change": 1.19}},
+            "indices": {"KOSPI": {"price": 6077.57, "change": 1.19, "as_of": "2026-10-14", "srcAt": "2026-10-14T14:35:00+09:00"}},
             "history": {"indices": {"KOSPI": [{"date": "2026-10-14", "close": 6077.57}]}},
             "fx": {"USDKRW": {"rate": 1335.14, "change": -0.32}},
             "investorTrading": {"unit": "억원", "portalFetchedAt": "2026-10-14T14:15:00+09:00", "daily": rows},

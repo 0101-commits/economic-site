@@ -53,10 +53,10 @@ def test_weekend_and_before_open():
 
 def test_year_missing_falls_back_to_weekday_rule(capsys):
     md._WARNED.clear()
-    assert md.session_date("CN", _t(2027, 1, 1, 10, 0, SH)) == "2027-01-01"          # 2027 중국 표 없음 → 평일 규칙
-    assert md.session_date("CN", _t(2027, 1, 4, 10, 0, SH)) == "2027-01-04"
+    assert md.session_date("CN", _t(2028, 1, 4, 10, 0, SH)) == "2028-01-04"          # 2028 중국 표 없음 → 평일 규칙
+    assert md.session_date("CN", _t(2028, 1, 5, 10, 0, SH)) == "2028-01-05"
     out = capsys.readouterr().out
-    assert out.count("CN 2027 휴장표 없음") == 1                                      # 경고는 한 줄만
+    assert out.count("CN 2028 휴장표 없음") == 1                                      # 경고는 한 줄만
 
 
 def test_spot_sla_closed_on_asian_holiday():

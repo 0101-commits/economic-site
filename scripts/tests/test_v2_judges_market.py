@@ -66,6 +66,16 @@ def test_swing_sigma_hit_escalates_and_names_peer():
     assert k.fields["next_round"] == 5000                    # B2 마디표(코스피 1000) 아래쪽 다음 마디
 
 
+def test_swing_sigma_drops_times_usual_under_one(monkeypatch):
+    """σ 가 큰 극단일에 부풀면 단계(±3%)를 넘은 날도 |z| < 1 — 「평소의 0.8배」는 큰 움직임을 작게 읽히게 한다(결정 3: 그 문구를 뺀다)."""
+    monkeypatch.setattr(judges_market.vol, "sigma", lambda *a, **k: 5.0)     # 코스피 −4.0% ÷ σ 5.0 = 0.8배
+    c = ctx()
+    k = by_target(hits(c, "A1"))["kospi"]
+    assert k.fields["abs_z"] == 0.8 and k.fields["zx"] is None
+    r = compose.render(EVS["A1"], k, c)
+    assert "평소의" not in (r["why"] or "") and "평소의" not in (r.get("body_push") or "")
+
+
 def test_run_event_reports_value_in_screen_units():
     """축척 지표(엔/원 scale 0.01)의 사전 알림 값은 화면 단위 — 문구가 화면(100엔당 원)과 같은 수를 말한다."""
     c = ctx()

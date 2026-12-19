@@ -76,9 +76,12 @@ def test_yf_src_at_parses_regular_market_time():
 
 
 def test_fetch_yf_carries_src_at(monkeypatch):
-    class FI:
-        last_price, previous_close = 60.0, 59.0
-    tk = types.SimpleNamespace(fast_info=FI(), history_metadata={"regularMarketTime": dt.datetime.now(dt.timezone.utc)})
+    import pandas as pd
+    hist = pd.DataFrame({"Close": [59.0, 60.0]},
+                        index=pd.DatetimeIndex([pd.Timestamp("2026-10-13", tz="America/New_York"),
+                                                pd.Timestamp("2026-10-14", tz="America/New_York")]))
+    tk = types.SimpleNamespace(history=lambda **kw: hist,
+                               history_metadata={"regularMarketTime": dt.datetime.now(dt.timezone.utc)})
     monkeypatch.setattr(fd.yf, "Ticker", lambda s: tk)
     q = fd.fetch_yf("CL=F")
     assert q["price"] == 60.0 and q["srcAt"].endswith("+09:00")
