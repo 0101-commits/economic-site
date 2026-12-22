@@ -32,9 +32,9 @@ test('parseChart: 전일 = 마지막 일봉 바로 앞의 확정 종가', () => 
   assert.deepEqual(parseChart(chart({ regularMarketPrice: 274000, chartPreviousClose: 285500 }, [270000, 272500, 268500, 276000, 274000])), { price: 274000, prev: 276000 })
   // AAPL — 마지막 일봉 종가가 null. 빈칸을 먼저 빼면 329.40 을 전일로 잡는다(틀림)
   assert.deepEqual(parseChart(chart({ regularMarketPrice: 330.32, chartPreviousClose: 335.92 }, [341.07, 338.4, 329.4, 333.02, null])), { price: 330.32, prev: 333.02 })
-  // 앞 일봉이 비면 그 앞, 그것도 없으면 chartPreviousClose
-  assert.deepEqual(parseChart(chart({ regularMarketPrice: 10 }, [8, null, 11])), { price: 10, prev: 8 })
-  assert.deepEqual(parseChart(chart({ regularMarketPrice: 10, chartPreviousClose: 9 }, [10])), { price: 10, prev: 9 })
+  // 앞 일봉이 비었거나 없으면 전일을 모른다 — 더 앞 봉이나 5일 조회의 chartPreviousClose 를 쓰지 않는다
+  assert.deepEqual(parseChart(chart({ regularMarketPrice: 10 }, [8, null, 11])), { price: 10, prev: null })
+  assert.deepEqual(parseChart(chart({ regularMarketPrice: 10, chartPreviousClose: 9 }, [10])), { price: 10, prev: null })
   // 현재가가 없으면 마지막 일봉 종가
   assert.deepEqual(parseChart(chart({}, [9, 10])), { price: 10, prev: 9 })
 })
@@ -80,7 +80,7 @@ function stubs(table: Record<string, [number, number] | 'fail' | 'bogus'>) {
 test('parseSeries: 거래소 현지 날짜 · 빈 종가 빼기 · 1년 주소 · 거래소 검사', () => {
   // 2026-10-09 실측 모양: AAPL 미국 동부(gmtoffset -14400) — 장 시작 13:30Z 는 그날 날짜
   const j = { chart: { result: [{ meta: { regularMarketPrice: 340.42, gmtoffset: -14400, longName: 'Apple Inc.', regularMarketTime: 1791489600 }, timestamp: [1791293400, 1791379800, 1791466200], indicators: { quote: [{ close: [333.63, null, 340.42] }] } }] } }
-  assert.deepEqual(parseSeries(j), { pts: [['2026-10-06', 333.63], ['2026-10-08', 340.42]], price: 340.42, prev: 333.63, name: 'Apple Inc.', asOf: '2026-10-08T20:00:00.000Z' })
+  assert.deepEqual(parseSeries(j), { pts: [['2026-10-06', 333.63], ['2026-10-08', 340.42]], price: 340.42, prev: null, name: 'Apple Inc.', asOf: '2026-10-08T20:00:00.000Z' })   // 직전 거래일(10-07) 봉이 비어 전일을 모른다
   assert.equal(parseSeries(j, 'KSC'), null)                                        // 거래소 표식이 다르면 버린다
   assert.equal(parseSeries({ chart: { result: [{ meta: { regularMarketPrice: 1 }, timestamp: [1], indicators: { quote: [{ close: [1] }] } }] } }), null)   // 점 1개
   assert.equal(new URL(chartUrl('AAPL', '1y')).searchParams.get('url'), 'https://query1.finance.yahoo.com/v8/finance/chart/AAPL?range=1y&interval=1d')

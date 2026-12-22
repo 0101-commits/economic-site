@@ -32,7 +32,7 @@ def _res(symbol, bars, price, tz=KST):
     ts = [int(datetime.datetime.fromisoformat(d + "T09:00:00").replace(tzinfo=tz).timestamp())
           for d, _ in bars]
     cl = [c for _, c in bars]
-    return {"meta": {"symbol": symbol, "regularMarketPrice": price,
+    return {"meta": {"symbol": symbol, "regularMarketPrice": price, "regularMarketTime": ts[-1],
                      "gmtoffset": int(tz.utcoffset(None).total_seconds())},
             "timestamp": ts,
             "indicators": {"quote": [{"open": cl, "high": cl, "low": cl, "close": cl,

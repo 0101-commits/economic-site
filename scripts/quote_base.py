@@ -55,6 +55,16 @@ def needs_day_range(kind, now_local):
     return kind == "futures" and now_local.hour >= FUT_ROLL_HOUR
 
 
+def chart_query(symbol, now=None):
+    """기호 → (range, interval). 요청은 늘 하나다. quotebase.js chartQuery 와 같다."""
+    from zoneinfo import ZoneInfo
+    kind = kind_of(symbol)
+    if kind == "krw":
+        return "5d", "30m"
+    ny = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/New_York"))
+    return ("1d" if needs_day_range(kind, ny) else "5d"), "1d"
+
+
 def day_bars(stamps, closes, offset):
     """[(거래소 날짜, 종가 또는 None)] 오래된 순. 같은 날짜가 둘이면 뒤의 값을 쓰되 빈칸이 값을 지우지 않는다."""
     tz, out = timezone(timedelta(seconds=offset or 0)), []

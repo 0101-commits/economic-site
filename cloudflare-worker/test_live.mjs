@@ -43,7 +43,11 @@ const stockRow = (code, price, pct, at, status = 'OPEN', ex = 'KS') => ({
   fluctuationsRatioRaw: String(pct), marketStatus: status, localTradedAt: at,
 });
 const UPBIT = [{ market: 'KRW-BTC', trade_price: 72330000, signed_change_price: -7235000, signed_change_rate: -0.0909319424, trade_timestamp: 1796298110609, timestamp: 1796298110661 }];
-const yahoo = (meta) => ({ chart: { result: [{ meta }] } });
+// 앞 날짜 봉(06:00Z = 15:00 KST, 30분봉의 원화 기준 봉과도 맞는다)에 전일 종가를 싣는다 — 기준가는 메타가 아니라 날짜로 찾은 봉이다
+const yahoo = (meta) => {
+  const t = meta.regularMarketTime, prevDay = t - (t % 86400) - 86400 + 6 * 3600;
+  return { chart: { result: [{ meta, timestamp: [prevDay, t], indicators: { quote: [{ close: [meta.chartPreviousClose, meta.regularMarketPrice] }] } }] } };
+};
 const DAY = 1796256000;   // 2026-12-03 00:00Z
 const Y_CL = yahoo({ regularMarketPrice: 85.31, chartPreviousClose: 86.99, regularMarketTime: 1796297553, exchangeName: 'NYM', instrumentType: 'FUTURE', currentTradingPeriod: { regular: { start: 1796274000, end: 1796360340 } } });
 const Y_KS11 = yahoo({ regularMarketPrice: 5518.27, chartPreviousClose: 5348.86, regularMarketTime: 1796295940, exchangeName: 'KSC', instrumentType: 'INDEX', currentTradingPeriod: { regular: { start: DAY, end: DAY + 6.5 * 3600 } } });

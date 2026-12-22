@@ -117,16 +117,12 @@ def _last_point(rows: list):
 def _yahoo_btc(timeout: float = 6.0) -> dict | None:
     """Yahoo chart 메타 — 비트코인 지금 값 · 소스 시각. 네트워크 실패는 None."""
     import requests
-    r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=1d&interval=1d",
+    import quote_base
+    r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=5d&interval=1d",
                      headers={"User-Agent": "Mozilla/5.0 (economic-site-bot)"}, timeout=timeout)
     r.raise_for_status()
-    meta = (((r.json().get("chart") or {}).get("result") or [{}])[0]).get("meta") or {}
-    price, t = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
-    if not isinstance(price, (int, float)) or not isinstance(t, (int, float)):
-        return None
-    prev = meta.get("chartPreviousClose") or meta.get("previousClose")
-    return {"price": float(price), "prev": float(prev) if isinstance(prev, (int, float)) else None,
-            "at": dt.datetime.fromtimestamp(t, tz=dt.timezone.utc).isoformat()}
+    q = quote_base.from_chart("BTC-USD", r.json())           # 전일 = 바로 전날(UTC) 일봉 — 화면 · 허브와 같은 규칙
+    return {"price": q["price"], "prev": q["base"], "at": q["at"]} if q else None
 
 
 def _live_hub(timeout: float = 3.0) -> dict:

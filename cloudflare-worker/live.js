@@ -5,7 +5,7 @@
 //   • 네이버 증권 폴링 — 국내 지수(KOSPI · KOSDAQ · FUT 한 번에) · 미국 지수(.INX · .IXIC · .DJI · .SOX 한 번에) ·
 //     국내 종목(쉼표 목록, 30개씩). 지연 0초(stockExchangeType.delayTime 0). scripts/naver_realtime.py 와 같은 칸을 읽는다.
 //   • 업비트 KRW-BTC — 서버에서만(브라우저 Origin 이 붙으면 10초에 1번으로 묶인다).
-//   • Yahoo v8 chart(range=1d) — 달러원(실시간) · WTI · 금 · 달러 인덱스(약 10분 늦음) · VIX(약 15분) · 미 10년 · BTC(달러).
+//   • Yahoo v8 chart(범위 · 기준가는 quotebase.js, 기호마다 요청 하나) — 달러원(실시간) · WTI · 금 · 달러 인덱스(약 10분 늦음) · VIX(약 15분) · 미 10년 · BTC(달러).
 // 칸 이름은 앱 묶음(bundles/*.json) id 를 그대로 쓴다 — 앱 BTC 칸은 달러라 업비트 원화 값은 따로 btc_krw 다.
 //
 // 규칙:
@@ -27,6 +27,8 @@
 //     [대상:단계:방향:거래일]마다 한 번 · 하루 LIVE_WAKE_DAY_MAX 번 · 사이 LIVE_WAKE_GAP_MS · 실패는 한 번만 다시. 기록은 storage 'wake'.
 //     GH_DISPATCH_TOKEN 이 없으면(시험 · 로컬) 아무것도 하지 않는다. 울릴지는 여전히 알림 런(원장 키)이 정한다.
 // 자가 점검: node cloudflare-worker/test_live.mjs
+
+import { chartQuery, chartUrl, pickBase } from './quotebase.js';
 
 export const LIVE_CODE = /^[0-9][0-9A-Z]{5}$/;   // 앱 watchKind 국내 꼴과 같다(신형 영숫자 코드 포함)
 export const LIVE_CODES_MAX = 60;          // 한 사람(접속 주소 지문)이 묻는 코드 상한
@@ -75,7 +77,6 @@ const NAVER_KR_URL = 'https://polling.finance.naver.com/api/realtime/domestic/in
 const NAVER_US_URL = 'https://polling.finance.naver.com/api/realtime/worldstock/index/.INX,.IXIC,.DJI,.SOX';
 const NAVER_STOCK_URL = 'https://polling.finance.naver.com/api/realtime/domestic/stock/';
 const UPBIT_URL = 'https://api.upbit.com/v1/ticker?markets=KRW-BTC';
-const yahooUrl = sym => 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?range=1d&interval=1d';
 
 export const NAVER_KR = { KOSPI: 'kospi', KOSDAQ: 'kosdaq', FUT: 'kospi200f' };
 export const NAVER_US = { '.INX': 'sp500', '.IXIC': 'nasdaq', '.DJI': 'dji', '.SOX': 'sox' };
@@ -178,7 +179,7 @@ export function parseUpbit(j) {
 }
 
 /**
- * Yahoo v8 chart(range=1d) → 칸. 전일 = chartPreviousClose. 체결 시각이 정규장 끝(currentTradingPeriod.regular.end)을
+ * Yahoo v8 chart → 칸. 전일 종가 = quotebase.pickBase(확인하지 못하면 등락은 null). 체결 시각이 정규장 끝(currentTradingPeriod.regular.end)을
  * 넘으면 끝으로 내린다. 지금이 정규장 밖이면 closed. opt.exchange(국내 종목) = 거래소 표식 검사(worker.js _quotesParse 와 같다).
  */
 export function parseYahoo(j, now, opt = {}) {
@@ -186,7 +187,7 @@ export function parseYahoo(j, now, opt = {}) {
   const m = res && res.meta;
   if (!m) return null;
   if (opt.exchange && (m.exchangeName !== opt.exchange || m.instrumentType === 'MUTUALFUND')) return null;
-  const p = num(m.regularMarketPrice), prev = num(m.chartPreviousClose) ?? num(m.previousClose), rt = num(m.regularMarketTime);
+  const p = num(m.regularMarketPrice), prev = pickBase(opt.sym, res, chartQuery(opt.sym, now).range === '1d').base, rt = num(m.regularMarketTime);
   if (p == null || p <= 0 || rt == null) return null;
   const reg = m.currentTradingPeriod && m.currentTradingPeriod.regular;
   const start = num(reg && reg.start), end = num(reg && reg.end);
@@ -555,7 +556,7 @@ export class LiveHub {
     const out = {};
     await Promise.all(list.map(async x => {
       try {
-        const it = parseYahoo(await this._get(yahooUrl(x.sym), budget, YAHOO_HEAD), now, x);
+        const it = parseYahoo(await this._get(chartUrl(x.sym, now), budget, YAHOO_HEAD), now, x);
         if (it) out[x.key] = it;
       } catch (_) { /* 이 기호만 빠진다 */ }
     }));
@@ -593,7 +594,7 @@ export class LiveHub {
       for (const [suf, exchange] of tries) {
         if (budget.left <= 0) break;
         try {
-          const it = parseYahoo(await this._get(yahooUrl(c + suf), budget, YAHOO_HEAD), now, { exchange });
+          const it = parseYahoo(await this._get(chartUrl(c + suf, now), budget, YAHOO_HEAD), now, { exchange, sym: c + suf });
           if (it) { out[c] = it; this.exch.set(c, suf === '.KQ' ? 'KQ' : 'KS'); break; }
         } catch (_) { /* 다음 접미사 */ }
       }

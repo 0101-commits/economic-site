@@ -109,15 +109,10 @@ async function pfFetchQuoteKR(code) {
 }
 async function pfFetchQuoteYahoo(symbol) {
   try {
-    const j = await _fetchJsonWithProxies('https://query1.finance.yahoo.com/v8/finance/chart/' +
-                                          encodeURIComponent(symbol) + '?range=1d&interval=5m');
-    const meta = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
-    if(!meta || meta.regularMarketPrice == null) return null;
-    const price = +meta.regularMarketPrice;
-    const prev  = (meta.chartPreviousClose != null) ? +meta.chartPreviousClose : +meta.previousClose;
-    if(!isFinite(price) || price <= 0) return null;
-    const pct = (prev && prev > 0) ? ((price - prev) / prev) * 100 : 0;
-    return { price, pct, prevClose: prev || null, name: meta.shortName || meta.longName || symbol,
+    const q = await _yahooWithBase(symbol);
+    if(!q) return null;
+    const meta = q.meta;
+    return { price: q.price, pct: q.pct, prevClose: q.prev, name: meta.shortName || meta.longName || symbol,
              secType: null, ccy: (meta.currency === 'KRW' ? 'KRW' : 'USD') };
   } catch(_) { return null; }
 }
