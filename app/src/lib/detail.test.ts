@@ -2,7 +2,7 @@
 // · 머리 전일 종가 · 원 단위 등락 · 거래대금 이웃 · 「왜 움직였나」
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { changeLine, headChange, headPrev, headVolume, isStockId, listedRows, merMentions, merNames, overlay, rankNeighbors, reasonOf, searchRows, stockHits, stockRows, US_KO } from './detail.ts'
+import { changeLine, headChange, headPrev, headVolume, isStockId, listedRows, merMentions, merNames, overlay, rankNeighbors, reasonOf, regularClose, searchRows, stockHits, stockRows, US_KO } from './detail.ts'
 import type { Pt } from './format.ts'
 
 test('isStockId: 국내 6자리 · 미국 티커만 종목, 지표 id 는 아님', () => {
@@ -226,4 +226,47 @@ test('reasonOf: 줄 · 근거가 있어야 · 오늘 것만 · 근거 주소는 
   assert.equal(r({ line: '시각 모름', refs })!.hm, null)
   assert.equal(reasonOf(undefined, '005930', today), null)
   assert.equal(reasonOf({ items: {} }, '005930', today), null)
+})
+
+// ── 장 마감 뒤 정규장 종가 · 시간외 가르기(결정 1) — 2026-12-11 삼성전자: 토스 행 179,500(넥스트레이드 시간외까지) ↔ 정규장 종가 175,900 ──
+const SAMSUNG_DOM = {
+  amount: { asOf: '2026-12-11', state: 'prev', items: [{ code: '005930', name: '삼성전자', price: 179500, chgPct: -3.95 }] },
+  marketCap: { asOf: '2026-12-11', state: 'prev', kospi: [{ code: '005930', name: '삼성전자', price: 175900, chgPct: -5.89, volume: 15840719 }] },
+}
+const SAMSUNG_CHART = { prev: 186900, pts: [['2026-12-10', 186900], ['2026-12-11', 175900]] as Pt[], asOf: '2026-12-11T06:30:12.000Z' }
+const AT = (s: string) => Date.parse(s)
+
+test('stockRows: KRX 목록 값은 머리 후보가 아니라 krx 칸에 따로 둔다', () => {
+  const r = stockRows([SAMSUNG_DOM]).get('005930')!
+  assert.equal(r.price, 179500)
+  assert.deepEqual(r.krx, { price: 175900, chgPct: -5.89, asOf: '2026-12-11' })
+  assert.equal(stockRows([{ amount: SAMSUNG_DOM.amount }]).get('005930')!.krx, undefined)
+})
+
+test('regularClose: 마감 뒤 큰 숫자 = 정규장 종가(같은 날 KRX → 마감 뒤 일봉), 시간외 값은 따로', () => {
+  const row = stockRows([SAMSUNG_DOM]).get('005930')!
+  const sat = AT('2026-12-12T08:00:00+09:00')
+  const rc = regularClose(row, SAMSUNG_CHART, sat)!
+  assert.deepEqual([rc.price, rc.pct, rc.prev, rc.day, rc.after], [175900, -5.89, 186900, '2026-12-11', 179500])
+  assert.equal(rc.vsClose.toFixed(2), '2.05')
+  // 머리 등락 = 정규장 종가 기준(−11,000원 · −5.89%)
+  assert.deepEqual(headChange(rc.price, rc.prev, rc.pct), { chg: -11000, pct: -5.89 })
+  // KRX 목록이 아직 전날 것이면 마감 뒤 받은 일봉 종가
+  const noKrx = stockRows([{ amount: SAMSUNG_DOM.amount, marketCap: { ...SAMSUNG_DOM.marketCap, asOf: '2026-12-10' } }]).get('005930')!
+  const viaChart = regularClose(noKrx, SAMSUNG_CHART, AT('2026-12-11T19:00:00+09:00'))!
+  assert.deepEqual([viaChart.price, viaChart.pct, viaChart.prev], [175900, null, 186900])
+  assert.equal(headChange(viaChart.price, viaChart.prev, viaChart.pct).pct!.toFixed(2), '-5.89')
+})
+
+test('regularClose: 장중 · 종가를 모름 · 값이 같으면 가르지 않는다(null — 행 값 그대로)', () => {
+  const row = stockRows([SAMSUNG_DOM]).get('005930')!
+  assert.equal(regularClose(row, SAMSUNG_CHART, AT('2026-12-11T14:00:00+09:00')), null)                 // 장중
+  const noKrx = stockRows([{ amount: SAMSUNG_DOM.amount }]).get('005930')!
+  const early = { ...SAMSUNG_CHART, asOf: '2026-12-11T06:10:00.000Z' }                                    // 일봉이 아직 15:10 값(늦게 옴)
+  assert.equal(regularClose(noKrx, early, AT('2026-12-11T15:45:00+09:00')), null)
+  const lagging = { ...SAMSUNG_CHART, pts: SAMSUNG_CHART.pts.slice(0, 1).concat([['2026-12-09', 1]] as Pt[]).reverse() }   // 일봉 끝이 다른 날
+  assert.equal(regularClose(noKrx, lagging, AT('2026-12-12T08:00:00+09:00')), null)
+  const same = stockRows([{ amount: { ...SAMSUNG_DOM.amount, items: [{ code: '005930', name: '삼성전자', price: 175900, chgPct: -5.89 }] }, marketCap: SAMSUNG_DOM.marketCap }]).get('005930')!
+  assert.equal(regularClose(same, SAMSUNG_CHART, AT('2026-12-12T08:00:00+09:00')), null)                 // 시간외 거래 없음
+  assert.equal(regularClose(undefined, SAMSUNG_CHART), null)
 })

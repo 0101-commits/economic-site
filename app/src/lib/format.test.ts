@@ -1,7 +1,7 @@
 // 자가검사: npm test --prefix app  (node --test, 추가 도구 없음)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtShares, fmtNumber, fmtChange, changeDir, changeFromPct, scaled, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, staleHours, fmtPct, dayLabel, mdHm, marketCtx, marketLines, shortDate, heatStep, slicePeriods, range52, safeHref, oldestAsOf, type Market, type Pt } from './format.ts'
+import { fmtShares, fmtNumber, fmtChange, changeDir, changeFromPct, scaled, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, staleHours, fmtPct, dayLabel, mdHm, marketCtx, marketLines, shortDate, heatStep, slicePeriods, monthsBack, range52, safeHref, oldestAsOf, type Market, type Pt } from './format.ts'
 
 // 계약 C1 의 장 상태 — 10/14(수) 국내 정규장 · 미국은 그날 밤 22:30 개장(서머타임: 마감 05:00)
 const MK: Market = {
@@ -217,6 +217,37 @@ test('slicePeriods · range52: 기간 칩과 52주 범위', () => {
   assert.deepEqual(Object.keys(slicePeriods([['2026-09-01', 1], ['2026-09-08', 1], ['2026-09-15', 1], ['2026-09-22', 1]])), ['3m'])
   assert.deepEqual(slicePeriods([['2026-10-01', 1]]), {})
   assert.deepEqual(Object.keys(slicePeriods([['가', 1], ['나', 2]])), ['all'])   // 날짜를 못 읽으면 전체 하나
+})
+
+test('monthsBack: 그 달에 같은 날이 없으면 그 달 말일', () => {
+  const f = (d: string, n: number) => new Date(monthsBack(Date.parse(d + 'T00:00:00Z'), n)).toISOString().slice(0, 10)
+  assert.equal(f('2026-05-31', 3), '2026-02-28')
+  assert.equal(f('2028-05-31', 3), '2028-02-29')
+  assert.equal(f('2026-03-31', 1), '2026-02-28')
+  assert.equal(f('2026-10-31', 1), '2026-09-30')
+  assert.equal(f('2028-02-29', 12), '2027-02-28')
+  assert.equal(f('2028-02-29', 48), '2024-02-29')   // 4년 전은 윤일이 있다
+  assert.equal(f('2026-12-03', 3), '2026-09-03')
+  assert.equal(f('2026-01-15', 2), '2025-11-15')     // 해를 넘어도 같은 날
+  assert.equal(f('2026-05-31', 0), '2026-05-31')
+})
+
+test('slicePeriods: 말일에 끝나면 달을 뺀 날도 그 달 말일(다음 달로 넘어가 앞 점을 잃지 않는다)', () => {
+  const days = (from: number, to: number): Pt[] => {
+    const out: Pt[] = []
+    for (let t = from; t <= to; t += 86_400_000) out.push([new Date(t).toISOString().slice(0, 10), out.length])
+    return out
+  }
+  // 2025-01-01 ~ 2026-05-31: 3달 = 02-28 뒤(03-01부터). 종전엔 02-31 → 03-03 이 되어 03-01 · 03-02 가 빠졌다
+  const may = slicePeriods(days(Date.UTC(2025, 0, 1), Date.UTC(2026, 4, 31)))
+  assert.equal(may['3m']![0][0], '2026-03-01')
+  assert.equal(may['1y']![0][0], '2025-06-01')
+  // 2026-01-01 ~ 2028-02-29(윤일): 1년 = 2027-02-28 뒤, 2년 = 2026-02-28 뒤. 종전엔 03-01 뒤라 03-01 이 빠졌다
+  const leap = slicePeriods(days(Date.UTC(2026, 0, 1), Date.UTC(2028, 1, 29)))
+  assert.equal(leap['1y']![0][0], '2027-03-01')
+  assert.equal(leap['2y']![0][0], '2026-03-01')
+  assert.equal(leap['3m']![0][0], '2027-11-30')   // 11-29 는 그대로 있는 날 — 바뀌지 않는다
+  assert.equal(leap['1w']![0][0], '2028-02-23')
 })
 
 test('slicePeriods: 분기 라벨(2026Q2 · 2026-Q2)도 날짜로 읽는다', () => {

@@ -6,7 +6,7 @@
 import { Component, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, RotateCw, TriangleAlert, X } from 'lucide-react'
-import { fmtNumber, fmtChange, fmtPct, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, scaled, staleHours, marketLines, mdHm, type Market } from '../lib/format'
+import { fmtNumber, fmtChange, fmtPct, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, scaled, staleHours, marketLines, mdHm, STALE_TITLE, type Market } from '../lib/format'
 import { krOpenDay, marketNow, shownUnit, useMeta, type StripItem } from '../lib/bundle'
 import { countUse } from '../lib/usage'
 
@@ -120,7 +120,7 @@ export function AsOfBadge({ asOf, state, liveUntil, srcAt, filled, now = new Dat
   const kind = fromState ?? (asOf ? asOfKind(asOf, now, { filled }) : filled ? 'filled' : null)
   if (!kind || (kind !== 'filled' && !asOf)) return null
   const sh = staleHours({ state, srcAt, asOf }, now)
-  if (sh != null) return <span className={`num ${sz} text-ink-3`} title="장이 열려 있는데 자료 시각이 오래 그대로예요">{sh}시간 전 값</span>
+  if (sh != null) return <span className={`num ${sz} text-ink-3`} title={STALE_TITLE}>{sh}시간 전 값</span>
   // 소스 시각을 아는 live 칸: 90초 안 = 「실시간」(칸 모드에선 장 상태 줄이 같은 말을 하니 숨김), 넘으면 「N분 지연」(주의색)
   const src = kind === 'live' && srcAt ? liveSrcLabel(srcAt, now) : null
   if (src) return src.late || !cell ? <span className={`num ${sz} ${src.late ? 'text-warn' : 'text-ink-3'}`}>{src.text}</span> : null

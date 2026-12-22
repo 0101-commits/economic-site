@@ -258,7 +258,7 @@ function _merKpisHTML(d) {
   var hot = (d.chains || []).filter(function (c) { return c.hotStep; }).sort(function (a, b) { return (b.n || 0) - (a.n || 0); });
   var v3 = hot.length ? _merEsc(hot[0].label) + (hot.length > 1 ? '<small>외 ' + (hot.length - 1) + '</small>' : '') : '없음';
   var c3 = hot.length ? '글 ' + (hot[0].n || 0) + '편 · ' + _merEsc(hot[0].note || '') : '전이 경로 ' + (d.chains || []).length + '개 중 발동 단계 없음';
-  var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+  var today = kstToday();
   var ev = (d.events || []).filter(function (e) { return e.date >= today; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
   var evDay = ev.length ? ev.filter(function (e) { return e.date === ev[0].date; }) : [];
   var v4 = ev.length ? '<span class="econ-num">' + _merMD(ev[0].date) + '</span><small>' + evDay.length + '건</small>' : '없음';
@@ -294,7 +294,9 @@ function _merWatchOpen(id, el) {
   if (panel) { try { panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (_) {} }
 }
 
-// 발동 중인 사슬(hotStep 있는 것, 최대 3) — 색 칸 = 지금 임계를 넘은 단계. 되풀이 칸은 이름을 반복하지 않는다.
+// 발동 중인 사슬(hotStep 있는 것, 최대 3 · 좁은 화면 2) — 색 칸 = 지금 임계를 넘은 단계. 되풀이 칸은 이름을 반복하지 않는다.
+// 좁은 화면은 사슬 한 줄이 약 170px 이라 셋째 줄이 390 화면수(R3 ≤3.0)를 3.02 로 넘겼다(2026-12-12 실측) —
+// 나머지는 아래 「나머지 전이 경로 N개(발동 M 포함)」 줄이 전이 경로 맵으로 보낸다.
 function _merChainHTML(d) {
   var byId = {};
   (d.indicators || []).forEach(function (i) { byId[i.id] = i; });
@@ -303,9 +305,10 @@ function _merChainHTML(d) {
   // 같은 발동 칸에서 갈라지는 사슬(C1·C2 모두 미국채 10년물에서 출발)은 글이 많은 하나만 편다 —
   // 같은 지표 이름이 첫 화면에 네 번 나오던 것을 세 번(결론 줄·카드·사슬)으로 (R6).
   var seenHot = {};
-  var hot = hotAll.filter(function (c) { if (seenHot[c.hotStep]) return false; seenHot[c.hotStep] = true; return true; }).slice(0, 3);
+  var uniq = hotAll.filter(function (c) { if (seenHot[c.hotStep]) return false; seenHot[c.hotStep] = true; return true; });
+  var hot = uniq.slice(0, _merNarrow() ? 2 : 3);
   if (!hot.length) return '<h4 class="econ-sec__h">발동 중인 전이 경로<span>전이 경로 ' + all.length + '개 모두 발동 단계 없음. 전체는 전이 경로 맵</span></h4>';
-  var html = '<h4 class="econ-sec__h">발동 중인 전이 경로 ' + hotAll.length + '개<span>색 칸 = 지금 기준선을 넘은 단계' + (hotAll.length > hot.length ? ' · 같은 칸에서 갈라지는 사슬은 하나만' : '') + '</span></h4>';
+  var html = '<h4 class="econ-sec__h">발동 중인 전이 경로 ' + hotAll.length + '개<span>색 칸 = 지금 기준선을 넘은 단계' + (hotAll.length > uniq.length ? ' · 같은 칸에서 갈라지는 사슬은 하나만' : '') + '</span></h4>';
   html += hot.map(function (c) {
     var seen = {};
     var steps = (c.steps || []).map(function (st) {
@@ -341,7 +344,7 @@ function _merRenderLead(d) {
   if (ch) ch.innerHTML = _merChainHTML(d);
   var folds = document.getElementById('merlensFolds');
   if (folds) {
-    var today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
+    var today = kstToday();
     var counts = {
       monitor: (d.indicators || []).length,
       graph: (d.graph && d.graph.nodes ? d.graph.nodes.length + '노드' : ''),

@@ -82,6 +82,7 @@ LIVE_DATA = {
     "test_health_report.py": {"test_counts_and_text", "test_diff", "test_missing_source_status", "test_weekly_sections_gap_episodes_lane"},
     "test_history_split.py": {"test_consumers_identical_after_split_on_real_data"},
     "test_kakao_cards.py": {"test_weekly_square_exists"},
+    "test_legacy_screen_audit.py": {"test_s18_counts_new_screen_bundles_that_exist", "test_s18_no_indicator_is_collected_without_any_screen"},
     "test_mer_aggregate.py": {"test_signals_output_shape"},
     "test_mer_extract_quality.py": {"test_all_quotes_80_chars_or_less", "test_cache_file_present_and_nonempty", "test_date_format_iso", "test_econ_ratio_within_expected_band", "test_impact_direction_is_valid_enum", "test_impact_horizon_is_valid_enum", "test_impact_strength_in_range", "test_no_duplicate_lognos", "test_risk_flags_within_allowed_list", "test_stance_view_is_integer_in_range"},
     "test_new_data_2026_10.py": {"test_bundles_carry_new_fields_within_200kb", "test_health_judges_new_paths"},

@@ -19,6 +19,7 @@ try:                                             # 과제 A3 의 발표 시각 �
     from check_releases import release_due as _release_due_a3
 except ImportError:
     _release_due_a3 = None
+from check_releases import act_ready             # 결정 일정은 공식 원천(actSrc)이 채운 값만 판정한다(2026-12-10 FOMC)
 
 WHO = {"foreign": "외국인", "inst": "기관", "retail": "개인"}
 FINAL_HOUR = 18          # KRX 확정 — 이 시각(KST) 전의 오늘 행은 장중 잠정치(check_alerts.KRX_FINAL_HOUR 와 같은 규칙)
@@ -414,13 +415,15 @@ def event_eve(ctx: Context, ev: dict) -> list[Hit]:
 
 
 def _released_today(ctx: Context, ev: dict) -> list[tuple[dict, int]]:
-    """오늘(KST) 일정 중 실제치가 있고 발표 시각이 지난 ★ min_stars 이상."""
+    """오늘(KST) 일정 중 실제치가 있고 발표 시각이 지난 ★ min_stars 이상.
+    금리 결정 일정은 공식 원천(actSrc)이 채운 값이 올 때까지 판정을 미룬다(act_ready) — 결정 전 금리가 실제 칸에 들어간
+    런이 「예상 밑돎」 경보를 냈다(2026-12-10 04:06 FOMC). 공식 값이 들어오는 첫 런에 판정한다."""
     p = ev.get("params") or {}
     today = _today(ctx)
     out = []
     for e in ctx.calendar:
         stars = int(e.get("stars") or 0)
-        if (_d(e.get("iso")) == today and str(e.get("act") or "").strip() and stars >= int(p.get("min_stars", 2))
+        if (_d(e.get("iso")) == today and act_ready(e) and stars >= int(p.get("min_stars", 2))
                 and _due(e, ctx.now, int(p.get("approx_delay_min", 30)))):
             out.append((e, stars))
     return out
@@ -496,8 +499,12 @@ def surprise(ctx: Context, ev: dict) -> list[Hit]:
 
 @judge("policy_rate_change")
 def policy_rate_change(ctx: Context, ev: dict) -> list[Hit]:
-    """E4 — 정책금리 history 의 마지막 변경점이 오늘 · 어제(일간) 또는 이번 달 · 지난달(월간 계열).
+    """E4 — 정책금리 history 의 마지막 변경점이 「처음 관측된」 것(일간) 또는 이번 달 · 지난달(월간 계열).
 
+    일간 계열은 변경일이 아니라 처음 관측한 런 기준이다 — FRED 일별(DFEDTARU)은 1~2일 늦게 실려, 변경일 기준 「오늘 · 어제」만
+    보던 때 12/10 FOMC 인상(12/12 00:10 런에 처음 보임, 이미 이틀 지남)이 한 번도 울리지 않았다. 변경일이 max_age_days(FRED
+    지연 + 여유) 안이면 원장에 아직 없는 변경 = 처음 본 변경이다(같은 변경은 원장 key(asOf = 변경일)가 한 번만 들인다 — _unseen).
+    「변경점이 자료 끝에서 하루 안」 같은 조건은 두지 않는다 — FRED 는 며칠을 한꺼번에 싣는다(12/10 · 12/11 이 함께 왔다).
     params.record_targets(한국 기준금리) = 등급을 기록(record)으로 내린다 — 한국은 ECOS 월간 계열이라 변경 알림이 결정일보다 ~6일 늦다
     (2026-12-03 감사). 결정 당일 알림은 E2(금통위 결과)가 한 번만 낸다. 원장 행은 그대로 남는다(화면 기록용)."""
     today = _today(ctx)
@@ -519,8 +526,10 @@ def policy_rate_change(ctx: Context, ev: dict) -> list[Hit]:
         if kd is None:
             continue
         daily = bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(k)))
-        age = (today - kd).days if daily else (today.year - kd.year) * 12 + today.month - kd.month
-        if not 0 <= age <= (max_age if daily else 1):
+        if daily:
+            if not 0 <= (today - kd).days <= max_age:
+                continue
+        elif not 0 <= (today.year - kd.year) * 12 + today.month - kd.month <= 1:
             continue
         up = new > old
         prev_up = [c[2] > c[1] for c in chg[:-1]]

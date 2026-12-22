@@ -50,6 +50,22 @@ PCTILE_EDGE = 10.0
 # 분포 판정에 쓸 최소 관측 수. 이보다 적으면 '평소'를 말할 수 없다.
 MIN_HISTORY = 24
 
+# 회의 「결정」 일정(정책금리) — 단일 원천(fetch_data.CAL_DECISION_NAMES 가 이것을 가져다 쓴다).
+# 결정 값은 공식 원천(나스닥 발표값 · 한국은행 일별 표 = 일정 행의 actSrc)이 채운 것만 「실제」다. 지표 이력(FRED 일별 ·
+# ECOS 월간 · 콜금리 월평균)으로 채우면 결정 전 금리가 실제 값이 된다 — 2026-12-10 04:06 FOMC 행에 결정 전 4.00% 가
+# 실제로 채워져 「미국 FOMC 회의 4.00% · 예상 밑돎」 경보가 나갔다(실제 4.25% = 예상). ECB 예금금리는 결정 다음 주부터
+# 적용돼 결정 당일 일별 값도 옛 금리고, 일본 · 한국은 월 계열이라 같은 날 비교로도 못 막는다.
+DECISION_NAMES = frozenset({"미국 FOMC 회의", "한국은행 금통위 (통화정책방향)", "ECB 통화정책 결정",
+                            "일본은행(BOJ) 금융정책결정회합"})
+
+
+def act_ready(ev):
+    """일정 행의 act 를 「발표된 실제 값」으로 판정 · 알림에 써도 되나. 결정 일정은 공식 원천(actSrc)이 채운 값만 — 그 전엔 보류.
+    값이 공식 원천으로 들어오는 첫 런에 판정한다(원장 key 중복 막기는 그대로라 한 번만 울린다)."""
+    if not str((ev or {}).get("act") or "").strip():
+        return False
+    return ev.get("name") not in DECISION_NAMES or bool(ev.get("actSrc"))
+
 
 def _num(s):
     """'+2.1%' · '1,465K' · '-0.7' → float. 못 읽으면 None."""
@@ -207,7 +223,7 @@ def collect(data, today=None, now=None):
     for ev in ((data.get("economicCalendar") or {}).get("events") or []):
         if not isinstance(ev, dict) or str(ev.get("iso", ""))[:10] != today:
             continue
-        if int(ev.get("stars") or 0) < MIN_STARS or not release_due(ev, now):
+        if int(ev.get("stars") or 0) < MIN_STARS or not release_due(ev, now) or not act_ready(ev):
             continue
         ok, why = judge(ev, _history_values(data, ev.get("name", "")))
         if ok:

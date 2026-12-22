@@ -223,6 +223,39 @@ def test_close_notice_row_and_board_card(real_ctx, tmp_path, monkeypatch):
     assert not _no_relative(out)
 
 
+def test_weekly_applies_corrections(real_ctx, tmp_path, monkeypatch):
+    """주간도 정정 규칙(board.corrections) — 12/10 04:06 FOMC 「4.00% · 예상 밑돎」은 07:10 에 4.25% 로 바뀌었는데
+    12/12 주간 카톡 행에 틀린 값 그대로 다시 실렸다(감사 es-alerts-07). 정정된 행은 빼고 「정정」 한 줄을 싣는다."""
+    _no_cards(monkeypatch)
+    monkeypatch.setattr(briefing.cards, "board_card_png", lambda spec: b"PNG")
+    monkeypatch.setattr(briefing, "_moves", lambda spec, title: "카드의 큰 움직임")
+    now = dt.datetime(2026, 12, 12, 9, 5, tzinfo=KST)
+    ctx = copy.copy(real_ctx)
+    ctx.now = now
+    ctx.data = {**real_ctx.data, "economicCalendar": {"events": [
+        {"dt": "12.10 04:00", "cc": "US", "name": "미국 FOMC 회의", "stars": 3, "iso": "2026-12-10",
+         "prev": "4.00%", "fore": "4.25%", "act": "4.25%", "actSrc": "나스닥 경제 일정"}]}}
+    wrong = {"key": "E2:calendar:down:2026-12-10:미국 FOMC 회의", "event": "E2", "target": "calendar", "dir": "down",
+             "level": "alarm", "value": "4.00%", "unit": "", "asOf": "2026-12-10:미국 FOMC 회의", "fresh": "live",
+             "title": "미국 FOMC 4.00% · 예상 밑돎", "why": "실제 4.00% · 예상 4.25%", "next": "", "url": "#/calendar",
+             "ts": "2026-12-10T04:06:00+09:00", "sent": {"push": 1, "kakao": False}}
+    old = Ledger(day=dt.date(2026, 12, 10), root=str(tmp_path))
+    old.append(wrong)
+    old.save()
+    led = Ledger(day=now.date(), root=str(tmp_path))
+    out = briefing.build("weekly", ctx, led, ALL_ON)
+    texts = [f"{a} {b}" for a, b in out["items"]] + out["lines"] + out["public_lines"]
+    assert not any("4.00%" in t and "틀린 값" not in t for t in texts), texts       # 틀린 값을 사실처럼 다시 싣지 않는다
+    assert not any("예상 밑돎" in t for t in texts), texts
+    fix = [b for a, b in out["items"] if a == "정정"]
+    # 주간은 7일치를 다시 싣는다 — 시각만 적으면 토요일 아침의 「04:06 알림」이 오늘 것처럼 읽힌다. 오늘이 아닌 알림은 날짜를 붙인다.
+    assert fix and "미국 FOMC 회의 4.25%" in fix[0] and "예상대로" in fix[0] and "12/10 04:06 알림 4.00%는 틀린 값" in fix[0], out["items"]
+    assert briefing._fix_when({"at": "04:06", "ts": "2026-12-12T04:06:00+09:00"}, now) == "04:06"   # 오늘 알림은 시각만
+    assert briefing._fix_when({"at": "04:06", "ts": "2026-12-11T19:06:00+00:00"}, now) == "04:06"   # UTC 로 적힌 오늘(KST) 알림
+    assert all(compose.width(a) <= 20 and len(b) <= 60 for a, b in out["items"])
+    assert not _no_relative(out)
+
+
 def test_off_slot_sends_nothing(real_ctx, tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(briefing, "build", lambda *a, **kw: calls.append("build"))

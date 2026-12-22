@@ -102,8 +102,9 @@ _PERIOD_MONTHS = {"monthly": 1, "quarterly": 3, "annual": 12}
 # 월간 70 일로는 정상 갱신 중에도 지연으로 뜬다. (한국 수출 달러액의 60일 여유는 2026-11-04 원천을 ECOS 관세청
 # 통관으로 바꾸며 지웠다 — 그 여유가 FRED OECD 계열의 2개월 지연을 '정상'으로 가리고 있었다.)
 EXTRA_LAG = [("realestate.us.case_shiller*", 30),
-             # ONS 실업률 = 3개월 이동 평균(끝 달 기준) · 끝 달 뒤 약 7주에 발표 — 다음 발표 직전엔 기간 끝에서 ~79일(2026-11-15 76일 「낡음」)
-             ("economicIndicators.uk.unemployment_uk", 20)]
+             # ONS 실업률 = 3개월 이동 평균(끝 달 기준) · 끝 달 뒤 약 6~7주(화요일)에 발표 — 다음 발표 직전엔 기간 끝에서
+             # 80일 안팎이 정상이다(2025-01-21 발표 직전 82일). 20(=70일)이던 동안 12-12 판정표가 73일 「낡음」이었다 → 35(=85일).
+             ("economicIndicators.uk.unemployment_uk", 35)]
 DEFAULT_SLA = (60, "normal")
 
 # as-of 로 인정하는 키 (우선순위 순)
@@ -316,7 +317,11 @@ _EXPECTED_TOPS = ("berkshire", "lmeInventory",
                   "realestate.kr.region", "realestate.kr.region_sub",
                   # A19(2026-09-30): 프런트(주식시장 시장 폭·업종 등락)가 읽기 시작해 기대 목록에 넣음 —
                   #   KRX /sto/·/idx/ 승인이 풀리면 채워지고, 그 전엔 실종으로 드러나는 것이 맞다.
-                  "marketBreadth", "sectorMoves")
+                  "marketBreadth", "sectorMoves",
+                  # KRX 금(원/g) — 원천이 KRX 한 곳이라 장애가 4일(직전 값 보존 상한)을 넘으면 키째 빠진다. 원자재 화면의
+                  #   금(KRX) 칸과 금 국내외 가격차가 읽는다(2026-12-12: 5시간 동안 키째 없었는데 판정표엔 흔적이 없었다).
+                  #   commodities.OilKR 는 읽는 화면이 없어 넣지 않는다(넣으면 상시 실종 경고).
+                  "commodities.GoldKRW")
 # A19 marketBreadth · sectorMoves 는 프런트가 읽기 시작하면 여기에 넣는다(리드가 프런트 연결 뒤 추가).
 # 읽는 화면이 없는데 넣으면 KRX 승인 전 매 런 missing 2줄이 상시 경고가 된다.
 
@@ -649,7 +654,7 @@ def build_health(data, today=None, sources=None, cal_map=None, now=None, probe=N
                 item["state"] = "mixed"
                 item["reason"] = f"큰 숫자 {(node.get('read') or {}).get('ref')} · 차트 끝 {asof.isoformat()[:7]}"
         if top in ("economicIndicators", "realestate") and asof:
-            est = release_schedule.estimate(asof, cadence)
+            est = release_schedule.estimate(asof, cadence, path)
             if est:                                       # 오프라인 추정 — 확실한 일정(FRED · ONS · 연준)은 data_meta.releaseAt 이 쓴다
                 item["nextRelease"] = est.strftime("%Y-%m-%dT%H:%MZ")
         if top == "economicIndicators" and not preserved:
@@ -826,7 +831,8 @@ def _demo():
     bk_items = {i["path"]: i for i in build_health(bk, today=date(2026, 11, 4))["items"]}
     assert bk_items["berkshire"]["state"] == "ok" and "berkshire.holdings" not in bk_items   # 원자 블록 — reportDate 로 한 번
     assert by["lmeInventory"]["state"] == "missing", by["lmeInventory"]
-    assert h["summary"]["missing"] == 2 + 4          # berkshire·lme + 화면 공백 경로 2(region·region_sub)
+    assert h["summary"]["missing"] == 2 + 5          # berkshire·lme + 화면 공백 경로 2(region·region_sub) + A19 2 + KRX 금
+    assert by["commodities.GoldKRW"]["state"] == "missing" and "commodities.OilKR" not in by
     assert by["marketBreadth"]["state"] == "missing" and by["sectorMoves"]["state"] == "missing"    # A19 — 프런트가 읽어 기대 목록에 넣음
     assert _rule_for("marketBreadth") == (4, "important") and _rule_for("marketBreadth.kospi") == (4, "important")
     for gone in ("sentiment.pcr", "climate.enso.forecast", "realestate.kr.conversion_rate_kr"):

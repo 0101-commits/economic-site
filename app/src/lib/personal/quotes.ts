@@ -7,7 +7,7 @@
 // batchQuotes 는 관심(홈 관심 칸 · 오른쪽 패널) · 검색 행 · 보유가 같이 쓴다 — 종목 코드만 보내고 금액은 싣지 않는다.
 // 이 파일은 타입 표기 외의 TypeScript 전용 문법을 쓰지 않는다(calc.ts 와 같은 규칙). node --test 로 바로 돌린다(quotes.test.ts).
 import type { Holding, Quote } from './calc'
-import type { Pt } from '../format'
+import type { Market, Pt } from '../format'
 import type { StripItem } from '../bundle'
 import type { StockRow } from '../detail'
 import type { Candle } from '../ta'
@@ -176,14 +176,26 @@ export async function batchQuotes(codes: string[], now = Date.now()): Promise<Ma
   return out
 }
 
-/** /quotes 값 → 띠 칸 모양(홈 관심 칸 · 오른쪽 패널 · 검색 행). 체결 시각이 있으면 15분 실시간(지나면 「HH:MM 기준」 — chartBasis 와 같은 규칙). */
-export function quoteItem(code: string, name: string | undefined, q: LiveQuote | undefined): StripItem {
+const exchangeDay = (tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' })
+const DAY_KR = exchangeDay('Asia/Seoul'), DAY_US = exchangeDay('America/New_York')
+
+/**
+ * /quotes 값 → 띠 칸 모양(홈 관심 칸 · 오른쪽 패널 · 검색 행). market = 묶음 장 상태(국내 = market, 미국 = market.us).
+ * 그 종목의 장이 닫혀 있으면(휴장 · 마감 · 미국 장 전 · 장 뒤) 마지막 종가 — state prev, asOf = 그 거래소 날짜(종목 상세 「M/D 마감」과 같은 날).
+ * 체결 시각을 live 로 두면 15분 뒤부터 2시간이 지나 「9시간 전 값」 회색 · 등락 색 끔이 됐다(2026-12-12 토 관심 화면 AAPL · NVDA).
+ * 장이 열려 있거나 장 상태를 모르면 종전대로 체결 시각 15분 실시간(지나면 「HH:MM 기준」 — chartBasis 와 같은 규칙).
+ */
+export function quoteItem(code: string, name: string | undefined, q: LiveQuote | undefined, market?: Market | null): StripItem {
   const at = q?.at ? Date.parse(q.at) : NaN
-  return {
-    id: code, label: name || code, decimals: /^\d/.test(code) ? 0 : 2,
+  const kr = /^\d/.test(code)
+  const sess = kr ? market : market?.us
+  const base: StripItem = {
+    id: code, label: name || code, decimals: kr ? 0 : 2,
     value: q?.price ?? null, change: q?.prev ? q.price - q.prev : null, changePct: q?.pct ?? null, asOf: q?.at ?? null,
-    ...(Number.isNaN(at) ? {} : { state: 'live', liveUntil: new Date(at + 15 * 60_000).toISOString() }),
   }
+  if (Number.isNaN(at)) return base
+  if (sess?.state && sess.state !== 'open') return { ...base, asOf: (kr ? DAY_KR : DAY_US).format(at), state: 'prev' }
+  return { ...base, state: 'live', liveUntil: new Date(at + 15 * 60_000).toISOString() }
 }
 
 /** 묶음 종목 행 → 띠 칸 모양. 묶음 행엔 등락률만 있어 등락폭은 비운다. */
