@@ -259,6 +259,17 @@ def _fetch_days(qs, fetch, pause, st, budget_s=None):
     return days
 
 
+def _settled(row, now):
+    """확정된 발표값이고 마지막 조회가 55분 안인가."""
+    from check_releases import act_confirmed
+    if not act_confirmed(row):
+        return False
+    try:
+        return now - datetime.fromisoformat(str(row.get("consAt"))) < timedelta(minutes=55)
+    except (TypeError, ValueError):
+        return False
+
+
 def apply_consensus(events, prev_events=None, full=False, now=None, fetch=fetch_day, pause=0.4, days_out=None, hist=None):
     """일정 행에 fore(컨센서스) · act(발표값) · prev(직전)를 나스닥 값으로 채운다.
 
@@ -267,6 +278,7 @@ def apply_consensus(events, prev_events=None, full=False, now=None, fetch=fetch_
     hist = 직전 consensusHistory.series — 같은 이름이 한 줄만 온 날의 판별(memory_for)에 쓴다.
     반환: 진단 dict (요청 수 · 실패 · 채운 행 수).
     """
+    from check_releases import act_confirmed
     now = now or datetime.now(KST)
     # 두 줄 가르기의 기억 — 직전 기록을 다시 가른 사본(기록 자체는 update_history 가 고친다)
     hist = {k: [dict(x) for x in v] for k, v in (hist or {}).items() if isinstance(v, list)}
@@ -282,8 +294,10 @@ def apply_consensus(events, prev_events=None, full=False, now=None, fetch=fetch_
             continue
         due = lo <= k <= hi if full else (now - timedelta(hours=_RECENT_H)) <= k <= now + timedelta(minutes=10)
         old = carry.get((ev.get("iso"), ev.get("name"))) or {}
-        if due and not full and old.get("actSrc") == SOURCE and old.get("act"):
-            due = False      # 나스닥 발표값까지 받은 회차 — 10분마다 다시 물을 까닭이 없다(이어받기로 채운다).
+        if not full and old.get("actSrc") == SOURCE and old.get("act") and k <= now <= k + timedelta(hours=24) and not act_confirmed(old):
+            due = True       # 첫 값만 받았거나 늦게 고쳐진 회차 — 창(6시간)을 넘겨도 확인될 때까지 묻는다
+        if due and not full and old.get("actSrc") == SOURCE and old.get("act") and _settled(old, now):
+            due = False      # 같은 값을 이어 받아 확정된 회차 — 한 시간에 한 번만 다시 묻는다(그사이는 이어받기, 고쳐지면 정정 알림).
             # 다른 자료원(국가데이터처 보도자료 빠른 채움)으로 채운 회차는 계속 묻는다 — 나스닥 값 · 컨센서스로 바꿔 끼워야 한다
         if due:
             want.setdefault(query_date(ev), []).append(ev)
@@ -309,6 +323,8 @@ def apply_consensus(events, prev_events=None, full=False, now=None, fetch=fetch_
                 ev["consSrc"] = old.get("consSrc")
                 if old.get("actSrc"):
                     ev["actSrc"] = old["actSrc"]
+                    if old.get("actN"):
+                        ev["actN"] = old["actN"]
                 ev["consAt"] = old.get("consAt")
                 st["carried"] += 1
             continue
@@ -323,6 +339,9 @@ def apply_consensus(events, prev_events=None, full=False, now=None, fetch=fetch_
         elif p[0] is not None and not ev.get("prev"):
             ev["prev"] = _fmt(p[0], p[1], fmt)
         old = carry.get((ev.get("iso"), ev.get("name"))) or {}
+        if a[0] is not None:               # 같은 값을 이어 받은 횟수 — 바뀌면 다시 1(check_releases.act_confirmed 가 읽는다)
+            same = old.get("actSrc") == SOURCE and old.get("act") == ev["act"]
+            ev["actN"] = min(int(old.get("actN") or 1) + 1, 9) if same else 1
         if not ev.get("fore") and old.get("fore"):
             ev["fore"] = old["fore"]       # 나스닥이 이번엔 컨센서스 칸을 비워 보냈다 — 지난번 값을 잇는다
         ev["consSrc"] = SOURCE

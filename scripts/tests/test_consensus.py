@@ -4,7 +4,7 @@
 """
 import os
 import sys
-from datetime import datetime
+from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from consensus import KST, apply_consensus, pick_row, query_date  # noqa: E402
@@ -94,6 +94,27 @@ def test_light_run_fetches_only_recent_and_carries_the_rest():
     assert calls == ["2026-10-29"]                     # 6시간 안의 FOMC 만 새로 받는다
     assert (evs[0]["fore"], evs[0]["act"]) == ("+0.6%", "+0.6%")   # 나머지는 직전 값을 잇는다
     assert evs[1]["fore"] == "4.00%" and st["carried"] == 1
+
+
+def test_first_value_is_asked_again_until_it_repeats():
+    """첫 값은 다음 런이 다시 묻고(actN 1 → 2), 확정 뒤엔 한 시간에 한 번만. 값이 바뀌면 1 로 돌아간다."""
+    base = datetime(2026, 10, 29, 3, 10, tzinfo=KST)
+    calls, prev = [], []
+
+    def run(minutes, prev, fetch=_fetch):
+        evs = [_ev("미국 FOMC 회의", "2026-10-29", "03:00")]
+        apply_consensus(evs, prev, full=False, now=base + timedelta(minutes=minutes), fetch=lambda q: calls.append(minutes) or fetch(q), pause=0)
+        return evs
+    prev = run(0, prev)
+    assert prev[0]["actN"] == 1
+    prev = run(10, prev)
+    assert prev[0]["actN"] == 2 and calls == [0, 10]
+    prev = run(20, prev)
+    assert prev[0]["actN"] == 2 and calls == [0, 10]            # 확정 — 이어받기
+    prev = run(70, prev)
+    assert calls == [0, 10, 70] and prev[0]["actN"] == 3
+    prev[0]["act"] = "4.25%"                                     # 원천이 값을 고쳤다
+    assert run(130, prev)[0]["actN"] == 1
 
 
 def test_fetch_failure_stops_and_keeps_carry():

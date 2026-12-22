@@ -67,6 +67,30 @@ def act_ready(ev):
     return ev.get("name") not in DECISION_NAMES or bool(ev.get("actSrc"))
 
 
+def needs_official(name):
+    """발표값이 공식 원천(나스닥 일정 · 보도자료)으로 들어오는 일정인가. 이런 일정에 지표 이력(FRED)이 먼저 채운 값은 화면용이다 —
+    FRED 는 앞 기간 값이나 다른 단위를 줄 수 있다. 나스닥에 없는 일정(한국 고용 · 산업활동)은 통계청 이력이 곧 공식 값이다."""
+    import consensus
+    return name in DECISION_NAMES or name in consensus.CONSENSUS_MAP
+
+
+def act_confirmed(ev):
+    """알림을 보내도 되는 값인가 — 나스닥 첫 값은 잠정이라, 다음 조회가 같은 값을 줄 때(actN 2회)까지 미룬다.
+    결정 일정에서 「실제 = 이전」인데 예상은 다르면 결정 전 값이 남은 것일 수 있어 4회까지 본다. actN 이 없는 옛 행은 그대로 쓴다."""
+    if not act_ready(ev) or (needs_official(ev.get("name")) and not ev.get("actSrc")):
+        return False
+    n = ev.get("actN")
+    if n is None:
+        return True
+    act, prev, fore = (_num(ev.get(k)) for k in ("act", "prev", "fore"))
+    held = ev.get("name") in DECISION_NAMES and act is not None and act == prev and fore is not None and fore != act
+    return n >= (HELD_N if held else CONFIRM_N)
+
+
+CONFIRM_N = 2      # 같은 값을 이만큼 이어 받으면 확정
+HELD_N = 4         # 결정 일정의 「실제 = 이전 ≠ 예상」
+
+
 def _num(s):
     """'+2.1%' · '1,465K' · '-0.7' → float. 못 읽으면 None."""
     if s is None:
@@ -223,7 +247,7 @@ def collect(data, today=None, now=None):
     for ev in ((data.get("economicCalendar") or {}).get("events") or []):
         if not isinstance(ev, dict) or str(ev.get("iso", ""))[:10] != today:
             continue
-        if int(ev.get("stars") or 0) < MIN_STARS or not release_due(ev, now) or not act_ready(ev):
+        if int(ev.get("stars") or 0) < MIN_STARS or not release_due(ev, now) or not act_confirmed(ev):
             continue
         ok, why = judge(ev, _history_values(data, ev.get("name", "")))
         if ok:
