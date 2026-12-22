@@ -173,6 +173,21 @@ def push_lines(title_fact: str, body_cands: list[str], slot: str) -> tuple[str, 
     return title, body
 
 
+def tomorrow_lines(ctx, now: dt.datetime) -> list[str]:
+    """마감 폰 알림 본문 — 내일 ★★ 이상 일정 후보(긴 것부터, ★★★ 먼저 고르고 시각순). 「내일 08:00 고용, 22:30 소매판매」.
+    21시에 따로 가던 예고(E1)를 대신한다(2026-12-23 결정 5). 토요일은 주간 브리핑이 다음 주를 알린다."""
+    day = (now.astimezone(KST).date() + dt.timedelta(days=1)).isoformat()
+    evs = [e for e in ctx.calendar if str(e.get("iso") or "")[:10] == day and int(e.get("stars") or 0) >= 2]
+    evs = sorted(evs, key=lambda e: -int(e.get("stars") or 0))[:2]
+    rows = []
+    for e in evs:
+        m = re.search(r"(\d{2}:\d{2})", str(e.get("dt") or ""))
+        full = compose.short_event(str(e.get("name") or ""))
+        rows.append((m[1] if m else "", full, re.sub(r"^(미국|한국)\s+", "", full)))
+    say = lambda rs, i: "내일 " + ", ".join(" ".join(x for x in (t[0], t[i]) if x) for t in sorted(rs))   # noqa: E731
+    return [say(rows, 1), say(rows, 2), say(rows[:1], 1), say(rows[:1], 2)] if rows else []
+
+
 # ---------- 정확성(T3 미국 휴장 · T4 정정) ----------
 def _val(x):
     """「4.00%」 · 「−0.1%」 · -0.1 → float(못 읽으면 None). 원장 값과 일정 칸 값을 숫자로 견준다(− 와 - 가 섞인다)."""
@@ -488,7 +503,7 @@ def build(slot: str, ctx, ledger, holiday: str = "", closed: bool = False, held:
         kacts = [a for a in acts if a["market"] == "KOSPI"]
         a_txt = kacts[-1]["kind"] if kacts else ""          # 코스닥 조치는 폰 본문에 안 쓴다(경보에서 뺀 것)
         k_txt = f"코스닥 {_pct1(kq['chg'])}" if kq and kq["chg"] is not None else ""
-        body = [" · ".join(x for x in (a_txt, f_txt) if x), " · ".join(x for x in (k_txt, f_txt) if x), f_txt, k_txt]
+        body = [*(tomorrow_lines(ctx, now) if slot == "close" else []), " · ".join(x for x in (a_txt, f_txt) if x), " · ".join(x for x in (k_txt, f_txt) if x), f_txt, k_txt]
     kak = kakao_parts(slot, ctx, ledger, inv, holiday, changed)
     nxt = kak["next"]
     p_title, p_body = push_lines(fact, body, slot)

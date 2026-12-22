@@ -16,6 +16,8 @@ DEFAULT_SETTINGS = {
     "kakaoQuota": 20,               # 쌍당 일 20(공식) — 브리핑만 보내니 닿지 않는다
     "kakaoBundleAt": 18,
     "briefings": {"morning": True, "close": True, "noon": True, "evening": False, "us": False, "weekly": True},  # 카톡 브리핑 시각
+    # 브리핑을 폰으로도 울릴지(카톡과 따로, 2026-12-23) — 점심은 카톡만. 켠 브리핑(briefings) 안에서만 뜻이 있다.
+    "briefPush": {"morning": True, "noon": False, "close": True, "weekly": True},
     "families": {f: True for f in "ABCDEFGH"},
     "sv": SETTINGS_V,
 }

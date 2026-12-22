@@ -83,6 +83,12 @@ def push_text(title: str, lines: list, slot: str) -> tuple[str, str]:
     return p_title, body or compose.cut_w(next((c for c in cands if c), ""), compose.BODY_W)
 
 
+def push_on(slot: str, settings: dict | None) -> bool:
+    """이 브리핑을 폰으로도 울리나 — 켠 브리핑이고 폰 칸(briefPush)도 켬."""
+    b = {**DEFAULT_SETTINGS["briefPush"], **((settings or {}).get("briefPush") or {})}
+    return slot in BRIEF_PUSH_SLOTS and enabled(slot, settings) and bool(b.get(slot))
+
+
 def enabled(slot: str, settings: dict | None) -> bool:
     b = {**DEFAULT_SETTINGS["briefings"], **((settings or {}).get("briefings") or {})}
     return bool(b.get(slot))
@@ -594,11 +600,11 @@ def channels_done(slot: str, settings: dict | None, members: list[tuple[str, dic
     KAKAO_FRIENDS=0 이라 카톡이 성공하면 늘 memo). 종전 표식 하나는 memo 를 안 세어 폰 알림이 없는 주간이 매주 두 번 갔고,
     push 만 성공해도 저장되어 카톡이 실패한 점심(12/11)을 다시 보내지 않았다(감사 es-alerts-04)."""
     owner_on = enabled(slot, settings)
-    mem_on = slot in BRIEF_PUSH_SLOTS and any(enabled(slot, s) for _, s in members or [])
+    mem_on = any(push_on(slot, s) for _, s in members or [])
     done = set()
     if not owner_on or res.get("kakao") or res.get("memo"):
         done.add("kakao")
-    if slot not in BRIEF_PUSH_SLOTS or ((not owner_on or res.get("push")) and (not mem_on or res.get("members"))):
+    if slot not in BRIEF_PUSH_SLOTS or ((not push_on(slot, settings) or res.get("push")) and (not mem_on or res.get("members"))):
         done.add("push")
     return done
 
@@ -619,7 +625,7 @@ def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = F
     if skip:
         log(f"[v2 brief] {slot} 이미 보낸 채널 {', '.join(sorted(skip))} — 건너뜀")
     owner_on = enabled(slot, settings)
-    mem = [u for u, s in members or [] if enabled(slot, s)] if slot in BRIEF_PUSH_SLOTS and "push" not in skip else []
+    mem = [u for u, s in members or [] if push_on(slot, s)] if "push" not in skip else []
     if owner_on and set(CHANNELS) <= skip:
         return res
     if not owner_on:
@@ -657,7 +663,7 @@ def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = F
 
 def _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip=frozenset()) -> None:
     """마스터 몫 — 카톡 · 메모(켠 시각 전부) + 폰 알림(아침만), 원장 BRIEF 행 · 밤사이 합류. skip = 이미 보낸 채널."""
-    if slot in BRIEF_PUSH_SLOTS and "push" not in skip:
+    if push_on(slot, settings) and "push" not in skip:
         res["push"] = 1 if deliver.enqueue_push([dict(item, uid=uid) if uid else item], queue_path) else 0
     if "kakao" not in skip:
         res["memo" if deliver.memo_mode(log) else "kakao"] = _kakao(out, slot, log)

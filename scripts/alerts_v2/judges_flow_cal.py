@@ -400,6 +400,12 @@ def event_eve(ctx: Context, ev: dict) -> list[Hit]:
     """E1 — 내일(KST) ★ stars_watch 이상 일정을 한 Hit 로. 관심(★★)은 구독 단계가 거른다 — items 에 stars 를 담는다."""
     p = ev.get("params") or {}
     s_all, s_watch = int(p.get("stars_all", 3)), int(p.get("stars_watch", 2))
+    # 약속한 시각(at) 30분 전보다 이르면 판정하지 않는다 — GitHub 예약 런이 15시간씩 밀려 다음 날 낮·새벽에 「내일」을 먼저 적고
+    # 정시 런을 중복으로 막았다(2026-12-14 12:25 등, 10/13 이후 25번 중 21시는 1번).
+    if at := re.match(r"(\d{1,2}):(\d{2})$", str(p.get("at") or "")):
+        now = ctx.now.astimezone(KST)
+        if now.hour * 60 + now.minute < int(at[1]) * 60 + int(at[2]) - 30:
+            return []
     tmr = _today(ctx) + dt.timedelta(days=1)
     evs = sorted((e for e in ctx.calendar if _d(e.get("iso")) == tmr
                   and int(e.get("stars") or 0) >= min(s_all, s_watch)), key=lambda e: _hm(e) or "99:99")
@@ -460,6 +466,29 @@ def release_result(ctx: Context, ev: dict) -> list[Hit]:
             fields["level"] = lvl
         hits.append(Hit(target=_target(ev, "calendar"), dir="new", value=e.get("act"), unit="",
                         asOf=f"{e['iso']}:{e.get('name')}", fresh="live", fields=fields))
+    return _unseen(ctx, ev, hits)
+
+
+@judge("release_fix")
+def release_fix(ctx: Context, ev: dict) -> list[Hit]:
+    """E6 — 폰으로 보낸 발표 알림(E2)의 값이 지금 일정 칸과 다르면 정정 한 통(2026-12 정책금리 3건이 결정 전 금리로 나갔다).
+    같은 값으로는 한 번만(asOf 에 새 값을 넣는다). 금리 결정은 공식 원천이 채운 값만 믿는다(act_ready)."""
+    first = _today(ctx) - dt.timedelta(days=int((ev.get("params") or {}).get("days", 7)))
+    cal = {(str(e.get("iso") or "")[:10], e.get("name")): e for e in ctx.calendar}
+    hits, seen = [], set()
+    for r in sorted(_event_rows(ctx, "E2"), key=lambda r: str(r.get("ts") or ""), reverse=True):
+        day, _, name = str(r.get("asOf") or "").partition(":")
+        d, e = _d(day), cal.get((day, name))
+        if not d or d < first or (day, name) in seen or not (r.get("sent") or {}).get("push") or not e or not act_ready(e):
+            continue
+        seen.add((day, name))
+        old, new = _num(r.get("value")), _num(e.get("act"))
+        if old is None or new is None or abs(old - new) < 1e-9:
+            continue
+        ts = dt.datetime.fromisoformat(str(r["ts"])).astimezone(KST)
+        hits.append(Hit(target=_target(ev, "calendar"), dir="new", value=e.get("act"), unit="", asOf=f"{day}:{name}:{e.get('act')}",
+                        fresh="live", fields={"event_name": name, "act": e.get("act"), "old": r.get("value"),
+                                              "when": f"{_md(ts.date())} {ts:%H:%M}", "stars": int(e.get("stars") or 0)}))
     return _unseen(ctx, ev, hits)
 
 

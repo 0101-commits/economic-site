@@ -166,10 +166,14 @@ def test_brief_push_slots_three_and_others_kakao_only(real_ctx, tmp_path, monkey
     monkeypatch.setattr(deliver, "memo_mode", lambda log=print: True)
     res = briefing.send("us", ctx, led, ALL_ON, log=lambda *a: None, queue_path=q)
     assert res["push"] == 0 and res["memo"] is True and res["kakao"] is False
-    for slot in ("morning", "noon", "close"):                        # 세 슬롯은 마스터 · 멤버 모두 폰 알림
+    ctx.now = now.replace(hour=12, minute=0)                          # 점심 = 폰 알림 기본 끔(2026-12-23), 카톡은 그대로
+    res = briefing.send("noon", ctx, led, ALL_ON, log=lambda *a: None, queue_path=q, uid="own", members=[("mem", ALL_ON)])
+    assert res["push"] == 0 and res["members"] == 0 and res["memo"] is True and not os.path.exists(q)
+    on = {**ALL_ON, "briefPush": {"noon": True}}
+    for slot in ("morning", "noon", "close"):                        # 폰 칸을 켜면 세 슬롯 모두 마스터 · 멤버 폰 알림
         ctx.now = now.replace(hour={"morning": 7, "noon": 12, "close": 16}[slot], minute=30)
-        res = briefing.send(slot, ctx, led, ALL_ON, log=lambda *a: None, queue_path=q, uid="own",
-                            members=[("mem", ALL_ON)])
+        res = briefing.send(slot, ctx, led, on, log=lambda *a: None, queue_path=q, uid="own",
+                            members=[("mem", on)])
         assert res["push"] == 1 and res["members"] == 1, slot
     items = json.load(open(q, encoding="utf-8"))
     assert sorted(i["uid"] for i in items) == ["mem", "mem", "mem", "own", "own", "own"]

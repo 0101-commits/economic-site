@@ -298,7 +298,7 @@
 - id: E1
   name: 발표 전날 예고
   family: E
-  level: alert
+  level: notice   # 폰 알림은 마감 브리핑 본문이 대신한다(2026-12-23 결정 5) — 알림 기록에만
   targets: [calendar]
   default_on: [calendar]
   judge: event_eve
@@ -328,7 +328,7 @@
 - id: E3
   name: 컨센서스와 큰 차이
   family: E
-  level: alert
+  level: notice   # 같은 발표의 E2 와 한 통으로 합침(2026-12-23) — 폰은 E2 만
   targets: [calendar]
   default_on: [calendar]
   judge: surprise
@@ -355,6 +355,20 @@
   why: ["직전 {prev_n}회 {prev_dir_ko}"]
   next: ["다음 회의 {next_meeting}"]
   url: "#/i/{target}"
+- id: E6
+  name: 발표값 정정
+  family: E
+  level: alert
+  targets: [calendar]
+  default_on: [calendar]
+  judge: release_fix
+  params: {days: 7}   # 이만큼 지난 알림까지 지금 일정 칸과 대조
+  run: full
+  cooldown: {per: [target, asof], days: 1}
+  title: "정정: {event_name} {act}"
+  why: ["{when} 알림의 {old}는 틀린 값"]
+  next: []
+  url: "#/market?a=macro&v=calendar"
 - id: E5
   merge: close
   name: 휴장 안내

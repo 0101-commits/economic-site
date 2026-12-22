@@ -611,7 +611,7 @@
    "id": "E1",
    "name": "발표 전날 예고",
    "family": "E",
-   "level": "alert",
+   "level": "notice",
    "targets": [
     "calendar"
    ],
@@ -657,7 +657,7 @@
    "id": "E3",
    "name": "컨센서스와 큰 차이",
    "family": "E",
-   "level": "alert",
+   "level": "notice",
    "targets": [
     "calendar"
    ],
@@ -688,6 +688,29 @@
    "defaultOn": [
     "ff_target",
     "base_rate_kr"
+   ],
+   "run": "full",
+   "enabled": true,
+   "cooldown": {
+    "per": [
+     "target",
+     "asof"
+    ],
+    "days": 1
+   },
+   "strength": false,
+   "userValue": false
+  },
+  {
+   "id": "E6",
+   "name": "발표값 정정",
+   "family": "E",
+   "level": "alert",
+   "targets": [
+    "calendar"
+   ],
+   "defaultOn": [
+    "calendar"
    ],
    "run": "full",
    "enabled": true,

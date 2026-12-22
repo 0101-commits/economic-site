@@ -4,6 +4,7 @@
 """
 import copy
 import datetime as dt
+from types import SimpleNamespace
 import json
 import os
 import sys
@@ -50,7 +51,7 @@ def _add_flow(date, foreign, inst=0, retail=0):
 
 def test_every_a7_judge_is_registered():
     mine = [ev for ev in EV.values() if ev["family"] in "DEFG" or ev["id"] in ("H2", "H3", "H4")]
-    assert len(mine) == 22
+    assert len(mine) == 23
     assert all(ev["judge"] in JUDGES for ev in mine)
 
 
@@ -119,6 +120,32 @@ def test_e1_eve(tmp_path, monkeypatch):
     assert h.fields["list"] == "08:00 한국 소비자물가동향\n22:15 미국 산업생산"
     assert [i["stars"] for i in h.fields["items"]] == [3, 2] and h.fields["related"] == "산업생산지수"
     assert _run("E1", _ctx(tmp_path, "2026-10-02T21:00:00+09:00")) == []       # 10/3 일정 없음
+
+
+def test_e1_skips_late_schedule_run(tmp_path):
+    """예약 런이 밀려 낮에 돌면 판정하지 않는다 — 다음 정시 런을 중복으로 막던 자리(2026-12-14 12:25)."""
+    assert _run("E1", _ctx(tmp_path, "2026-10-01T12:25:00+09:00")) == []
+    assert len(_run("E1", _ctx(tmp_path, "2026-10-01T20:35:00+09:00"))) == 1
+
+
+def test_e6_fix_after_wrong_push(tmp_path):
+    """폰으로 보낸 E2 값이 일정 칸과 다르면 정정 한 통. 폰으로 안 나갔거나 값이 같으면 없음."""
+    ctx = _ctx(tmp_path, "2026-10-02T12:00:00+09:00")
+    cal = [{"iso": "2026-10-02", "name": "한국 소비자물가동향", "dt": "08:00", "stars": 3, "act": "2.4%"}]
+    ctx = copy.copy(ctx)
+    ctx.data = {**ctx.data, "economicCalendar": {"upcoming": cal, "recent": []}}
+    def hits(value, push=1):
+        rows = [{"event": "E2", "target": "calendar", "asOf": "2026-10-02:한국 소비자물가동향", "value": value, "key": "k",
+                 "ts": "2026-10-02T08:03:00+09:00", "sent": {"push": push}}]
+        orig = J._event_rows
+        J._event_rows = lambda c, i: rows if i == "E2" else []
+        try:
+            return J.release_fix(SimpleNamespace(now=ctx.now, calendar=cal, data=ctx.data, registry=ctx.registry), EV["E6"])
+        finally:
+            J._event_rows = orig
+    h = hits("2.1%")
+    assert len(h) == 1 and h[0].fields["old"] == "2.1%" and h[0].fields["when"] == "10/2 08:03"
+    assert hits("2.4%") == [] and hits("2.1%", push=0) == []
 
 
 def test_e2_release_time_guard(tmp_path):

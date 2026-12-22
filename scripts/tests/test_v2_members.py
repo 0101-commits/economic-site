@@ -404,8 +404,8 @@ def _brief_env(monkeypatch, tmp_path, now, ai=None):
 
     def run_slot(slot):
         q = tmp_path / f"q-{slot}.json"
-        briefing.send(slot, ctx, led, {"briefings": {slot: True}}, log=lambda *a: None, queue_path=str(q),
-                      uid=OWNER, members=[(MEMBER, None)])
+        briefing.send(slot, ctx, led, {"briefings": {slot: True}, "briefPush": {"noon": True}}, log=lambda *a: None,
+                      queue_path=str(q), uid=OWNER, members=[(MEMBER, {"briefPush": {"noon": True}})])
         if not q.exists():                                                     # 아침 아니면 큐에 아무것도 안 들어간다
             return {}
         return {i.get("uid"): i for i in json.loads(q.read_text(encoding="utf-8"))}
@@ -647,21 +647,21 @@ def test_brief_send_skips_done_channels(monkeypatch, tmp_path):
                                                              "links": {}})
     monkeypatch.setattr(briefing.dc, "kr_closed", lambda *a, **k: False)
     monkeypatch.setattr(deliver, "memo_mode", lambda log=print: True)
-    kak = []
+    kak, on = [], {"briefPush": {"noon": True}}
     monkeypatch.setattr(briefing, "_kakao", lambda *a, **k: kak.append(a[1]) or len(kak) > 1)   # 첫 번째 카톡은 실패
     ctx = SimpleNamespace(now=dt.datetime(2026, 12, 11, 12, 0, tzinfo=KST), data={})
     q = tmp_path / "q.json"
     led = Ledger(day=ctx.now.date(), root=str(tmp_path / "events"))
-    res = briefing.send("noon", ctx, led, None, log=lambda *a: None, queue_path=str(q), uid=OWNER, members=[(MEMBER, None)])
+    res = briefing.send("noon", ctx, led, on, log=lambda *a: None, queue_path=str(q), uid=OWNER, members=[(MEMBER, on)])
     assert res == {"push": 1, "kakao": False, "memo": False, "members": 1}
-    assert briefing.channels_done("noon", None, [(MEMBER, None)], res) == {"push"}
+    assert briefing.channels_done("noon", on, [(MEMBER, on)], res) == {"push"}
     first = json.loads(q.read_text(encoding="utf-8"))
     led = Ledger(day=ctx.now.date(), root=str(tmp_path / "events"))
-    res = briefing.send("noon", ctx, led, None, log=lambda *a: None, queue_path=str(q), uid=OWNER,
-                        members=[(MEMBER, None)], skip={"push"})
+    res = briefing.send("noon", ctx, led, on, log=lambda *a: None, queue_path=str(q), uid=OWNER,
+                        members=[(MEMBER, on)], skip={"push"})
     assert res == {"push": 0, "kakao": False, "memo": True, "members": 0} and kak == ["noon", "noon"]
     assert json.loads(q.read_text(encoding="utf-8")) == first                # 폰 알림 다시 안 넣음(멤버 포함)
-    assert briefing.channels_done("noon", None, [(MEMBER, None)], res) == {"kakao"}
+    assert briefing.channels_done("noon", on, [(MEMBER, on)], res) == {"kakao"}
     rows = [r for r in Ledger(day=ctx.now.date(), root=str(tmp_path / "events")).rows if r["event"] == "BRIEF"]
     assert len(rows) == 1 and rows[0]["sent"]["push"] == 1 and rows[0]["sent"]["memo"] is True
     assert briefing.channels_done("evening", {"briefings": {"evening": True}}, [], {"push": 0, "kakao": False, "memo": True}) == {"push", "kakao"}
