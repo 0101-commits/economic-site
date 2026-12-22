@@ -84,7 +84,7 @@ jobs:
         env:
           KO_FONT_PATH: ~/kofonts
         run: |
-          pip install pytest PyYAML yfinance
+          pip install pytest PyYAML "yfinance==1.9.0"
           python -m pytest scripts/tests -q -x -m "not live_data"
           git status --short
           git checkout -- .

@@ -33,6 +33,7 @@ import intl_sources
 import direct_sources
 import flash_lifecycle
 import opinet_dubai
+import quote_base
 import stat_jp
 import toss_api
 import twelvedata
@@ -199,6 +200,8 @@ def _prev_spot(prev, group, name):
         return None
     out = dict(v)
     out["change"] = None
+    for k in ("base", "baseDate"):          # 등락을 비웠으니 그 근거도 잇지 않는다
+        out.pop(k, None)
     out["stale"] = True
     out["staleSince"] = since
     return out
@@ -6311,12 +6314,21 @@ def fetch_cnn_fear_greed():
 # ============================================================
 # 환율 (open.er-api.com + yfinance 보강)
 # ============================================================
+def _put_base(node, q):
+    """등락률의 근거(기준가 base · 기준일 baseDate)를 값과 함께 싣는다. q 가 없거나 값이 다른 원천이면 옛 근거를 지운다."""
+    for k in ("base", "baseDate"):
+        if q and q.get(k) is not None:
+            node[k] = q[k]
+        else:
+            node.pop(k, None)
+
+
 def _fx_cross(fxd, eurkrw_q=None, jpykrw_q=None):
     """교차 환율(EURKRW · JPYKRW)의 값과 원천 시각(srcAt)을 함께 맞춘다(점검 판 3 6단계, 풀 런 · 경량 런 공통).
     EURKRW 는 야후 EURKRW=X 라이브가 있고 교차값과 5% 안이면 그 값 · 시각 — 유로·달러 다리가 er-api 일 1회라
     교차값은 최대 하루 늦다. 아니면 USDKRW × EURUSD, JPYKRW = USDKRW ÷ USDJPY 이고 시각은 두 다리 중 옛 쪽
     (값은 늦은 다리만큼만 새롭다). 다리 시각을 모르면 시각을 싣지 않는다.
-    JPYKRW 등락률은 야후 JPYKRW=X 일봉(이력 history.fx.JPYKRW 와 같은 쌍)이 교차값과 5% 안이면 그것 — 다리 등락률의 차로 두면
+    JPYKRW 등락률은 야후 JPYKRW=X(기준 = 앞 평일 15:30)가 교차값과 5% 안이면 그것, 아니면 비운다 — 다리 등락률의 차로 두면
     두 다리의 마지막 봉 세션이 어긋날 때(원·달러만 토요일 봉) 방향이 뒤집혔다(2026-12-11: −0.17 − 0.29 = −0.46%, 실제 +0.37%).
     값은 교차값 그대로(fetch_yf 는 소수 2자리라 엔·원 값에는 거칠다)."""
     import market_dates
@@ -6346,10 +6358,12 @@ def _fx_cross(fxd, eurkrw_q=None, jpykrw_q=None):
             live = False
         if live:
             _put(fxd["EURKRW"], round(float(q["price"]), 2), q.get("srcAt"))
-            if q.get("change") is not None:
-                fxd["EURKRW"]["change"] = q["change"]
+            fxd["EURKRW"]["change"] = q.get("change")
+            _put_base(fxd["EURKRW"], q)
         else:
             _put(fxd["EURKRW"], cross, _leg_at("USDKRW", "EURUSD"))
+            fxd["EURKRW"]["change"] = None                # 교차값에는 확인한 기준가가 없다
+            _put_base(fxd["EURKRW"], None)
     if usdkrw and usdjpy and isinstance(fxd.get("JPYKRW"), dict):
         cross = round(usdkrw / usdjpy, 4)
         _put(fxd["JPYKRW"], cross, _leg_at("USDKRW", "USDJPY"))
@@ -6358,8 +6372,7 @@ def _fx_cross(fxd, eurkrw_q=None, jpykrw_q=None):
             same = bool(q.get("price")) and abs(float(q["price"]) / cross - 1) < 0.05
         except (TypeError, ValueError, ZeroDivisionError):
             same = False
-        if same and q.get("change") is not None:
-            fxd["JPYKRW"]["change"] = q["change"]
+        fxd["JPYKRW"]["change"] = q.get("change") if same else None   # 값은 교차값이라 기준가(base)는 싣지 않는다
 
 
 _ERAPI_AT = [None]   # er-api 가 값을 매긴 시각(time_last_update_unix → KST ISO) — 일 1회 갱신이라 이 값으로 지은 잎의 원천 시각
@@ -6931,24 +6944,63 @@ def _yf_daily_change(symbol, bars):
     return price, prev, day
 
 
+def _yf_fill_last(symbol, ticker, hist, bars, src_at):
+    """마감 뒤 당일 일봉이 빈칸으로 오는 지수 · 종목 — 메타의 마지막 체결 값을 그 날짜 봉으로 잇는다.
+    잇지 않으면 전날 종가가 오늘 체결 시각을 달고 나간다(2026-12-23 08:37: ^HSI 22,214.8 ↔ 실제 22,230.68)."""
+    if quote_base.kind_of(symbol) != "session" or not bars or not src_at:
+        return bars
+    price = quote_base._pos((ticker.history_metadata or {}).get("regularMarketPrice"))
+    day = datetime.fromisoformat(src_at).astimezone(hist.index.tz).date()
+    return bars + [(day, price)] if price and day > bars[-1][0] else bars
+
+
+def _yf_base(symbol, ticker, hist, src_at, prev, prev_day, day):
+    """일봉으로 고른 기준(prev · prev_day)을 자산별 거래일 규칙(quote_base)으로 확정한다 → (기준가, 기준일) 또는 (None, None).
+
+    일봉 앞 봉이 기준이 아닌 자산만 한 번 더 묻는다: 선물은 새 거래일 저녁(미 동부 18~24시)에 1일 조회의 직전 정산가,
+    원화 환율은 30분봉의 앞 평일 15:30 값. 시각을 모르면 그 시간대인지 가릴 수 없으므로 두 자산은 비운다."""
+    kind = quote_base.kind_of(symbol)
+    if kind == "crypto":
+        return (prev, prev_day) if prev_day == day - timedelta(days=1) else (None, None)
+    if kind not in ("futures", "krw"):
+        return prev, prev_day
+    if not src_at:
+        return None, None
+    traded = datetime.fromisoformat(src_at)
+    if kind == "krw":
+        half = ticker.history(period="5d", interval="30m", auto_adjust=False)
+        return quote_base.pick_krw(traded, [t.timestamp() for t in half.index], list(half["Close"]))
+    traded = traded.astimezone(hist.index.tz)
+    if not quote_base.needs_day_range(kind, traded):
+        return prev, prev_day
+    ticker.history(period="1d", interval="1d", auto_adjust=False)
+    return quote_base.pick(kind, traded, [], ticker.history_metadata.get("chartPreviousClose"))
+
+
 def fetch_yf(symbol):
-    """Yahoo 현재가 → {price, change(전일 종가 대비 %), srcAt?, as_of?(국내 지수만)}. 못 받으면 None.
+    """Yahoo 현재가 → {price, change(전일 종가 대비 %), base, baseDate, srcAt?, as_of?(국내 지수만)}. 못 받으면 None.
 
     등락률 기준은 위 머리 주석(일봉 직전 종가). 일봉 한 번만 묻는다(fast_info 의 1년 일봉 + 1주 1시간 봉 두 번을 대신)."""
     try:
         ticker = yf.Ticker(symbol)
         hist = ticker.history(period=_YF_DAILY_RANGE, interval="1d", auto_adjust=False)
-        got = _yf_daily_change(symbol, _yf_bars(hist))
+        src_at = _yf_src_at(ticker)                    # 소스 시각(srcAt) — 기준을 다시 묻기 전에 읽는다(메타가 바뀐다)
+        bars = _yf_fill_last(symbol, ticker, hist, _yf_bars(hist), src_at)
+        got = _yf_daily_change(symbol, bars)
         if not got:
             requests.note("query1.finance.yahoo.com", False)
             log(f"[yfinance] {symbol} 등락률을 셈할 수 없음(일봉 두 개 미만 · 기준 봉 의심)")
             return None
         price, prev, day = got
         requests.note("query1.finance.yahoo.com", True)
-        out = {"price": round(float(price), 2), "change": round((price - prev) / prev * 100, 2)}
+        prev, prev_day = _yf_base(symbol, ticker, hist, src_at, prev, bars[-2][0], day)
+        if not prev:
+            log(f"[yfinance] {symbol} 직전 거래일 종가를 확인하지 못함 — 등락률 보류")
+            return None
+        out = {"price": round(float(price), 2), "change": round((price - prev) / prev * 100, 2),
+               "base": round(float(prev), 4), "baseDate": prev_day.isoformat()}
         if symbol in _YF_DAY:
             out["as_of"] = day.isoformat()
-        src_at = _yf_src_at(ticker)                    # 소스 시각(srcAt) — 번들이 「실시간」 판정에 쓴다. 모르면 칸을 싣지 않는다
         if src_at:
             out["srcAt"] = src_at
         return out
@@ -6975,9 +7027,9 @@ def _vix_catch_up(node):
 def fetch_fx_change(pair_symbol):
     try:
         res = fetch_yf(pair_symbol)
-        return res["change"] if res else 0.0
+        return res["change"] if res else None
     except Exception:
-        return 0.0
+        return None
 
 
 def fetch_yf_history(symbol, period="5y", interval="1d"):
@@ -7782,13 +7834,13 @@ def build_data():
     spot = fetch_fx_spot()
     if spot:
         data["sources"]["fx"] = "open.er-api.com + yfinance"
-        data["fx"] = {k: {"rate": v, "change": 0.0} for k, v in spot.items()}
+        data["fx"] = {k: {"rate": v, "change": None} for k, v in spot.items()}   # 등락은 기준가를 확인한 쌍만 채운다
         # open.er-api 무료 플랜은 '일 1회' 갱신이라 장중 환율 변동을 반영하지 못한다.
         # (실측 2026-06-11: er-api 1,522.5 vs 실제 장중 1,531 — 대시보드·카카오 본문이
         #  차트/실제와 어긋난 원인.) Yahoo 라이브 시세가 있으면 환율 값 자체도 교체한다.
         for pair, sym in [("USDKRW", "USDKRW=X"), ("EURUSD", "EURUSD=X"), ("USDJPY", "USDJPY=X")]:
             q = fetch_yf(sym)
-            chg = q["change"] if q else 0.0
+            chg = q["change"] if q else None
             # 라이브 환율 채택 — er-api 값 대비 ±5% 초과 차이는 심볼 이상치로 보고 유지.
             # EURUSD 는 fetch_yf 가 소수 2자리로 반올림해 정밀도가 부족하므로 change 만 갱신.
             if pair != "EURUSD" and q and q.get("price"):
@@ -7796,23 +7848,16 @@ def build_data():
                 if old and abs(q["price"] / old - 1) < 0.05:
                     data["fx"][pair]["rate"] = round(float(q["price"]), 2)
             data["fx"][pair]["change"] = chg
+            _put_base(data["fx"][pair], q if pair != "EURUSD" else None)
             if q and q.get("srcAt") and q.get("price") and pair != "EURUSD" and data["fx"][pair].get("rate") == round(float(q["price"]), 2):
                 data["fx"][pair]["srcAt"] = q["srcAt"]   # 값을 Yahoo 로 바꾼 칸만 — er-api 값(EURUSD 는 change 만 갱신)이 남았으면 Yahoo 시각을 붙이지 않는다
             elif _ERAPI_AT[0] and data["fx"][pair].get("rate") == spot.get(pair):
                 data["fx"][pair]["srcAt"] = _ERAPI_AT[0]   # er-api 값이 남은 칸 = er-api 시각(점검 판 3 6단계 — 원천 시각 없는 잎 해소)
             else:
                 data["fx"][pair].pop("srcAt", None)
-            log(f"[FX] {pair}: {data['fx'][pair]['rate']} ({chg:+.2f}%)")
+            log(f"[FX] {pair}: {data['fx'][pair]['rate']} ({'—' if chg is None else format(chg, '+.2f') + '%'})")
         # 교차 환율(EURKRW/JPYKRW)도 라이브 USDKRW 기준으로 재계산해 일관성 유지 — 값 · 시각은 아래 _fx_cross
-        # (다리 등락률의 합 · 차는 그 쌍의 Yahoo 일봉을 못 받았을 때만 남는다 — _fx_cross 가 EURKRW=X · JPYKRW=X 등락률로 바꾼다)
-        data["fx"]["EURKRW"]["change"] = round(
-            data["fx"].get("EURUSD", {}).get("change", 0) +
-            data["fx"].get("USDKRW", {}).get("change", 0), 2
-        )
-        data["fx"]["JPYKRW"]["change"] = round(
-            data["fx"].get("USDKRW", {}).get("change", 0) -
-            data["fx"].get("USDJPY", {}).get("change", 0), 2
-        )
+        # (등락률은 그 쌍의 Yahoo 값을 받았을 때만 — 다리 등락률의 합 · 차는 기준 시각이 달라 쓰지 않는다)
         _fx_cross(data["fx"], fetch_yf("EURKRW=X"), fetch_yf("JPYKRW=X"))
     else:
         # 환율 소스 전멸 — 직전 값을 stale 로. 직전도 없으면 비워 두고 validate 가 커밋을 막는다.
@@ -11011,6 +11056,7 @@ def build_light_data():
         if price_too:
             node[field] = q["price"]
         node["change"] = q["change"]
+        _put_base(node, q if price_too else None)
         if q.get("srcAt") and price_too:
             node["srcAt"] = q["srcAt"]
         elif price_too:
