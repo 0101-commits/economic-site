@@ -193,15 +193,29 @@ def released_of(q, country):
 
 
 # ── 계산 ─────────────────────────────────────────────────────────────────
+# 월 중간 잠정치(관세청 수출 「1~10일 잠정」 · 「1~20일 잠정」) — 그 달 첫 며칠의 누계라 한 달 값이 아니다. 지난해 같은 달
+# 한 달 값과 견주면 −45.8%(2026-12-11 실측)가 된다. 전년비 · 전월비를 내지 않고 「월 중간 잠정치」 칸에 금액만 적는다.
+PARTIAL_RE = re.compile(r"^(1~\d+일 잠정|prelim\d+)$")
+
+
+def partial_span(leaf):
+    """잎 현재 값이 월 중간 잠정치면 「1~10일」, 아니면 None."""
+    kind = str((leaf or {}).get("kind") or "")
+    if not PARTIAL_RE.match(kind):
+        return None
+    m = re.match(r"^(1~\d+일)", kind) or re.match(r"^prelim(\d+)$", kind)
+    return m.group(1) if kind.startswith("1~") else "1~%s일" % m.group(1)
+
+
 def norm_history(leaf, freq):
-    """잎 이력 → {기간: 값}. 잎의 현재 값(period · value)도 넣는다."""
+    """잎 이력 → {기간: 값}. 잎의 현재 값(period · value)도 넣는다 — 월 중간 잠정치는 빼고(한 달 값이 아니다)."""
     out = {}
     for k, v in ((leaf or {}).get("history") or {}).items():
         r, f = ref_of_key(k, freq), _num(v)
         if r and f is not None:
             out[r] = f
     r, f = ref_of_key(leaf.get("period"), freq) if leaf.get("period") else None, _num(leaf.get("value"))
-    if r and f is not None:
+    if r and f is not None and not partial_span(leaf):
         out[r] = f
     return out
 
@@ -314,9 +328,13 @@ def build_read(leaf, rule, off_hist, stats):
     src = "official" if o else "calc"
     country = OFFICIAL_MAP.get(m["off"], ("",))[0] if m["off"] else ""
     read = {"name": rule["name"], "ref": ref, "freq": mf, "main": _cell(m, mf, value, src)}
+    leaf_ref = ref_of_key(leaf.get("period"), mf) if leaf.get("period") else None
     if o:
         read["released"] = released_of(o["q"], country)
-        kind = leaf.get("kind") or o.get("kind") or ("수정" if leaf.get("revised_from") else None)
+        # 잎의 꼬리표(속보 · 잠정 · 수정)는 잎 값의 기간 것이다 — 공식값이 더 새 기간이면 달지 않는다(12월 잠정 ≠ 11월 공식)
+        own = leaf_ref == ref and not partial_span(leaf)
+        kind = ((leaf.get("kind") if own else None) or o.get("kind")
+                or ("수정" if own and leaf.get("revised_from") else None))
         if kind:
             read["kind"] = kind                 # 자료 종류 꼬리표(속보 · 잠정 · 1~N일 잠정 · 수정) — 잎의 kind · revised_from(B)
         if ref in mcalc:
@@ -358,6 +376,12 @@ def build_read(leaf, rule, off_hist, stats):
             c = _cell(b, bf, None, "none")
             c["why"] = _why(hist, b, bf, ref) if bf == mf else "발표 전"
             subs.append(c)
+    span = partial_span(leaf)
+    level = next((b for b in rule["subs"] if b["b"] == "level"), None)
+    if span and level and _num(leaf.get("value")) is not None and leaf_ref:
+        c = _cell(level, mf, _num(leaf["value"]) * level["scale"], "official")
+        c.update(word="월 중간 잠정치(%s)" % span, short="월 중간 잠정치", ref=leaf_ref)
+        subs.append(c)                         # 금액만 — 전년비 · 전월비는 내지 않는다
     read["subs"] = subs
     if mf in ("M", "Q"):
         pts = {r: mcalc[r] for r in mcalc}

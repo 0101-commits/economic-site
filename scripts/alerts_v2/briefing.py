@@ -483,15 +483,27 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
     if compose.has_relative_time(title):
         title = base
 
+    fixes, fixed = [], set()
     try:
-        stories = _stories(_window_rows(ledger, *_strip_window(slot, now)[:2]))
+        win = _window_rows(ledger, *_strip_window(slot, now)[:2])
+        # 정정 규칙(board.corrections)은 원장을 다시 싣는 모든 브리핑에 — 주간이 12/10 FOMC 「4.00% · 예상 밑돎」(07:10 에
+        # 4.25% 로 바뀜)을 이틀 뒤 그대로 다시 실었다(감사 es-alerts-07). 정정된 행은 빼고 「정정」 한 줄로 바꿔 적는다.
+        try:
+            fixes = board.corrections(ctx, win + list(ai_rows))
+        except Exception as e:                         # noqa: BLE001 — 정정 재료가 죽어도 브리핑은 나간다
+            print(f"[v2 brief] 정정 대조 실패: {type(e).__name__} {str(e)[:120]}")
+        fixed = {f["key"] for f in fixes}
+        stories = _stories([r for r in win if not _corrected(r, fixed)])
     except Exception as e:                             # noqa: BLE001 — 시간띠 재료가 죽어도 브리핑은 나간다
         print(f"[v2 brief] 시간띠 재료 실패: {type(e).__name__} {str(e)[:120]}")
         stories = []
+    ai_rows = [r for r in ai_rows if not _corrected(r, fixed)]          # 사전 문장 고르기에서도 뺀다(주간 「알림 N건」은 보낸 수 그대로)
+    fix_rows = [("정정", f"{f['name']} {f['new']}" + (f", {f['verdict']}" if f["verdict"] else "")
+                 + f" · {_fix_when(f, now)} 알림 {f['old']}는 틀린 값".replace("  ", " ")) for f in fixes]
     spec["strip"] = _strip_spec(slot, now, stories)
     spec["next"] = _next_event(slot, ctx)
     spec["info"] = []
-    items = [(lab, v) for lab, v in _feed_rows(stories, ctx) + facts
+    items = [(lab, v) for lab, v in fix_rows + _feed_rows(stories, ctx) + facts
              if v and not compose.has_relative_time(f"{lab} {v}")][:ITEMS_MAX]
     ai = k.slot_ai_line(d, lslot, title, [("", mid)] + items + list(ai_blocks))
     ai_from_rows = not ai or compose.has_relative_time(ai)
@@ -523,7 +535,8 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
                                          big_txt and f"가장 큰 움직임 {big_txt}") if x)
     if personal_in or ai_from_rows:
         part = "why" if slot == "morning" else "title"
-        pub_ai = next((r[part] for r in pub_rows if r.get(part) and r.get("level") in ("alarm", "alert")), "") \
+        pub_ai = next((r[part] for r in pub_rows if r.get(part) and r.get("level") in ("alarm", "alert")
+                       and not _corrected(r, fixed)), "") \
             or _moves(spec, pub_title)
     public_lines = [x if x and not compose.has_relative_time(x) else "" for x in (pub_ai, pub_mid)]
     try:
@@ -552,6 +565,22 @@ def _board_spec(spec: dict) -> dict:
     if spec.get("next"):
         secs.append({"head": "다음 일정", "rows": [{"name": spec["next"], "big": "", "plain": True}]})
     return {"title": spec.get("title", ""), "meta": "", "sections": secs, "foot": spec.get("foot", "ecom")}
+
+
+def _fix_when(f: dict, now: dt.datetime) -> str:
+    """정정 한 줄의 알림 시각 — 오늘(KST) 알림이면 「04:06」, 지난 날이면 「12/10 04:06」. 주간은 7일치를 다시 실어
+    시각만 적으면 토요일 아침의 「04:06 알림」이 오늘 것처럼 읽힌다."""
+    kst = lambda x: (x.astimezone(KST) if x.tzinfo else x).date()      # noqa: E731
+    try:
+        d = kst(dt.datetime.fromisoformat(str(f.get("ts") or "")))
+    except ValueError:
+        return f.get("at") or ""
+    return f"{_md(d)} {f.get('at') or ''}".strip() if d != kst(now) else (f.get("at") or "")
+
+
+def _corrected(r: dict, fixed: set) -> bool:
+    """정정된 발표 알림(E2 · E3) 행 — 지금 일정 칸 실제 값과 다른 값을 실었던 것(board.corrections 의 key)."""
+    return bool(fixed) and r.get("event") in ("E2", "E3") and board._cal_key(r) in fixed
 
 
 def _personal(r: dict) -> bool:
@@ -584,19 +613,47 @@ def _kakao(out: dict, slot: str, log=print) -> bool:
         return False
 
 
+CHANNELS = ("push", "kakao")                         # 브리핑 발송 표식 단위(briefing.yml 캐시 · run.BRIEF_MARKERS) — 채널마다 하나
+
+
+def parse_done(s: str | None) -> set:
+    """BRIEF_DONE(「push,kakao」) → 이미 보낸 채널 집합. 모르는 낱말은 버린다."""
+    return {c for c in str(s or "").replace(" ", "").split(",") if c in CHANNELS}
+
+
+def channels_done(slot: str, settings: dict | None, members: list[tuple[str, dict | None]] | None, res: dict) -> set:
+    """이번 런으로 끝난 채널 — 보냈거나 보낼 것이 없는 채널. 「나와의 채팅」(memo) 성공도 카톡 성공이다(운영 수신 =
+    KAKAO_FRIENDS=0 이라 카톡이 성공하면 늘 memo). 종전 표식 하나는 memo 를 안 세어 폰 알림이 없는 주간이 매주 두 번 갔고,
+    push 만 성공해도 저장되어 카톡이 실패한 점심(12/11)을 다시 보내지 않았다(감사 es-alerts-04)."""
+    owner_on = enabled(slot, settings)
+    mem_on = slot in BRIEF_PUSH_SLOTS and any(enabled(slot, s) for _, s in members or [])
+    done = set()
+    if not owner_on or res.get("kakao") or res.get("memo"):
+        done.add("kakao")
+    if slot not in BRIEF_PUSH_SLOTS or ((not owner_on or res.get("push")) and (not mem_on or res.get("members"))):
+        done.add("push")
+    return done
+
+
 def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = False, log=print,
          queue_path: str = deliver.PUSH_QUEUE_PATH, uid: str | None = None,
-         members: list[tuple[str, dict | None]] | None = None) -> dict:
+         members: list[tuple[str, dict | None]] | None = None, skip=frozenset()) -> dict:
     """카톡 + (아침만) 폰 알림 → {push, kakao, memo}. 꺼진 슬롯 · 휴장일 한국 슬롯은 아무것도 안 보낸다.
     받는 곳 나누기(2026-11-06 P1): 카톡 = 켠 브리핑 시각 전부, 폰 알림 = 아침 브리핑만(BRIEF_PUSH_SLOTS · 기획 D2).
     보낸 뒤 밤사이 보류 행을 「합류」(held=False · joined=True)로 적고 그 원장을 저장한다(드라이런은 쓰지 않음).
     uid = 마스터 uid(푸시 항목에 실음). members = [(멤버 uid, 그 사람 설정)] — 아침 브리핑을 켠 멤버에게 같은 브리핑을
-    폰 알림으로만(카톡 · 원장 없음, 브리핑은 시장 자료라 모두 같다). members 를 주면 결과에 members(큐에 넣은 사람 수)."""
+    폰 알림으로만(카톡 · 원장 없음, 브리핑은 시장 자료라 모두 같다). members 를 주면 결과에 members(큐에 넣은 사람 수).
+    skip = 같은 슬롯 앞 깨움이 이미 보낸 채널(CHANNELS) — 두 번째 깨움은 남은 채널만 보낸다(폰 알림을 건너뛰면 멤버 몫도)."""
     res = {"push": 0, "kakao": False, "memo": False}
     if members is not None:
         res["members"] = 0
+    skip = set(skip or ())
+    if skip:
+        log(f"[v2 brief] {slot} 이미 보낸 채널 {', '.join(sorted(skip))} — 건너뜀")
     owner_on = enabled(slot, settings)
-    mem = [u for u, s in members or [] if enabled(slot, s)] if slot in BRIEF_PUSH_SLOTS else []
+    mem = [u for u, s in members or [] if enabled(slot, s)] if slot in BRIEF_PUSH_SLOTS and "push" not in skip else []
+    if owner_on and set(CHANNELS) <= skip:
+        return res
     if not owner_on:
         log(f"[v2 brief] {slot} 꺼짐 — 보내지 않음" + (f"(마스터) · 멤버 {len(mem)}명은 보냄" if mem else ""))
         if not mem:
@@ -619,7 +676,7 @@ def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = F
             "url": deliver.abs_url("#/"), "ts": ctx.now.isoformat(timespec="seconds"),
             "level": "brief", "requireInteraction": False}
     if owner_on:
-        _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path)
+        _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip)
     if mem:                                            # 멤버 — 푸시만, 사람마다 uid 를 단 항목 · 시장 내용만(public_*)
         m_title, m_body = out.get("public_push") or push_text(out.get("public_title") or out["title"],
                                                               out.get("public_lines") or out["lines"], slot)
@@ -630,20 +687,25 @@ def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = F
     return res
 
 
-def _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path) -> None:
-    """마스터 몫 — 카톡 · 메모(켠 시각 전부) + 폰 알림(아침만), 원장 BRIEF 행 · 밤사이 합류."""
-    if slot in BRIEF_PUSH_SLOTS:
+def _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip=frozenset()) -> None:
+    """마스터 몫 — 카톡 · 메모(켠 시각 전부) + 폰 알림(아침만), 원장 BRIEF 행 · 밤사이 합류. skip = 이미 보낸 채널."""
+    if slot in BRIEF_PUSH_SLOTS and "push" not in skip:
         res["push"] = 1 if deliver.enqueue_push([dict(item, uid=uid) if uid else item], queue_path) else 0
-    res["memo" if deliver.memo_mode(log) else "kakao"] = _kakao(out, slot, log)
+    if "kakao" not in skip:
+        res["memo" if deliver.memo_mode(log) else "kakao"] = _kakao(out, slot, log)
     went = any(res[k] for k in ("push", "kakao", "memo"))   # 마스터 몫만(멤버 수는 따로)
+    key = f"BRIEF:{slot}:{ctx.now.date().isoformat()}"
     if went:                                           # 받은 알림 「시황」 거르기 = 원장(기획서 2장) — 종전엔 안 적어 늘 빈칸이었다
-        if ledger.append({"key": f"BRIEF:{slot}:{ctx.now.date().isoformat()}", "event": "BRIEF", "target": slot,
-                          "dir": "new", "level": "brief", "value": None, "unit": "", "asOf": ctx.now.date().isoformat(),
-                          "fresh": "live", "title": out["title"], "why": compose.cut(out.get("caption") or "", compose.LINE_MAX),
-                          "next": compose.cut(out["lines"][2] if len(out["lines"]) > 2 else "", compose.LINE_MAX), "url": "#/",
-                          "ts": ctx.now.isoformat(timespec="seconds"),
-                          "sent": {"push": res["push"], "kakao": res["kakao"],
-                                   "bundled": False, "held": False, "memo": res["memo"]}}):
+        if ledger.get(key) is not None:                # 두 번째 깨움이 남은 채널만 보냈다 — 첫 행에 그 채널 성공을 더한다(행은 하나)
+            ledger.update_sent(key, **{k: res[k] for k in ("push", "kakao", "memo") if res[k]})
+            ledger.save()
+        elif ledger.append({"key": key, "event": "BRIEF", "target": slot,
+                            "dir": "new", "level": "brief", "value": None, "unit": "", "asOf": ctx.now.date().isoformat(),
+                            "fresh": "live", "title": out["title"], "why": compose.cut(out.get("caption") or "", compose.LINE_MAX),
+                            "next": compose.cut(out["lines"][2] if len(out["lines"]) > 2 else "", compose.LINE_MAX), "url": "#/",
+                            "ts": ctx.now.isoformat(timespec="seconds"),
+                            "sent": {"push": res["push"], "kakao": res["kakao"],
+                                     "bundled": False, "held": False, "memo": res["memo"]}}):
             ledger.save()
     if went and pairs:                                 # 합류 — 아침 카드가 실제로 나갔을 때만
         for book, r in pairs:                          # joined = 아침 브리핑 한 통에 들어감(따로 울리지 않음 — 하루 최대에 안 셈)

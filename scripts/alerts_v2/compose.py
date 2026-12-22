@@ -244,7 +244,8 @@ def variables(ev: dict, hit, ctx=None, today: dt.date | None = None) -> dict:
     """틀 변수 사전 — 표준 변수 + Hit.fields."""
     today = today or (ctx.now.date() if ctx is not None else dt.date.today())
     reg = (getattr(ctx, "registry", {}) or {}).get(getattr(ctx, "rid", lambda t: t)(hit.target)) or {} if ctx else {}
-    decimals = reg.get("decimals")
+    # 사건이 정한 자릿수가 레지스트리를 이긴다 — E4 정책금리는 2자리(레지스트리 거시 1자리면 3.25 → 「3.2%」)
+    decimals = (ev.get("params") or {}).get("decimals", reg.get("decimals"))
     unit = hit.unit or reg.get("unit") or ""
     value = fmt_num(hit.value, unit, decimals)
     if unit == "억" and isinstance(hit.value, (int, float)) and hit.value > 0:

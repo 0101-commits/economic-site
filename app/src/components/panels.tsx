@@ -1,5 +1,5 @@
 // 공통 패널 — 패널 머리 · 지표 띠 카드 · 순위 표 · 더 보기. ui.tsx 의 Card·AsOfBadge·BottomSheet·Boundary 위에 얹는다.
-import { asRead, cellAt, fmtRead, kindTag, prevWord } from '../lib/read'
+import { readRow } from '../lib/read'
 import { CalcTag } from './market/read'
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -119,10 +119,11 @@ export function StripCard({ item: given, selected, onSelect, to, watched, onWatc
   const lv = useLive([given.id], !given.read && isLiveKey(given.id))
   const raw = overlayItem(given, lv.items.get(given.id), lv.at)
   // 읽는 값(거시 · 부동산): 지수 대신 전년비 · 전월비 · 증감을 큰 숫자로(lib/read.ts). 공식 발표값이 아니면 「계산」.
-  const rd = raw.read && raw.read.main.value != null ? raw.read : undefined
-  const item = rd ? asRead(raw) : raw
+  // 관심 값 줄 · 관심 표도 같은 도우미(readRow)를 쓴다 — 같은 지표가 어디서나 같은 숫자
+  const rr = readRow(raw)
+  const item = rr ? rr.item : raw
   const v = scaled(item.value, item.scale), chg = scaled(item.change, item.scale)
-  const unit = rd ? undefined : shownUnit(item)
+  const unit = rr ? undefined : shownUnit(item)
   const breadth = item.up != null && item.down != null
   const pctOnly = chg == null && !breadth && item.changePct != null   // 등락률만 있는 칸(홈 띠의 관심 종목)
   const stale = staleHours(item) != null   // 멈춘 시세 — 값 회색 · 등락 색 끔(결정 1)
@@ -149,13 +150,13 @@ export function StripCard({ item: given, selected, onSelect, to, watched, onWatc
         {tag && <span className="ml-1 inline-flex align-middle">{tag}</span>}
       </span>
       <span key={flash?.n ?? 0} className={`block num mt-0.5 text-17 font-bold leading-[23px] ${stale ? 'text-ink-3' : 'text-ink-1'} rounded-inner ${flash ? `flash-${flash.dir}` : ''}`}>
-        {breadth ? `${item.up}/${item.down}` : rd ? fmtRead(rd.main) : fmtNumber(v, item.decimals)}
+        {breadth ? `${item.up}/${item.down}` : rr ? rr.value : fmtNumber(v, item.decimals)}
         {unit && <span className="ml-0.5 text-13 font-normal text-ink-3">{unit}</span>}
       </span>
-      {rd ? (
+      {rr ? (
         <span className="block num text-13 text-ink-3">
-          {[kindTag(rd.kind), rd.main.short, rd.prev != null ? `${prevWord(rd.freq)} ${fmtRead(cellAt(rd.main, rd.prev))}` : ''].filter(Boolean).join(' · ') || ' '}
-          {rd.main.src === 'calc' && <span className="ml-1 align-middle"><CalcTag /></span>}
+          {rr.line || ' '}
+          {rr.read.main.src === 'calc' && <span className="ml-1 align-middle"><CalcTag /></span>}
         </span>
       ) : (
         <span className={`block num text-13 font-medium ${DIR_TEXT[dir]}`}>

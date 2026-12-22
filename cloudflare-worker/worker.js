@@ -2078,10 +2078,12 @@ async function triggerKakaoDispatch(env, cron) {
 // 🇰🇷 한국 휴장일(KST 날짜) — 공휴일·대체공휴일·연말 휴장(12/31). 이 날 KR 장중 창(UTC 00~06시)엔 깨우지 않는다.
 //   2026-10-05 대체공휴일에 알림·수집 런이 매분 돌며 「휴장 추정, 건너뜀」만 300번 찍혔다(Actions 분 낭비, 장애 때 실패 메일 증폭).
 //   해마다 다음 해 목록을 미리 넣는다(음력 명절은 매년 다르다). 목록이 비어 있어도 워크플로 쪽 「휴장 추정」 가드가 남아 있다.
+//   제헌절(07-17)은 2026 년부터 다시 공휴일이다(2026-07-17 금 KRX 휴장 실측) — 2027-07-17 은 토요일이라 07-19(월)가 대체공휴일.
+//   2027-05-03(노동절 대체 추정)은 KRX 2027 휴장일 공지(보통 12월 하순)를 본 뒤 넣는다.
 //   자가 점검: node cloudflare-worker/test_offhours_tick.mjs
 export const KR_HOLIDAYS = new Set([
   '2026-10-05', '2026-10-09', '2026-12-25', '2026-12-31',
-  '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-01', '2027-05-05', '2027-05-13', '2027-08-16',
+  '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-01', '2027-05-05', '2027-05-13', '2027-07-19', '2027-08-16',
   '2027-09-14', '2027-09-15', '2027-09-16', '2027-10-04', '2027-10-11', '2027-12-27', '2027-12-31',
 ]);
 export const isKrHoliday = (d) => KR_HOLIDAYS.has(new Date(d.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10));
@@ -2282,9 +2284,11 @@ const _fetchDataBusy = (env) => _wfBusy(env, 'fetch-data.yml', ['in_progress', '
 // 풀 런 중복 방지 — 최근 30분 안에 만들어진 '[full]' 런이 있으면(진행·대기·완료 무관) 이번 시간은 끝난 것.
 // isolate 메모리(_lastFullSlot)만으론 부족했다: Cloudflare cron 호출이 서로 다른 isolate 에서 돌아
 // :07·:08 틱이 둘 다 발화해 풀 런이 시간당 두 번 떴다(2026-09-24 14:07·14:08 실측).
+// 'pending' 도 센다 — 같은 동시성 그룹의 런이 돌고 있으면 새 런은 queued 가 아니라 pending 으로 기다린다. 그걸 못 보면
+//   :08 틱이 또 깨워 대기 런이 교체 취소됐다(「Canceled by higher priority waiting request」, 12-06~12-12 취소 6건 중 5건).
 const _fullQueued = (env) => _wfBusy(env, 'fetch-data.yml', ['queued', 'pending'], 'ecom-fetch-release', 90,
   (run) => /\[full\]/.test(run.display_title || ''));
-const _fullRecent = (env) => _wfBusy(env, 'fetch-data.yml', ['in_progress', 'queued', 'completed'], 'ecom-fetch-cron', 30,
+const _fullRecent = (env) => _wfBusy(env, 'fetch-data.yml', ['in_progress', 'queued', 'pending', 'completed'], 'ecom-fetch-cron', 30,
   (run) => /\[full\]/.test(run.display_title || ''));
 
 // 🔍 stock-alerts 에 '이미 대기 중인 런'이 있는지 조회 — cancelled 양산 차단 게이트.
