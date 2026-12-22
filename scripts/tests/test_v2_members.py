@@ -624,7 +624,7 @@ def test_brief_memo_counts_as_kakao_so_weekly_marks_done(monkeypatch, tmp_path):
     """주간 카톡이 매주 2통 갔다 — 운영 수신이 「나와의 채팅」이라 성공이 늘 memo=True 인데 표식이 memo 를 안 세어
     두 번째 깨움(:01 dispatch)도 다시 보냈다(감사 es-alerts-04). memo 성공 = 카톡 성공, 주간 폰 알림(2026-12-23)도 나갔으면 둘 다 끝."""
     now = dt.datetime(2026, 12, 12, 9, 0, tzinfo=KST)
-    skip, marks = _brief_run(monkeypatch, tmp_path, "weekly", now, {}, {"push": 1, "kakao": False, "memo": True, "members": 0})
+    skip, marks = _brief_run(monkeypatch, tmp_path, "weekly", now, {}, {"push": 1, "kakao": False, "memo": True, "members": 1})
     assert skip == set() and marks == {"push", "kakao"}
 
 
