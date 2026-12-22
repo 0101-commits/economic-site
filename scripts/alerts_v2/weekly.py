@@ -1,16 +1,10 @@
-"""주간 브리핑(토 09:00) — 3안 무광 3D 요일 블록 + 카톡 글(2026-12-12 기획 판 2 「ecom 주간 브리핑 개편 기획」 권고안).
+"""주간 브리핑(토 09:00) — 세로로 긴 보고서 그림 + 카톡 두 줄 + 폰 알림(2026-12-23 결정, 목업 2).
 
-그림(cards.weekly_card_png, 1600×800 = 일간 넓은 그림과 같은 2:1):
-  맨 위 「주간 12/7(월)~12/11(금)」 — 휴장이 낀 시장은 오른쪽에 「미국 4거래일」
-  두 줄(코스피 · S&P 500) = 주간 등락 큰 숫자 + 요일 블록 다섯(높이 = 그날 등락 크기, 두 줄 같은 눈금, 0.0 은 회색, 휴장은 「휴장」)
-  맨 아래 「외국인 −5.78조 · 6일째 순매도」(수급이 없으면 「외국인 집계 중」)
-카톡 글(카톡은 그림 → 행 → 제목 → 설명 순으로 놓는다):
-  행 = 다음 주 ★★ 이상 일정 ≤4(★★★ 먼저 넣고 남는 자리는 날짜순, 보이는 차례는 날짜순 — 이름 「12/15화」 · 값 「22:30 미국 PPI」).
-       다음 주 일정이 없으면 숫자 넷(나스닥 · 원달러 주간, 기관 · 개인 주간 합). 「일정 없음」이라고 쓰지 않는다.
-  제목(굵은 줄) = 이번 주 가장 큰 사건 + 날짜(서킷 → 사이드카 → 경보 → 발표 결과 경보). 같은 사건이 여러 날이면 묶음
-       (「코스피 사이드카 3번, 11/23~25」). 경보가 없으면 주의 첫 건, 그것도 없으면 다음 주 ★★★ 첫 건.
-  설명(회색 줄) = 정정(이번 주 나간 발표 알림 값이 지금 일정 칸과 다를 때, W3) → 이번 주 둘째 사건 → 휴장.
-  건수 · AI 문장은 쓰지 않는다(W4 — 「알림 113건」은 원장의 경보 · 주의 · 안내를 다 센 것이라 폰 알림 17건의 6.6배였다).
+그림(cards.weekly_card_png, 3:4): 기간 → 지수 · 환율 · 유가 일곱 줄(종가, 주간 등락) → 코스피 · 외국인 요일 막대 →
+  지난주 발표(금리 결정 먼저, 그다음 ★★★) → 다음 주 일정과 휴장. 값이 없는 줄 · 구역은 뺀다(「없음」이라고 쓰지 않는다).
+카톡 글: 그림에 다 있으므로 행은 싣지 않는다. 제목 = 다음 주 ★★★ 첫 일정(없으면 이번 주 가장 큰 사건),
+  설명 = 정정(이번 주 나간 발표 알림 값이 지금 일정 칸과 다를 때, W3) → 이번 주 가장 큰 사건. 건수 · AI 문장은 쓰지 않는다.
+폰 알림: 「주간 코스피 +1.7%」 / 「S&P 500 +3.3%, 수 22:30 미국 GDP」.
 주간 등락은 날짜 기준(W2) — 지난주 마지막 거래일 종가 → 이번 주 마지막 거래일 종가. 종전엔 마지막 종가 6개의 처음과 끝이라
 휴장이 낀 주(11/28 S&P 500)는 지난주 목요일을 기준으로 +1.70%(실제 +5.60%)를 보냈다.
 원장 title · lines(받은 알림 「시황」)은 숫자 사실만 — 「12/12(토) 주간 · 코스피 −3.4% · S&P 500 −3.2%」.
@@ -24,13 +18,18 @@ from . import board, cards, compose
 from .context import KST
 
 import market_dates                                # noqa: E402  (briefing 이 scripts/ 를 sys.path 에 올린 뒤 불린다)
-import nyse_calendar                               # noqa: E402
 import send_kakao_digest as k                      # noqa: E402
 
 WD = "월화수목금토일"
 ROWS_MAX = 4                                       # 카톡 행(다음 주 일정)
 NEXT_STARS = 2
 MARKETS = (("kospi", "코스피", "KR"), ("sp500", "S&P 500", "US"))
+# 표 일곱 줄 — (띠 · 일봉 이름, 화면 이름)
+TABLE = (("kospi", "코스피"), ("kosdaq", "코스닥"), ("sp500", "S&P 500"), ("nasdaq", "나스닥"), ("sox", "필라 반도체"),
+         ("usdkrw", "원달러"), ("wti", "WTI"))
+DECISION_SHORT = (("FOMC", "미국 FOMC"), ("ECB", "ECB"), ("일본은행", "일본은행"), ("BOJ", "일본은행"), ("한국은행", "한국은행"),
+                  ("금통위", "한국은행"), ("영란은행", "영란은행"), ("BOE", "영란은행"))
+LINES_MAX = 6                                      # 그림 아래 두 구역 줄 수 합(높이 한도)
 TITLE_W, DESC_W = board.TITLE_W, board.DESC_W
 
 
@@ -113,17 +112,8 @@ def week_flows(ctx, mon: dt.date, fri: dt.date) -> dict | None:
             out["word"] = "순매도" if vals[-1] < 0 else "순매수"
             out["buy"], out["sell"] = sum(v > 0 for v in wk), sum(v < 0 for v in wk)
             out["last"] = max(d for d, _v in rows if d >= mon)
+            out["days"] = {d: v for d, v in rows if d >= mon}
     return out
-
-
-def _flow_subs(f: dict, last_kr: dt.date | None) -> list[str]:
-    """외국인 줄 꼬리 — 폭에 맞는 첫 후보를 그림이 고른다. 이번 주 마지막 거래일 값이 아직 없으면 「12/10까지」."""
-    if last_kr and f["last"] < last_kr:
-        return [f"{_md(f['last'])}까지"]
-    if f["streak"] >= 2:
-        return [f"{f['streak']}일째 {f['word']}", f"{f['streak']}일째"]
-    first = ("매도", f["sell"]) if f["foreign"] < 0 else ("매수", f["buy"])
-    return [f"매수 {f['buy']}일, 매도 {f['sell']}일", f"{first[0]} {first[1]}일"]
 
 
 def eok(v) -> str:
@@ -131,42 +121,88 @@ def eok(v) -> str:
 
 
 # ---------- 그림 재료 ----------
-def card_spec(ctx, now: dt.datetime) -> dict:
-    mon, fri = week_span(now)
-    head = f"주간 {_md(mon)}(월)~{_md(fri)}(금)"
-    open_days = {m: trading_days(m, mon, fri) for _t, _n, m in MARKETS}
-    short = [(m, len(ds)) for m, ds in open_days.items() if len(ds) < 5]
-    ko = {"KR": "한국", "US": "미국"}
-    tails = []
-    if short:
-        tails = [", ".join(f"{ko[m]} {n}거래일" for m, n in short), ", ".join(f"{ko[m]} {n}일" for m, n in short)]
-    rows, weeks = [], {}
-    for target, name, market in MARKETS:
-        wk = week_change(ctx, target, mon, fri)
-        weeks[target] = wk
-        days = []
-        for i in range(5):
-            d = mon + dt.timedelta(days=i)
-            v = (wk or {}).get("days", {}).get(d)
-            if isinstance(v, (int, float)):
-                v = round(v, 1)
-                days.append({"wd": WD[i], "v": v, "txt": _sg(v, 1, "")})
-            else:
-                days.append({"wd": WD[i], "v": None, "txt": "휴장" if d not in open_days[market] else "—"})
-        if wk:
-            rows.append({"name": name, "big": _sg(wk["chg"]), "chg": wk["chg"], "days": days})
+def _num(v) -> float | None:
+    m = re.search(r"[-−+]?\d[\d,]*\.?\d*", str(v or ""))
+    return float(m[0].replace("−", "-").replace(",", "")) if m else None
+
+
+def release_lines(ctx, mon: dt.date, fri: dt.date) -> list[tuple[dt.date, list[str]]]:
+    """이번 주 발표 → [(날, [글 후보])] — 금리 결정 먼저, 그다음 ★★★. 결정은 공식 원천이 채운 값만(check_releases.act_ready).
+    결정 「ECB 2.75%, 0.25%p 인상」 · 그 밖 「미국 CPI −0.1%, 예상 −0.1%」."""
+    from check_releases import DECISION_NAMES, act_ready
+    out = []
+    for e in ctx.calendar:
+        d, act = _day(e.get("iso")), str(e.get("act") or "").strip()
+        if not d or not mon <= d <= fri or not act or not act_ready(e):
+            continue
+        name, dec = str(e.get("name") or ""), e.get("name") in DECISION_NAMES
+        if not dec and int(e.get("stars") or 0) < 3:
+            continue
+        a, p, fore = _num(act), _num(e.get("prev")), str(e.get("fore") or "").strip()
+        if dec:
+            nm = next((v for k_, v in DECISION_SHORT if k_ in name), compose.short_event(name))
+            move = "" if a is None or p is None else "동결" if abs(a - p) < 1e-6 else f"{abs(a - p):.2f}%p {'인상' if a > p else '인하'}"
+            cands = [f"{nm} {_minus(act)}" + (f", {move}" if move else "")]
         else:
-            closed = not open_days[market]
-            rows.append({"name": name, "big": "휴장" if closed else "—", "chg": None, "gray": True, "days": days})
+            nm = compose.short_event(name)
+            cands = ([f"{nm} {_minus(act)}, 예상 {_minus(fore)}"] if fore else []) + [f"{nm} {_minus(act)}"]
+        out.append((not dec, d, cands))
+    return [(d, c) for _o, d, c in sorted(out, key=lambda x: (x[0], x[1]))]
+
+
+def next_lines(nxt: list[tuple], fri: dt.date) -> list[tuple[dt.date, list[str]]]:
+    """다음 주 일정 + 휴장 → [(날, [글 후보])]. 같은 날 같은 시각은 한 줄(「22:30 미국 GDP, PCE」)."""
+    groups: dict = {}
+    for d, hm, name, _s in nxt:
+        groups.setdefault((d, hm), []).append(name)
+    out = [(d, hm, [" ".join(x for x in (hm, _join(ns)) if x)]) for (d, hm), ns in groups.items()]
+    mon = fri + dt.timedelta(days=3)
+    for i in range(5):
+        d = mon + dt.timedelta(days=i)
+        shut = [ko for m, ko in (("KR", "한국"), ("US", "미국")) if not market_dates.is_open_day(m, d)]
+        if shut:
+            out.append((d, "", [", ".join(shut) + " 휴장"]))
+    return [(d, c) for d, _hm, c in sorted(out, key=lambda x: (x[0], x[1]))]
+
+
+def _join(names: list[str]) -> str:
+    """「미국 GDP」 + 「미국 PCE」 → 「미국 GDP, PCE」."""
+    out, last = [], ""
+    for n in names:
+        cc = n.split(" ", 1)[0] if " " in n else ""
+        out.append(n[len(cc) + 1:] if cc and cc == last else n)
+        last = cc
+    return ", ".join(out)
+
+
+def card_spec(ctx, now: dt.datetime, nxt: list[tuple] = ()) -> dict:
+    mon, fri = week_span(now)
+    open_days = {m: trading_days(m, mon, fri) for m in ("KR", "US")}
+    ko = {"KR": "한국", "US": "미국"}
+    short = [(m, len(ds)) for m, ds in open_days.items() if len(ds) < 5]
+    tails = [", ".join(f"{ko[m]} {n}거래일" for m, n in short), ", ".join(f"{ko[m]} {n}일" for m, n in short)] if short else []
+    weeks = {t: week_change(ctx, t, mon, fri) for t, _n in TABLE}
+    closed = {t: not open_days[m] for t, _n, m in MARKETS}
+    table = [{"name": n, "close": f"{weeks[t]['close']:,.2f}", "big": _sg(weeks[t]["chg"]), "chg": weeks[t]["chg"]} if weeks[t]
+             else {"name": n, "close": "", "big": "휴장", "chg": None} for t, n in TABLE if weeks[t] or closed.get(t)]
     f = week_flows(ctx, mon, fri)
-    kr_days = open_days["KR"]
+
+    def days(vals: dict) -> list[dict]:
+        ds = [mon + dt.timedelta(days=i) for i in range(5)]
+        return [{"wd": WD[i], "v": vals.get(d), "txt": "휴장" if d not in open_days["KR"] else "—"} for i, d in enumerate(ds)]
+    bars = []
+    if weeks["kospi"]:
+        bars.append({"title": "코스피 요일별", "days": days(weeks["kospi"]["days"])})
     if f:
-        foot = {"label": "외국인", "big": board.eok(f["foreign"]), "chg": f["foreign"],
-                "subs": _flow_subs(f, kr_days[-1] if kr_days else None)}
-    else:
-        foot = {"label": "외국인", "big": "집계 중", "chg": None, "subs": []}
-    return {"head": head, "tails": tails, "rows": rows, "foot": foot, "_weeks": weeks, "_flows": f, "_open": open_days,
-            "_span": (mon, fri)}
+        bars.append({"title": f"외국인 {len(f['days'])}일 {board.eok(f['foreign'])}", "days": days(f["days"])})
+    lab = lambda d: f"{WD[d.weekday()]} {d.day}일"      # noqa: E731
+    ahead = next_lines(list(nxt), fri)[:4]
+    past = sorted(release_lines(ctx, mon, fri)[:min(3, LINES_MAX - len(ahead))], key=lambda x: x[0])
+    sections = [{"title": "지난주 발표", "rows": [(lab(d), c) for d, c in past]},
+                {"title": "다음 주", "rows": [(lab(d), c) for d, c in ahead]}]
+    return {"head": f"주간 {_md(mon)}(월)~{_md(fri)}(금)", "tails": tails, "table": table, "bars": bars,
+            "sections": [x for x in sections if x["rows"]],
+            "_weeks": weeks, "_flows": f, "_open": open_days, "_span": (mon, fri)}
 
 
 # ---------- 이번 주 사건(굵은 줄 · 회색 줄) ----------
@@ -274,17 +310,6 @@ def correction_lines(fixes: list[dict]) -> list[str]:
     return out
 
 
-def holiday_lines(open_days: dict, mon: dt.date, fri: dt.date) -> list[str]:
-    """이번 주 평일 휴장 — 「미국 11/26 휴장(추수감사절)」 · 「한국 12/25 휴장」."""
-    out = []
-    for market, ko in (("US", "미국"), ("KR", "한국")):
-        shut = [mon + dt.timedelta(days=i) for i in range(5) if mon + dt.timedelta(days=i) not in open_days.get(market, [])]
-        for d in shut:
-            nm = nyse_calendar.holiday_name(d) if market == "US" else None
-            out.append(f"{ko} {_md(d)} 휴장" + (f"({nm})" if nm else ""))
-    return out
-
-
 # ---------- 다음 주 일정(행) ----------
 def next_week(ctx, fri: dt.date) -> list[tuple[dt.date, str, str, int]]:
     """다음 주 월~금 ★★ 이상 → [(날, 「22:30」, 줄임 이름, 별)] — ★★★ 먼저 넣고 남는 자리는 날짜순(≤4), 보이는 차례는 날짜순."""
@@ -326,30 +351,49 @@ def _window_rows(ledger, mon: dt.date, now: dt.datetime) -> list[dict]:
         return []
 
 
-def kakao_text(evs: list[str], fixes: list[str], hols: list[str], nxt: list[tuple]) -> tuple[str, str]:
-    """제목 = 가장 큰 사건(없으면 다음 주 ★★★ 첫 건) · 설명 = 정정 → 둘째 사건 → 휴장(폭에 맞는 첫 후보)."""
-    star3 = next((e for e in nxt if e[3] >= 3), None)
-    title_src = evs[0] if evs else (f"{_md(star3[0])}({WD[star3[0].weekday()]}) {star3[2]}" if star3 else "")
-    title = board._fit_w(title_src, TITLE_W) if title_src else ""
+def kakao_text(evs: list[str], fixes: list[str], nxt: list[tuple]) -> tuple[str, str]:
+    """제목 = 다음 주 ★★★ 첫 시각 일정(없으면 이번 주 가장 큰 사건) · 설명 = 정정 → 가장 큰 사건(폭에 맞는 첫 후보)."""
+    star3 = [e for e in nxt if e[3] >= 3]
+    title = ""
+    if star3:
+        d, hm = star3[0][:2]
+        names = [e[2] for e in star3 if e[:2] == (d, hm)]
+        head = f"{_md(d)}({WD[d.weekday()]})" + (f" {hm}" if hm else "")
+        title = next((t for t in (f"{head} {_join(names)}", f"{head} {names[0]}") if compose.width(t) <= TITLE_W),
+                     board._fit_w(f"{head} {names[0]}", TITLE_W))
+    elif evs:
+        title = board._fit_w(evs[0], TITLE_W)
     fix = next((x for x in fixes if compose.width(x) <= DESC_W), board._fit_w(fixes[0], DESC_W) if fixes else "")
-    rest = [board._fit_w(x, DESC_W) for x in (evs[1:] + hols)]
-    desc = next((x for x in [fix] + rest if x and x != title), "")
+    desc = next((x for x in [fix] + [board._fit_w(e, DESC_W) for e in evs] if x and x != title), "")
     return title, desc
+
+
+PUSH_TITLE_W, PUSH_BODY_W = 18, 20                 # 폰 알림 한 줄 한도(한글 1 · 영숫자 0.6 — board.TITLE_W 와 같은 자)
+
+
+def push_pair(weeks: dict, nxt: list[tuple]) -> tuple[str, str]:
+    """폰 알림 — 「주간 코스피 +1.7%」 / 「S&P 500 +3.3%, 수 22:30 미국 GDP」(안 들어가면 뒤부터 뺀다)."""
+    kp, sp = weeks.get("kospi"), weeks.get("sp500")
+    bits = [f"S&P 500 {_sg(sp['chg'], 1)}"] if sp else []
+    first = next((e for e in nxt if e[3] >= 3), None)
+    when = [" ".join(x for x in (WD[first[0].weekday()], first[1], first[2]) if x)] if first else []
+    title = f"주간 코스피 {_sg(kp['chg'], 1)}" if kp else (f"주간 {bits.pop(0)}" if bits else "주간 브리핑")
+    body = next((t for t in (", ".join(bits + when), *bits, *when) if t and compose.width(t) <= PUSH_BODY_W), "")
+    return title, body
 
 
 def build(ctx, ledger, base: str, links) -> dict:
     """주간 한 통 → briefing.build 와 같은 모양 + kakao{png, dims, title, desc, rows}(카톡은 이 칸만 쓴다)."""
     now = ctx.now.astimezone(KST)
-    spec = card_spec(ctx, now)
-    mon, fri = spec["_span"]
+    mon, fri = week_span(now)
+    nxt = next_week(ctx, fri)
+    spec = card_spec(ctx, now, nxt)
     weeks, flows = spec["_weeks"], spec["_flows"]
     rows = _window_rows(ledger, mon, now)
     fixes = board.corrections(ctx, rows)
     evs = events(rows, {f["key"] for f in fixes})
     fix_lines = correction_lines(fixes)
-    hols = holiday_lines(spec["_open"], mon, fri)
-    nxt = next_week(ctx, fri)
-    title_k, desc_k = kakao_text(evs, fix_lines, hols, nxt)
+    title_k, desc_k = kakao_text(evs, fix_lines, nxt)
     if nxt:
         krows = [event_row(e) for e in nxt]
     else:                                              # 다음 주 ★★ 이상 일정 없음 — 줄을 빼고 그림에 없는 숫자 넷
@@ -370,8 +414,9 @@ def build(ctx, ledger, base: str, links) -> dict:
     kp, sp = weeks.get("kospi"), weeks.get("sp500")
     facts = [f"코스피 {_sg(kp['chg'], 1)}" if kp else "", f"S&P 500 {_sg(sp['chg'], 1)}" if sp else ""]
     title = k._fit(base, [x for x in facts if x])
-    foot = spec["foot"]
-    flow_txt = " ".join(x for x in (foot["label"], foot["big"]) if x) + (f" · {foot['subs'][0]}" if foot.get("subs") else "")
+    flow_txt = "외국인 집계 중"
+    if flows:
+        flow_txt = f"외국인 {board.eok(flows['foreign'])}" + (f" · {flows['streak']}일째 {flows['word']}" if flows["streak"] >= 2 else "")
     first_next = f"{_md(nxt[0][0])}({WD[nxt[0][0].weekday()]}) {' '.join(x for x in nxt[0][1:3] if x)}" if nxt else ""
     lines = [x if x and not compose.has_relative_time(x) else "" for x in (evs[0] if evs else "", flow_txt, first_next)]
     if png is None:                                    # 그림 실패 — 코스피 주간이 주인공, 행에 S&P · 외국인 · 원달러 · 다음 주 둘
@@ -389,5 +434,5 @@ def build(ctx, ledger, base: str, links) -> dict:
     return {"title": title, "lines": out_lines, "items": items, "card_png": png, "held_rows": [], "changed_rows": [],
             "calendar_lines": [first_next] if first_next else [], "holiday": "", "links": links,
             "caption": out_lines[0], "card_info": [], "public_title": title, "public_lines": out_lines[:2],
-            "spec": spec, "kakao": {"png": png, "dims": cards.WIDE["dims"], "title": title_k, "desc": desc_k,
-                                    "rows": items, "fixes": fixes, "events": evs, "next": nxt}}
+            "spec": spec, "push": push_pair(weeks, nxt), "public_push": push_pair(weeks, nxt), "kakao": {"png": png, "dims": cards.WEEK["dims"], "title": title_k, "desc": desc_k,
+                                    "rows": items if png is None else [], "fixes": fixes, "events": evs, "next": nxt}}

@@ -247,9 +247,7 @@ def test_weekly_applies_corrections(real_ctx, tmp_path, monkeypatch):
     texts = [f"{a} {b}" for a, b in out["items"]] + out["lines"] + out["public_lines"]
     assert not any("4.00%" in t and "틀린 값" not in t for t in texts), texts       # 틀린 값을 사실처럼 다시 싣지 않는다
     assert not any("예상 밑돎" in t for t in texts), texts
-    fix = [b for a, b in out["items"] if a == "정정"]
-    # 주간은 7일치를 다시 싣는다 — 시각만 적으면 토요일 아침의 「04:06 알림」이 오늘 것처럼 읽힌다. 오늘이 아닌 알림은 날짜를 붙인다.
-    assert fix and "미국 FOMC 회의 4.25%" in fix[0] and "예상대로" in fix[0] and "12/10 04:06 알림 4.00%는 틀린 값" in fix[0], out["items"]
+    assert out["kakao"]["desc"].startswith("정정:") and "4.25%" in out["kakao"]["desc"], out["kakao"]      # 주간은 설명 줄이 정정
     assert briefing._fix_when({"at": "04:06", "ts": "2026-12-12T04:06:00+09:00"}, now) == "04:06"   # 오늘 알림은 시각만
     assert briefing._fix_when({"at": "04:06", "ts": "2026-12-11T19:06:00+00:00"}, now) == "04:06"   # UTC 로 적힌 오늘(KST) 알림
     assert all(compose.width(a) <= 20 and len(b) <= 60 for a, b in out["items"])

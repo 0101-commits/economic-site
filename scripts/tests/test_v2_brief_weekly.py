@@ -104,25 +104,22 @@ def _row(name, chg, vals, closed=()):
 
 
 def _specs():
-    foot = lambda big, chg, *subs: {"label": "외국인", "big": big, "chg": chg, "subs": list(subs)}   # noqa: E731
+    bar = lambda title, vals, closed=(): {"title": title, "days": _days(vals, closed)}   # noqa: E731
+    tbl = lambda *chg: [{"name": n, "close": "" if c is None else "24,888.18", "big": "휴장" if c is None else weekly._sg(c), "chg": c}   # noqa: E731
+                        for (_t, n), c in zip(weekly.TABLE, chg)]
+    dec = [("목 17일", ["ECB 2.75%, 0.25%p 인상"]), ("금 18일", ["일본은행 1.50%, 0.25%p 인상"])]
+    nxt = [("수 23일", ["22:30 미국 GDP, PCE"]), ("금 25일", ["한국, 미국 휴장"])]
+    full = [{"title": "지난주 발표", "rows": dec}, {"title": "다음 주", "rows": nxt * 2}]
+    head = "주간 12/14(월)~12/18(금)"
     return {
-        "normal": {"head": "주간 12/7(월)~12/11(금)", "tails": [], "rows": [
-            _row("코스피", -3.38, [-1.2, 0.0, -2.9, 1.1, -0.4]), _row("S&P 500", -3.16, [0.3, -0.8, -3.0, 0.6, 0.2])],
-            "foot": foot("−5.78조", -57800, "6일째 순매도", "6일째")},
-        "thanksgiving": {"head": "주간 11/23(월)~11/27(금)", "tails": ["미국 4거래일", "미국 4일"], "rows": [
-            _row("코스피", 0.94, [1.5, -0.7, 0.4, 0.3, -0.5]), _row("S&P 500", 5.6, [1.5, 1.5, 0.0, None, 2.5], closed=(3,))],
-            "foot": foot("−1,878억", -1878, "매수 2일, 매도 3일", "매도 3일")},
-        "kr_closed_all_week": {"head": "주간 10/5(월)~10/9(금)", "tails": ["한국 0거래일", "한국 0일"], "rows": [
-            {"name": "코스피", "big": "휴장", "chg": None, "gray": True, "days": _days([None] * 5, closed=range(5))},
-            _row("S&P 500", -0.42, [0.1, -0.3, 0.2, -0.6, 0.2])],
-            "foot": foot("집계 중", None)},
-        "no_flows_extremes": {"head": "주간 12/7(월)~12/11(금)", "tails": [], "rows": [
-            _row("코스피", -12.91, [-9.9, 10.0, -8.8, -7.7, 3.3]), _row("S&P 500", 11.71, [5.5, 0.0, 2.2, 1.1, 2.2])],
-            "foot": foot("집계 중", None)},
-        "long_dates_both_short": {"head": "주간 12/21(월)~12/25(금)", "tails": ["한국 4거래일, 미국 4거래일", "한국 4일, 미국 4일"],
-                                  "rows": [_row("코스피", 2.31, [0.8, 0.6, 0.5, 0.4, None], closed=(4,)),
-                                           _row("S&P 500", -1.02, [-0.3, -0.2, -0.1, -0.4, None], closed=(4,))],
-                                  "foot": foot("+12.34조", 123400, "10일째 순매수", "10일째")},
+        "normal": {"head": head, "tails": [], "table": tbl(1.7, 5.52, 3.33, 5.51, 11.2, 1.37, -4.99), "sections": full,
+                   "bars": [bar("코스피 요일별", [1.3, -2.4, 0.0, 2.3, -0.1]), bar("외국인 5일 −5.39조", [-9626, -28033, -9316, -4259, -2675])]},
+        "holiday": {"head": head, "tails": ["한국 3거래일, 미국 4거래일", "한국 3일, 미국 4일"], "table": tbl(0.94, 9.81, 5.6, 6.68, 9.25, -0.13, -1.07),
+                    "bars": [bar("코스피 요일별", [1.5, None, None, 0.3, -0.5], (1, 2)), bar("외국인 3일 +12.34조", [5, None, None, 6, 7], (1, 2))],
+                    "sections": full},
+        "kr_closed_no_events": {"head": head, "tails": ["한국 0거래일"], "table": tbl(None, 0.0, -0.42, 1.0, 2.0, 0.1, 0.2), "bars": [], "sections": []},
+        "long_line": {"head": head, "tails": [], "table": tbl(1, 1, 1, 1, 1, 1, 1), "bars": [],
+                      "sections": [{"title": "다음 주", "rows": [("월 30일", ["22:30 미국 비농업 고용, 실업률, 시간당 임금, 무역수지", "22:30 미국 비농업 고용"])]}]},
     }
 
 
@@ -154,44 +151,58 @@ def font(request, monkeypatch):
 
 @pytest.mark.parametrize("tag", list(_specs()))
 def test_weekly_card_floor_overlap_no_ellipsis(tag, font):
-    fig = cards.weekly_fig(_specs()[tag])
+    spec = _specs()[tag]
+    fig = cards.weekly_fig(spec)
     try:
         assert problems(fig) == []
         texts = _all_texts(fig)
-        assert texts
+        r = fig.canvas.get_renderer()
         for t in texts:
             assert _px800(t) >= cards.WEEK["floor"] - 1e-6, (t.get_text(), _px800(t))
             assert "…" not in t.get_text(), t.get_text()
+            box = t.get_window_extent(r)                          # 칸 밖으로 나가는 글자 0(11/28 한국은행 줄)
+            assert box.x0 >= 0 and box.x1 <= fig.bbox.width and box.y0 >= 0 and box.y1 <= fig.bbox.height, t.get_text()
         shown = {t.get_text() for t in texts}
-        spec = _specs()[tag]
-        for r in spec["rows"]:                                    # 큰 숫자는 자르지 않는다(줄여도 34px 위)
-            assert r["big"] in shown and r["name"] in shown
-        assert spec["foot"]["big"] in shown
+        assert all(x["name"] in shown and x["big"] in shown for x in spec["table"])
+        for sec in spec["sections"]:
+            assert sec["title"] in shown and all(d in shown and any(c in shown for c in cs) for d, cs in sec["rows"])
         if spec["tails"]:                                         # 휴장이 낀 시장은 머리 오른쪽에 거래일 수
             assert any(x in shown for x in spec["tails"]), shown
     finally:
         dc._STATE["plt"].close(fig)
 
 
-def test_weekly_card_two_to_one_png():
+def test_weekly_card_three_to_four_png():
     png = cards.weekly_card_png(_specs()["normal"])
     w, h = struct.unpack(">II", png[16:24])
-    assert png[:4] == b"\x89PNG" and (w, h) == (1600, 800)
+    assert png[:4] == b"\x89PNG" and (w, h) == (1600, 2134) and cards.WEEK["dims"] == (800, 1067)
 
 
-def test_weekly_card_colors_and_heights():
-    """블록 높이 = 두 줄 같은 눈금(가장 큰 움직임 = max_h), 0.0 은 보합 회색, 휴장 칸은 블록 없이 「휴장」."""
+def test_weekly_card_colors_and_closed_days():
     assert cards.week_fill_color(0.0) == cards.APP["flat"] and cards.week_text_color(0.0) == cards.APP["ink-1"]
     assert cards.week_fill_color(1.2) == cards.APP["up-fill"] and cards.week_text_color(-1.2) == cards.APP["down"]
-    fig = cards.weekly_fig(_specs()["thanksgiving"])
+    fig = cards.weekly_fig(_specs()["holiday"])
     try:
-        texts = _all_texts(fig)
-        assert sum(t.get_text() == "휴장" for t in texts) == 1
-        fills = {p.get_facecolor()[:3] for ax in fig.axes for p in ax.patches}
-        to_rgb = lambda h: tuple(int(h[i:i + 2], 16) / 255 for i in (1, 3, 5))   # noqa: E731
-        assert any(all(abs(a - b) < 1e-3 for a, b in zip(f, to_rgb(cards.APP["flat"]))) for f in fills)   # S&P 금 0.0
+        assert sum(t.get_text() == "휴장" for t in _all_texts(fig)) == 4
     finally:
         dc._STATE["plt"].close(fig)
+
+
+def test_release_lines_decision_needs_official_value(real_ctx):
+    """금리 결정은 공식 원천(actSrc)이 채운 값만 — 2026-12-18 일본은행 1.23%(결정 전 값)이 다시 실리지 않는다."""
+    ev = lambda name, iso, act, prev, **kw: {"name": name, "iso": iso, "act": act, "prev": prev, "stars": 3, **kw}   # noqa: E731
+    from check_releases import DECISION_NAMES
+    ecb = next(n for n in DECISION_NAMES if "ECB" in n)
+    boj = next(n for n in DECISION_NAMES if "일본은행" in n)
+    ctx = _ctx(real_ctx, SAT, [ev(ecb, "2026-12-10", "2.75%", "2.50%", actSrc="공식"), ev(boj, "2026-12-11", "1.23%", "1.23%"),
+                               ev("미국 CPI", "2026-12-08", "-0.1%", "+0.4%", fore="-0.1%")])
+    got = weekly.release_lines(ctx, D(2026, 12, 7), D(2026, 12, 11))
+    assert [c[0] for _d, c in got] == ["ECB 2.75%, 0.25%p 인상", "미국 CPI −0.1%, 예상 −0.1%"], got
+
+
+def test_next_lines_merge_same_time_and_holidays():
+    nxt = [(D(2026, 12, 23), "22:30", "미국 GDP", 3), (D(2026, 12, 23), "22:30", "미국 PCE", 3)]
+    assert weekly.next_lines(nxt, D(2026, 12, 18)) == [(D(2026, 12, 23), ["22:30 미국 GDP, PCE"]), (D(2026, 12, 25), ["한국, 미국 휴장"])]
 
 
 def test_app_colors_equal_tokens_css():
@@ -250,21 +261,14 @@ def test_correction_lines_and_kakao_text_no_counts():
     assert lines[0] == "정정: 미국 FOMC 4.25%, 4.00% 아님" and lines[-1] == "정정: FOMC 4.25%"
     evs = ["12/11 코스피 매도 사이드카", "12/10 나스닥 −3.0%"]
     nxt = [(D(2026, 12, 16), "04:00", "미국 FOMC", 3)]
-    title, desc = weekly.kakao_text(evs, lines, [], nxt)
-    assert title == "12/11 코스피 매도 사이드카" and desc == "정정: 미국 FOMC 4.25%, 4.00% 아님"
+    title, desc = weekly.kakao_text(evs, lines, nxt)
+    assert title == "12/16(수) 04:00 미국 FOMC" and desc == "정정: 미국 FOMC 4.25%, 4.00% 아님"
     assert compose.width(title) <= board.TITLE_W and compose.width(desc) <= board.DESC_W
-    assert weekly.kakao_text(evs, [], ["미국 11/26 휴장(추수감사절)"], nxt) == (evs[0], "12/10 나스닥 −3.0%")
-    assert weekly.kakao_text(evs[:1], [], ["미국 11/26 휴장(추수감사절)"], nxt)[1] == "미국 11/26 휴장(추수감사절)"
-    assert weekly.kakao_text([], [], [], nxt) == ("12/16(수) 미국 FOMC", "")   # 사건 없음 → 다음 주 ★★★
-    assert weekly.kakao_text([], [], [], []) == ("", "")
+    assert weekly.kakao_text(evs, [], nxt)[1] == evs[0]
+    assert weekly.kakao_text(evs, [], []) == (evs[0], evs[1])                 # 다음 주 ★★★ 없음 → 가장 큰 사건
+    assert weekly.kakao_text([], [], []) == ("", "")
     for s in (title, desc):
         assert "건" not in s and not compose.has_relative_time(s)
-
-
-def test_holiday_lines():
-    open_days = {"US": [D(2026, 11, 23), D(2026, 11, 24), D(2026, 11, 25), D(2026, 11, 27)],
-                 "KR": [D(2026, 11, 23) + dt.timedelta(days=i) for i in range(5)]}
-    assert weekly.holiday_lines(open_days, D(2026, 11, 23), D(2026, 11, 27)) == ["미국 11/26 휴장(추수감사절)"]
 
 
 def _ev(iso, hm, name, stars):
@@ -335,7 +339,8 @@ def _check(out):
         assert not compose.has_relative_time(s) and "건" not in s, s
     assert compose.width(kak["title"]) <= board.TITLE_W and compose.width(kak["desc"]) <= board.DESC_W
     assert len(kak["rows"]) <= weekly.ROWS_MAX and all(board.row_ok(a, b) for a, b in kak["rows"])
-    assert kak["dims"] == cards.WIDE["dims"]
+    assert kak["dims"] == cards.WEEK["dims"]
+    assert compose.width(out["push"][0]) <= 18 and compose.width(out["push"][1]) <= 20
 
 
 def test_build_weekly_rows_are_next_week_events(real_ctx, tmp_path):
@@ -347,8 +352,9 @@ def test_build_weekly_rows_are_next_week_events(real_ctx, tmp_path):
     out = briefing.build("weekly", ctx, led, None)
     kak = out["kakao"]
     assert out["title"] == "12/12(토) 주간 · 코스피 −3.4% · S&P 500 −3.2%", out["title"]
-    assert kak["title"] == "12/11 코스피 매도 사이드카" and kak["png"][:4] == b"\x89PNG"
-    assert [a for a, _ in kak["rows"]] == ["12/14월", "12/15화", "12/16수", "12/17목"]
+    assert kak["title"].startswith("12/16(수)") and kak["desc"] == "12/11 코스피 매도 사이드카" and kak["png"][:4] == b"\x89PNG"
+    assert kak["rows"] == [] and out["push"][0] == "주간 코스피 −3.4%"          # 그림에 다 있어 행은 없음
+    assert [a for a, _ in out["items"]] == ["12/14월", "12/15화", "12/16수", "12/17목"]
     assert out["lines"] == ["12/11 코스피 매도 사이드카", "외국인 −3.00조 · 10일째 순매도", "12/14(월) 08:00 " + compose.short_event("한국 수출입 (확정)")], out["lines"]
     assert out["spec"]["head"] == "주간 12/7(월)~12/11(금)" and out["spec"]["tails"] == []
     _check(out)
@@ -358,7 +364,7 @@ def test_build_weekly_without_next_events_uses_numbers(real_ctx, tmp_path):
     """다음 주 ★★ 이상 일정이 없으면 행 = 나스닥 · 원달러 주간 + 기관 · 개인 주간 합(「일정 없음」이라고 쓰지 않는다)."""
     ctx = _ctx(real_ctx, SAT, [], _flows(), _series(), strips={"kospi": None, "sp500": None, "nasdaq": None, "usdkrw": None})
     out = briefing.build("weekly", ctx, Ledger(day=SAT.date(), root=str(tmp_path)), None)
-    rows = dict(out["kakao"]["rows"])
+    rows = dict(out["items"])
     assert list(rows) == ["나스닥", "원달러", "기관", "개인"], rows
     assert rows["기관"] == "주간 +7,500억" and rows["나스닥"].startswith("주간 −")
     assert out["kakao"]["title"] == "" and "일정 없음" not in " ".join(out["lines"])
@@ -368,7 +374,7 @@ def test_build_weekly_without_next_events_uses_numbers(real_ctx, tmp_path):
 def test_build_weekly_no_flows_says_counting(real_ctx, tmp_path):
     ctx = _ctx(real_ctx, SAT, NEXT, [], _series(), strips={"kospi": None, "sp500": None})
     out = briefing.build("weekly", ctx, Ledger(day=SAT.date(), root=str(tmp_path)), None)
-    assert out["spec"]["foot"]["big"] == "집계 중" and out["lines"][1] == "외국인 집계 중"
+    assert [b["title"] for b in out["spec"]["bars"]] == ["코스피 요일별"] and out["lines"][1] == "외국인 집계 중"
     _check(out)
 
 

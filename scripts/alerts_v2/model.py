@@ -26,7 +26,7 @@ PACKAGE_BRIEFINGS = {
     "normal": ("morning", "noon", "close", "weekly"),
     "many": ("morning", "close", "noon", "evening", "us", "weekly"),
 }
-BRIEF_PUSH_SLOTS = ("morning", "noon", "close")   # 폰 알림으로도 가는 브리핑(나머지는 카톡 · 알림 기록만) — 판 4
+BRIEF_PUSH_SLOTS = ("morning", "noon", "close", "weekly")   # 폰 알림으로도 가는 브리핑(나머지는 카톡 · 알림 기록만) — 판 4
 
 
 @dataclass

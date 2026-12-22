@@ -456,13 +456,15 @@ def test_member_morning_briefing_has_no_owner_personal_rows_ai_fallback(monkeypa
     assert _no_secret(items[MEMBER]), items[MEMBER]
 
 
-def test_member_gets_no_weekly_push_briefing(monkeypatch, tmp_path):
-    """주간 등 폰 알림 브리핑(아침 · 점심 · 마감) 밖 — 마스터 · 멤버 모두 큐에 아무것도 안 들어간다(카톡은 마스터만)."""
-    now = dt.datetime(2026, 10, 10, 18, 0, tzinfo=KST)
+def test_weekly_push_goes_to_owner_and_members(monkeypatch, tmp_path):
+    """주간도 폰 알림(2026-12-23 결정) — 멤버는 폰 알림만, 저녁 · 미국 개장은 그대로 폰 알림 없음."""
+    now = dt.datetime(2026, 10, 10, 9, 0, tzinfo=KST)
     led, run_slot = _brief_env(monkeypatch, tmp_path, now)
     _owner_rows(led, "2026-10-10")
     led.save()
-    assert run_slot("weekly") == {}
+    items = run_slot("weekly")
+    assert items and all(i["title"].startswith("주간") for i in (items.values() if isinstance(items, dict) else items)), items
+    assert run_slot("evening") == {}
 
 
 @pytest.mark.parametrize("slot,hm", [("noon", (12, 0)), ("close", (16, 30))])
@@ -620,9 +622,9 @@ def _brief_run(monkeypatch, tmp_path, slot, now, owner_settings, send_res, done=
 
 def test_brief_memo_counts_as_kakao_so_weekly_marks_done(monkeypatch, tmp_path):
     """주간 카톡이 매주 2통 갔다 — 운영 수신이 「나와의 채팅」이라 성공이 늘 memo=True 인데 표식이 memo 를 안 세어
-    두 번째 깨움(:01 dispatch)도 다시 보냈다(감사 es-alerts-04). memo 성공 = 카톡 성공, 폰 알림이 없는 슬롯은 push 도 끝."""
+    두 번째 깨움(:01 dispatch)도 다시 보냈다(감사 es-alerts-04). memo 성공 = 카톡 성공, 주간 폰 알림(2026-12-23)도 나갔으면 둘 다 끝."""
     now = dt.datetime(2026, 12, 12, 9, 0, tzinfo=KST)
-    skip, marks = _brief_run(monkeypatch, tmp_path, "weekly", now, {}, {"push": 0, "kakao": False, "memo": True, "members": 0})
+    skip, marks = _brief_run(monkeypatch, tmp_path, "weekly", now, {}, {"push": 1, "kakao": False, "memo": True, "members": 0})
     assert skip == set() and marks == {"push", "kakao"}
 
 
@@ -662,7 +664,7 @@ def test_brief_send_skips_done_channels(monkeypatch, tmp_path):
     assert briefing.channels_done("noon", None, [(MEMBER, None)], res) == {"kakao"}
     rows = [r for r in Ledger(day=ctx.now.date(), root=str(tmp_path / "events")).rows if r["event"] == "BRIEF"]
     assert len(rows) == 1 and rows[0]["sent"]["push"] == 1 and rows[0]["sent"]["memo"] is True
-    assert briefing.channels_done("weekly", None, [], {"push": 0, "kakao": False, "memo": True}) == {"push", "kakao"}
+    assert briefing.channels_done("evening", {"briefings": {"evening": True}}, [], {"push": 0, "kakao": False, "memo": True}) == {"push", "kakao"}
     assert briefing.channels_done("noon", {"briefings": {"noon": False}}, [], {"push": 0, "kakao": False,
                                                                               "memo": False}) == {"push", "kakao"}
 
