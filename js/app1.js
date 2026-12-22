@@ -12601,7 +12601,7 @@ function applyRealData(d) {
   const comMap = [
     [com.WTI,        0,  priceFmt2],
     [com.Brent,      1,  priceFmt2],
-    [com.Dubai,      2,  v => { const c = chgOf(v); return {price:'$'+fmt(v.price,2), chg: c.up == null ? c.chg : c.chg+'(월간)', up: c.up}; }],   // 두바이 현물유 (FRED POILDUBUSDM) — FRED 월간 MoM 변동률
+    [com.Dubai,      2,  v => { const c = chgOf(v); return {price:'$'+fmt(v.price,2), chg: c.up == null || v.kind === '일별' ? c.chg : c.chg+'(월간)', up: c.up}; }],   // 두바이유 — 오피넷 일별(등락 = 직전 고시일 대비). 월평균이 올라온 날만 (월간)
     [com.Gold,       3,  priceFmt2],
     [com.Silver,     4,  priceFmt2],
     [com.Platinum,   5,  priceFmt2],

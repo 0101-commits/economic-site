@@ -49,7 +49,7 @@ SLA_RULES = [
     ("history.fx.USDKRW",                4,   "critical"),
     ("history.indices.*",                4,   "important"),
     ("history.fx.*",                     4,   "important"),
-    ("history.commodities.Dubai",        None, "normal"),    # FRED 월간 — 주기에서 도출
+    ("history.commodities.Dubai",        None, "normal"),    # 오피넷 일별(못 받으면 FRED 월평균) — 주기에서 도출
     ("history.commodities.*",            5,   "important"),
     ("history.crypto.*",                 4,   "normal"),    # 24시간 일봉(2026-12-04: 규칙 없이 기본 60일로 재던 3곳 중 하나)
 

@@ -9074,19 +9074,32 @@ def build_data():
                 _op = None
                 log(f"[오피넷] 두바이유 실패: {_e}")
             if _op and dub and abs(_op["price"] - dub["price"]) <= dub["price"] * 0.5:   # 범위 가드: 월평균과 50% 넘게 벌어지면 거부
-                dub_hist = (dub_hist or []) + [h for h in _op["history"] if h["date"] > (dub_hist[-1]["date"] if dub_hist else "")]
-                dub = {"price": _op["price"], "change": _op["change"], "asof": _op["date"], "kind": "일별",
-                       "unofficial": True, "monthly_avg": dub["price"]}
-                data["sources"]["commodity_Dubai"] = "오피넷 국제유가 일별(비공식 페이지) + FRED POILDUBUSDM 월평균"
+                _rows = ((prev or {}).get("history") or {}).get("commodities") or {}
+                _month = {"value": dub["price"], "period": dub_hist[-1]["date"][:7]} if dub_hist else None
+                dub = {"price": _op["price"], "change": _op["change"], "asof": _op["date"], "as_of": _op["date"], "kind": "일별",
+                       "unofficial": True, **{k: _op[k] for k in ("base", "baseDate") if k in _op},
+                       **({"monthly_avg": _month} if _month else {})}
+                daily = opinet_dubai.daily_series(_op["history"], _rows.get("Dubai"), dub_hist)
                 log(f"[오피넷] 두바이유 {_op['price']} ({_op['date']})")
+            elif dub:
+                # 일별을 못 받은 날 — 월평균을 일별 자리에 올리지 않는다. 직전 일별이 있으면 그 값(등락은 비움), 없으면 월평균이라고 적는다.
+                kept = _prev_spot(prev, "commodities", "Dubai")
+                if kept and kept.get("kind") == "일별":
+                    dub = kept
+                    _rows = ((prev or {}).get("history") or {}).get("commodities") or {}
+                    daily = opinet_dubai.daily_series([], _rows.get("Dubai"), dub_hist)
+                else:
+                    dub = {**dub, "kind": "월평균", **({"as_of": dub_hist[-1]["date"]} if dub_hist else {})}
+                    daily = None
             if dub:
-                if dub_hist:            # 기간(월) — 월평균이라 시각 대신 기간으로 잎을 비교한다(merge_newer · 점검 판 3 6단계)
-                    dub = {**dub, "as_of": dub_hist[-1]["date"]}
                 data.setdefault("commodities", {})["Dubai"] = dub
+                _hc = data.setdefault("history", {}).setdefault("commodities", {})   # 일별과 월평균은 다른 칸이다
+                if daily or dub_hist:
+                    _hc["Dubai"] = daily or dub_hist
                 if dub_hist:
-                    data.setdefault("history", {}).setdefault("commodities", {})["Dubai"] = dub_hist
+                    _hc["DubaiMonthly"] = dub_hist
                 data["sources"]["commodity_Dubai"] = _dubai_source_label(dub)
-                log(f"[FRED] 두바이 현물유 = ${dub['price']} ({dub['change']:+.2f}%)")
+                log(f"[두바이] {dub.get('kind')} ${dub['price']} ({dub.get('change')}%)")
             else:
                 log("[FRED] 두바이유(POILDUBUSDM) 응답 없음 — 프론트 폴백값 유지")
         except Exception as e:
