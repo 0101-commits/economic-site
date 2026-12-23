@@ -1,5 +1,5 @@
-// 옛 주소 이동(app/public/moved.js) 시험 — 두 주소를 브라우저 안에서 가짜로 세우고 실제 머리(index.html, app/index.html)로 연다.
-//   node tests/ui/moved.mjs        (playwright 가 다른 곳에 있으면 PLAYWRIGHT=<폴더>)
+// 옛 주소 이동(app/public/moved.js) 시험 — 두 주소를 브라우저 안에서 가짜로 세우고 배포되는 머리(index.html, 빌드한 app/dist/index.html — CSP 포함)로 연다.
+//   npm run build --prefix app && node tests/ui/moved.mjs        (playwright 가 다른 곳에 있으면 PLAYWRIGHT=<폴더>)
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -12,7 +12,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'p
 const OLD = 'https://0101-commits.github.io', NEW = 'https://ecom-terminal.pages.dev'
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8')
 const HEX = 'a'.repeat(64)
-const FILES = { '/economic-site/': 'app/index.html', '/economic-site/next/': 'app/index.html', '/economic-site/legacy.html': 'index.html', '/economic-site/moved.js': 'app/public/moved.js', '/economic-site/next/moved.js': 'app/public/moved.js' }
+const FILES = { '/economic-site/': 'app/dist/index.html', '/economic-site/next/': 'app/dist/index.html', '/economic-site/legacy.html': 'index.html', '/economic-site/moved.js': 'app/dist/moved.js', '/economic-site/next/moved.js': 'app/dist/moved.js' }
 
 const browser = await chromium.launch({ channel: process.env.CHANNEL || undefined })
 async function device(seed, files = 0) {
