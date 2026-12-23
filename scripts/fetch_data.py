@@ -136,6 +136,10 @@ class _HostBreaker:
         with self.lock:
             return {h: dict(st) for h, st in self.stats.items()}
 
+    def dead_snapshot(self):
+        with self.lock:                               # 마감을 넘긴 묶음이 아직 돌고 있을 수 있다
+            return sorted(self.dead)
+
     def _stat(self, host):
         """호스트 한 칸을 열고 이번 호출을 센다."""
         st = self.stats.setdefault(host, {"calls": 0, "fails": 0, "lastError": None, "lastOkAt": None})
@@ -8625,7 +8629,8 @@ def build_data():
         log("[FRED] 미국 경제 지표 수집 시작")
         fred_data = ahead.take(fetch_fred_economic_indicators)
         data["economicIndicators"]["us"] = fred_data
-        data["sources"]["economicIndicators_us"] = "FRED API (stlouisfed.org)"
+        if "fetch_fred_economic_indicators" not in ahead.late:      # 마감을 넘겼으면 이번 런이 받은 것이 아니다
+            data["sources"]["economicIndicators_us"] = "FRED API (stlouisfed.org)"
         # DXY (ICE Dollar Index, 1973=100) — yfinance 로 별도 페치
         # FRED 에는 DXY 가 없고 DTWEXBGS (Broad, 2006=100) 만 있어 값이 다름.
         # 사용자가 마켓에서 보는 "달러 인덱스" 는 DXY 이므로 이를 PRIMARY 로 사용.
@@ -8687,7 +8692,8 @@ def build_data():
         re_us_data = ahead.take(fetch_fred_realestate_us) if "fredre" in _macro else {}
         _accumulate_history(re_us_data, (((prev or {}).get("realestate") or {}).get("us") or {}), FRED_SHORT_WINDOW)
         data["realestate"]["us"] = re_us_data
-        data["sources"]["realestate_us"] = "FRED API (stlouisfed.org)"
+        if "fetch_fred_realestate_us" not in ahead.late:
+            data["sources"]["realestate_us"] = "FRED API (stlouisfed.org)"
         # 미국 국채 수익률 곡선 (10년물 외 1M~30Y)
         log("[FRED] 미국 국채 수익률 곡선 수집 시작")
         yc_data = ahead.take(fetch_fred_yield_curve_us)
@@ -9644,8 +9650,9 @@ def build_data():
     data.setdefault("diagnostics", {})["toss"] = toss_connection_status(data.get("sources"))
     if ahead.late:
         data["diagnostics"]["lateGroups"] = ahead.late        # 마감을 넘겨 직전 값을 이은 수집 함수
-    if requests.dead:
-        data["diagnostics"]["deadHosts"] = sorted(requests.dead)
+    dead_hosts = requests.dead_snapshot()
+    if dead_hosts:
+        data["diagnostics"]["deadHosts"] = dead_hosts
     try:
         _ss = _source_status(requests.status_snapshot(),
                              ((prev or {}).get("diagnostics") or {}).get("sourceStatus"))
