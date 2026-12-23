@@ -147,6 +147,20 @@ function Holdings() {
   const has = pf.items.length > 0
   const t = totals
 
+  // 처음 여는 사람: 값 없는 칸을 늘어놓지 않고 첫 등록 안내 하나만. 기록(평가 · 입출금)이 있으면 다 팔았을 뿐이라 원래 화면을 그린다
+  if (!has && !snaps.length && !ledger.length) return (
+    <div className="flex flex-col gap-4">
+      <h1 className="m-0 text-22 font-bold text-ink-1">내 자산</h1>
+      <HoldNotice onPulled={() => setPf(readPortfolio())} />
+      <Panel title="첫 종목 넣기">
+        <p className="m-0 mb-3 text-15 text-ink-2">종목과 수량, 평단가를 넣으면 총평가와 오늘 손익, 비중을 보여 드립니다.</p>
+        <HoldingForm edit={null} onSave={saveHolding} onDelete={removeHolding} onCancel={() => setEdit(null)} />
+        {msg && <p role="alert" className="mt-2 mb-0 text-13 text-warn">{msg}</p>}
+        <p className="mt-4 mb-0 pt-3 border-t border-line text-13 text-ink-3">저장할 때마다 앱키로 잠가 두고, 같은 앱키로 들어온 기기끼리 저절로 같아집니다. 운영자도 내용을 읽지 못합니다.</p>
+      </Panel>
+    </div>
+  )
+
   return (
     <div className="flex flex-col gap-4">
       <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -169,7 +183,7 @@ function Holdings() {
           원금 <span className="num text-ink-1">{fmtMoney(t.cost || null, unit)}</span> · 총 수익률{' '}
           <span className={`num ${DIR_TEXT[changeDir(t.pnlPct, 2)]}`}>{fmtPct(t.pnlPct)}</span>
         </p>
-        {!has && <p className="mt-2 mb-0 text-13 text-ink-3">아직 담은 종목이 없습니다. 아래 보유 패널에서 종목을 넣으세요.</p>}
+        {!has && <p className="mt-2 mb-0 text-13 text-ink-3">지금 담은 종목이 없습니다. 아래 보유 패널에서 종목을 넣으세요.</p>}
         {qs && t.missing > 0 && <p className="mt-2 mb-0 text-13 text-ink-3">시세 없는 {t.missing}종목은 총평가에서 뺐습니다. ecom 시세에도 없고 외부 시세도 받지 못한 종목입니다.</p>}
         {msg && <p role="alert" className="mt-2 mb-0 text-13 text-warn">{msg}</p>}
       </Card>

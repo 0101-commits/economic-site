@@ -22,13 +22,15 @@ import { SchedCells, WideLink } from '../components/market/SchedTab'
 import { useItemSet } from '../components/Rail'
 import { byMove, nextSched, ownClause } from '../components/home/model'
 import { isStockId, reasonOf } from '../lib/detail'
+import { NewsFeed } from '../components/news/NewsFeed'
 import { kstDay } from '../lib/personal/calc'
 import { readRecent } from '../lib/personal/store'
 import { aiAsk, aiErrText } from '../lib/personal/remote'
 import { getKeyHash, lastReqAt, noteReq, useSyncStatus } from '../lib/personal/sync'
 
 const HOME_WATCH = 5   // 폰 홈 내 종목 줄 상한 — 나머지는 관심 탭(/watch)
-const HOME_WATCH_PC = 8   // PC 오른쪽 칸 관심 줄 상한(p01) — 나머지는 「전체」(/watch)
+const HOME_WATCH_PC = 8   // PC 왼쪽 칸 내 종목 줄 상한 — 나머지는 「전체」(/watch)
+const HOME_NEWS_PC = 6   // PC 오른쪽 칸 뉴스 줄
 const PC_STRIP = ['kospi', 'kosdaq', 'usdkrw', 'sp500', 'nasdaq']   // PC 지수 카드 5(p01)
 const MINE = [{ key: 'watch', label: '관심' }, { key: 'recent', label: '최근 본' }] as const
 type Mine = typeof MINE[number]['key']
@@ -72,7 +74,7 @@ export default function Home() {
   const today = kstDay(), reasons = (home as { reasons?: unknown }).reasons
   const whySub = (id: string) => {
     const why = isStockId(id) ? ownClause(reasonOf(reasons, id, today)?.line, items.get(id)?.label) : null
-    return why ? <span className="min-w-0 line-clamp-1 [overflow-wrap:anywhere]">{why}</span> : null
+    return why ? <span className="min-w-0 line-clamp-1 pc:line-clamp-2 [overflow-wrap:anywhere]">{why}</span> : null
   }
   const sched = nextSched(home.schedule, Date.now())
   const schedTitle = <>다음 일정{sched.soon && <span className="ml-1.5 text-13 font-normal text-ink-3">24시간</span>}</>
@@ -98,15 +100,46 @@ export default function Home() {
       ...(topSum > 0 ? [[`거래대금 상위 ${top.length}`, `${fmtNumber(topSum / 1e12, 1)}조`, 'text-ink-1'] as [string, string, string]] : []),
     ]
     return (
-      <div className="grid grid-cols-[minmax(0,1fr)_260px] gap-8 min-[1200px]:grid-cols-[minmax(0,1fr)_312px] min-[1200px]:gap-14 items-start">
-        <div className="min-w-0 flex flex-col gap-4">
+      <div className="grid grid-cols-[minmax(0,1fr)_280px] grid-rows-[auto_1fr] gap-4 min-[1360px]:grid-cols-[288px_minmax(0,1fr)_288px] min-[1360px]:grid-rows-1 items-start">
+        {/* 왼쪽 칸(좁은 PC 는 오른쪽 위): 내 종목 · 내 자산 들어가기(PIN 은 /my 가 묻는다) */}
+        <aside aria-label="내 종목" className="min-w-0 col-start-2 row-start-1 min-[1360px]:col-start-1 flex flex-col gap-4">
+          <Card className={CARD_LINE} title={<>내 종목{!!watch.ids.length && <span className="ml-1.5 num text-15 font-normal text-ink-3">{watch.ids.length}</span>}</>} more={{ to: '/watch', label: '전체' }}>
+            {mineIds.length ? <ValueRows ids={mineIds} items={items} sub={whySub} />
+              : <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">종목 찾기</MoreLink>}>지표와 종목의 별을 누르면 여기에 모입니다</EmptyNote>}
+          </Card>
+          <Link to="/my" className="flex items-center gap-3 p-4 rounded-inner bg-card border border-ink-1/8 no-underline text-ink-1 hover:bg-fill">
+            <Wallet size={20} aria-hidden className="shrink-0" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-15 font-bold">내 자산</span>
+              <span className="block text-12 text-ink-3">PIN을 넣으면 보입니다</span>
+            </span>
+            <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-3" />
+          </Link>
+          {!!home.mood?.length && (
+            <Card className={CARD_LINE} title={<>분위기<span className="ml-1.5 text-13 font-normal text-ink-3">1주 전 대비</span></>}>
+              <ul className="m-0 p-0 list-none">
+                {home.mood.map(x => (
+                  <li key={x.id} className="border-b border-line last:border-b-0">
+                    <Link to={`/i/${x.id}`} className="flex items-center justify-between gap-3 h-[34px] no-underline text-14 text-ink-2 hover:text-ink-1">
+                      <span className="min-w-0 truncate">{x.short || x.label}</span>
+                      <span className="shrink-0 num text-ink-1">{fmtNumber(x.value, x.decimals)} <span className={`text-13 ${DIR_TEXT[changeDir(x.change)]}`}>{x.change == null ? '' : `${x.change > 0 ? '+' : ''}${fmtNumber(x.change, x.decimals)}`}</span></span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          )}
+        </aside>
+
+        {/* 가운데 칸: 시장 흐름 */}
+        <div className="min-w-0 col-start-1 row-start-1 row-span-2 min-[1360px]:col-start-2 min-[1360px]:row-span-1 flex flex-col gap-4">
           {/* 큰 카드: 지수 카드 5(고르면 아래 차트가 그 지수로) + 선 차트 · 투자자 매매 두 칸 */}
           <Card className={CARD_LINE}>
             {wait && <div className="mb-3"><DataTime cachedAt={cache?.dataUpdated ?? cache?.home.asOf} failed={wait === 'fail'} /></div>}
-            <div className="grid grid-cols-3 min-[1200px]:grid-cols-5 gap-2">
+            <div className="grid grid-cols-3 min-[1100px]:grid-cols-5 gap-2">
               {strip5.map(it => <div key={it.id} className="min-w-0"><StripCard item={{ ...it, reason: undefined, reasonShort: undefined }} selected={it.id === sel?.id} onSelect={() => setPick(it.id)} /></div>)}
             </div>
-            <div className="mt-5 grid grid-cols-1 min-[1200px]:grid-cols-[minmax(0,1fr)_238px] gap-6">
+            <div className="mt-5 flex flex-col gap-4">
               <section aria-label={`${sel?.short || sel?.label || ''} 흐름`} className="min-w-0">
                 <h2 className="m-0 mb-2 flex items-baseline gap-1.5 text-22 font-bold text-ink-1">{sel?.short || sel?.label}{shown && <span className="text-13 font-normal text-ink-3">{shown.label}</span>}</h2>
                 {sel && <LineChart key={sel.id} label={sel.label} periods={periods} period={per} onPeriod={setPer} decimals={sel.decimals} />}
@@ -114,7 +147,7 @@ export default function Home() {
               {facts.length > 0 && (
                 <section aria-label="투자자별 순매수" className="min-w-0">
                   <h2 className="m-0 mb-1 text-13 font-bold text-ink-1">투자자 매매<span className="ml-1.5 num font-normal text-ink-3">{inv?.market === 'KOSDAQ' ? '코스닥' : '코스피'}{inv?.asOf ? ` ${mdHm(inv.asOf)} 기준` : ''}</span></h2>
-                  <dl className="m-0">
+                  <dl className="m-0 grid grid-cols-3 gap-x-5">
                     {facts.map(([k, val, cls]) => (
                       <div key={k} className="flex items-center justify-between gap-3 h-[34px] border-b border-line">
                         <dt className="text-14 text-ink-2">{k}</dt>
@@ -136,23 +169,16 @@ export default function Home() {
           </Card>
         </div>
 
-        {/* 오른쪽 칸: 관심 · 일정 · 내 자산 들어가기(PIN 은 /my 가 묻는다) */}
-        <aside className="min-w-0 flex flex-col gap-4">
-          <Card className={CARD_LINE} title={<>관심{!!watch.ids.length && <span className="ml-1.5 num text-15 font-normal text-ink-3">{watch.ids.length}</span>}</>} more={{ to: '/watch', label: '전체' }}>
-            {mineIds.length ? <ValueRows ids={mineIds} items={items} sub={whySub} />
-              : <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">종목 찾기</MoreLink>}>지표와 종목의 별을 누르면 여기에 모입니다</EmptyNote>}
-          </Card>
+          {/* 오른쪽 칸: 다음 일정 · 뉴스 */}
+        <aside aria-label="일정과 뉴스" className="min-w-0 col-start-2 row-start-2 min-[1360px]:col-start-3 min-[1360px]:row-start-1 flex flex-col gap-4">
           <Card className={CARD_LINE} title={schedTitle} more={{ to: '/market?t=cal', label: '달력' }}>
             {sched.rows.length ? <SchedCells rows={sched.rows} /> : <p className="m-0 text-13 text-ink-3">다가오는 일정이 없습니다.</p>}
           </Card>
-          <Link to="/my" className="flex items-center gap-3 p-4 rounded-inner bg-card border border-ink-1/8 no-underline text-ink-1 hover:bg-fill">
-            <Wallet size={20} aria-hidden className="shrink-0" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-15 font-bold">내 자산</span>
-              <span className="block text-12 text-ink-3">PIN을 넣으면 보입니다</span>
-            </span>
-            <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-3" />
-          </Link>
+          {!!home.news?.length && (
+            <Card className={CARD_LINE} title="뉴스" more={{ to: '/market?t=news', label: '전체' }}>
+              <NewsFeed items={home.news.slice(0, HOME_NEWS_PC)} name="홈 뉴스" more={false} />
+            </Card>
+          )}
         </aside>
       </div>
     )
