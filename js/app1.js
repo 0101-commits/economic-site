@@ -4223,6 +4223,19 @@ function escapeHtml(v) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
+// 저장소나 백업 파일에서 온 자료 — 번호(id, gid, fid …)는 버튼의 onclick 에, 수량과 단가는 표에 그대로 들어간다.
+// 번호에서는 따옴표처럼 코드를 끊는 글자를 빼고(같은 번호는 같은 결과라 서로 가리키는 것은 유지), 수량과 단가는 숫자만 남긴다.
+function safeIds(v) {
+  if (Array.isArray(v)) return v.map(safeIds);
+  if (!v || typeof v !== 'object') return v;
+  Object.keys(v).forEach(k => {
+    const x = v[k];
+    if (typeof x !== 'string') v[k] = /id$/i.test(k) && x && typeof x === 'object' ? '' : safeIds(x);
+    else if (/id$/i.test(k)) v[k] = x.replace(/['"`<>&\\]/g, '_');
+    else if ((k === 'avg' || k === 'qty') && x !== '') v[k] = Number.isFinite(+x) ? +x : '';
+  });
+  return v;
+}
 function _isSearchOrInvalidNewsUrl(url) {
   if (!url || url === '#') return true;
   let u;
@@ -9173,6 +9186,8 @@ function _renderCalDetailChart() {
 // 분석 노트 (localStorage)
 // ============================
 let notes=[], curNoteId=null, curTag='매크로';
+// 백업 파일에서 온 노트 — 글은 그릴 때 escapeHtml, 번호는 safeIds.
+const cleanNotes = arr => safeIds((Array.isArray(arr) ? arr : []).filter(n => n && typeof n === 'object'));
 
 // ─── 분석 노트 백업 시스템 ────────────────────────────────────────
 // 사용자 데이터 손실 방지를 위한 다중 백업 키
@@ -9245,8 +9260,8 @@ function restoreNotesFromBackup(slot) {
     const cur = _safeLocalGet(NOTES_KEY);
     if(cur) rotateNotesBackup(cur);
     _safeLocalSet(NOTES_KEY, v);
-    notes = arr;
-    curNoteId = arr[0]?.id || null;
+    notes = cleanNotes(arr);
+    curNoteId = notes[0]?.id || null;
     renderNoteList();
     if(curNoteId) openNote(curNoteId);
     renderBackupPanel();
@@ -9309,9 +9324,9 @@ function importNotesJsonFile(input) {
       if(!confirm(`JSON 파일에서 ${arr.length}건의 노트를 가져옵니다. 현재 노트는 백업됩니다. 진행하시겠습니까?`)) return;
       const cur = _safeLocalGet(NOTES_KEY);
       if(cur) rotateNotesBackup(cur);
-      _safeLocalSet(NOTES_KEY, JSON.stringify(arr));
-      notes = arr;
-      curNoteId = arr[0]?.id || null;
+      notes = cleanNotes(arr);
+      _safeLocalSet(NOTES_KEY, JSON.stringify(notes));
+      curNoteId = notes[0]?.id || null;
       renderNoteList();
       if(curNoteId) openNote(curNoteId);
       renderBackupPanel();
@@ -9335,7 +9350,7 @@ function renderBackupPanel() {
     <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 8px;border:1px solid var(--c-border);border-radius:var(--r-xs);margin-bottom:4px;">
       <div>
         <div style="font-size:var(--font-size-sm);font-weight:var(--font-weight-medium);">${b.slot} <span style="color:var(--c-txt-dim);font-size:var(--font-size-xs);">(${b.count}건)</span></div>
-        <div style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">첫 노트: ${b.sample}</div>
+        <div style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">첫 노트: ${escapeHtml(b.sample)}</div>
       </div>
       <button onclick="restoreNotesFromBackup('${b.slot}')" style="background:var(--c-accent-container);color:var(--c-primary);border:1px solid var(--c-accent-container);border-radius:var(--r-xs);padding:3px 8px;font-size:var(--font-size-xs);cursor:pointer;">복원</button>
     </div>`).join('');
@@ -9343,7 +9358,7 @@ function renderBackupPanel() {
 
 function loadNotes(){
   const saved=_safeLocalGet(NOTES_KEY);
-  notes=saved?JSON.parse(saved):[];
+  notes=cleanNotes(saved?JSON.parse(saved):[]);
   // 세션 스냅샷 — 페이지 로드 시 한 번만 (재로딩 후 빠른 복원용)
   if(!_safeLocalGet(NOTES_SESSION_KEY) && saved) {
     _safeLocalSet(NOTES_SESSION_KEY, saved);
@@ -9360,11 +9375,11 @@ function renderNoteList(){
     <div style="display:flex;align-items:flex-start;gap:6px;padding:6px 8px;border-radius:var(--r-sm);border:1px solid ${curNoteId===n.id?'var(--c-accent)':'var(--c-border)'};background:${curNoteId===n.id?'var(--c-accent-container)':'transparent'};">
       <input type="checkbox" class="note-select-cb" data-id="${n.id}" style="cursor:pointer;accent-color:var(--c-accent);margin-top:3px;flex-shrink:0;" onclick="event.stopPropagation()"/>
       <button type="button" class="btn-plain btn-flex" onclick="openNote('${n.id}')" style="flex:1;cursor:pointer;min-width:0;">
-        <span style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-medium);margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${n.title||'(제목 없음)'}</span>
+        <span style="display:block;font-size:var(--font-size-sm);font-weight:var(--font-weight-medium);margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(n.title||'(제목 없음)')}</span>
         <span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-          <span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">${n.date}</span>
-          <span style="font-size:var(--font-size-xs);background:var(--c-accent-container);color:var(--c-primary);padding:1px 5px;border-radius:var(--r-xs);">${n.tag||'매크로'}</span>
-          ${n.author?`<span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);">✍ ${n.author}</span>`:''}
+          <span style="font-size:var(--font-size-xs);color:var(--c-txt-dim);">${escapeHtml(n.date)}</span>
+          <span style="font-size:var(--font-size-xs);background:var(--c-accent-container);color:var(--c-primary);padding:1px 5px;border-radius:var(--r-xs);">${escapeHtml(n.tag||'매크로')}</span>
+          ${n.author?`<span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);">✍ ${escapeHtml(n.author)}</span>`:''}
         </span>
       </button>
     </div>`).join('') || '<div style="color:var(--c-txt-muted);font-size:var(--font-size-sm);text-align:center;padding:20px 0;">저장된 노트가 없습니다</div>';

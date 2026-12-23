@@ -92,7 +92,7 @@ check('여분 필드는 버리고 저장', [dirty.status, Object.keys(JSON.parse
 check('거절된 뒤에도 주인 칸 그대로', JSON.parse(kv.get('snaps:' + U)).ciphertext, 'Y3QS4');
 
 console.log('CORS · 메서드');
-const op = await worker.fetch(new Request('https://w.test/snaps', { method: 'OPTIONS', headers: { Origin: 'https://0101-commits.github.io' } }), env, {});
+const op = await worker.fetch(new Request('https://w.test/snaps', { method: 'OPTIONS', headers: { Origin: 'https://ecom-terminal.pages.dev' } }), env, {});
 check('OPTIONS /snaps 204 + PUT 허용', [op.status, /PUT/.test(op.headers.get('Access-Control-Allow-Methods') || '')], [204, true]);
 check('POST /snaps 405', (await call('POST', '/snaps', { body: {} })).status, 405);
 check('owner 경로엔 CORS 헤더 없음', (await call('GET', '/snaps/owner', { hash: null, headers: RK })).r.headers.get('Access-Control-Allow-Origin'), null);

@@ -101,8 +101,8 @@ const SECURITY_HEADERS = {
 // Origin 이 아예 없는 서버측 호출(curl 등)은 아래 IP 레이트리밋으로 방어한다.
 // 대시보드 주소 — 디스코드 메시지 링크. (scripts/app_url.py 와 같은 값)
 const APP_URL = 'https://ecom-terminal.pages.dev/';
+// 옛 주소(github.io)는 뺐다 — 다른 앱도 쓰는 주소라 그 앱의 스크립트가 이 API 를 부를 수 있었다(2026-12-23)
 const ALLOWED_ORIGINS = new Set([
-  'https://0101-commits.github.io',
   'https://ecom-terminal.pages.dev',
 ]);
 function _originAllowed(request) {

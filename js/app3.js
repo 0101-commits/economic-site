@@ -606,7 +606,7 @@ function styLoad() {
     if(!raw) return { v: 1, sessions: [] };
     const o = JSON.parse(raw);
     if(!o || !Array.isArray(o.sessions)) return { v: 1, sessions: [] };
-    return o;
+    return safeIds(o);
   } catch(_) { return { v: 1, sessions: [] }; }
 }
 function stySave(store, quiet) {

@@ -366,8 +366,13 @@ var ECON_BACKUP_KEYS = [
   'cfProxyBase', 'realtimeBoost', 'newsClientFetch', 'econ_guides_v1'
 ];
 var ECON_BACKUP_PREFIXES = ['econ_notes_bak'];   // 분석 노트 자동백업 세대 포함
-// 비밀 둘(동기화 키 해시 · 보유 암호)은 백업에 싣지 않고, 옛 백업 파일에 있어도 되살리지 않는다 — 지금은 탭 sessionStorage 에만 둔다(app2.js _pfSecret)
-var ECON_BACKUP_SECRETS = ['pfSyncKeyHash', 'pfHoldingsPass'];
+// 비밀 둘(동기화 키 해시 pfSyncKeyHash · 보유 암호 pfHoldingsPass)은 백업에 싣지 않고, 파일에 있어도 되살리지 않는다.
+// 복구도 정해진 항목만 — 파일에 적힌 이름을 그대로 넣으면 남이 만든 파일이 로그인 재료나 프록시 주소(cfProxyBase)를 바꿀 수 있다.
+//   둘째 줄은 새 화면이 쓰는 이름(사람별 `이름:uid`) — 옛 주소에서 옮길 때 받은 파일(app/public/moved.js)에 있다.
+function _backupKeyOk(k) {
+  return k !== 'cfProxyBase' && (ECON_BACKUP_KEYS.indexOf(k) >= 0 || /^econ_notes_bak\d{0,2}$/.test(k) ||
+    /^(portfolioV1|pfSnapshotsV1|pfLedgerV1|econ_watch_v1|econWatchGroups_v1|econPrefsV1|econ_scenarios_v1|econ_fav_v1)(:[\w-]{1,40})?$/.test(k));
+}
 function _collectBackupKeys() {
   var keys = [];
   try {
@@ -465,7 +470,7 @@ window.importAllUserData = function (input) {
       if (!confirm(summary + '\n\n현재 브라우저 데이터를 이 백업으로 덮어쓸까요? (적용 후 페이지가 새로고침됩니다)')) { input.value = ''; return; }
       keys.forEach(function (k) {
         var v = payload.data[k];
-        if (typeof v === 'string' && ECON_BACKUP_SECRETS.indexOf(k) < 0) { try { localStorage.setItem(k, v); } catch (_) {} }
+        if (typeof v === 'string' && _backupKeyOk(k)) { try { localStorage.setItem(k, v); } catch (_) {} }
       });
       location.reload();
     } catch (e) {

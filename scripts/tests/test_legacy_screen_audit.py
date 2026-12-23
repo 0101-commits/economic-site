@@ -448,3 +448,42 @@ def test_merlens_fired_chains_capped_on_narrow_screens():
     assert re.search(r"\.slice\(0,\s*_merNarrow\(\)\s*\?\s*2\s*:\s*3\)", body), "좁은 화면 사슬 상한(2)이 없다"
     # 줄인 만큼은 「나머지 전이 경로 N개(발동 M 포함)」 줄이 전이 경로 맵으로 보낸다
     assert "나머지 전이 경로" in body
+
+
+# ── 백업 파일은 남이 만든 것일 수 있다 (2026-12-23 보안 개편) ─────────────────────
+def test_backup_restore_takes_only_known_names():
+    src = _app(4)
+    keys = re.search(r"var ECON_BACKUP_KEYS = \[.*?\];", src, re.S).group(0)
+    names = ["econ_notes", "econ_notes_bak1", "portfolioV1", "portfolioV1:u1", "pfLedgerV1:u1", "econ_watch_v1", "econPrefsV1:u1",
+             "cfProxyBase", "econSyncHashKeep_v1", "econMe_v1", "pfSyncKeyHash", "econLockPin_v2", "matpin-visits", "__proto__"]
+    r = _node("eval(process.env.SRC + '; process.stdout.write(JSON.stringify(JSON.parse(process.env.K).filter(_backupKeyOk)))')",
+              env={"SRC": keys + "\n" + _func(src, "_backupKeyOk"), "K": json.dumps(names)})
+    assert r == names[:7]
+    assert "_backupKeyOk(k)" in _func(src, "importAllUserData") if "function importAllUserData" in src else "_backupKeyOk(k)) {" in src
+
+
+def test_notes_from_a_file_are_text_not_code():
+    src = _app(1)
+    clean = re.search(r"const cleanNotes = .*?;\n", src, re.S).group(0)
+    code = r"""
+const vm = require('vm');
+const el = { innerHTML: '' };
+const ctx = { document: { getElementById: () => el }, curNoteId: null, String, Array, Date };
+vm.createContext(ctx);
+vm.runInContext(process.env.SRC, ctx);
+const evil = '<img src=x onerror=alert(1)>';
+ctx.arr = [{ id: "x');alert(1);('", title: evil, date: evil, tag: evil, author: evil }, null, 3, { id: 'note_1', title: '정상' }];
+vm.runInContext('var notes = cleanNotes(arr); renderNoteList()', ctx);
+process.stdout.write(JSON.stringify({ html: el.innerHTML, ids: vm.runInContext('notes.map(n => n.id)', ctx) }));
+"""
+    r = _node(code, env={"SRC": _func(src, "safeIds") + "\n" + clean + _func(src, "escapeHtml") + "\n" + _func(src, "renderNoteList")})
+    assert "<img" not in r["html"] and "x')" not in r["html"]
+    assert len(r["ids"]) == 2 and r["ids"][1] == "note_1" and "'" not in r["ids"][0]
+
+
+def test_safe_ids_keep_links_and_drop_code():
+    code = """const f = eval('(' + process.env.SRC + ')');
+process.stdout.write(JSON.stringify(f({ groups: [{ id: "g');x('" }], items: [{ id: 'i1', gid: "g');x('", avg: '<b>', qty: '3', name: "it's" }], n: null, fid: { a: 1 } })))"""
+    r = _node(code, env={"SRC": _func(_app(1), "safeIds")})
+    assert r["groups"][0]["id"] == r["items"][0]["gid"] == "g_);x(_"
+    assert r["items"][0]["avg"] == "" and r["items"][0]["qty"] == 3 and r["items"][0]["name"] == "it's" and r["fid"] == ""
