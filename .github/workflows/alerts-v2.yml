@@ -162,7 +162,7 @@ jobs:
           for attempt in 1 2 3 4 5; do
             if git push origin "HEAD:${branch}"; then echo "push 성공 (시도 ${attempt})"; exit 0; fi
             echo "push 실패 (시도 ${attempt}) — 원격 최신 위에 원장만 재적용"
-            git fetch origin "${branch}" || true
+            git fetch --depth=1 origin "${branch}" || true
             git reset --hard "origin/${branch}" 2>/dev/null || git reset --hard FETCH_HEAD || true
             mkdir -p events && (python scripts/alerts_v2/ledger.py --merge /tmp/events.run events || cp -r /tmp/events.run/. events/)   # 행 단위 병합
             git add events

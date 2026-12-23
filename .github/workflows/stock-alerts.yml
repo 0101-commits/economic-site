@@ -320,7 +320,7 @@ jobs:
               echo "push 성공 (시도 ${attempt})"; exit 0
             fi
             echo "push 실패 (시도 ${attempt}) — 원격 최신 위에 상태 파일만 재적용"
-            git fetch origin "${branch}" || true
+            git fetch --depth=1 origin "${branch}" || true
             git reset --hard "origin/${branch}" 2>/dev/null || git reset --hard FETCH_HEAD || true
             cp /tmp/alerts_state.json.run alerts_state.json 2>/dev/null || true
             cp /tmp/halts_state.json.run halts_state.json 2>/dev/null || true

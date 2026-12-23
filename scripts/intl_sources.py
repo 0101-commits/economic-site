@@ -67,6 +67,19 @@ def fetch_ecb(key, n=60):
     return sorted(out)
 
 
+def fetch_ecb_many(key, n=60):
+    """키 하나에 '+' 로 묶은 ECB 시리즈 여러 개 → {마지막 차원 값(예 'SR_10Y'): [(period, value), ...] 오래된 순}."""
+    d = _get_json(f"https://data-api.ecb.europa.eu/service/data/{key}?lastNObservations={n}&format=jsondata",
+                  accept="application/json")
+    dims = d["structure"]["dimensions"]
+    periods, last = dims["observation"][0]["values"], dims["series"][-1]["values"]
+    out = {}
+    for sk, s in d["dataSets"][0]["series"].items():
+        rows = [(periods[int(i)]["id"], v[0]) for i, v in s["observations"].items() if v and v[0] is not None]
+        out[last[int(sk.split(":")[-1])]["id"]] = sorted(rows)
+    return out
+
+
 # ── OECD SDMX (Data Explorer) ──────────────────────────────────────────────
 _OECD_PRICES = "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0"
 
