@@ -16,11 +16,11 @@ echo x >written || exit 3
 [ "$(/etc/economic-site/git-cred.sh get | tail -1)" = "password=fake" ] || exit 4
 git status --short >/dev/null || exit 5
 curl -fsS -m 20 -o /dev/null https://github.com/robots.txt || exit 6
-W=no; echo x >>/etc/economic-site/toss.env 2>/dev/null && W=yes
+W=no; (: >>/etc/economic-site/toss.env) 2>/dev/null && W=yes   # 열어 보기만 한다
 A=no; sudo -n true 2>/dev/null && A=yes
 O=no; ls /home/runner >/dev/null 2>&1 && O=yes
 echo "who=$(id -un) sudo=$A secret_write=$W home=$O"
-[ ! -f fail-me ] || [ "$(id -un)" != tosscollect ] || exit 7
+[ ! -f fail-me ] || [ "$(id -un)" != tosscollect ] || { echo "일부러 실패"; exit 7; }
 echo "[t] exit 0"
 RUN
 sudo mkdir -p "$E"; sudo chown "$USER" "$E"; printf 'GH_TOKEN=fake\n' >"$E/toss.env"; chmod 600 "$E/toss.env"
@@ -32,8 +32,9 @@ sudo systemctl daemon-reload; sudo systemctl enable --now toss-snapshot.timer
 last() { sudo grep '^who=' "$LOG" | tail -1; }
 user() { systemctl show -p User --value toss-snapshot.service; }
 
+sudo systemctl start toss-snapshot.service && sudo systemctl start toss-snapshot.service && ok "옮기기 전 방식으로 두 번 돈다" || bad "시험 준비"
 touch "$R/fail-me"; if bash "$S/harden_toss_collector.sh" >/tmp/first.txt 2>&1; then bad "실패해야 하는데 통과"; fi
-cat /tmp/first.txt; grep -q '\[5/5\]' /tmp/first.txt && ok "새 계정으로 돌리는 단계까지 가서 실패했다" || bad "옮기기 전에 멈춤"
+cat /tmp/first.txt; grep -q '\[5/5\]' /tmp/first.txt && sudo grep -q "일부러 실패" "$LOG" && ok "새 계정으로 돌리는 단계까지 가서 실패했다" || bad "옮기기 전에 멈춤"
 [ "$(user)" = "$USER" ] && systemctl is-active -q toss-snapshot.timer && ok "새 계정에서 실패하면 스스로 되돌린다" || bad "되돌리기(계정 $(user), 타이머 $(systemctl is-active toss-snapshot.timer || true))"
 sudo systemctl start toss-snapshot.service && [[ "$(last)" = "who=$USER "* ]] && ok "되돌린 뒤 옛 계정으로 돈다" || bad "되돌린 뒤 실행"
 rm "$R/fail-me"
