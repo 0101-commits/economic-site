@@ -6944,6 +6944,20 @@ def _yf_daily_change(symbol, bars):
     return price, prev, day
 
 
+_YF_MARKET = {"^GSPC": "US", "^IXIC": "US", "^SOX": "US", "^VIX": "US", "^N225": "JP", "000001.SS": "CN", "^HSI": "HK"}
+
+
+def _yf_skipped_day(symbol, prev_day, day):
+    """앞 봉과 끝 봉 사이에 열렸던 거래일이 빠졌나 — yfinance 는 빈 봉을 행째 지워, 그대로 두면 이틀치 등락이 된다."""
+    import market_dates
+    mk, d = _YF_MARKET.get(symbol), prev_day + timedelta(days=1)
+    while mk and d < day:
+        if market_dates.is_open_day(mk, d):
+            return True
+        d += timedelta(days=1)
+    return False
+
+
 def _yf_fill_last(symbol, ticker, hist, bars, src_at):
     """마감 뒤 당일 일봉이 빈칸으로 오는 지수 · 종목 — 메타의 마지막 체결 값을 그 날짜 봉으로 잇는다.
     잇지 않으면 전날 종가가 오늘 체결 시각을 달고 나간다(2026-12-23 08:37: ^HSI 22,214.8 ↔ 실제 22,230.68)."""
@@ -6968,7 +6982,7 @@ def _yf_base(symbol, ticker, hist, src_at, prev, prev_day, day):
         half = ticker.history(period="5d", interval="30m", auto_adjust=False)      # 자정(UTC) 직후 전날 일봉이 비어 온다
         return quote_base.pick_crypto(datetime.fromisoformat(src_at), [t.timestamp() for t in half.index], list(half["Close"]))
     if kind not in ("futures", "krw"):
-        return prev, prev_day
+        return (None, None) if _yf_skipped_day(symbol, prev_day, day) else (prev, prev_day)
     if not src_at:
         return None, None
     traded = datetime.fromisoformat(src_at)
@@ -6991,6 +7005,8 @@ def fetch_yf(symbol):
         hist = ticker.history(period=_YF_DAILY_RANGE, interval="1d", auto_adjust=False)
         src_at = _yf_src_at(ticker)                    # 소스 시각(srcAt) — 기준을 다시 묻기 전에 읽는다(메타가 바뀐다)
         bars = _yf_fill_last(symbol, ticker, hist, _yf_bars(hist), src_at)
+        if quote_base.kind_of(symbol) == "fx":          # 일요일 저녁 봉은 거래일이 아니다 — 기준은 금요일
+            bars = [b for b in bars[:-1] if b[0].weekday() < 5] + bars[-1:]
         got = _yf_daily_change(symbol, bars)
         if not got:
             requests.note("query1.finance.yahoo.com", False)

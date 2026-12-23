@@ -14372,8 +14372,9 @@ function pickBase(sym, res, dayRange) {
   if (kind === 'krw') {
     let day = dayOf(rt * 1000 + KST);
     while (weekend(day)) day = shift(day, -1);
-    const want = prevWeekday(day);
-    let base = null;
+    let want = prevWeekday(day), base = null;
+    const days = ts.map(t => dayOf(t * 1000 + KST)).filter(d => d < day && !weekend(d)).sort();
+    if (days.length && days[days.length - 1] < want) want = days[days.length - 1];   // 봉이 하나도 없는 평일 = 외환 휴장
     ts.forEach((t, i) => {
       const at = new Date(t * 1000 + KST), c = pos(closes[i]), min = at.getUTCHours() * 60 + at.getUTCMinutes();
       if (c != null && dayOf(at) === want && min >= KRW_CLOSE_MIN - 90 && min <= KRW_CLOSE_MIN - KRW_BAR_MIN) base = c;

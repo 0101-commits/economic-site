@@ -1,7 +1,7 @@
 """시세 값의 정합 규칙 — 값 · 기준가 · 등락률이 서로 맞는가. data_sla.build_health 가 부른다(저장을 막지 않는다).
 
 어긴 칸은 판정표에서 suspect 가 되고, 화면은 꼬리표와 함께 등락을 「—」로 두며, 알림은 그 칸을 판정하지 않는다.
-  1 등락률 = 값 ÷ 기준가 − 1 (차이 0.05%p 안)
+  1 등락률 = 값 ÷ 기준가 − 1 (차이 0.05%p + 저장 자릿수의 반올림 몫 안)
   2 기준일 = 값의 거래일 바로 앞 거래일(달력을 아는 시장만 정확히, 그 밖은 순서와 간격만)
   3 등락률은 있는데 기준일 · 자료일 · 원천 시각이 모두 없으면 「기준일 없음」
   4 시계열에 0 이나 음수 칸이 없다 — 시계열 줄만 표시하고 등락은 둔다
@@ -65,7 +65,8 @@ def check(data):
             price = _num(leaf.get("price", leaf.get("rate")))
             base = _num(leaf.get("base"))
             why = None
-            if price and base and abs((price / base - 1) * 100 - chg) > CHANGE_TOL:
+            # 값은 소수 2자리로 저장된다 — 천연가스 3.45 는 반올림만으로 0.15%p 가 어긋난다
+            if price and base and abs((price / base - 1) * 100 - chg) > CHANGE_TOL + 0.5 / base:
                 why = f"등락률 {chg:+.2f}% ≠ 값 ÷ 기준가 {(price / base - 1) * 100:+.2f}%"
             why = why or _base_day_problem(name, leaf, cal_kr)
             if why:

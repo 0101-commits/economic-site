@@ -23,6 +23,12 @@ def test_change_must_match_base():
     assert _why("commodities", "WTI", {**OIL, "change": 2.81})[1] == "검증 필요"                    # 이틀치 등락
 
 
+def test_rounded_price_is_not_a_mismatch():
+    gas = {**OIL, "price": 3.45, "base": 3.3999, "change": 1.62}        # 원값 3.4549 → 저장 3.45
+    assert _why("commodities", "NatGas", gas) is None
+    assert _why("commodities", "NatGas", {**gas, "change": 2.0}) is not None
+
+
 def test_base_day_is_the_previous_trading_day():
     assert "2026-12-21" in _why("indices", "SP500", {**SP, "baseDate": "2026-12-18"})[0]
     assert _why("commodities", "WTI", {**OIL, "baseDate": "2026-12-23"}) is not None

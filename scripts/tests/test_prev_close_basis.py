@@ -348,3 +348,26 @@ def test_brief_date_is_value_as_of(monkeypatch):
     assert next(s for s in ab.build_sources(d, snap, SAT) if s.get("_key") == "KOSPI")["at"] == "12/10(목)"
     d = _brief(dict(FINAL))
     assert ab.build_snapshot(d)["KOSPI"]["기준일"] == "12/11(금)"
+
+
+@pytest.mark.parametrize("sym,days,want", [
+    ("^N225", ("2026-12-18", "2026-12-22"), None),              # 12-21(월) 봉이 행째 빠짐 — 이틀치 등락을 내지 않는다
+    ("^N225", ("2026-12-21", "2026-12-22"), "2026-12-21"),
+    ("^GSPC", ("2026-12-24", "2026-12-28"), "2026-12-24"),      # 성탄절 휴장은 빠진 날이 아니다
+])
+def test_missing_session_bar_is_not_skipped_over(monkeypatch, sym, days, want):
+    monkeypatch.setattr(fd, "_yf_src_at", lambda t, now=None: None)
+    monkeypatch.setitem(BARS, sym, ("Asia/Tokyo" if sym == "^N225" else "America/New_York", 100.0, 110.0, 90.0))
+    monkeypatch.setattr(fd.yf, "Ticker", lambda s: FakeTicker(sym, days=days, closes=[100.0, 110.0]))
+    got = fd.fetch_yf(sym)
+    assert (got and got["baseDate"]) == want
+
+
+def test_krw_base_steps_over_fx_holiday():
+    kst = dt.timezone(dt.timedelta(hours=9))
+    at = lambda *a: dt.datetime(*a, tzinfo=kst)   # noqa: E731
+    now = at(2026, 12, 28, 10, 0)
+    thu = [at(2026, 12, 24, 15, 0).timestamp()]
+    assert fd.quote_base.pick_krw(now, thu, [1340.0]) == (1340.0, dt.date(2026, 12, 24))      # 금요일 봉이 하나도 없음 = 휴장
+    fri = thu + [at(2026, 12, 25, 9, 0).timestamp()]
+    assert fd.quote_base.pick_krw(now, fri, [1340.0, 1341.0]) == (None, None)                 # 열렸는데 15:30 봉이 없음 = 모름

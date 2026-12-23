@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import collections
 import datetime as dt
 import json
 import os
@@ -455,6 +456,7 @@ def release_result(ctx: Context, ev: dict) -> list[Hit]:
     hits = []
     nxt = _next_star3(ctx)
     told = _told_values(ctx, ev)
+    told_n = collections.Counter(str(r.get("asOf") or "").split(":정정:")[0] for r in _event_rows(ctx, ev["id"]))   # 정정 차례 — 값이 되돌아와도 한 번 더 알린다
     for e, stars in _released_today(ctx, ev):
         as_of = f"{e['iso']}:{e.get('name')}"
         was = told.get(as_of)
@@ -475,7 +477,7 @@ def release_result(ctx: Context, ev: dict) -> list[Hit]:
         if lvl := _escalate(ev, stars):
             fields["level"] = lvl
         hits.append(Hit(target=_target(ev, "calendar"), dir="new", value=e.get("act"), unit="",
-                        asOf=f"{as_of}:정정:{e.get('act')}" if fixed else as_of, fresh="live", fields=fields))
+                        asOf=f"{as_of}:정정:{told_n[as_of]}:{e.get('act')}" if fixed else as_of, fresh="live", fields=fields))
     return _unseen(ctx, ev, hits)
 
 

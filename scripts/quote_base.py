@@ -110,9 +110,12 @@ def pick_krw(traded, stamps, closes):
     while day.weekday() >= 5:                        # 토요일 새벽 거래는 금요일 거래일
         day -= timedelta(days=1)
     want = _prev_weekday(day)
+    bars = [(datetime.fromtimestamp(t, KST), _pos(c)) for t, c in zip(stamps or [], closes or [])]
+    traded_days = [at.date() for at, _ in bars if at.date() < day and at.weekday() < 5]
+    if traded_days and max(traded_days) < want:      # 봉이 하나도 없는 평일 = 외환 휴장(성탄절 · 새해) — 그 앞 거래일로
+        want = max(traded_days)
     base = None
-    for t, c in zip(stamps or [], closes or []):
-        at, c = datetime.fromtimestamp(t, KST), _pos(c)
+    for at, c in bars:
         m = at.hour * 60 + at.minute
         if c is not None and at.date() == want and KRW_CLOSE_MIN - 90 <= m <= KRW_CLOSE_MIN - KRW_BAR_MIN:
             base = c                                 # 15:30 에 끝나는 봉까지, 비면 그 앞 한 시간 안의 봉

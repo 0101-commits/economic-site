@@ -185,7 +185,7 @@ def test_e2_waits_for_second_look_then_corrects(tmp_path):
     assert run("2026-12-16T23:30:00+09:00", row("+0.5%", 3)) == []
     assert run("2026-12-16T23:30:00+09:00", row("+0.2%", 1)) == []             # 바뀐 값도 두 번 확인한 뒤
     fix = run("2026-12-16T23:40:00+09:00", row("+0.2%", 2))
-    assert [h.asOf for h in fix] == [f"2026-12-16:{name}:정정:+0.2%"]
+    assert [h.asOf for h in fix] == [f"2026-12-16:{name}:정정:1:+0.2%"]
     r = compose.render(EV["E2"], fix[0], None)
     assert "값 정정" in r["title"] and r["body_push"] == "앞서 보낸 값 +0.5%", r
 
