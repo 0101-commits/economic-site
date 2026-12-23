@@ -11653,6 +11653,8 @@ def run_light_build():
     _payload = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
     with open("data.json", "w", encoding="utf-8") as f:
         f.write(_payload)
+    import merge_newer
+    merge_newer.write_part(d)                        # 경량 런 몫만 — 저장이 겹치면 이 몫을 원격 본 위에 얹는다
     meta = {"lastUpdated": d["lastUpdated"], "bytes": os.path.getsize("data.json"), "releaseAt": calendar_wake_times(d)}
     with open("data_meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False)

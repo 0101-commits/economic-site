@@ -525,7 +525,7 @@ jobs:
           # ⚠ halts_state.json 은 여기서 커밋하지 않는다 — 소유권이 stock-alerts.yml 로 단일화됨
           #   (두 워크플로가 같은 상태 파일을 커밋하면 push 경쟁 + 서킷브레이커 중복 발송 위험).
           # briefs/ = AI 요약 회차(ai_briefing.py, 풀 런마다 그날 파일에 한 회차). events/ 처럼 함께 올린다.
-          WATCH="data.json data_meta.json history.json merblog.json mer_signals.json mer_series.json mer_extract_cache.jsonl releases_state.json source_probe.json bundles events briefs"
+          WATCH="data.json data_meta.json history.json merblog.json mer_signals.json mer_series.json mer_extract_cache.jsonl releases_state.json source_probe.json bundles events briefs parts"
           if git diff --quiet -- $WATCH && git diff --staged --quiet -- $WATCH; then
             echo "변경 사항 없음 — 커밋 건너뜀"; exit 0
           fi
@@ -543,7 +543,7 @@ jobs:
             echo "::error::$f 가 유효한 JSON 이 아니다 — 이번 커밋에서 제외한다"
             git checkout HEAD -- "$f" 2>/dev/null || true
           done
-          ARTIFACTS="data.json data_meta.json history.json merblog.json fundamentals.json mer_signals.json mer_series.json mer_extract_cache.jsonl releases_state.json source_probe.json bundles events briefs"
+          ARTIFACTS="data.json data_meta.json history.json merblog.json fundamentals.json mer_signals.json mer_series.json mer_extract_cache.jsonl releases_state.json source_probe.json bundles events briefs parts"
           # 왜: 이번 런이 실제로 바꾼 산출물만 백업·재적용한다 — 안 바뀐 파일까지 되돌려 쓰면
           #   재시도 때 다른 런(풀/경량)이 방금 올린 merblog·mer_series·fundamentals 가 옛것으로 돌아간다.
           CHANGED=$( (git diff --name-only -- $ARTIFACTS; git ls-files --others --exclude-standard -- $ARTIFACTS) | sort -u )
