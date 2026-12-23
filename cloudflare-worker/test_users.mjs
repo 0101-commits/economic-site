@@ -181,8 +181,12 @@ console.log('createUser / patch / rekey / delete');
 console.log('issueBackupKey / touchSeen');
 {
   const owner = (await listUsers(env)).find(u => u.role === 'owner');
-  const { key } = await issueBackupKey(env, owner.uid);
-  const { key: key2 } = await issueBackupKey(env, owner.uid);
+  // 예비 앱키는 지금 앱키 원문(LEG 의 원문)이 있어야 만든다
+  const MK = 'fake-legacy-secret';
+  for (const bad of [undefined, '', await sha256Hex(normalizeEntryKey(MK)), MK + 'x']) check('원문 없이 예비 키 거절', (await issueBackupKey(env, owner.uid, bad)).error, 'current_key_wrong');
+  const { key } = await issueBackupKey(env, owner.uid, MK);
+  check('예비 키 원문으로는 새 예비 키를 못 만든다', (await issueBackupKey(env, owner.uid, key)).error, 'current_key_wrong');
+  const { key: key2 } = await issueBackupKey(env, owner.uid, MK);
   check('이전 예비 키 폐기', (await resolveUser(env, await sha256Hex(normalizeEntryKey(key)), LEG)).status, 401);
   const r = await resolveUser(env, await sha256Hex(normalizeEntryKey(key2)), LEG);
   check('예비 키로 owner + viaBackup', [r.user?.role, r.user?.viaBackup], ['owner', true]);

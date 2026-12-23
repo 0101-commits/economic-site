@@ -3,7 +3,7 @@
 // 순수한 부분(오류 글 · 마지막 접속 · 카톡 글)은 lib/personal/members.ts.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Card, Pill } from '../components/ui'
-import { BTN, BTN2, INPUT } from '../components/personal/bits'
+import { BTN, BTN2, Field, INPUT } from '../components/personal/bits'
 import { useMe } from '../lib/personal/account'
 import { getKeyHash } from '../lib/personal/sync'
 import { adminBackupKey, adminCreate, adminDelete, adminList, adminPatch, adminRekey, type MemberReply } from '../lib/personal/remote'
@@ -27,6 +27,7 @@ export default function Members() {
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
   const [hasBackup, setHasBackup] = useState(false)
+  const [curKey, setCurKey] = useState('')   // 예비 앱키를 만들 때만 받는 지금 마스터 앱키 — 저장하지 않는다
   const [askBackup, setAskBackup] = useState(false)   // 예비 앱키 만들기 확인(서버는 이미 있는지 알려 주지 않으므로 늘 묻는다)
 
   const owner = me?.role === 'owner'
@@ -73,7 +74,8 @@ export default function Members() {
     setIssued({ title: `${m.name} 님의 새 앱키`, key, note: '이 화면을 닫으면 다시 볼 수 없습니다. 옛 앱키는 이미 막혔습니다.', kakao: true }); setStep(null)
   })
   const del = (m: Member) => void run(m.uid, () => adminDelete(hash!, m.uid), () => setStep(null))
-  const backup = () => void run('', () => adminBackupKey(hash!), r => {
+  const backup = () => void run('', () => adminBackupKey(hash!, curKey), r => {
+    setCurKey('')
     const key = r.doc?.key
     if (typeof key !== 'string') { setErr({ uid: '', text: 'ecom의 답에 앱키가 없습니다.' }); return }
     setIssued({ title: '예비 앱키', key, note: '마스터 앱키를 잃었을 때 이 예비 앱키로 들어와 「앱키 바꾸기」로 새 마스터 앱키를 만듭니다. 따로 적어 두세요.', kakao: false }); setHasBackup(true); setAskBackup(false)
@@ -163,13 +165,14 @@ export default function Members() {
           {!askBackup ? (
             <div><button type="button" disabled={busy} className={BTN2} onClick={() => { setAskBackup(true); setErr(null) }}>{hasBackup ? '예비 앱키 다시 만들기' : '예비 앱키 만들기'}</button></div>
           ) : (
-            <div className="flex flex-col gap-2">
-              <p role="alert" className="m-0 text-13 text-ink-2">새 예비 앱키를 만들면 적어 둔 예비 앱키는 바로 막힙니다. 계속할까요?</p>
+            <form className="flex flex-col gap-2" aria-label="예비 앱키 만들기" onSubmit={e => { e.preventDefault(); backup() }}>
+              <p role="alert" className="m-0 text-13 text-ink-2">새 예비 앱키를 만들면 적어 둔 예비 앱키는 바로 막힙니다. 계속하려면 지금 마스터 앱키를 넣으세요.</p>
+              <Field label="지금 마스터 앱키"><input type="password" autoComplete="off" className={INPUT} value={curKey} onChange={e => setCurKey(e.target.value)} /></Field>
               <div className="flex gap-2">
-                <button type="button" disabled={busy} className={BTN} onClick={backup}>{busy ? '만드는 중' : '만들기'}</button>
-                <button type="button" disabled={busy} className={BTN2} onClick={() => setAskBackup(false)}>취소</button>
+                <button type="submit" disabled={busy || !curKey.trim()} className={BTN}>{busy ? '만드는 중' : '만들기'}</button>
+                <button type="button" disabled={busy} className={BTN2} onClick={() => { setAskBackup(false); setCurKey('') }}>취소</button>
               </div>
-            </div>
+            </form>
           )}
         </div>
       </Card>

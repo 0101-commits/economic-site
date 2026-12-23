@@ -226,7 +226,8 @@ export const adminCreate = (hash: string, name: string) => memberCall(hash, 'POS
 export const adminPatch = (hash: string, uid: string, patch: Record<string, unknown>) => memberCall(hash, 'PATCH', `/admin/users/${encodeURIComponent(uid)}`, patch)
 export const adminRekey = (hash: string, uid: string) => memberCall(hash, 'POST', `/admin/users/${encodeURIComponent(uid)}/rekey`, {})
 export const adminDelete = (hash: string, uid: string) => memberCall(hash, 'DELETE', `/admin/users/${encodeURIComponent(uid)}`)
-export const adminBackupKey = (hash: string) => memberCall(hash, 'POST', '/admin/backup-key', {})
+/** 예비 앱키 만들기 — 지금 마스터 앱키 원문을 같이 보내야 한다(앱은 해시만 들고 있어 그때 받는다). */
+export const adminBackupKey = (hash: string, currentKey: string) => memberCall(hash, 'POST', '/admin/backup-key', { currentKey })
 export const firedGet = (hash: string) => memberCall(hash, 'GET', '/fired')
 
 // ── /portfolio — 보유는 암호 덩어리(e2e.ts)로만 오간다 ─────────────────

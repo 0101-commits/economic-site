@@ -1844,7 +1844,9 @@ async function _memberRoute(request, env, path, ctx) {
     if (path === '/admin/backup-key') {
       if (method !== 'POST') return jsonResponse({ error: 'method_not_allowed', allow: ['POST'] }, 405);
       if (legacy) return notMigrated();
-      const r = await issueBackupKey(env, user.uid);
+      const b = await _readJsonBody(request, 2048);
+      if (b.err) return b.err;
+      const r = await issueBackupKey(env, user.uid, _isObj(b.body) ? b.body.currentKey : '');
       return r.error ? fail(r) : jsonResponse({ key: r.key });
     }
     const m = /^\/admin\/users\/([^/]+)(\/rekey)?$/.exec(path);

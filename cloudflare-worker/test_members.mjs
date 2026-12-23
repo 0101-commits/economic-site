@@ -197,7 +197,13 @@ console.log('새 경로 — /me · /admin/* · CI 복수 읽기 · /fired');
   check('남은 옛 ukey: 로 읽기 → 401', [(await call('GET', '/me', { hash: nh })).status, (await call('GET', '/prefs', { hash: nh })).status, (await call('GET', '/fired', { hash: nh })).status], [401, 401, 401]);
   kv.delete('ukey:' + nh); _clearUserCache();
   check('새 키 /me 200', (await call('GET', '/me', { hash: sha(normalizeEntryKey(rk.j.key)) })).status, 200);
-  const bk = await ownerCall('POST', '/admin/backup-key');
+  const beforeBk = JSON.stringify([...kv.entries()].filter(([k]) => /^u(ser|key):/.test(k)));
+  for (const [t, body] of [['없음', {}], ['해시를 원문 자리에', { currentKey: KEY }], ['틀린 원문', { currentKey: 'fake-secret-for-testx' }]]) {
+    const r = await ownerCall('POST', '/admin/backup-key', body);
+    check(`예비 키: 지금 앱키 원문 ${t} → 403`, [r.status, r.j.error], [403, 'current_key_wrong']);
+  }
+  check('거절한 예비 키 요청은 아무것도 바꾸지 않음', JSON.stringify([...kv.entries()].filter(([k]) => /^u(ser|key):/.test(k))) === beforeBk, true);
+  const bk = await ownerCall('POST', '/admin/backup-key', { currentKey: 'fake-secret-for-test' });
   check('예비 키로 /me viaBackup', (await call('GET', '/me', { hash: sha(normalizeEntryKey(bk.j.key)) })).j.viaBackup, true);
   check('멤버 DELETE 403', (await call('DELETE', '/admin/users/' + nuid, { hash: hM })).status, 403);
   check('DELETE 200', (await ownerCall('DELETE', '/admin/users/' + nuid)).j, { ok: true });

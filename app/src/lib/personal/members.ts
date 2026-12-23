@@ -12,6 +12,7 @@ export function adminErrText(r: { status: number; error?: string }): string {
     case 'not_migrated': return '멤버 기능이 아직 준비되지 않았습니다.'
     case 'bad_name': return '이름은 1~20자로 적어 주세요.'
     case 'bad_patch': return '입력한 내용을 확인한 뒤 다시 시도해 주세요.'
+    case 'current_key_wrong': return '지금 마스터 앱키가 맞지 않습니다.'
     case 'owner_unpausable': return '마스터는 멈출 수 없습니다.'
   }
   if (r.status === 0) return 'ecom에 연결하지 못했습니다. 잠시 뒤 다시 시도해 보세요.'
