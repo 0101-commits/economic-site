@@ -1,12 +1,14 @@
 // 상세(/i/:id) 공통 부품 — 지표 상세(screens/Detail.tsx)와 종목 상세(detail/Stock.tsx)가 같이 쓴다.
 // 흐름 패널(기간 차트 + 52주 범위 + 겹침) · 알림 패널(벨 시트) · 함께 볼 지표(카드 + 「겹쳐 보기」).
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { BellPlus } from 'lucide-react'
 import { loadIndicator, type RegRow, type StripItem } from '../../lib/bundle'
 import { isKrStock, overlay } from '../../lib/detail'
 import { range52, slicePeriods, PERIODS, type PeriodKey, type Pt } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
+import { openSearch } from '../../lib/search'
 import { useWatch } from '../../lib/watch'
+import { BTN2 } from '../personal/bits'
 import { LineChart, Range52 } from '../charts'
 import { Panel, StripCard } from '../panels'
 import { BellSheet } from '../personal/BellSheet'
@@ -122,5 +124,17 @@ export function Related({ items, cmp, onCmp, canOverlay, title = '함께 볼 지
         })}
       </div>
     </section>
+  )
+}
+
+/** 없는 종목 · 지표 주소: 알리고 검색을 바로 연다(닫아도 단추로 다시 연다). children = 비슷한 이름 목록. */
+export function NotFound({ id, what, children }: { id: string; what: '종목' | '지표'; children?: ReactNode }) {
+  useEffect(() => { if (!children) openSearch() }, [id])
+  return (
+    <div className="flex flex-col items-start gap-3">
+      <h1 className="m-0 text-17 font-bold text-ink-1">「{id}」 {what}{what === '종목' ? '을' : '를'} 찾지 못했습니다</h1>
+      {children ?? <p className="m-0 text-15 text-ink-2">이름이나 코드로 다시 찾아 주세요.</p>}
+      <button type="button" onClick={openSearch} className={BTN2}>검색</button>
+    </div>
   )
 }

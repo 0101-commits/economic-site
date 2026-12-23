@@ -2,7 +2,7 @@
 // · 머리 전일 종가 · 원 단위 등락 · 거래대금 이웃 · 「왜 움직였나」
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { changeLine, headChange, headPrev, headVolume, isStockId, listedRows, merMentions, merNames, overlay, rankNeighbors, reasonOf, regularClose, searchRows, stockHits, stockRows, US_KO } from './detail.ts'
+import { changeLine, headChange, headPrev, headVolume, isStockId, listedRows, merMentions, merNames, overlay, rankNeighbors, reasonOf, regularClose, searchRows, stockHits, usName, stockRows, US_KO } from './detail.ts'
 import type { Pt } from './format.ts'
 
 test('isStockId: 국내 6자리 · 미국 티커만 종목, 지표 id 는 아님', () => {
@@ -269,4 +269,10 @@ test('regularClose: 장중 · 종가를 모름 · 값이 같으면 가르지 않
   const same = stockRows([{ amount: { ...SAMSUNG_DOM.amount, items: [{ code: '005930', name: '삼성전자', price: 175900, chgPct: -5.89 }] }, marketCap: SAMSUNG_DOM.marketCap }]).get('005930')!
   assert.equal(regularClose(same, SAMSUNG_CHART, AT('2026-12-12T08:00:00+09:00')), null)                 // 시간외 거래 없음
   assert.equal(regularClose(undefined, SAMSUNG_CHART), null)
+})
+
+test('usName: 주소의 이음표도 찾고, 메르 글은 한글 이름으로도 찾는다', () => {
+  assert.equal(usName('BRK-B'), '버크셔 해서웨이')
+  assert.equal(usName('ZZZZ'), undefined)
+  assert.deepEqual(merNames(false, 'GOOGL', 'Alphabet Inc.'), ['Alphabet Inc.', 'GOOGL', '알파벳'])
 })

@@ -251,7 +251,7 @@ test('quoteItem · rowItem: 띠 칸 모양 — 체결 시각이 있으면 15분 
     id: '466920', label: 'SOL 조선TOP3', decimals: 0, value: 23380, change: 345, changePct: 1.5, asOf: '2026-10-14T05:22:00Z',
     state: 'live', liveUntil: '2026-10-14T05:37:00.000Z',
   })
-  assert.deepEqual(quoteItem('AAPL', undefined, undefined), { id: 'AAPL', label: 'AAPL', decimals: 2, value: null, change: null, changePct: null, asOf: null })
+  assert.deepEqual(quoteItem('AAPL', undefined, undefined), { id: 'AAPL', label: '애플', decimals: 2, value: null, change: null, changePct: null, asOf: null })
   assert.equal(quoteItem('MSFT', 'MSFT', { price: 50, prev: null, pct: null }).change, null)
   assert.deepEqual(rowItem({ code: '005930', name: '삼성전자', short: '삼성', price: 234000, chgPct: 0.86, asOf: '2026-10-14', state: 'prev' }), {
     id: '005930', label: '삼성', decimals: 0, value: 234000, change: null, changePct: 0.86, asOf: '2026-10-14', state: 'prev', liveUntil: undefined,

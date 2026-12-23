@@ -9,7 +9,7 @@
 import type { Holding, Quote } from './calc'
 import type { Market, Pt } from '../format'
 import type { StripItem } from '../bundle'
-import type { StockRow } from '../detail'
+import { usName, type StockRow } from '../detail.ts'
 import type { Candle } from '../ta'
 import { WORKER, watchKind } from './remote.ts'
 import { storeKey } from './who.ts'
@@ -193,7 +193,7 @@ export function quoteItem(code: string, name: string | undefined, q: LiveQuote |
   const kr = /^\d/.test(code)
   const sess = kr ? market : market?.us
   const base: StripItem = {
-    id: code, label: name || code, decimals: kr ? 0 : 2,
+    id: code, label: usName(code) || name || code, decimals: kr ? 0 : 2,
     value: q?.price ?? null, change: q?.prev ? q.price - q.prev : null, changePct: q?.pct ?? null, asOf: q?.at ?? null,
   }
   if (Number.isNaN(at)) return base
@@ -203,7 +203,7 @@ export function quoteItem(code: string, name: string | undefined, q: LiveQuote |
 
 /** 묶음 종목 행 → 띠 칸 모양. 묶음 행엔 등락률만 있어 등락폭은 비운다. */
 export const rowItem = (r: StockRow): StripItem => ({
-  id: r.code, label: r.short || r.name, decimals: /^\d/.test(r.code) ? 0 : 2,
+  id: r.code, label: usName(r.code) || r.short || r.name, decimals: /^\d/.test(r.code) ? 0 : 2,
   value: r.price, change: null, changePct: r.chgPct, asOf: r.asOf ?? null, state: r.state, liveUntil: r.liveUntil,
 })
 
