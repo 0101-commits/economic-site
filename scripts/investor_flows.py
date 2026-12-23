@@ -40,6 +40,8 @@ import datetime
 import re
 import urllib.request
 
+import net_count
+
 KST = datetime.timezone(datetime.timedelta(hours=9))
 
 # 엄격 일치 판정(표시 여부를 좌우하지 않는 참고 플래그).
@@ -87,7 +89,7 @@ def naver_day(market, bizdate, timeout=10):
     url = f"https://m.stock.naver.com/api/index/{market}/trend?bizdate={bizdate}"
     req = urllib.request.Request(url, headers={"User-Agent": _UA,
                                                "Accept-Language": "ko-KR,ko;q=0.9"})
-    j = json.loads(urllib.request.urlopen(req, timeout=timeout).read())
+    j = json.loads(net_count.urlopen(req, timeout=timeout).read())
     if not isinstance(j, dict) or j.get("bizdate") != bizdate:
         return None
     vals = [_num(j.get(k)) for k in ("foreignValue", "institutionalValue", "personalValue")]

@@ -14,6 +14,8 @@ import datetime as dt
 import json
 import urllib.request
 
+import net_count
+
 KST = dt.timezone(dt.timedelta(hours=9))
 URL = "https://polling.finance.naver.com/api/realtime/domestic/index/{sym}"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
@@ -61,7 +63,7 @@ def quote(target: str, now: dt.datetime | None = None, timeout: float = 6.0) -> 
     sym = SYMS.get(target, target)
     req = urllib.request.Request(URL.format(sym=sym), headers={"User-Agent": UA, "Referer": "https://finance.naver.com/"})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with net_count.urlopen(req, timeout=timeout) as resp:
             payload = json.loads(resp.read().decode("utf-8", "replace"))
     except Exception as e:                                 # noqa: BLE001 — 네트워크 · 형식 오류는 None
         print(f"[naver-rt] {sym} 실패: {type(e).__name__}")

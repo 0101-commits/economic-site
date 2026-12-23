@@ -26,6 +26,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import net_count
+
 BASE = "https://openapi.tossinvest.com"
 CLIENT_ID = os.environ.get("TOSS_CLIENT_ID", "").strip()
 CLIENT_SECRET = os.environ.get("TOSS_CLIENT_SECRET", "").strip()
@@ -113,7 +115,7 @@ def _access_token():
         BASE + "/oauth2/token", data=body,
         headers={**_BASE_HEADERS, "Content-Type": "application/x-www-form-urlencoded"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with net_count.urlopen(req, timeout=20) as r:
             j = json.loads(_decode(r.read(), r.headers))
     except urllib.error.HTTPError as e:
         log(f"토큰 발급 실패: {e}")
@@ -141,7 +143,7 @@ def get(path, params=None, retries=2):
         req = urllib.request.Request(url, headers={**_BASE_HEADERS,
                                                    "Authorization": "Bearer " + tok})
         try:
-            with urllib.request.urlopen(req, timeout=25) as r:
+            with net_count.urlopen(req, timeout=25) as r:
                 return json.loads(_decode(r.read(), r.headers)).get("result")
         except urllib.error.HTTPError as e:
             body = _decode(e.read(), e.headers)[:300]

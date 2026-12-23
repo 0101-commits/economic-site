@@ -30,6 +30,7 @@ import fetch_climate
 import climate_impact
 import data_sla
 import intl_sources
+import net_count
 import direct_sources
 import flash_lifecycle
 import opinet_dubai
@@ -53,6 +54,22 @@ def _scrub_err(e):
     return s[:120]
 
 
+# 200 인데 내용이 오류인 응답 — 호스트마다 오류를 싣는 칸이 다르다. 「자료 없음」(ECOS INFO-200 · KOSIS 30)은 실패가 아니다.
+_CONTENT_ERRORS = {
+    "oapi.koreaexim.go.kr": re.compile(rb'"result"\s*:\s*([234])\b'),           # 2 코드 오류 · 3 인증 오류 · 4 일일 한도
+    "ecos.bok.or.kr": re.compile(rb'"CODE"\s*:\s*"(ERROR-\d+)"'),
+    "kosis.kr": re.compile(rb'"err"\s*:\s*"(?!30")(\d+)"'),
+    "apis.data.go.kr": re.compile(rb"<returnReasonCode>\s*(\d+)\s*</returnReasonCode>"),
+}
+
+
+def _content_error(host, r):
+    pat = _CONTENT_ERRORS.get(host)
+    body = getattr(r, "content", None) if pat else None
+    m = pat.search(body[:800]) if isinstance(body, bytes) else None
+    return f"응답 내용 오류 {m.group(1).decode('ascii', 'replace')}" if m else None
+
+
 class _HostBreaker:
     """호스트별 서킷브레이커 — 이 모듈의 requests.* 호출만 감싼다(라이브러리 전역 패치 아님).
 
@@ -60,7 +77,7 @@ class _HostBreaker:
     timeout 을 기다려 ECOS 한 구간에서만 37분을 썼고, 풀 런이 70분 timeout 으로 통째
     버려졌다(2026-09-24 CI 실측 3런). 같은 호스트에서 연결 실패가 연속 3회면 그 런의
     나머지 호출은 즉시 실패시킨다 — 각 수집 함수의 기존 except·보존 경로가 그대로 받는다.
-    연결 시간초과(ConnectTimeout)만 센다 — 읽기 timeout·연결 끊김·HTTP 오류는 연결은 되는 호스트다.
+    연결 · 읽기 시간초과를 센다(읽기 timeout 도 호출마다 상한까지 기다린다) — 연결 끊김 · HTTP 오류는 빨리 끝나므로 세지 않는다.
     """
     CONNECT_LIMIT = 3   # 순간 끊김으로 FRED(50+ 시리즈) 같은 호스트가 통째 막히지 않게 3회
 
@@ -76,8 +93,7 @@ class _HostBreaker:
     def _call(self, fn, url, *a, **kw):
         from urllib.parse import urlsplit
         host = urlsplit(str(url)).hostname or ""
-        st = self.stats.setdefault(host, {"calls": 0, "fails": 0, "lastError": None, "lastOkAt": None})
-        st["calls"] += 1
+        st = self._stat(host)
         if host in self.dead:
             st["fails"] += 1
             st["lastError"] = "breaker: 이번 런 차단(연결 실패 연속)"
@@ -87,21 +103,22 @@ class _HostBreaker:
         except Exception as e:
             st["fails"] += 1
             st["lastError"] = _scrub_err(e)
-            if isinstance(e, _requests.exceptions.ConnectTimeout):
-                # 차단은 연결 시간초과만 센다 — 호스트 자체가 안 받는 상태. RemoteDisconnected·reset 은
+            if isinstance(e, _requests.exceptions.Timeout):
+                # 차단은 시간초과(연결 · 읽기)만 센다 — 부를 때마다 상한까지 기다리는 상태. RemoteDisconnected·reset 은
                 # R-ONE·EXIM 이 평소에도 내고 재시도로 살아나는 오류라 세면 멀쩡한 호스트를 끊는다.
                 n = self.fails[host] = self.fails.get(host, 0) + 1
                 if n >= self.CONNECT_LIMIT and host not in self.dead:
                     self.dead.add(host)
-                    log(f"[breaker] {host} 연결 실패 {n}회 연속 — 이번 런 남은 호출 건너뜀")
+                    log(f"[breaker] {host} 시간초과 {n}회 연속 — 이번 런 남은 호출 건너뜀")
             raise
         self.fails[host] = 0
         # 응답 객체는 그대로 돌려주지만 4xx·5xx 는 실패로 센다 — KRX 401·FRED 400 은 예외 없이
         # 응답으로 오므로, 예외만 세면 '매 런 전부 거부'가 성공처럼 보인다.
         code = getattr(r, "status_code", 200)
-        if code >= 400:
+        bad = f"HTTP {code}" if code >= 400 else _content_error(host, r)
+        if bad:
             st["fails"] += 1
-            st["lastError"] = f"HTTP {code}"
+            st["lastError"] = bad
         else:
             st["lastOkAt"] = datetime.now(KST).isoformat(timespec="seconds")
         return r
@@ -109,10 +126,18 @@ class _HostBreaker:
     def status_snapshot(self):
         return {h: dict(st) for h, st in self.stats.items()}
 
-    def note(self, host, ok, err=None):
-        """이 모듈의 requests.* 를 거치지 않는 호출(yfinance 등)을 자료원 집계에 센다(2026-12-04 점검 2단계)."""
+    def _stat(self, host):
+        """호스트 한 칸을 열고 이번 호출을 센다."""
         st = self.stats.setdefault(host, {"calls": 0, "fails": 0, "lastError": None, "lastOkAt": None})
         st["calls"] += 1
+        st["lastCallAt"] = datetime.now(KST).isoformat(timespec="seconds")
+        return st
+
+    def note(self, host, ok, err=None, again=False):
+        """이 모듈의 requests.* 를 거치지 않는 호출(yfinance · urllib)을 자료원 집계에 센다(2026-12-04 점검 2단계).
+        again=True = 이미 센 호출이 뒤늦게 실패(본문 읽기) — 호출 수는 늘리지 않는다."""
+        st = self.stats.get(host) if again else None
+        st = st or self._stat(host)
         if ok:
             st["lastOkAt"] = datetime.now(KST).isoformat(timespec="seconds")
         else:
@@ -128,8 +153,18 @@ class _HostBreaker:
     def head(self, url, *a, **kw):
         return self._call(_requests.head, url, *a, **kw)
 
+    def Session(self):
+        """세션으로 부르는 곳도 같은 집계 · 차단을 지난다."""
+        s = _requests.Session()
+        send = s.request
+        s.request = lambda method, url, *a, **kw: self._call(lambda u, *x, **y: send(method, u, *x, **y), url, *a, **kw)
+        return s
+
 
 requests = _HostBreaker()
+# 하위 모듈의 호출도 같은 창구로 센다 — requests 를 쓰는 모듈은 창구를 갈아 끼우고, urllib 를 쓰는 모듈은 net_count 로 알린다.
+net_count.set_sink(requests.note)
+stat_jp.requests = twelvedata.requests = requests
 
 # KIS 토큰 영속 캐시 — GitHub Actions cache 액션이 보관해서 24시간 재사용
 KIS_TOKEN_FILE = os.environ.get("KIS_TOKEN_FILE", ".kis_token_cache.json")
@@ -7853,6 +7888,7 @@ def _source_status(snapshot, prev_ss):
             continue
         streak = (p.get("consecutiveFailRuns") or 0) + 1 if st["fails"] >= st["calls"] else 0
         rec = {"calls": st["calls"], "fails": st["fails"],
+               "lastCallAt": st.get("lastCallAt"),
                "lastOkAt": st.get("lastOkAt") or p.get("lastOkAt"),
                "lastError": (st.get("lastError") or "")[:120] or None,
                "consecutiveFailRuns": streak}
@@ -8842,7 +8878,8 @@ def build_data():
     # ECOS 수출 노드(exports_kr)가 채워진 뒤에 얹어야 한다(관세청 잠정은 확정 노드 위에 얹힌다).
     _alts = []      # 덮기 전 다른 원천(규칙 4 두 원천 대조) — 아래 flash_lifecycle.apply_all 이 견준다
     try:
-        _alts = direct_sources.apply_all(data, prev, _macro, log=log, service_key=DATA_GO_KR_API_KEY) or []
+        _alts = direct_sources.apply_all(data, prev, _macro, log=log, service_key=DATA_GO_KR_API_KEY,
+                                         get=requests.get) or []
     except Exception as _e:
         log(f"[직접원천] 오류(기존 값 유지): {_e}")
 
@@ -9199,7 +9236,7 @@ def build_data():
             dub, dub_hist = fetch_dubai_crude()
             # 오피넷 일별(비공식 페이지, 키 없음) — 두바이-브렌트 15$ 가드를 통과한 값만. 월평균(FRED)은 차트 보조 줄로 남긴다.
             try:
-                _op = opinet_dubai.fetch_opinet_dubai()
+                _op = opinet_dubai.fetch_opinet_dubai(get=lambda u, **kw: requests.post(u, **kw))   # POST 전용 페이지
             except Exception as _e:
                 _op = None
                 log(f"[오피넷] 두바이유 실패: {_e}")

@@ -22,6 +22,8 @@ import time
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+import net_count
+
 KST = timezone(timedelta(hours=9))
 NASDAQ_URL = "https://api.nasdaq.com/api/calendar/economicevents?date={}"
 _UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36",
@@ -228,7 +230,7 @@ def pick_row(rows, country, name, how, memory=None):
 def fetch_day(q, timeout=15):
     """나스닥 하루 묶음. 실패하면 예외(호출부가 세고 멈춘다)."""
     req = urllib.request.Request(NASDAQ_URL.format(q), headers=_UA)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with net_count.urlopen(req, timeout=timeout) as r:
         body = json.load(r)
     return ((body or {}).get("data") or {}).get("rows") or []
 
