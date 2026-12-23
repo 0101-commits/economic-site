@@ -391,6 +391,14 @@ def main(argv=None) -> int:
             print(f"[v2] 비트코인 실시간: {', '.join(ctx.apply_live_btc()) or '못 받음(묶음 값)'}")
             hub = ctx.apply_live_hub()               # 허브(LiveHub) 값이 더 새로우면 그것으로 — 미국 지수 · 필라 반도체는 이것만 분 단위(4b)
             print(f"[v2] 허브 값: {', '.join(hub) or (('못 받음 ' + ctx.hub_err) if ctx.hub_err else '안 씀(지금 값이 더 새롭거나 장 밖)')}")
+        ctx.release_run = "light" if args.mode == "light" else "full"
+    releases = None
+    if args.now is None and args.mode == "light":
+        st = load_state(os.path.join(ctx.root, "alerts_state.json"))
+        releases = ctx.apply_live_calendar((st or {}).get("_releases"))
+        if releases:                                 # 발표 뒤 35분 — 발표 결과(E2) · 큰 차이(E3)를 이 런이 판정한다
+            todo += [ev for ev in events if ev["id"] in ("E2", "E3")]
+            print(f"[v2] 발표값 직접 조회: {len(releases)}건")
     ledger = Ledger(day=now.astimezone(KST).date())
     new_rows = extract(ctx, todo, ledger, render=_render(ctx))
     print(f"[v2] {args.mode}: 사전 {len(todo)} 판정, 새 행 {len(new_rows)}")
@@ -410,6 +418,12 @@ def main(argv=None) -> int:
                 print(f"[v2] 설정 화면 숫자 실패: {type(e).__name__} {str(e)[:120]}")
         if state is not None:                        # 쪽 · 울림 기록은 원장을 저장한 뒤에만(발송 중 예외면 둘 다 그대로)
             save_state(os.path.join(ctx.root, "alerts_state.json"), state)
+        if releases is not None:                     # 첫 발표값은 다음 런이 같은 값을 받아야 확정된다 — 그 기록을 잇는다
+            path = os.path.join(ctx.root, "alerts_state.json")
+            st = load_state(path)
+            if st is not None and (st.get("_releases") or {}) != releases:
+                st.pop("_releases", None)
+                save_state(path, dict(st, _releases=releases) if releases else st)
     return 0
 
 

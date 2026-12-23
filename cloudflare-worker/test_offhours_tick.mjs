@@ -4,7 +4,7 @@
 // 2026-09-08 진단의 원인(장외 공백 최장 324분)이 그대로 돌아온다.
 //
 // 실행: node cloudflare-worker/test_offhours_tick.mjs
-import worker, { isOffHoursFetchTick, fullFetchMode, inMarketHours, isKrHoliday, v2Ticks, isEveAlertsTick, releaseWakeTicks, RELEASE_WAKE_PAYLOAD, isMarketFetchTick, preOpenKey, isOffHoursAlertsTick, RELEASE_WAKE_MIN } from './worker.js';
+import worker, { isReleaseAlertsTick, isOffHoursFetchTick, fullFetchMode, inMarketHours, isKrHoliday, v2Ticks, isEveAlertsTick, releaseWakeTicks, RELEASE_WAKE_PAYLOAD, isMarketFetchTick, preOpenKey, isOffHoursAlertsTick, RELEASE_WAKE_MIN } from './worker.js';
 
 const at = (dowUtcDate, hUtc, mUtc) => new Date(Date.UTC(2026, 8, dowUtcDate, hUtc, mUtc));
 // 2026-09: 07일=월 … 11일=금, 12일=토, 13일=일
@@ -126,6 +126,9 @@ check('발표 +12분 13:42 → 깨움', ru(13, 42), '2026-11-12T13:42');
 check('발표 +29분 13:59 → 깨움', ru(13, 59), '2026-11-12T13:59');
 check('발표 +31분 14:01 → 없음', ru(14, 1), '');
 check('목록 없음 → 없음', releaseWakeTicks(new Date(), undefined).join(','), '');
+const ra = (min) => isReleaseAlertsTick(new Date(Date.UTC(2026, 10, 12, 12, 30 + min)), ['2026-11-12T12:30Z', '깨진 값']);
+check('발표 뒤 1~30분만 매분 알림 판정', [0, 1, 30, 31].map(ra).join(','), 'false,true,true,false');
+check('발표 목록 없음 → 매분 판정 없음', isReleaseAlertsTick(new Date(), undefined), false);
 
 // 🌙 장외 알림 판정(D2, 2026-12-03) — 장외 · 주말 · KR 휴장일에 5분마다(:00 · :05 …). 장중은 매분이라 겹치지 않는다.
 check('평일 장외 UTC 09:00 → 틱', isOffHoursAlertsTick(at(MON, 9, 0)), true);

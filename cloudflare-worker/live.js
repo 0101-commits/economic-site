@@ -13,7 +13,7 @@
 //     장이 닫힌 뒤 네이버 localTradedAt(20:15 등) · Yahoo regularMarketTime(^KS11 20:05)은 체결 시각이 아니라서
 //     정규장 끝(endTime · currentTradingPeriod.regular.end)으로 내리고 closed 를 단다.
 //   • 갱신 간격(liveNextDelay): 2분 안에 본 사람이 있으면 15초(그날 DO 요청이 5만을 넘으면 30초) · 아니면 국내 · 미국 정규장
-//     창이면 60초 · 그 밖 5분. 장 창은 worker.js 하위 클래스가 inMarketHours(KR_HOLIDAYS 반영)로 정한다(이 파일은 worker.js 를
+//     창이면 60초 · 그 밖 평일 2분 · 주말 5분. 장 창은 worker.js 하위 클래스가 inMarketHours(KR_HOLIDAYS 반영)로 정한다(이 파일은 worker.js 를
 //     가져오지 않는다 — 가져오면 고리가 생긴다).
 //   • 원천마다 따로 try/catch · 연속 실패 수. 네이버가 3번 내리 실패하면 그 칸들은 Yahoo(^KS11 · ^KQ11 · ^GSPC · ^IXIC ·
 //     ^DJI · ^SOX · 코드.KS/.KQ)로 받고, 5분마다 네이버를 다시 시도해 되면 돌아간다.
@@ -43,6 +43,7 @@ export const LIVE_FAST_MS = 15_000;
 export const LIVE_FAST_SLOW_MS = 30_000;
 export const LIVE_OPEN_MS = 60_000;
 export const LIVE_IDLE_MS = 5 * 60_000;
+export const LIVE_WEEKDAY_MS = 2 * 60_000;  // 평일 장 밖 — 환율 · 원자재 · 아시아 지수가 움직인다(알림 런이 5분마다 읽는다)
 export const LIVE_DO_REQ_SOFT = 50_000;
 const NAVER_FAIL_MAX = 3;
 const NAVER_RETRY_MS = 5 * 60_000;
@@ -75,12 +76,15 @@ const NAVER_HEAD = {
 const YAHOO_HEAD = { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' };
 const NAVER_KR_URL = 'https://polling.finance.naver.com/api/realtime/domestic/index/KOSPI,KOSDAQ,FUT';
 const NAVER_US_URL = 'https://polling.finance.naver.com/api/realtime/worldstock/index/.INX,.IXIC,.DJI,.SOX';
+const NAVER_ASIA_URL = 'https://polling.finance.naver.com/api/realtime/worldstock/index/.N225,.HSI,.SSEC';
 const NAVER_STOCK_URL = 'https://polling.finance.naver.com/api/realtime/domestic/stock/';
 const UPBIT_URL = 'https://api.upbit.com/v1/ticker?markets=KRW-BTC';
 
 export const NAVER_KR = { KOSPI: 'kospi', KOSDAQ: 'kosdaq', FUT: 'kospi200f' };
+export const NAVER_ASIA = { '.N225': 'nikkei', '.HSI': 'hsi', '.SSEC': 'shanghai' };
 export const NAVER_US = { '.INX': 'sp500', '.IXIC': 'nasdaq', '.DJI': 'dji', '.SOX': 'sox' };
 const YAHOO_KR_IDX = [{ key: 'kospi', sym: '^KS11' }, { key: 'kosdaq', sym: '^KQ11' }];
+const YAHOO_ASIA_IDX = [{ key: 'nikkei', sym: '^N225' }, { key: 'hsi', sym: '^HSI' }, { key: 'shanghai', sym: '000001.SS' }];
 const YAHOO_US_IDX = [{ key: 'sp500', sym: '^GSPC' }, { key: 'nasdaq', sym: '^IXIC' }, { key: 'dji', sym: '^DJI' }, { key: 'sox', sym: '^SOX' }];
 // delayMin = 거래소가 밝힌 지연(정보용) — 배지 글은 앱이 원천 시각과 지금의 차이로 만든다.
 export const YAHOO_MACRO = [
@@ -92,9 +96,7 @@ export const YAHOO_MACRO = [
   { key: 'us10y', sym: '^TNX', rate: true },   // 금리 — 등락률 없이 변화(%p)만(묶음 us10y 와 같다)
   { key: 'btc', sym: 'BTC-USD' },              // 앱 BTC 칸은 달러
   // 알림 대상 지수 · 원자재(점검 판 3 6단계) — 화면 · 요약 · 알림이 같은 실시간 값을 읽게. 필라델피아 반도체는 위 미국 지수 줄에 있다.
-  { key: 'nikkei', sym: '^N225' },
-  { key: 'shanghai', sym: '000001.SS' },
-  { key: 'hsi', sym: '^HSI' },
+  //   닛케이 · 항셍 · 상하이는 네이버(NAVER_ASIA, 약 15분 늦음)가 본선이다 — Yahoo 는 전일 일봉이 빠지는 날 등락을 못 냈다(2026-12-23).
   { key: 'silver', sym: 'SI=F', delayMin: 10 },
   { key: 'copper', sym: 'HG=F', delayMin: 10 },
   { key: 'natgas', sym: 'NG=F', delayMin: 10 },
@@ -145,13 +147,16 @@ export function closesSameDay(old, it) {
 /** 네이버 한 줄 → 칸 {p, c, cp, t, src, closed?}. 값 · 등락률 · 시각 중 하나라도 없으면 null. */
 export function parseNaverRow(r) {
   if (!r || typeof r !== 'object') return null;
+  // 개장 전: 네이버가 어제 종가에 오늘 시각 · 등락 0 을 붙여 준다(항셍 09:23 PREOPEN 실측) — 어제 등락을 0 으로 덮지 않게 버린다
+  if (r.marketStatus === 'PREOPEN' && num(r.fluctuationsRatioRaw ?? r.fluctuationsRatio) === 0) return null;
+  const delayMin = num(r.stockExchangeType && r.stockExchangeType.delayTime);
   const p = num(r.closePriceRaw ?? r.closePrice);
   const cp = num(r.fluctuationsRatioRaw ?? r.fluctuationsRatio);
   let c = num(r.compareToPreviousClosePriceRaw ?? r.compareToPreviousClosePrice);
   const t = naverTime(r);
   if (p == null || p <= 0 || cp == null || !t) return null;
   if (c != null && cp !== 0 && Math.sign(c) !== Math.sign(cp)) c = -c;   // 부호 없는 글 칸으로 왔을 때 등락률 쪽에 맞춘다
-  return { p, c, cp, t: iso(t.ms), src: 'naver', ...(t.open ? {} : { closed: true }) };
+  return { p, c, cp, t: iso(t.ms), src: 'naver', ...(delayMin ? { delayMin } : {}), ...(t.open ? {} : { closed: true }) };
 }
 
 /** 네이버 응답 {datas:[…]} → {칸 이름: 칸}. keyOf(줄) 가 칸 이름(없으면 건너뜀). */
@@ -202,11 +207,19 @@ export function parseYahoo(j, now, opt = {}) {
 
 /**
  * 다음 갱신까지(ms). lastSeen = 마지막으로 /live 를 부른 때, doReq = 오늘(UTC) DO 요청 수(fetch + alarm),
- * open = 국내 또는 미국 정규장 창. 24시간 자산(BTC · 환율)은 간격을 정하지 않는다 — 넣으면 5분 칸이 없어지고 DO 가 하루 종일 깨어 있다.
+ * open = 국내 또는 미국 정규장 창. 그 밖은 평일 2분 · 주말 5분(무료 한도: DO 하나가 하루 내내 깨어 있어도 10,800 GB-s < 13,000).
  */
 export function liveNextDelay(now, lastSeen, doReq, open) {
   if (lastSeen && now - lastSeen < LIVE_VIEWER_MS) return doReq > LIVE_DO_REQ_SOFT ? LIVE_FAST_SLOW_MS : LIVE_FAST_MS;
-  return open ? LIVE_OPEN_MS : LIVE_IDLE_MS;
+  if (open) return LIVE_OPEN_MS;
+  const day = new Date(now).getUTCDay();
+  return day >= 1 && day <= 5 ? LIVE_WEEKDAY_MS : LIVE_IDLE_MS;
+}
+
+/** 아시아 지수 장 창 — 도쿄 09:00 ~ 홍콩 17:00(KST), 원천이 15분 늦어 끝을 30분 넓힌다. UTC 평일 00:00~08:30. */
+export function asiaWindow(d) {
+  const day = d.getUTCDay(), m = d.getUTCHours() * 60 + d.getUTCMinutes();
+  return day >= 1 && day <= 5 && m <= 8 * 60 + 30;
 }
 
 /** 장 창 기본값(휴장일 모름) — worker.js 의 LiveHub 하위 클래스가 inMarketHours 로 덮는다. 국내 KST 평일 09~16시 · 미국 UTC 평일 13~22시. */
@@ -291,7 +304,7 @@ const newStats = day => ({ day, req: 0, alarms: 0, sub: 0, err: 0 });
 // 깨움 기록(storage 'wake') — day/n = KST 날짜 · 그날 시도 수, at = 마지막 시도, seen = 끝난 열쇠(깨움 · 대기 런 · 포기),
 //   fails = 실패한 열쇠의 시도 수, btc = {day(UTC), thr} 그날 비트코인 단계, last = 마지막 결과(헬스용)
 const newWake = () => ({ v: 1, day: '', n: 0, at: 0, seen: {}, fails: {}, btc: null, btcTry: 0, last: null });
-const SOURCES = ['naverKr', 'naverUs', 'naverStock', 'upbit', 'yahoo'];
+const SOURCES = ['naverKr', 'naverUs', 'naverAsia', 'naverStock', 'upbit', 'yahoo'];
 
 /**
  * Durable Object — 메모리에 마지막 값. 저장(storage 키 'live')은 시장 칸 · 원천 상태 · 그날 셈만, 1분에 한 번 이하.
@@ -620,6 +633,10 @@ export class LiveHub {
     if (due('naverUs', w.us)) jobs.push(this._naver('naverUs', now,
       async () => parseNaver(await this._get(NAVER_US_URL, budget, NAVER_HEAD), r => NAVER_US[r.reutersCode]),
       () => this._yahooMany(YAHOO_US_IDX, now, budget)));
+    // 개장 전에는 세 지수가 모두 버려져(PREOPEN) 빈 칸이 정상이다 — 실패로 세지 않는다(allowEmpty)
+    if (due('naverAsia', asiaWindow(new Date(now)))) jobs.push(this._naverTry('naverAsia', now,
+      async () => parseNaver(await this._get(NAVER_ASIA_URL, budget, NAVER_HEAD), r => NAVER_ASIA[r.reutersCode]), true)
+      .then(fb => (fb ? this._fallback('naverAsia', now, () => this._yahooMany(YAHOO_ASIA_IDX, now, budget)) : null)));
     // 종목: 네이버는 다른 원천과 함께, Yahoo 폴백은 남은 예산을 쓰므로 맨 뒤에
     let stockFallback = false;
     if (stockDue) jobs.push(this._naverTry('naverStock', now, () => this._naverStocks(codes, budget), true).then(fb => { stockFallback = fb; }));

@@ -2206,6 +2206,16 @@ export const releaseWakeTicks = (d, list) => {
   }
   return [...out];
 };
+// 발표 뒤 30분은 장외에도 매분 알림 판정을 깨운다 — 알림 런이 발표값을 직접 묻는다(run.py apply_live_calendar).
+export const RELEASE_ALERT_MIN = 30;
+export const isReleaseAlertsTick = (d, list) => {
+  const now = Math.floor(d.getTime() / 60000);
+  return (Array.isArray(list) ? list : []).some((iso) => {
+    const r = typeof iso === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z$/.test(iso) ? Date.parse(iso.replace('Z', ':00Z')) : NaN;
+    const age = now - Math.floor(r / 60000);
+    return Number.isFinite(r) && age >= 1 && age <= RELEASE_ALERT_MIN;
+  });
+};
 let _relCache = { at: 0, list: [] };
 const _relDone = new Set();
 async function _releaseList() {
@@ -2331,7 +2341,7 @@ async function triggerMarketAlerts(env, includeFetch, now = new Date()) {
   if (!inMarketHours(now)) {
     const offJobs = [];
     // 5분마다 알림 판정(D2) — 장중과 같은 대기 자리 가드. 24시간 자산(비트코인 · 환율 · 원자재)이 장외에도 판정된다.
-    if (isOffHoursAlertsTick(now)) {
+    if (isOffHoursAlertsTick(now) || isReleaseAlertsTick(now, await _releaseList())) {
       if (await _alertsWaiting(env)) console.log('[market-cron] 장외: stock-alerts 대기 런 존재 — alerts-cron dispatch 생략');
       else offJobs.push(ghDispatch(env, 'alerts-cron', {}, 'ecom-alert-cron'));
     }

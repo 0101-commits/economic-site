@@ -7,7 +7,7 @@
 // 실행: node cloudflare-worker/test_live.mjs
 import worker, { LiveHub } from './worker.js';
 import { liveWho, liveNet,
-  naverTime, parseNaver, parseNaverRow, parseUpbit, parseYahoo, liveNextDelay, liveCodes, NAVER_KR, NAVER_US,
+  naverTime, parseNaver, parseNaverRow, parseUpbit, parseYahoo, asiaWindow, LIVE_WEEKDAY_MS, liveNextDelay, liveCodes, NAVER_KR, NAVER_US,
   LIVE_FAST_MS, LIVE_FAST_SLOW_MS, LIVE_OPEN_MS, LIVE_IDLE_MS,
   liveCrossings, btcWakeLevel, LIVE_WAKE_TIERS, LIVE_WAKE_DAY_MAX, LIVE_WAKE_GAP_MS,
 } from './live.js';
@@ -91,7 +91,12 @@ const T = Date.parse('2026-12-04T02:00:00Z');
 check('2분 안 시청자 → 15초', liveNextDelay(T, T - 60_000, 1000, false), LIVE_FAST_MS);
 check('시청자 + 오늘 DO 요청 5만 넘음 → 30초', liveNextDelay(T, T - 1000, 50_001, true), LIVE_FAST_SLOW_MS);
 check('시청자 없음 + 장 창 → 60초', liveNextDelay(T, T - 3 * 60_000, 0, true), LIVE_OPEN_MS);
-check('시청자 없음 + 장 밖 → 5분', liveNextDelay(T, 0, 0, false), LIVE_IDLE_MS);
+check('시청자 없음 + 평일 장 밖 → 2분', liveNextDelay(T, 0, 0, false), LIVE_WEEKDAY_MS);
+check('시청자 없음 + 주말 → 5분', liveNextDelay(Date.parse('2026-12-05T03:00:00Z'), 0, 0, false), LIVE_IDLE_MS);
+check('아시아 창: 평일 KST 09:00 · 17:30 참, 17:31 · 토요일 거짓', ['2026-12-03T00:00Z', '2026-12-03T08:30Z', '2026-12-03T08:31Z', '2026-12-05T03:00Z'].map(x => asiaWindow(new Date(x))), [true, true, false, false]);
+const N225 = (o = {}) => ({ reutersCode: '.N225', closePrice: '60,721.70', compareToPreviousClosePrice: '-291.90', fluctuationsRatio: '-0.48', localTradedAt: '2026-12-23T10:23:26+09:00', marketStatus: 'OPEN', stockExchangeType: { delayTime: 15, endTime: '1530' }, ...o });
+check('닛케이 = 네이버 공식 전일 대비 · 15분 지연 표시', parseNaverRow(N225()), { p: 60721.7, c: -291.9, cp: -0.48, t: '2026-12-23T01:23:26.000Z', src: 'naver', delayMin: 15 });
+check('개장 전 0% 줄(어제 종가 + 오늘 시각)은 버린다', parseNaverRow(N225({ marketStatus: 'PREOPEN', fluctuationsRatio: '0.00', compareToPreviousClosePrice: '0.00' })), null);
 const hub0 = new LiveHub({ storage: {} }, {});
 check('장 창(worker.js): 목 11:00 KST = 국내', hub0.windows(new Date('2026-12-03T02:00:00Z')), { kr: true, us: false });
 check('장 창: 목 23:40 KST = 미국', hub0.windows(new Date('2026-12-03T14:40:00Z')), { kr: false, us: true });
@@ -177,7 +182,7 @@ check('처음이라 곧바로 갱신(alarm ≈ 지금 + 0.2초)', st.alarm - clo
 check('storage 를 매 요청 부르지 않는다(getAlarm 은 메모리)', (await hub.fetch(req('005930,000660')), st.setAlarms.length), 1);
 calls.length = 0;
 await hub.alarm();
-check('한 번 갱신 하위 요청 ≤ 19(국내 · 미국 지수 2 + 종목 1 + 업비트 1 + Yahoo 14)', calls.length, 18);
+check('한 번 갱신 하위 요청 ≤ 19(국내 · 미국 · 아시아 지수 3 + 종목 1 + 업비트 1 + Yahoo 11)', calls.length, 16);
 check('다음 alarm = 15초(시청자 있음)', st.alarm - clock, LIVE_FAST_MS);
 r = await hub.fetch(req('005930,000660'));
 j = await r.json();

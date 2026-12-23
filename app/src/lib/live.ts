@@ -18,7 +18,8 @@ export type LiveItem = { p: number; c: number | null; cp: number | null; t: stri
 /** 국내 종목 코드 꼴 — personal/remote.ts watchKind 의 국내 꼴과 같다(Worker live.js LIVE_CODE 도 같다). */
 export const LIVE_KR = /^\d[0-9A-Z]{5}$/
 /** Worker 가 늘 주는 띠 칸(묶음 id) — cloudflare-worker/live.js NAVER_KR · NAVER_US · YAHOO_MACRO · 업비트와 같은 이름. */
-export const LIVE_MARKET_KEYS: ReadonlySet<string> = new Set(['kospi', 'kosdaq', 'kospi200f', 'sp500', 'nasdaq', 'dji', 'sox', 'usdkrw', 'wti', 'gold', 'vix', 'dxy_idx', 'us10y', 'btc', 'btc_krw'])
+export const LIVE_MARKET_KEYS: ReadonlySet<string> = new Set(['kospi', 'kosdaq', 'kospi200f', 'sp500', 'nasdaq', 'dji', 'sox', 'usdkrw', 'wti', 'gold', 'vix', 'dxy_idx', 'us10y', 'btc', 'btc_krw',
+  'nikkei', 'hsi', 'shanghai', 'silver', 'copper', 'natgas', 'brent'])
 /** 근실시간 값이 올 수 있는 칸인가(띠 칸 · 국내 종목 코드). 아니면 그 화면은 /live 를 묻지 않는다. */
 export const isLiveKey = (id: string): boolean => LIVE_MARKET_KEYS.has(id) || LIVE_KR.test(id)
 export const LIVE_MAX_CODES = 60
@@ -74,6 +75,7 @@ export function liveBadge(lv: LiveItem, now: number): string | null {
 export function overlayItem(it: StripItem, lv: LiveItem | undefined, now: number): StripItem {
   if (!lv || it.read || it.scale || it.up != null) return it
   if (!liveWins(lv, it.asOf, it.value, it.decimals)) return it
+  if (lv.c == null && lv.cp == null && it.changePct != null) return it   // 기준가를 못 정한 값이 묶음의 등락을 지우지 않게
   const badge = liveBadge(lv, now)
   return {
     ...it, value: lv.p, change: lv.c, changePct: lv.cp, asOf: lv.t, srcAt: lv.t,

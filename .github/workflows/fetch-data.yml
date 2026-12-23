@@ -479,7 +479,10 @@ jobs:
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}
           PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}
           ALERTS_STATE_SALT: ${{ secrets.ALERTS_STATE_SALT }}
-        run: python scripts/alerts_v2/run.py --mode "$V2_MODE"
+        run: |
+          # 이 런이 시작한 뒤 매분 알림 런이 보낸 것을 알고 판정한다(같은 발표를 두 번 알리지 않게). 못 받으면 시작할 때의 원장으로.
+          git fetch -q --depth=1 origin "${GITHUB_REF_NAME:-main}" && git checkout -q FETCH_HEAD -- events && git reset -q -- events || echo "원장 새로 받기 실패 — 그대로 진행"
+          python scripts/alerts_v2/run.py --mode "$V2_MODE"
 
       # 웹 푸시 — 위 v2 단계가 쌓은 scripts/push_queue.json 을 구독한 기기에 보낸다(stock-alerts · alerts-v2 · briefing 과 같은 단계).
       #   이 단계가 없어 풀 · 일일 런의 푸시가 원장엔 「보냄」으로 적히고 폰엔 안 갔다(2026-10-13 발견).
