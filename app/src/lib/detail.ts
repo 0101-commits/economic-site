@@ -242,11 +242,13 @@ const SNIP = 40
 /**
  * 메르 글 중 제목 · 전문에 names 가운데 하나가 든 글 n 편(글 차례 = 최신순). 전문에서 찾으면 일치한 곳 앞뒤 40자. 두 글자 미만 이름은 보지 않는다.
  * 영문 · 숫자로만 된 이름(미국 티커 등)은 낱말로만 찾는다 — 앞뒤가 영문 · 숫자면 다른 낱말의 일부다(「MU」가 「MUSIC」에 걸리지 않게).
+ * 한글로 시작하는 이름은 앞 글자가 한글이면 다른 낱말의 일부로 본다(「시스코」가 「샌프란시스코」, 「비자」가 「소비자」에 걸리지 않게). 뒤에는 조사가 붙으므로 보지 않는다.
  */
 export function merMentions(posts: Post[], names: (string | undefined)[], n = 3): Mention[] {
-  const keys = [...new Set(names.filter((x): x is string => !!x && x.length >= 2))].map(k => ({
-    k, re: /^[ -~]+$/.test(k) ? new RegExp(`(?<![A-Za-z0-9])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`) : null,
-  }))
+  const keys = [...new Set(names.filter((x): x is string => !!x && x.length >= 2))].map(k => {
+    const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return { k, re: /^[ -~]+$/.test(k) ? new RegExp(`(?<![A-Za-z0-9])${esc}(?![A-Za-z0-9])`) : /^[가-힣]/.test(k) ? new RegExp(`(?<![가-힣])${esc}`) : null }
+  })
   const find = (s: string, x: (typeof keys)[number]) => (x.re ? x.re.exec(s)?.index ?? -1 : s.indexOf(x.k))
   const out: Mention[] = []
   for (const p of posts) {

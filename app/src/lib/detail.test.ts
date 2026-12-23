@@ -97,14 +97,14 @@ test('검색: 상장 종목 목록까지 찾고 똑같음 → 앞부분 → 가�
 test('merMentions: 최신순 n 편 · 전문 일치 앞뒤 40자 · 제목만 일치 · 바깥 링크 검사', () => {
   const long = '가'.repeat(50)
   const posts = [
-    { title: '오늘 시장', url: 'https://blog.naver.com/1', date: '2026-10-09', fullText: `${long}삼성전자 실적${long}` },
+    { title: '오늘 시장', url: 'https://blog.naver.com/1', date: '2026-10-09', fullText: `${long} 삼성전자 실적${long}` },
     { title: '반도체와 삼성전자', url: 'javascript:alert(1)', date: '2026-10-08' },
     { title: '무관한 글', url: 'https://blog.naver.com/3', fullText: '하이닉스' },
     { title: '삼성전자 다시', url: 'https://blog.naver.com/4' },
   ]
   const got = merMentions(posts, ['삼성전자', '삼', undefined], 2)
   assert.equal(got.length, 2)
-  assert.deepEqual(got[0].snip, [`…${'가'.repeat(40)}`, '삼성전자', ` 실적${'가'.repeat(37)}…`])
+  assert.deepEqual(got[0].snip, [`…${'가'.repeat(39)} `, '삼성전자', ` 실적${'가'.repeat(37)}…`])
   assert.equal(got[1].href, null)
   assert.equal(got[1].snip, undefined)
   assert.deepEqual(merMentions(posts, ['']), [])
@@ -275,4 +275,11 @@ test('usName: 주소의 이음표도 찾고, 메르 글은 한글 이름으로�
   assert.equal(usName('BRK-B'), '버크셔 해서웨이')
   assert.equal(usName('ZZZZ'), undefined)
   assert.deepEqual(merNames(false, 'GOOGL', 'Alphabet Inc.'), ['Alphabet Inc.', 'GOOGL', '알파벳'])
+})
+
+test('merMentions: 한글 이름은 다른 낱말 속에서 걸리지 않고, 뒤에 붙은 조사는 받는다', () => {
+  const post = (title: string, fullText: string) => ({ title, url: 'https://blog.naver.com/1', fullText })
+  const posts = [post('도시', '샌프란시스코에 갔다'), post('물가', '소비자물가가 올랐다'), post('장비', '시스코가 올랐다'), post('카드', '카드사(비자)는')]
+  assert.deepEqual(merMentions(posts, merNames(false, 'CSCO')).map(m => m.title), ['장비'])
+  assert.deepEqual(merMentions(posts, merNames(false, 'V')).map(m => m.title), ['카드'])
 })

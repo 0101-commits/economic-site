@@ -2,7 +2,7 @@
 // · /quotes 묶음 응답(C5) 처리 · 30개씩 · 실패 · 404 면 하나씩 받는 길로
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { batchQuotes, chartBasis, chartUrl, holdingQuotes, indexSymbol, parseBatch, parseChart, parseSeries, quoteItem, rowItem, yahooSymbols } from './quotes.ts'
+import { batchQuotes, chartBasis, chartUrl, holdingQuotes, indexSymbol, isNoSuch, parseBatch, parseChart, parseSeries, quoteItem, rowItem, stockSeries, yahooSymbols } from './quotes.ts'
 import type { Holding, Quote } from './calc.ts'
 import { asOfLabel, marketCtx, staleHours, STALE_TITLE, type Market } from '../format.ts'
 
@@ -323,4 +323,18 @@ test('indexSymbol: 코스닥 종목 = 코스닥, 그 밖 국내 = 코스피, 미
   assert.equal(indexSymbol(true, '005930.KS'), '^KS11')
   assert.equal(indexSymbol(true), '^KS11')
   assert.equal(indexSymbol(false, 'AAPL'), '^GSPC')
+})
+
+test('isNoSuch: 후보 모두 없다고 답할 때만 없는 종목 · 통신 오류는 아니다', async () => {
+  const old = globalThis.fetch
+  const gone = () => Promise.resolve(new Response(JSON.stringify({ chart: { result: null, error: { code: 'Not Found' } } })))
+  try {
+    globalThis.fetch = gone as typeof fetch
+    assert.equal(await stockSeries('999999', true), null)
+    assert.equal(isNoSuch('999999'), true)
+    let n = 0
+    globalThis.fetch = (() => (n++ ? gone() : Promise.reject(new Error('timeout')))) as typeof fetch
+    assert.equal(await stockSeries('999999', true), null)
+    assert.equal(isNoSuch('999999'), false)
+  } finally { globalThis.fetch = old }
 })

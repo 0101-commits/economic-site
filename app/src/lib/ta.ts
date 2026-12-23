@@ -148,6 +148,9 @@ export function returnSince(pts: readonly (readonly [string, number])[], cut: st
   return base != null && base > 0 ? (last / base - 1) * 100 : null
 }
 
+/** 흐름을 day(YYYY-MM-DD)까지만 — 거래정지 등으로 종목 마지막 날이 지수보다 앞이면 둘을 같은 기간으로 견준다. */
+export const upTo = <T extends readonly [string, number]>(pts: readonly T[], day: string): T[] => pts.filter(([d]) => d.slice(0, 10) <= day)
+
 /** 보이는 봉 가운데 최고가(고가) · 최저가(저가)의 자리와 값. */
 export function extremes(cs: Candle[], from = 0): { hi: { i: number; v: number }; lo: { i: number; v: number } } | null {
   if (from >= cs.length) return null

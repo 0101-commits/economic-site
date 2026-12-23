@@ -4,7 +4,7 @@
 // 시가가 없는 응답(캔들이 없는 종목)은 선으로만 그리고 선/막대 단추를 감춘다.
 // 고른 모양(선 · 막대, 이동평균 · 볼린저, 아래 칸, 주기)은 이 기기에 둔다(econChartPrefs_v1 — 개인 자료 아님).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { CYCLES, firstAfter, MA_DAYS, resample, returnSince, SPANS, spanCut, type Candle, type Cycle, type Span } from '../../lib/ta'
+import { CYCLES, firstAfter, MA_DAYS, resample, returnSince, SPANS, spanCut, upTo, type Candle, type Cycle, type Span } from '../../lib/ta'
 import { changeDir, fmtNumber, fmtPct, fmtShares } from '../../lib/format'
 import { INDEX_NAME, indexSymbol, stockSeries, type StockChart } from '../../lib/personal/quotes'
 import { useViewParam } from '../../lib/useViewParam'
@@ -79,7 +79,7 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, idx1, c
 
   const ret = base && cut ? returnSince(base.pts, cut) : null
   const ip = span === '5y' ? idx5 : idx1
-  const iret = ip && cut ? returnSince(ip.pts, cut) : null
+  const iret = ip && cut ? returnSince(upTo(ip.pts, lastDay), cut) : null
 
   // 설명 시트 「지금 값」 — 마지막 봉 기준
   const L = cs.length - 1

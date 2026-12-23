@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bollinger, ema, extremes, firstAfter, macd, range52Ohlc, resample, returnSince, rsi, sma, spanCut, type Candle } from './ta.ts'
+import { bollinger, ema, extremes, firstAfter, macd, range52Ohlc, resample, returnSince, rsi, sma, spanCut, upTo, type Candle } from './ta.ts'
 
 const near = (a: (number | null)[], b: (number | null)[]) =>
   assert.deepEqual(a.map(x => (x == null ? x : Math.round(x * 1e4) / 1e4)), b)
@@ -81,4 +81,10 @@ test('52주 최저 · 최고: 365일 안 봉의 저가 · 고가, 350일보다 �
   assert.deepEqual(range52Ohlc(cs), { low: 3, high: 40 })        // 2025-12-01 봉은 365일 밖 · 12-04 는 안(저가 4 > 3)
   assert.equal(range52Ohlc(cs.slice(2)), null)
   assert.equal(range52Ohlc(null), null)
+})
+
+test('upTo: 거래가 멈춘 종목은 지수도 그날까지만 견준다', () => {
+  const idx: [string, number][] = [['2026-01-02', 100], ['2026-04-02', 110], ['2026-12-01', 220]]
+  assert.deepEqual(upTo(idx, '2026-04-02'), idx.slice(0, 2))
+  assert.equal(Math.round(returnSince(upTo(idx, '2026-04-02'), '2026-01-02')!), 10)
 })
