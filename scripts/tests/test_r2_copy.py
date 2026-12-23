@@ -74,3 +74,32 @@ def test_no_settings_means_no_action(monkeypatch):
     monkeypatch.delenv("DISCORD_WEBHOOK_SYSTEM", raising=False)
     monkeypatch.setattr(O, "run", lambda *a: 1 / 0)
     assert O.main() is None
+
+
+def test_only_this_runs_commit_is_sent_and_from_the_commit(monkeypatch, tmp_path):
+    import subprocess
+    run = lambda *a, cwd: subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t.invalid", *a], cwd=cwd, check=True, capture_output=True)  # noqa: E731
+    src, work = tmp_path / "src", tmp_path / "work"
+    src.mkdir()
+    run("init", "-q", "-b", "main", cwd=src)
+    for v in ("1", "2"):
+        (src / "data.json").write_text(v)
+        run("add", "-A", cwd=src)
+        run("commit", "-qm", v, cwd=src)
+    run("clone", "-q", "--depth=1", src.as_uri(), str(work), cwd=tmp_path)
+    monkeypatch.setattr(R, "ROOT", str(work))
+    assert R.changed() == set()                      # 받은 그대로 — 올릴 것이 없다
+    (work / "data.json").write_text("3")
+    run("commit", "-qam", "3", cwd=work)
+    assert R.changed() == {"data.json"}
+    (work / "data.json").write_text("not committed")
+    sent = []
+
+    class Ok:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    R.put("data.json", "acct", "id", "secret", lambda req, timeout: sent.append(req) or Ok())
+    assert sent[0].data == b"3" and sent[0].full_url == "https://acct.r2.cloudflarestorage.com/economic-site-data/data.json"

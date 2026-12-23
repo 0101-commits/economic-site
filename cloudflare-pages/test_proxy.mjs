@@ -133,6 +133,8 @@ ok(calls.length === 1 && calls[0] === 'https://0101-commits.github.io/economic-s
   ok((await r.text()) === '{"r2":1}', '저장소가 느리면 R2 사본');
   r = await via(false);
   ok((await r.text()) === '{"x":1}', '느려도 사본이 없으면 저장소 답을 기다린다');
+  r = await worker.fetch(new Request('https://ecom-terminal.pages.dev/events/latest.json'), { DATA_COPY: bucket(true) });
+  ok((await r.text()) === '{"x":1}', '다른 런도 쓰는 파일은 느려도 저장소 답을 기다린다');
   rawRes = () => new Response('{"x":1}', { status: 200 });
   asked.length = 0; r = await via(true);
   ok((await r.text()) === '{"x":1}' && asked.length === 0, '저장소가 제때 답하면 R2 를 안 읽는다');

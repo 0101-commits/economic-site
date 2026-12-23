@@ -3,7 +3,8 @@
 """사이트 숫자 파일의 R2 사본 — 저장소에 올린 뒤 같은 파일을 R2 에도 올린다(GitHub 이 멈추거나 느릴 때 화면이 읽는다).
 
 비밀 셋(R2_ACCOUNT_ID · R2_ACCESS_KEY_ID · R2_SECRET_ACCESS_KEY)이 모두 있을 때만 돈다. 올리는 파일 = 화면이 읽는
-목록(cloudflare-pages/_worker.js 의 DATA_FILES · DATA_DIRS). 인자 --changed 면 마지막 커밋이 바꾼 것만 올린다.
+목록(cloudflare-pages/_worker.js 의 DATA_FILES · DATA_DIRS), 내용 = 커밋된 것(HEAD). 인자 --changed 면 이 런이 만든 커밋이
+바꾼 것만 올린다 — 커밋이 없던 런은 옛 내용으로 새 사본을 덮지 않게 아무것도 안 올린다.
 """
 import concurrent.futures
 import datetime as dt
@@ -50,9 +51,21 @@ def signed(method, host, path, body, key_id, secret, now, region="auto", query="
     return head
 
 
-def put(rel, account, key_id, secret, opener=net_count.urlopen, root=ROOT):
-    with open(os.path.join(root, rel), "rb") as f:
-        body = f.read()
+def _git(*args):
+    return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, check=True).stdout
+
+
+def changed():
+    """이 런이 만든 커밋이 바꾼 파일. 얕은 복제의 끝 커밋(부모 없음 = 받은 그대로)이면 빈 집합."""
+    try:
+        _git("rev-parse", "--verify", "-q", "HEAD^")
+    except subprocess.CalledProcessError:
+        return set()
+    return set(_git("diff", "--name-only", "HEAD^", "HEAD").decode().split())
+
+
+def put(rel, account, key_id, secret, opener=net_count.urlopen):
+    body = _git("show", f"HEAD:{rel}")
     host, path = f"{account}.r2.cloudflarestorage.com", f"/{BUCKET}/{rel}"
     head = signed("PUT", host, path, body, key_id, secret, dt.datetime.now(dt.timezone.utc))
     req = urllib.request.Request(f"https://{host}{path}", data=body, method="PUT",
@@ -68,8 +81,8 @@ def main(argv=None):
         return 0
     files = allowed()
     if "--changed" in (sys.argv[1:] if argv is None else argv):
-        out = subprocess.run(["git", "log", "-1", "--name-only", "--format="], cwd=ROOT, capture_output=True, text=True, check=True).stdout
-        files = [f for f in files if f in set(out.split())]
+        mine = changed()
+        files = [f for f in files if f in mine]
     bad = {}
 
     def one(rel):

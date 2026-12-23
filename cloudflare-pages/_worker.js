@@ -79,22 +79,25 @@ async function copy(env, path, request, why) {
       'content-type': 'application/json; charset=utf-8', 'cache-control': 'max-age=15',
       'access-control-allow-origin': '*', 'x-robots-tag': 'noindex', 'x-ecom-src': `r2 (${why})`, etag: o.httpEtag,
     });
-    if (request.headers.get('if-none-match') === o.httpEtag) return new Response(null, { status: 304, headers: h });
+    if (request.headers.get('if-none-match') ?.replace(/^W\//, '') === o.httpEtag) return new Response(null, { status: 304, headers: h });
     return new Response(request.method === 'HEAD' ? null : o.body, { status: 200, headers: h });
   } catch (_) { return null; }
 }
 
 export const SLOW_MS = 2500;
+// 느릴 때 사본을 내줄 파일 = 수집 런이 커밋할 때마다 사본도 새로 올라가는 것만. events/ 등은 다른 런도 써서 사본이 늦다(실패 때만 쓴다)
+const SLOW_OK = /^\/(?:data(?:_meta)?\.json|bundles\/)/;
 
-async function fromRepo(request, path, env) {
+async function fromRepo(request, path, env, ctx) {
   let why;
   const repo = (async () => { const sha = await headSha(); return raw(sha, path, request, 86400, `repo@${sha.slice(0, 7)}`); })();
   try {
     let timer;
-    const slow = env?.DATA_COPY ? new Promise(r => { timer = setTimeout(r, SLOW_MS, null); }) : repo;
+    const slow = env?.DATA_COPY && SLOW_OK.test(path) ? new Promise(r => { timer = setTimeout(r, SLOW_MS, null); }) : repo;
     const first = await Promise.race([repo, slow]).finally(() => clearTimeout(timer));
     if (first) return first;
     const c = await copy(env, path, request, 'slow');
+    if (c) ctx?.waitUntil?.(repo.catch(() => {}));   // 늦은 답도 끝까지 받아 커밋 번호 캐시를 채운다
     return c || await repo;                      // 사본에 없는 파일이면 느린 답이라도 기다린다
   } catch (e) { why = String(e.message || e).slice(0, 40); }
   const c = await copy(env, path, request, why);
@@ -127,12 +130,12 @@ async function mirror(request, u) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
     }
     const u = new URL(request.url);
-    if (DATA.test(u.pathname)) return fromRepo(request, u.pathname, env);
+    if (DATA.test(u.pathname)) return fromRepo(request, u.pathname, env, ctx);
     return mirror(request, u);
   },
 };
