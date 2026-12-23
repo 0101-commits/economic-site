@@ -12,7 +12,7 @@ import { ChevronRight, Trash2 } from 'lucide-react'
 import { Card, KeyValueGrid, SegBar } from '../components/ui'
 import { Panel } from '../components/panels'
 import { BTN, BTN2, Field, INPUT, LevelPill, LV, Row, Switch } from '../components/personal/bits'
-import { loadBundle, loadRegistry, ROOT, unitWord, type RegRow } from '../lib/bundle'
+import { loadBundle, loadRegistry, unitWord, type RegRow } from '../lib/bundle'
 import { fmtNumber, fmtPct, mdHm, scaled, shortDate } from '../lib/format'
 import { useViewParam } from '../lib/useViewParam'
 import { useIsPc } from '../lib/useIsPc'
@@ -471,7 +471,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
 
       <NewCondition rows={rows} labelOf={labelOf} sync={sync} full={prefs.alerts.length >= ALERT_CAP} onAdd={a => put([...prefs.alerts, armU1(a, cur(a.target))])} />
       <p className="m-0 text-13 text-ink-3">
-        옛 화면(<a href={new URL('legacy.html?p=portfolio', ROOT).href} className="text-ink-2">보기</a>)에서 만든 조건은 알림 방식이 바뀐 뒤(2026-10) 더 이상 폰 알림이 가지 않습니다. 위 「옛 화면 조건 가져오기」로 옮기면 여기서 보냅니다.
+        옛 화면에서 만든 조건은 알림 방식이 바뀐 뒤(2026-10) 더 이상 폰 알림이 가지 않습니다. 위 「옛 화면 조건 가져오기」로 옮기면 여기서 보냅니다.
       </p>
     </>
   )

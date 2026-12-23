@@ -748,6 +748,7 @@ async function _testGemini(key) {
 //   공개 저장소에 있으면 누구나 오프라인 대입을 할 수 있었다(감사: 잠금 PIN 과 같은 암호 → 복호화 성공).
 const ALERTS_CONFIG_PATH = 'alerts_config.json';
 const ENC_HOLDINGS_KV_KEY = 'portfolio:encHoldings';
+const OLD_ALERTS_KV_KEY = 'portfolio:alerts';   // 옛 화면 알림 조건 — 공개 파일에는 싣지 않는다(2026-12-23)
 const ENC_HOLDINGS_PREV_KV_KEY = 'portfolio:encHoldings:prev';   // + ':YYYY-MM-DD'(한국 날짜) — 그날 처음 덮기 직전의 판
 const ALERT_TYPES = ['price_above', 'price_below', 'pct_change', 'high52', 'low52',
                      'vol_surge', 'golden_cross', 'dead_cross'];
@@ -903,6 +904,32 @@ async function _readAlertsConfig(env) {
   return { found: true, cfg: JSON.parse(await rr.text()) };
 }
 
+// 옛 화면 알림 조건(종목 · 기준값)은 비공개 KV 에만 둔다. 없거나 못 읽으면 null.
+async function _oldAlerts(env) {
+  try {
+    const v = env.ECON_PORTFOLIO ? await env.ECON_PORTFOLIO.get(OLD_ALERTS_KV_KEY, 'json') : null;
+    return Array.isArray(v) ? v : null;
+  } catch (_) { return null; }
+}
+
+function _b64Json(o) {
+  const bytes = new TextEncoder().encode(JSON.stringify(o, null, 2) + '\n');
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));   // 스프레드 인자 한도 회피
+  return btoa(bin);
+}
+
+// 공개 파일에 남은 조건을 비운다 — KV 에서 조건이 실제로 읽힌 요청만 부른다. 실패하면 다음 읽기 때 다시 한다.
+async function _clearFileAlerts(env) {
+  try {
+    const cur = await _ghContents(env, 'GET');
+    if (cur.status !== 200 || !cur.json || !cur.json.content || !cur.json.sha) return;
+    const cfg = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(cur.json.content).replace(/\n/g, '')), c => c.charCodeAt(0))));
+    if (!Array.isArray(cfg.alerts) || !cfg.alerts.length) return;
+    await _ghContents(env, 'PUT', { message: 'sync: 알림 조건을 비공개 저장소로 옮김', content: _b64Json({ ...cfg, alerts: [] }), branch: 'main', sha: cur.json.sha });
+  } catch (_) { /* 위 주석 */ }
+}
+
 async function handlePortfolioGet(request, env, ctx) {
   if (!env || !env.GH_DISPATCH_TOKEN) return jsonResponse({ error: 'no_github_token' }, 503);
   // [이슈1] 무인증 조회 차단 — POST 와 동일한 ALERTS_SYNC_KEY 검증 적용. 키 미설정→503,
@@ -922,7 +949,14 @@ async function handlePortfolioGet(request, env, ctx) {
   catch (_) { /* KV 장애 → 보유정보만 빠지고 알림 설정은 그대로 준다 */ }
   // 알림 조건·관심목록은 주인 한 사람의 공개 저장소 파일 하나뿐이라 멤버에게는 내주지 않는다(보유정보만).
   if (!_isOwnerLike(user) || !found || !cfg) return jsonResponse({ ok: true, alerts: [], settings: null, tracking: null, encHoldings, updatedAt: null });
-  return jsonResponse({ ok: true, alerts: cfg.alerts || [], settings: cfg.settings || null, tracking: cfg.tracking || null, encHoldings, updatedAt: cfg.updatedAt || null });
+  const inFile = Array.isArray(cfg.alerts) ? cfg.alerts : [];
+  const priv = await _oldAlerts(env);
+  if (inFile.length && env.ECON_PORTFOLIO) {
+    // 옮기기 — 첫 읽기는 KV 에 넣기만, 다음 읽기에서 KV 값이 읽히면 그때 파일을 비운다(넣은 것을 확인하기 전에는 지우지 않는다)
+    const job = priv ? _clearFileAlerts(env) : env.ECON_PORTFOLIO.put(OLD_ALERTS_KV_KEY, JSON.stringify(inFile)).catch(() => {});
+    if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+  }
+  return jsonResponse({ ok: true, alerts: priv || inFile, settings: cfg.settings || null, tracking: cfg.tracking || null, encHoldings, updatedAt: cfg.updatedAt || null });
 }
 
 // SHA-256 hex — 동기화 키 해시 검증용
@@ -1128,36 +1162,44 @@ async function handlePortfolioPost(request, env, ctx) {
   }
   // 보유 암호문만 온 요청(alerts·settings·tracking 전부 미동봉)은 공개 파일을 건드리지 않는다 —
   //   내용이 안 바뀌는 커밋이었고, 커밋 시각이 「보유를 맞춘 때」로 공개 이력에 남았다(2026-10-02 검토).
-  if (!alertsGiven && settings === null && tracking === null) {
-    return jsonResponse({ ok: true, count: null, trackingCount: null, committed: false, encHoldings: !!encHoldings });
+  // 알림 조건은 KV 에만 쓴다 — 조건만 온 요청도 커밋하지 않는다.
+  if (alertsGiven) {
+    if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503);
+    try { await env.ECON_PORTFOLIO.put(OLD_ALERTS_KV_KEY, JSON.stringify(alerts)); }
+    catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502); }
+  }
+  if (settings === null && tracking === null) {
+    return jsonResponse({ ok: true, count: alertsGiven ? alerts.length : null, trackingCount: null, committed: false, encHoldings: !!encHoldings });
   }
   // 기존 파일 sha 조회(업데이트 시 필수) → PUT 커밋
   const cur = await _ghContents(env, 'GET');
   const sha = (cur.status === 200 && cur.json && cur.json.sha) ? cur.json.sha : undefined;
-  if ((alerts === null || tracking === null || settings === null) && cur.status === 200 && cur.json && cur.json.content) {
+  let inFile = [];      // 공개 파일에 아직 남은 조건
+  if (cur.status === 200 && cur.json && cur.json.content) {
     try {
       const _bin = atob(String(cur.json.content).replace(/\n/g, ''));
       const _bytes = Uint8Array.from(_bin, c => c.charCodeAt(0));
       const _prev = JSON.parse(new TextDecoder().decode(_bytes));
-      if (alerts === null && _prev && Array.isArray(_prev.alerts)) alerts = _sanitizeAlerts(_prev.alerts);
+      if (_prev && Array.isArray(_prev.alerts)) inFile = _sanitizeAlerts(_prev.alerts);
       if (tracking === null && _prev && _prev.tracking) tracking = _sanitizeTracking(_prev.tracking);
       if (settings === null && _prev && _prev.settings) settings = _sanitizeSettings(_prev.settings);
     } catch (_) { /* 이전 본 파싱 실패 시 보존 생략 */ }
   }
-  if (alerts === null) alerts = [];                              // 기존 본도 없음(또는 못 읽음) → 빈 목록
-  if (settings === null) settings = _sanitizeSettings(null);   // 기존 본도 없음 → 기본값(ON/daily)
-  const cfg = { version: 1, updatedAt: new Date().toISOString(), settings, alerts, ...(tracking ? { tracking } : {}) };
-  const content = JSON.stringify(cfg, null, 2) + '\n';
-  // UTF-8 안전 base64 인코딩 (한글 종목명 포함) — 스프레드 인자 한도 회피를 위해 청크 처리
-  const bytes = new TextEncoder().encode(content);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 8192) {
-    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  if (!alertsGiven) {
+    alerts = await _oldAlerts(env);
+    if (!alerts && inFile.length) {                             // 아직 안 옮겼다 — 파일을 비우기 전에 KV 에 먼저 넣는다
+      if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503);
+      try { await env.ECON_PORTFOLIO.put(OLD_ALERTS_KV_KEY, JSON.stringify(inFile)); alerts = inFile; }
+      catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502); }
+    }
+    if (!alerts) alerts = [];
   }
-  const b64 = btoa(bin);
+  if (settings === null) settings = _sanitizeSettings(null);   // 기존 본도 없음 → 기본값(ON/daily)
+  const cfg = { version: 1, updatedAt: new Date().toISOString(), settings, alerts: [], ...(tracking ? { tracking } : {}) };
+  const b64 = _b64Json(cfg);
   const trackCount = tracking && Array.isArray(tracking.items) ? tracking.items.length : 0;
   const put = await _ghContents(env, 'PUT', {
-    message: `sync: 알림 ${alerts.length}개·관심종목 ${trackCount}개 동기화 (전역 ${settings.enabled ? 'ON' : 'OFF'}, web)`,
+    message: `sync: 관심종목 ${trackCount}개 동기화 (전역 ${settings.enabled ? 'ON' : 'OFF'}, web)`,
     content: b64,
     branch: 'main',
     ...(sha ? { sha } : {}),

@@ -12,7 +12,7 @@ const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT || 'p
 const OLD = 'https://0101-commits.github.io', NEW = 'https://ecom-terminal.pages.dev'
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8')
 const HEX = 'a'.repeat(64)
-const FILES = { '/economic-site/': 'app/dist/index.html', '/economic-site/next/': 'app/dist/index.html', '/economic-site/legacy.html': 'index.html', '/economic-site/moved.js': 'app/dist/moved.js', '/economic-site/next/moved.js': 'app/dist/moved.js' }
+const FILES = { '/economic-site/': 'app/dist/index.html', '/economic-site/next/': 'app/dist/index.html', '/economic-site/legacy.html': 'app/dist/legacy.html', '/economic-site/moved.js': 'app/dist/moved.js', '/economic-site/next/moved.js': 'app/dist/moved.js' }
 
 const browser = await chromium.launch({ channel: process.env.CHANNEL || undefined })
 async function device(seed, files = 0) {
@@ -47,7 +47,7 @@ const PF = { items: [{ code: '005930', qty: 1 }], alerts: [] }
 // 1. 넣은 자료가 없는 기기 — 바로 옮기고 ecom 항목만 지운다. 화면 코드는 돌지 않는다(OTHERS 에 ran 이 없다)
 for (const [from, to] of [['/economic-site/#/market?a=kr', '/#/market?a=kr'], ['/economic-site/next/#/my', '/next/#/my'], ['/economic-site/legacy.html?p=macro', '/legacy.html?p=macro']]) {
   const d = await device({ econSyncHashKeep_v1: HEX, econHoldKey_v1: HEX, econMe_v1: { uid: 'u1' }, econLockPin_v2: { salt: 'aa', iter: 1, hash: 'x' }, portfolioV1: { groups: [{ id: 'g_default' }], items: [], alerts: [] }, econPrefsV1: { v: 2, alerts: [], settings: { a: 1 } }, pfLedgerV1: [], econ_notes: '[]', realtimeBoost: '1' })
-  await d.page.goto(OLD + from).catch(() => {})
+  await d.page.goto(OLD + from, { waitUntil: 'commit' }).catch(() => {})
   await d.page.waitForURL(NEW + to)
   assert.deepEqual(await d.left(), OTHERS)
   await d.ctx.close()
@@ -58,7 +58,7 @@ for (const [from, to] of [['/economic-site/#/market?a=kr', '/#/market?a=kr'], ['
   const salt = crypto.randomBytes(16)
   const pin = { salt: salt.toString('hex'), iter: 1000, hash: crypto.pbkdf2Sync('123456', salt, 1000, 32, 'sha256').toString('hex') }
   const d = await device({ econSyncHashKeep_v1: HEX, econHoldKey_v1: HEX, pfSyncKey: 'k', econLockPin_v2: pin, portfolioV1: PF, 'pfLedgerV1:u1': [{ id: 'a', amt: 1 }], econ_watch_v1: ['005930'], econ_notes: [{ id: 'note_1', title: '제목' }] }, 1)
-  await d.page.goto(OLD + '/economic-site/#/my').catch(() => {})
+  await d.page.goto(OLD + '/economic-site/#/my', { waitUntil: 'commit' }).catch(() => {})
   await d.page.waitForSelector('#get:visible')
   assert.deepEqual(await d.page.evaluate(() => Object.keys(localStorage).filter(k => /Sync|HoldKey/.test(k))), [])
   if (process.env.SHOT) await d.page.screenshot({ path: path.join(process.env.SHOT, 'moved.png') })
@@ -84,7 +84,7 @@ for (const [from, to] of [['/economic-site/#/market?a=kr', '/#/market?a=kr'], ['
 // 3. 로그인하지 않은 기기의 보유 — 내려받지 않으면 두 번 눌러야 지운다. PIN 다섯 번 틀리면 기다린다
 {
   const d = await device({ portfolioV1: PF, econLockPin_v2: { salt: 'aabb', iter: 1, hash: 'x' } })
-  await d.page.goto(OLD + '/economic-site/').catch(() => {})
+  await d.page.goto(OLD + '/economic-site/', { waitUntil: 'commit' }).catch(() => {})
   await d.page.waitForSelector('#get:visible')
   for (let i = 0; i < 5; i++) { await d.page.fill('#pin', String(i)); await d.page.click('#get'); await d.page.waitForFunction(n => JSON.parse(localStorage.getItem('econLockFail_v1') || '{}').n === n, i + 1) }
   await d.page.click('#get')
@@ -94,6 +94,27 @@ for (const [from, to] of [['/economic-site/#/market?a=kr', '/#/market?a=kr'], ['
   await d.page.click('#go')
   await d.page.waitForURL(NEW + '/')
   assert.deepEqual(await d.left(), OTHERS)
+  await d.ctx.close()
+}
+
+// 4. 새 주소의 legacy.html — 옛 노트 · 스터디를 내려받게만 하고 아무것도 지우지 않는다. 로그인 재료는 파일에 넣지 않는다
+{
+  const d = await device({})
+  await d.ctx.route(NEW + '/{legacy.html,moved.js}*', r => { const f = new URL(r.request().url()).pathname; return r.fulfill({ contentType: f.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8', body: read('app/dist' + f) }) })
+  await d.page.goto(NEW + '/legacy.html?p=portfolio', { waitUntil: 'commit' }).catch(() => {})
+  await d.page.waitForURL(NEW + '/?p=portfolio')                       // 남은 기록이 없으면 옛 링크는 새 화면으로
+  await d.page.goto(NEW + '/legacy.html', { waitUntil: 'commit' }).catch(() => {})
+  await d.page.waitForFunction(() => document.getElementById('m')?.textContent.includes('없습니다'))
+  const seed = { econ_notes: '[{"id":1}]', portfolioV1: JSON.stringify(PF), econSyncHashKeep_v1: HEX, pfSyncKeyHash: HEX }
+  await d.page.evaluate(s => Object.entries(s).forEach(([k, v]) => localStorage.setItem(k, v)), seed)
+  await d.page.goto(NEW + '/legacy.html?p=study', { waitUntil: 'commit' }).catch(() => {})
+  await d.page.waitForSelector('#get:visible')
+  if (process.env.SHOT) await d.page.screenshot({ path: path.join(process.env.SHOT, 'closed.png') })
+  const [file] = await Promise.all([d.page.waitForEvent('download'), d.page.click('#get')])
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(await file.path(), 'utf8')).data).sort(), ['econ_notes', 'portfolioV1'])
+  await d.page.click('#go')
+  await d.page.waitForURL(NEW + '/?p=study')
+  assert.deepEqual(await d.page.evaluate(() => Object.keys(localStorage).sort()), Object.keys(seed).sort())
   await d.ctx.close()
 }
 await browser.close()

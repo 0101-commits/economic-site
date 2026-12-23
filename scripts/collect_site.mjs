@@ -16,20 +16,19 @@ import { fileURLToPath } from 'url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SITE = path.join(ROOT, '_site');
 
-// index.html(현행 화면)은 legacy.html 로 배포한다 — 사이트 첫 주소(index.html)는 2026-10-02 부터 새 화면 층(app/dist)이다.
-//   현행 화면은 자료·js·css 를 상대 경로로 부르므로 같은 폴더에 다른 이름으로 두면 그대로 돈다.
-const RENAME = { 'index.html': 'legacy.html' };
+// 옛 화면(루트 index.html · js/ · css/seed)은 2026-12-23 부터 올리지 않는다 — legacy.html 은 app/public 의 안내 쪽이다(옛 노트 · 스터디 내려받기).
+//   원본은 저장소에 남긴다(scripts/build_indicators.py 등이 js/app1.js 를 읽는다).
 // 여기 .json(FILES · DIRS) = 숫자 파일 — 사이트 앞단 cloudflare-pages/_worker.js 의 DATA_FILES · DATA_DIRS 와 같아야 한다
 // (그 목록만 배포 없이 저장소에서 바로 내준다, 2026-11-07). cloudflare-pages/test_proxy.mjs 가 두 목록을 맞춰 본다.
 const FILES = [
-  'index.html', 'go.html', 'og-cover.png',
+  'go.html', 'og-cover.png',
   'data.json', 'data_meta.json', 'merblog.json', 'mer_signals.json',
   'fundamentals.json', 'link_status.json', 'alerts_state.json', 'history.json',
 ];
 // bundles/ = 화면 묶음(scripts/build_bundles.py, fetch-data.yml 이 매 런 만든다) — 새 화면 층이 화면 단위로 읽는 JSON.
 // events/ = 알림 v2 사건 원장(scripts/alerts_v2/ledger.py — 일별 · latest.json · history/). 받은 알림 화면이 latest.json 을 읽는다.
 // briefs/ = AI 요약 회차(scripts/ai_briefing.py — briefs/YYYY-MM-DD.json, 30일 보관). 홈 AI 요약의 회차 넘김이 읽는다.
-const DIRS = { js: ['.js'], css: ['.css', '.woff2'], bundles: ['.json'], events: ['.json'], briefs: ['.json'] };
+const DIRS = { 'css/fonts': ['.css', '.woff2'], bundles: ['.json'], events: ['.json'], briefs: ['.json'] };
 // 새 화면 층: app/dist(빌드 산출물) → _site/(첫 주소) + _site/next/(옛 주소 사본 — 홈 화면에 추가한 기기·북마크용, 전환 단계 C 에서 뺀다).
 // pages.yml 이 이 스크립트보다 먼저 빌드한다.
 const APP_DIST = 'app/dist';
@@ -62,9 +61,8 @@ function collect() {
   for (const r of out) {
     const src = path.join(ROOT, r);
     if (!fs.existsSync(src)) throw new Error(`허용 목록 파일 없음: ${r}`);   // 반쪽 사이트를 올리느니 직전 배포를 둔다
-    const dst = RENAME[r] || r;
-    fs.mkdirSync(path.dirname(path.join(SITE, dst)), { recursive: true });
-    fs.copyFileSync(src, path.join(SITE, dst));
+    fs.mkdirSync(path.dirname(path.join(SITE, r)), { recursive: true });
+    fs.copyFileSync(src, path.join(SITE, r));
   }
   const dist = path.join(ROOT, APP_DIST);
   if (!fs.existsSync(path.join(dist, 'index.html'))) throw new Error(`${APP_DIST} 없음 — npm run build --prefix app 먼저`);
@@ -77,7 +75,7 @@ function collect() {
       fs.copyFileSync(path.join(dist, r), dst);
     }
   }
-  if (!fs.existsSync(path.join(SITE, 'legacy.html'))) throw new Error('legacy.html 없음 — 현행 화면이 사라진다');
+  if (!fs.existsSync(path.join(SITE, 'legacy.html'))) throw new Error('legacy.html 없음 — 옛 기록을 받을 길이 사라진다');
   return out.length + app.length * APP_OUTS.length;
 }
 
@@ -101,7 +99,7 @@ for (const r of ['CLAUDE.md', 'docs/IMPROVEMENTS.md', 'tests/ui/shots.mjs', 'scr
                  '.omc/state/x.json', 'alerts_config.json', 'x.sql', '.env.local', 'js/README.md']) {
   if (!FORBIDDEN.some(re => re.test(r))) throw new Error(`자가 점검 실패 — 막혀야 함: ${r}`);
 }
-for (const r of [...FILES, 'legacy.html', 'js/app1.min.js', 'css/seed/seed.css', 'css/fonts/pretendard/a.woff2', 'bundles/home.json', 'briefs/2026-10-14.json',
+for (const r of [...FILES, 'legacy.html', 'css/fonts/pretendard/a.woff2', 'bundles/home.json', 'briefs/2026-10-14.json',
                  'assets/index-a1B2.js', 'assets/index-a1B2.css', 'sw.js', 'icon.png', 'manifest.webmanifest',
                  'next/index.html', 'next/assets/index-a1B2.js', 'next/assets/index-a1B2.css', 'next/sw.js', 'next/icon.png']) {
   if (FORBIDDEN.some(re => re.test(r))) throw new Error(`자가 점검 실패 — 통과해야 함: ${r}`);

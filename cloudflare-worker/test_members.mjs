@@ -101,7 +101,7 @@ check('GitHub PUT 0회', ghPuts, 0);
 const ga2 = await call('GET', '/portfolio', { hash: hA });
 check('멤버 GET /portfolio alerts []', ga2.j.alerts, []);
 check('멤버 GET 은 GitHub 읽기도 안 함', ghGets, 0);
-check('주인 GET 은 GitHub 읽음', [(await call('GET', '/portfolio')).j.alerts.length, ghGets], [1, 1]);
+check('주인 GET 은 GitHub 읽음(조건이 KV 에 있으니 한 번 더 읽고 파일을 비움)', [(await call('GET', '/portfolio')).j.alerts.length, ghGets], [1, 2]);
 check('형식 틀린 해시 401', (await call('GET', '/prefs', { hash: 'zz' })).status, 401);
 check('멤버 /portfolio/test 403', (await post('/portfolio/test', hA, {})).status, 403);
 check('멤버 푸시 공간 분리', (await call('GET', '/push/subscribe', { hash: hB })).j.count, 0);
