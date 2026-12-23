@@ -220,8 +220,8 @@ jobs:
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
         run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk || echo "::warning::한글 폰트 설치 실패 — 카드 영문 라벨로 강등"
 
-      # 🧪 테스트 관문(알림 v2 A1) — 발송 앞에서 scripts/tests 전체를 돌린다. 실패하면 아래 발송 스텝이 건너뛰어진다.
-      #   continue-on-error 를 달지 말 것 — scripts/tests/test_workflows_have_pytest.py 가 글자로 지킨다.
+      # 🧪 테스트 관문(알림 v2 A1) — 발송 앞에서 scripts/tests 전체를 돌린다. 실패해도 수집 · 저장은 잇고 알림 발송만 「Send gate」 가 막는다.
+      #   발송 단계를 더하면 관문(steps.send.outputs.ok)을 달 것 — scripts/tests/test_workflows_have_pytest.py 가 지킨다.
       #   시크릿·외부 네트워크 없이 통과한다(scripts/tests/conftest.py 가 외부 접속을 막는다) — 이 스텝엔 env 비밀값을 넣지 않는다.
       #   위 폰트 설치 뒤에 둔다(카드 게이트가 한글 폰트로 판정). 패키지: 테스트가 fetch_data·mer_aggregate 를
       #   가져오므로 yfinance·PyYAML 이 더 필요하다(둘 다 fetch-data.yml 이 이미 쓰는 것).
@@ -260,6 +260,7 @@ jobs:
       # 🚦 발송 관문 — 알림을 내보내는 단계는 모두 이 출력(ok)을 본다. 검사: test_workflows_have_pytest.py.
       - name: Send gate
         id: send
+        continue-on-error: true   # 관문이 탈 나도 수집 · 저장은 잇는다(ok 가 비면 발송 안 함)
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
         uses: ./.github/actions/send-gate
         with:

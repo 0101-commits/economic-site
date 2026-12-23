@@ -700,7 +700,11 @@ def main():
     except Exception as e:                             # noqa: BLE001 — 회복 통지가 감시 런을 깨면 본말전도
         print(f"[watchdog] 회복 점검 건너뜀({type(e).__name__}: {e})")
         recovered = []
-    early, back = check_early()
+    try:
+        early, back = check_early()
+    except Exception as e:                             # noqa: BLE001 — 새 점검이 기존 통지를 막으면 본말전도
+        print(f"[watchdog] 끊김 · 대기 점검 건너뜀({type(e).__name__}: {e})")
+        early, back = [], []
     stalled, recovered = stalled + early, recovered + back
     # 회복과 남은 이상은 한 통으로 — 따로 보내면 회복을 쓴 뒤 침묵 통지가 실패했을 때 이 런이 실패로 끝나
     # 다음 감시가 같은 창을 다시 보고 회복을 두 번 쓴다(2026-11-10 검토). 회복만 있을 때 통지가 실패해도

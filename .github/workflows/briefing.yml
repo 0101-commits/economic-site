@@ -167,6 +167,7 @@ jobs:
       # 🚦 발송 관문 — 알림을 내보내는 단계는 모두 이 출력(ok)을 본다. 검사: test_workflows_have_pytest.py.
       - name: Send gate
         id: send
+        continue-on-error: true   # 관문이 탈 나도 수집 · 저장은 잇는다(ok 가 비면 발송 안 함)
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
         uses: ./.github/actions/send-gate
         with:
