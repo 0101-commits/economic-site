@@ -558,7 +558,7 @@ jobs:
               echo "push 성공 (시도 ${attempt})"; exit 0
             fi
             echo "push 실패 (시도 ${attempt}) — 원격 ${branch} 최신 위에 산출물만 재적용"
-            git fetch origin "${branch}" || true
+            git fetch --depth=1 origin "${branch}" || true
             git reset --hard "origin/${branch}" 2>/dev/null || git reset --hard FETCH_HEAD || true
             # 왜: 실측 2026-09-30 — 풀 런 재시도가 그 사이 푸시된 경량 런의 최신 시세를
             #   (백업본 통째 덮어쓰기로) 더 오래된 값으로 되돌렸다. data.json 만 병합한다:

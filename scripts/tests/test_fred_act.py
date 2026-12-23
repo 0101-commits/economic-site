@@ -48,6 +48,16 @@ def test_formats_match_the_calendar():
 def test_value_is_carried_while_nasdaq_is_silent():
     def silent(q):
         raise TimeoutError
-    ev, old = _ev(), _ev(act="+4.4%", actSrc=F.FRED_ACT_SRC, consSrc=consensus.SOURCE)
+    ev, old = _ev(), _ev(act="+4.4%", actSrc=F.FRED_ACT_SRC)
     consensus.apply_consensus([ev], [old], now=NOW, fetch=silent, pause=0)
     assert (ev["act"], ev["actSrc"]) == ("+4.4%", F.FRED_ACT_SRC)
+
+
+def test_one_nasdaq_value_is_settled_by_fred():
+    fill = lambda ev: F.fill_fred_act([ev], NOW, lambda s: "2026-12-23", lambda *a, **k: [{"date": "2026-07-01", "value": 4.4}])   # noqa: E731
+    same = _ev(act="+4.4%", actSrc=consensus.SOURCE, actN=1, consAt="2026-12-23T22:41+09:00")
+    assert not act_confirmed(same) and fill(same) == 1 and act_confirmed(same) and same["actSrc"] == consensus.SOURCE
+    fresh = _ev(act="+4.3%", actSrc=consensus.SOURCE, actN=1, consAt="2026-12-23T22:41+09:00")
+    assert fill(fresh) == 0 and fresh["act"] == "+4.3%"
+    stuck = _ev(act="+4.3%", actSrc=consensus.SOURCE, actN=1, consAt="2026-12-23T22:31+09:00")
+    assert fill(stuck) == 1 and (stuck["act"], stuck["actSrc"]) == ("+4.4%", F.FRED_ACT_SRC) and act_confirmed(stuck)

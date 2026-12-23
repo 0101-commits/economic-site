@@ -64,7 +64,7 @@ jobs:
             if git push origin HEAD:main; then
               echo "push 성공 (시도 ${attempt})"; exit 0
             fi
-            git fetch origin main || true
+            git fetch --depth=1 origin main || true
             git reset --hard origin/main
             cp /tmp/index.run index.html
             cp /tmp/minrun/*.min.js js/

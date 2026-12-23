@@ -29,6 +29,7 @@ NASDAQ_URL = "https://api.nasdaq.com/api/calendar/economicevents?date={}"
 _UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36",
        "Accept": "application/json"}
 SOURCE = "나스닥 경제 일정"
+FRED_ACT_SRC = "FRED 발표값"      # 나스닥이 답하지 않을 때의 예비(fetch_data.fill_fred_act)
 
 # 일정 이름 → (나스닥 나라, 나스닥 지표 이름(소문자), 고르기, 표기)
 #   고르기: "short" = 같은 이름 두 줄 중 전월 · 전기 대비 · "long" = 전년 대비(split_pair 가 가른다)
@@ -235,11 +236,15 @@ def fetch_day(q, timeout=15):
     return ((body or {}).get("data") or {}).get("rows") or []
 
 
+SILENT_STOP = 2      # 시간초과가 이만큼 이어지면 그 묶음 조회를 멈춘다
+
+
 def _fetch_days(qs, fetch, pause, st, budget_s=None):
     """조회일 목록을 받는다. 새 날짜부터 · 막힘(403 · 429)이면 그 자리에서 멈추고 나머지 실패는 그 날짜만 건너뛴다
     (건너뛴 날은 st["failedDays"] 에 적는다 — _retry_close 가 다시 묻기 목록에 올린다. 빈 묶음으로 답한 날은 실패가 아니다).
     budget_s 가 있으면 그 초를 넘기는 순간 멈춘다(나스닥이 요청당 2~7초로 느려지는 때가 있다 — 2026-10-30 저녁 실측)."""
     days = {}
+    silent = 0            # 이어진 무응답 수 — 2026-12-17 밤부터 나스닥이 답하지 않아 일일 런이 20번 × 15초를 기다렸다
     t0 = time.monotonic()
     for q in sorted((d for d in qs if d), reverse=True):
         if budget_s is not None and time.monotonic() - t0 > budget_s:
@@ -248,6 +253,7 @@ def _fetch_days(qs, fetch, pause, st, budget_s=None):
         try:
             st["requests"] += 1
             days[q] = fetch(q)
+            silent = 0
         except Exception as e:
             st["failed"] += 1
             st["error"] = f"{q}: {str(e)[:120]}"
@@ -255,6 +261,10 @@ def _fetch_days(qs, fetch, pause, st, budget_s=None):
                 st["blocked"] = True
                 break
             st.setdefault("failedDays", []).append(q)   # 예외(네트워크 · 5xx)로 못 받은 날 — 다시 묻기 목록 후보
+            silent = silent + 1 if "timed out" in str(e) or isinstance(e, TimeoutError) else 0
+            if silent >= SILENT_STOP:
+                st["silent"] = True                      # 서버가 답하지 않는다 — 나머지 날짜는 다음 런에 묻는다
+                break
             continue
         if pause:
             time.sleep(pause)
@@ -285,7 +295,7 @@ def apply_consensus(events, prev_events=None, full=False, now=None, fetch=fetch_
     # 두 줄 가르기의 기억 — 직전 기록을 다시 가른 사본(기록 자체는 update_history 가 고친다)
     hist = {k: [dict(x) for x in v] for k, v in (hist or {}).items() if isinstance(v, list)}
     relabel(hist)
-    carry = {(e.get("iso"), e.get("name")): e for e in prev_events or [] if e.get("consSrc")}
+    carry = {(e.get("iso"), e.get("name")): e for e in prev_events or [] if e.get("consSrc") or e.get("actSrc") == FRED_ACT_SRC}
     lo, hi = now - timedelta(days=_FULL_BACK), now + timedelta(days=_FULL_AHEAD)
     want = {}
     for ev in events:
@@ -404,7 +414,7 @@ def _peer_seed(book, series, table, peer, peer_table, floor, scanned_to, today, 
 
 def _retry_run(book, got, fetch, pause, st, full):
     """일일 런이면 목록에서 아직 못 받은 날을 새 날부터 다시 묻는다(이번 런에 이미 받았거나 방금 실패한 날은 빼고)."""
-    if not full or st.get("blocked"):
+    if not full or st.get("blocked") or st.get("silent"):
         return
     failed_now = set(st.get("failedDays") or [])
     due = sorted((q for q, n in book.items() if n < _RETRY_MAX and q not in got and q not in failed_now),
@@ -619,7 +629,7 @@ def update_history(prev_hist, days, full=False, now=None, fetch=fetch_day, pause
     days = dict(days)
     _retry_run(book, days, fetch, pause, st, full)
     st["added"] += harvest(days, series)
-    if full and not st.get("blocked") and (not scanned_to or scanned_to > floor):
+    if full and not st.get("blocked") and not st.get("silent") and (not scanned_to or scanned_to > floor):
         start = date_from(scanned_to) - timedelta(days=1) if scanned_to else today
         qs = []
         d = start
@@ -631,7 +641,7 @@ def update_history(prev_hist, days, full=False, now=None, fetch=fetch_day, pause
         st["added"] += harvest(got, series)
         if got:
             # 막혀서 중간에 멈췄으면 실제로 받은 가장 오랜 날까지만 훑은 것으로 친다(빈 구멍이 남지 않게)
-            scanned_to = min(got) if (st.get("blocked") or st.get("budgetHit")) else min(qs)
+            scanned_to = min(got) if (st.get("blocked") or st.get("silent") or st.get("budgetHit")) else min(qs)
         days.update(got)
     st["relabeled"] += relabel(series)
     for k in series:
@@ -716,7 +726,7 @@ def update_official(prev_off, days, full=False, now=None, fetch=fetch_day, pause
         recent = [(today - timedelta(days=i)).isoformat() for i in range(_RECENT_SCAN + 1)]
         got.update(_fetch_days([q for q in recent if q not in got], fetch, pause, st))
     _retry_run(book, got, fetch, pause, st, full)
-    if not st.get("blocked") and (not scanned_to or scanned_to > floor):
+    if not st.get("blocked") and not st.get("silent") and (not scanned_to or scanned_to > floor):
         # 1년 채우기 — 일일 런은 120일(300초), 매시 풀 런은 20일(60초). 다 채우면 이 가지는 돌지 않는다
         per, budget = (_BACKFILL_PER_RUN, _BACKFILL_BUDGET_S) if full else (_BACKFILL_HOURLY, _BACKFILL_HOURLY_S)
         start = date_from(scanned_to) - timedelta(days=1) if scanned_to else today
@@ -729,7 +739,7 @@ def update_official(prev_off, days, full=False, now=None, fetch=fetch_day, pause
             back = _fetch_days(qs, fetch, pause, st, budget_s=budget)
             got.update(back)
             if back:
-                scanned_to = min(back) if (st.get("blocked") or st.get("budgetHit")) else min(qs)
+                scanned_to = min(back) if (st.get("blocked") or st.get("silent") or st.get("budgetHit")) else min(qs)
     st["added"] += harvest(got, series, OFFICIAL_MAP)
     st["relabeled"] += relabel(series, OFFICIAL_MAP)
     for k in series:
