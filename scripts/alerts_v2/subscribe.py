@@ -35,6 +35,10 @@ U1_DIR_KO = {"up": "위로", "down": "아래로"}
 
 
 # ---------- 설정 읽기 ----------
+# 다른 알림이 같은 내용을 이미 말하는 안내 — 「많이」여도 폰을 울리지 않는다(E1 = 마감 브리핑, E3 = E2 와 한 통)
+RECORD_ONLY = {"E1", "E3"}
+
+
 def load_prefs(log=print) -> dict | None:
     try:
         import prefs_client
@@ -493,7 +497,7 @@ def _match(rows: list[dict], prefs: dict | None, events_by_id: dict | None) -> l
             ring = on and level == "alarm"
             reason = reason if ring else "꾸러미 조용히"
         elif package == "many":
-            ring = on
+            ring = on and not (level == "notice" and r.get("event") in RECORD_ONLY)
             if ring and level == "notice":
                 level = "alert"                      # 많이 = 안내도 울림
         else:

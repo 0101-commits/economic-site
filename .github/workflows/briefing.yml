@@ -24,6 +24,10 @@ on:
         default: 'morning'
         type: choice
         options: [morning, close, noon, evening, us, weekly]
+      kakao_only:
+        description: '카톡 시험 — 나와의 채팅만(폰 알림 · 멤버 · 알림 기록 없음)'
+        type: boolean
+        default: false
   repository_dispatch:
     types: [brief]              # client_payload.slot
 
@@ -67,20 +71,20 @@ jobs:
 
       # 중복 발송 방지 — 같은 날 같은 슬롯은 채널마다 한 번(cron 과 repository_dispatch 가 겹쳐도). 표식은 채널마다 하나
       # (폰 알림 .brief_sent_push · 카톡 .brief_sent_kakao — run.BRIEF_MARKERS): run.py 가 그 채널을 보냈거나(카톡은 「나와의 채팅」
-      # 성공 포함) 보낼 것이 없을 때만 만들고, 각 캐시가 잡 끝에 저장한다. 둘 다 있으면 건너뛰고, 하나만 있으면 남은 채널만
+      # 성공 포함) 보낼 것이 없을 때만 만들고, 발송 직후 단계가 저장한다. 둘 다 있으면 건너뛰고, 하나만 있으면 남은 채널만
       # 보낸다(BRIEF_DONE). 종전 표식 하나는 memo 를 안 세어 주간이 매주 두 통 갔고, 폰 알림만 성공해도 저장되어 실패한 카톡을
       # 다시 보내지 않았다(2026-12-11 점심). 수동 실행은 표식을 보지 않는다.
       - name: 중복 발송 방지 표식 복원 — 폰 알림
         if: steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch'
         id: mpush
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .brief_sent_push
           key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-push
       - name: 중복 발송 방지 표식 복원 — 카톡
         if: steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch'
         id: mkakao
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .brief_sent_kakao
           key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-kakao
@@ -133,6 +137,45 @@ jobs:
               "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/KR/NotoSansKR-$w.otf"
           done
 
+      # Pretendard(앱 판 3 글꼴) — 주간 그림(cards.weekly_card_png)만 쓴다(일간은 위 Noto, 2026-12-12 주간 기획 판 2).
+      # 정적 OTF 3종을 태그 v1.3.9 에서 받아 sha256 을 맞춰 보고, 셋 다 맞을 때만 캐시에 저장한다(빈 폴더가 영영 캐시되지 않게).
+      # 못 받으면 주간 그림은 Noto 로 그린다(cards.pret_font — 칸 맞춤이 글자 폭을 다시 잰다).
+      - name: Pretendard font (restore)
+        if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
+        id: pretfonts
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/pretfonts
+          key: pretendard-static-v1.3.9
+      - name: Pretendard font (download on cache miss)
+        if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && steps.pretfonts.outputs.cache-hit != 'true'
+        id: pretdl
+        continue-on-error: true
+        run: |
+          mkdir -p ~/pretfonts
+          base="https://raw.githubusercontent.com/orioncactus/pretendard/v1.3.9/packages/pretendard/dist/public/static"
+          ok=0
+          while read -r w sum; do
+            f=~/pretfonts/Pretendard-$w.otf
+            if curl -fsSL --max-time 30 -o "$f" "$base/Pretendard-$w.otf" && echo "$sum  $f" | sha256sum -c --quiet -; then
+              ok=$((ok + 1))
+            else
+              rm -f "$f"
+            fi
+          done <<'SUMS'
+          Regular 3ffbacde6ab8411f1d2db54bb9b1f0b3ee2a738932033722cf0388c06aed1c93
+          Medium d39e50e4bb52b4993b6a4eeb821a171254745bd824446af01e1f616b89fface0
+          Bold 2e91915fab54df71cc9598ebf608b2bdb54c6fe3c066ac61dff0bc44fca71cc7
+          SUMS
+          echo "complete=$([ "$ok" = 3 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Pretendard font (save)
+        if: steps.pretdl.outputs.complete == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/pretfonts
+          key: pretendard-static-v1.3.9
+
       # 🧪 테스트 관문(A1) — kakao-daily · alerts-v2 와 같은 모양 · 같은 통과 마커 캐시.
       - name: Restore test pass marker
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
@@ -148,6 +191,7 @@ jobs:
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && steps.tests-ok.outputs.cache-hit != 'true'
         env:
           KO_FONT_PATH: ~/kofonts
+          PRET_FONT_PATH: ~/pretfonts
         run: |
           pip install pytest PyYAML "yfinance==1.9.0"
           rc=0
@@ -179,8 +223,9 @@ jobs:
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && steps.send.outputs.ok == '1'
         env:
           SLOT: ${{ steps.gate.outputs.slot }}
-          BRIEF_DONE: ${{ steps.marker.outputs.done }}
+          BRIEF_DONE: ${{ inputs.kakao_only && 'push' || steps.marker.outputs.done }}
           KO_FONT_PATH: ~/kofonts
+          PRET_FONT_PATH: ~/pretfonts
           ALERTS_V2: ${{ vars.ALERTS_V2 || '0' }}
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}
           PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}
@@ -195,9 +240,26 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: python scripts/alerts_v2/run.py --mode brief --slot "$SLOT"
 
+      # 표식은 발송 직후 저장한다 — 잡 끝에 저장하면(actions/cache) 뒤의 원장 push 가 실패한 날 표식이 사라져,
+      # 10분 뒤 재발송 깨움이 이미 간 카톡과 폰 알림을 다시 보낸다(2026-12-23 검토).
+      - name: 중복 발송 방지 표식 저장 — 폰 알림
+        if: always() && steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch' && steps.mpush.outputs.cache-hit != 'true' && hashFiles('.brief_sent_push') != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .brief_sent_push
+          key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-push
+      - name: 중복 발송 방지 표식 저장 — 카톡
+        if: always() && steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch' && steps.mkakao.outputs.cache-hit != 'true' && hashFiles('.brief_sent_kakao') != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .brief_sent_kakao
+          key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-kakao
+
       # 웹 푸시 — run.py 가 쌓은 scripts/push_queue.json 을 보낸다(켜진 슬롯 전부, 2026-10-13 — 종전 아침 · 마감만).
       - name: Send web push
-        if: always() && steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && steps.send.outputs.ok == '1'
+        if: always() && steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && !inputs.kakao_only && steps.send.outputs.ok == '1'
         continue-on-error: true
         env:
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}
@@ -208,7 +270,7 @@ jobs:
           python scripts/send_push.py
 
       - name: Commit events/ (사건 원장)
-        if: always() && steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
+        if: always() && steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && !inputs.kakao_only
         env:
           SLOT: ${{ steps.gate.outputs.slot }}
         run: |

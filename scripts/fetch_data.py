@@ -364,12 +364,12 @@ def _krx_api(endpoint, bas_dd):
 # ── KRX OpenAPI 뒤를 잇는 금융위 시세정보(2026-12, 기획 결정 1) ─────────────────────────────
 # KRX 가 답하지 못하면(종료 · 거부 · 장애) 같은 날을 금융위에 묻는다. 행 모양이 같아 소비처는 원천을 모른다 — 원천 이름은 _kr_src 로.
 KRX_API_END = date_cls(2027, 1, 29)       # KRX OpenAPI 마지막 날(2026-12-14 공지) — 뒤로는 부르지 않는다
-_FSC = {"of": None, "denied": set(), "keys": set(), "streak": 0, "cut": None, "src": set(), "admin": None}
+_FSC = {"of": None, "denied": set(), "keys": set(), "streak": 0, "cut": None, "src": set(), "admin": None, "last": {}}
 
 
 def _fsc_state():
     if _FSC["of"] is not _KRX_ROWS:       # 수명은 런 캐시와 같다(_krx_fail_state 와 같은 규칙)
-        _FSC.update(of=_KRX_ROWS, denied=set(), keys=set(), streak=0, cut=None, src=set(), admin=None)
+        _FSC.update(of=_KRX_ROWS, denied=set(), keys=set(), streak=0, cut=None, src=set(), admin=None, last={})
     return _FSC
 
 
@@ -412,6 +412,8 @@ def _fsc_rows(endpoint, bas_dd):
     rows = fsc_market.to_krx(endpoint, raw)
     # 한 응답에 두 시장이 같이 온다 — 짝 표도 채워 다시 부르지 않는다
     for ep, t in fsc_market.TABLES.items():
+        if ep != endpoint and KRX_API_KEY and ep not in _KRX_DENIED and not _krx_fail_state()["cut"]:
+            continue                      # 짝 표는 KRX 가 아직 답할 수 있으면 KRX 에 먼저 묻게 둔다
         if raw and t[0] == table[0] and (ep, bas_dd) not in _KRX_ROWS:
             got = rows if ep == endpoint else fsc_market.to_krx(ep, raw)
             if not got:
@@ -427,10 +429,13 @@ def _fsc_rows(endpoint, bas_dd):
         return rows
     st["keys"].add(key)
     if not raw:
+        st["keys"].update((ep, bas_dd) for ep, t in fsc_market.TABLES.items() if t[0] == table[0])      # 짝 표도 같은 날은 빈다
         import market_dates
         d = datetime.strptime(bas_dd, "%Y%m%d").date()
         if not market_dates.is_open_day("KR", d) or (datetime.now(KST).date() - d).days > fsc_market.SETTLE_DAYS:
-            _KRX_ROWS[key] = None         # 휴장 — 52주 되짚기가 그날을 다시 묻지 않게
+            for ep, t in fsc_market.TABLES.items():
+                if t[0] == table[0]:
+                    _KRX_ROWS.setdefault((ep, bas_dd), None)      # 휴장 — 52주 되짚기가 그날을 다시 묻지 않게
     return None
 
 
@@ -458,6 +463,30 @@ def _kr_src(endpoint, day):
     return fsc_market.SOURCE if hit else "KRX OpenAPI"
 
 
+def _kr_label(*endpoints):
+    """이번 런이 그 표들에서 마지막으로 받은 행의 원천 이름 — 둘이면 이어 적는다(금융위는 출처 표시 조건)."""
+    last = _fsc_state()["last"]
+    return " + ".join(dict.fromkeys(_kr_src(ep, last[ep]) for ep in endpoints if ep in last)) or "KRX OpenAPI"
+
+
+_KR_FLOOR = {}           # 표 → 직전 빌드가 이미 실은 기준일. fetch_krx_latest 는 이보다 옛 날을 주지 않는다
+
+
+def _kr_floor_set(prev, today=None):
+    """직전 빌드의 기준일을 바닥으로 — 금융위는 KRX 보다 하루 늦어, KRX 가 막힌 날 오전에 하루 앞 값이 새 값을 덮을 수 있다.
+
+    바닥에 걸리면 받지 못한 것과 같아 소비처가 직전 값을 보존한다. 오늘보다 뒤인 날짜는 믿지 않는다."""
+    prev, today = prev or {}, (today or datetime.now(KST).date()).isoformat()
+    at = lambda node: str((node or {}).get("as_of") or "")[:10] if isinstance(node, dict) else ""
+    mb, vk = prev.get("marketBreadth") or {}, (prev.get("sentiment") or {}).get("vkospi")
+    from_table = isinstance(vk, dict) and str(vk.get("source") or "").startswith(("KRX OpenAPI", fsc_market.SOURCE))
+    days = {"/sto/stk_bydd_trd": at(mb.get("kospi")), "/sto/ksq_bydd_trd": at(mb.get("kosdaq")),
+            "/idx/kospi_dd_trd": at(prev.get("sectorMoves")), "/idx/drvprod_dd_trd": at(vk) if from_table else "",
+            "/gen/gold_bydd_trd": at((prev.get("commodities") or {}).get("GoldKRW"))}
+    _KR_FLOOR.clear()
+    _KR_FLOOR.update({k: v for k, v in days.items() if re.fullmatch(r"\d{4}-\d\d-\d\d", v) and v <= today})
+
+
 FSC_CHECK_BACK = 3       # 금융위는 다음 영업일 13시 뒤에 올라온다 — 달력 3일 앞부터 거슬러 맞댄다
 
 
@@ -468,7 +497,7 @@ def _fsc_check(prev, now=None):
     now = now or datetime.now(KST)
     old = ((prev or {}).get("diagnostics") or {}).get("fscCheck")
     if not DATA_GO_KR_API_KEY or (isinstance(old, dict) and str(old.get("at") or "")[:10] == now.date().isoformat()
-                                  and not old.get("denied")):
+                                  and not old.get("denied") and not old.get("pending")):
         return old
     out, d = {"at": now.isoformat(timespec="seconds"), "tables": {}, "denied": []}, now.date() - timedelta(days=FSC_CHECK_BACK)
     import market_dates
@@ -488,6 +517,10 @@ def _fsc_check(prev, now=None):
             if getattr(e, "denied", False) and path not in out["denied"]:
                 out["denied"].append(path)
             continue
+        if not raw[path]:
+            out["pending"] = True             # 다음 영업일 13시 전 — 이날은 아직 안 올라왔다. 다음 일일 런이 다시 맞댄다
+            out["tables"][ep] = {"error": "아직 안 올라옴"}
+            continue
         got, krx = fsc_market.to_krx(ep, raw[path]), _krx_api(ep, dd)
         out["tables"][ep] = fsc_market.compare(ep, krx, got) if krx else {"krx": None, "fsc": len(got)}
     log(f"[금융위] 대조 {out['day']}: {json.dumps(out['tables'], ensure_ascii=False)[:600]}")
@@ -499,9 +532,13 @@ def fetch_krx_latest(endpoint, max_lookback=7):
         dt = datetime.now(KST) - timedelta(days=offset)
         if dt.weekday() >= 5:
             continue
+        day = dt.strftime("%Y-%m-%d")
+        if day < _KR_FLOOR.get(endpoint, ""):
+            break
         rows = fetch_krx(endpoint, dt.strftime("%Y%m%d"))
         if rows:
-            return rows, dt.strftime("%Y-%m-%d")
+            _fsc_state()["last"][endpoint] = day
+            return rows, day
     return None, None
 
 
@@ -510,7 +547,8 @@ def krx_index(endpoint, name_match):
     if not rows:
         return None
     name = lambda row: (row.get("IDX_NM") or row.get("IDX_CLSS") or "").strip()
-    for row in sorted(rows, key=lambda x: name(x) != name_match):      # 이름이 똑같은 행 먼저 — 행 차례는 원천마다 다르다
+    exact = [x for x in rows if name(x) == name_match]      # 똑같은 이름이 있으면 그 행만 — 「코스피 200」을 코스피로 읽지 않는다
+    for row in exact or rows:
         if name_match in name(row):
             price = _parse_num(row.get("CLSPRC_IDX"))
             chg_pct = _parse_num(row.get("FLUC_RT"))
@@ -7975,6 +8013,7 @@ def build_data():
     prev = _load_prev_data("data.json")
     if prev:
         log(f"[prev-data] 이전 빌드 로드 OK (lastUpdated={prev.get('lastUpdated','')[:16]})")
+    _kr_floor_set(prev)
     _macro = _macro_lane_plan(prev)
     log(f"[lane] 거시 묶음 이번 런 수집: {sorted(_macro) or '없음'} (FETCH_MACRO={os.environ.get('FETCH_MACRO', '1')})")
     data = {
@@ -8152,12 +8191,12 @@ def build_data():
             gainers, losers = fetch_krx_stock_movers("kospi", top_n=10)
             if _is_valid_mover_list(gainers) and not data["stockMovers"].get("kospiGainers"):
                 data["stockMovers"]["kospiGainers"] = gainers
-                data["sources"].setdefault("stockMovers", "KRX OpenAPI")
+                data["sources"].setdefault("stockMovers", _kr_label("/sto/stk_bydd_trd"))
             elif gainers and not data["stockMovers"].get("kospiGainers"):
                 log(f"[KRX] 상승종목 {len(gainers)}건 garbage — 폴백 트리거")
             if _is_valid_mover_list(losers) and not data["stockMovers"].get("kospiLosers"):
                 data["stockMovers"]["kospiLosers"] = losers
-                data["sources"].setdefault("stockMovers", "KRX OpenAPI")
+                data["sources"].setdefault("stockMovers", _kr_label("/sto/stk_bydd_trd"))
             elif losers and not data["stockMovers"].get("kospiLosers"):
                 log(f"[KRX] 하락종목 {len(losers)}건 garbage — 폴백 트리거")
 
@@ -8170,7 +8209,7 @@ def build_data():
             if etf_down and not data["etfMovers"].get("etfLosers"):
                 data["etfMovers"]["etfLosers"] = etf_down
             if data["etfMovers"].get("etfGainers") or data["etfMovers"].get("etfLosers"):
-                data["sources"].setdefault("etfMovers", "KRX OpenAPI")
+                data["sources"].setdefault("etfMovers", _kr_label("/etp/etf_bydd_trd"))
     else:
         log("[KRX] API 키 없음 — Naver Finance 폴백 시도")
 
@@ -8482,11 +8521,11 @@ def build_data():
 
     # 출처 라벨 = 실제로 값을 채운 경로. 종전엔 KRX 키 존재만 보고 'KRX OpenAPI' 라 적어,
     # 키가 7일간 전건 401 인데도(2026-09-24 CI 실측) 화면 출처는 KRX 였다.
-    _kr_src = ("토스증권 Open API" if data["sources"].get("indices_kr") else
-               "KRX OpenAPI" if _krx_idx_ok else
+    _idx_src = ("토스증권 Open API" if data["sources"].get("indices_kr") else
+               _kr_label("/idx/kospi_dd_trd", "/idx/kosdaq_dd_trd") if _krx_idx_ok else
                "직전 값(수집 실패)" if (data["indices"].get("KOSPI") or {}).get("stale") else
                "직전 빌드(마지막 거래일 마감 값)" if _kr_kept else "yfinance")
-    data["sources"]["indices"] = f"{_kr_src} (KR) + yfinance (해외)"
+    data["sources"]["indices"] = f"{_idx_src} (KR) + yfinance (해외)"
 
     # ── 원자재: KRX 금·석유 → yfinance ────────────────────────
     _krx_gold_oil(data, prev, krx_available)
@@ -8529,7 +8568,7 @@ def build_data():
     # 출처 라벨 = 이번 런에 실제로 값을 준 원천. 직전 값으로 이은 KRX 금(stale)은 KRX 가 준 값이 아니다.
     _krx_fresh = [k for k in ("GoldKRW", "OilKR") if k in data["commodities"] and not data["commodities"][k].get("stale")]
     data["sources"]["commodities"] = (
-        "KRX OpenAPI (한국 금·석유) + yfinance (국제·농산물·비철금속)" if _krx_fresh else
+        f"{_kr_label('/gen/gold_bydd_trd', '/gen/oil_bydd_trd')} (한국 금·석유) + yfinance (국제·농산물·비철금속)" if _krx_fresh else
         "yfinance (국제·농산물·비철금속) + 한국 금 직전 값(KRX 수집 실패)" if "GoldKRW" in data["commodities"] else
         "yfinance"
     )
@@ -9358,6 +9397,12 @@ def build_data():
                         data.setdefault("diagnostics", {})["calendarBok"] = {"filled": _bk}
                 except Exception as e:
                     log(f"[BOK] 빠른 채움 오류: {e}")
+            try:
+                _bj = fill_boj_rate_act(cal_data.get("events", []) or [], _prev_ev)
+                if _bj:
+                    data.setdefault("diagnostics", {})["calendarBoj"] = {"filled": _bj}
+            except Exception as e:
+                log(f"[BOJ] 결정값 채움 오류: {e}")
             try:                                     # 공식 값이 act 를 덮었으면 beat 도 그 값으로(앞 값으로 센 판정을 남기지 않는다)
                 recheck_calendar_beats(cal_data.get("events", []) or [])
             except Exception as e:
@@ -10940,6 +10985,67 @@ def fill_kostat_cpi_act(events, prev_events=None, now=None, get=None):
 
 BOK_MPC_NAME = "한국은행 금통위 (통화정책방향)"
 BOK_ACT_SRC = "한국은행 ECOS 일별"
+
+
+BOJ_MPM_NAME = "일본은행(BOJ) 금융정책결정회합"
+BOJ_ACT_SRC = "일본은행 발표문"
+_BOJ_STATEMENT = "https://www.boj.or.jp/en/mopo/mpmdeci/mpr_{y}/k{ymd}a.pdf"
+
+
+def _parse_boj_statement(text, day):
+    """발표문 글 → 익일물 금리 유도목표(%) 또는 None. 문서 머리의 날짜가 결정일과 다르면 버린다."""
+    t = re.sub(r"\s+", " ", text or "")
+    if f"{day:%B} {day.day}, {day.year}" not in t[:200]:
+        return None
+    m = re.search(r"overnight call rate to remain at around (\d+(?:\.\d+)?) percent", t)
+    val = float(m.group(1)) if m else None
+    return val if val is not None and 0 <= val <= 20 else None
+
+
+def _boj_statement(day):
+    """결정일의 발표문 PDF → 첫 두 쪽 글. 아직 안 올라왔으면(404) 빈 글."""
+    import io
+    import pypdf
+    r = requests.get(_BOJ_STATEMENT.format(y=day.year, ymd=day.strftime("%y%m%d")), headers=_CAL_UA, timeout=25)
+    if r.status_code == 404:
+        return ""
+    r.raise_for_status()
+    return " ".join(p.extract_text() or "" for p in pypdf.PdfReader(io.BytesIO(r.content)).pages[:2])
+
+
+def fill_boj_rate_act(events, prev_events=None, now=None, statement=None):
+    """지난 60일 일본은행 결정 행에 공식 원천 값이 없으면 발표문의 유도목표로 채운다. 반환 = 채운 행 수.
+
+    왜(2026-12-23): 나스닥이 12/18 결정값을 끝내 안 올려, 화면에 콜금리 월평균(1.23% → 1.25%)이 남고 결과 알림도 없었다
+    (실제 1.50% 인상). 「이전」도 같은 월평균이라, 앞 회차에 공식 값이 있으면 그것으로 바꾼다.
+    한 번 채운 값은 앞 자료에서 잇는다(다시 받지 않음). statement(날짜) → 글 을 주입할 수 있다(시험)."""
+    from check_releases import release_due
+    now = now or datetime.now(KST)
+    today = now.astimezone(KST).date()
+    carry = {e.get("iso"): e["act"] for e in prev_events or []
+             if e.get("name") == BOJ_MPM_NAME and e.get("actSrc") == BOJ_ACT_SRC and e.get("act")}
+    n, before = 0, None
+    for ev in sorted((e for e in events or [] if e.get("name") == BOJ_MPM_NAME and e.get("iso")), key=lambda e: e["iso"]):
+        day = date_cls.fromisoformat(ev["iso"][:10])
+        if day > today:
+            break
+        if not ev.get("actSrc") and (today - day).days <= 60 and release_due(ev, now):
+            act = carry.get(ev["iso"])
+            if not act:
+                try:
+                    val = _parse_boj_statement((statement or _boj_statement)(day), day)
+                except Exception as e:               # noqa: BLE001 — 막혀도 나스닥 길은 그대로 돈다
+                    log(f"[BOJ] 발표문 조회 실패: {type(e).__name__}")
+                    val = None
+                act = _fmt_indicator(val, "pct2") if val is not None else ""
+            if act:
+                ev["act"], ev["actSrc"] = act, BOJ_ACT_SRC
+                n += 1
+                log(f"[BOJ] 발표문 결정값 {ev['iso']} {act}")
+                if before:
+                    ev["prev"] = before
+        before = ev.get("act") if ev.get("actSrc") else None
+    return n
 
 
 def fill_bok_rate_act(events, prev_events=None, now=None, rows=None):

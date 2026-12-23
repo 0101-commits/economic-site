@@ -20,6 +20,8 @@ try:                                             # 과제 A3 의 발표 시각 �
     from check_releases import release_due as _release_due_a3
 except ImportError:
     _release_due_a3 = None
+import market_dates
+from check_releases import DECISION_NAMES
 from check_releases import act_confirmed             # 결정 일정은 공식 원천(actSrc)이 채운 값만 판정한다(2026-12-10 FOMC)
 
 WHO = {"foreign": "외국인", "inst": "기관", "retail": "개인"}
@@ -401,6 +403,12 @@ def event_eve(ctx: Context, ev: dict) -> list[Hit]:
     """E1 — 내일(KST) ★ stars_watch 이상 일정을 한 Hit 로. 관심(★★)은 구독 단계가 거른다 — items 에 stars 를 담는다."""
     p = ev.get("params") or {}
     s_all, s_watch = int(p.get("stars_all", 3)), int(p.get("stars_watch", 2))
+    # 약속한 시각(at) 30분 전보다 이르면 판정하지 않는다 — GitHub 예약 런이 15시간씩 밀려 다음 날 낮·새벽에 「내일」을 먼저 적고
+    # 정시 런을 중복으로 막았다(2026-12-14 12:25 등, 10/13 이후 25번 중 21시는 1번).
+    if at := re.match(r"(\d{1,2}):(\d{2})$", str(p.get("at") or "")):
+        now = ctx.now.astimezone(KST)
+        if now.hour * 60 + now.minute < int(at[1]) * 60 + int(at[2]) - 30:
+            return []
     tmr = _today(ctx) + dt.timedelta(days=1)
     evs = sorted((e for e in ctx.calendar if _d(e.get("iso")) == tmr
                   and int(e.get("stars") or 0) >= min(s_all, s_watch)), key=lambda e: _hm(e) or "99:99")
@@ -409,9 +417,12 @@ def event_eve(ctx: Context, ev: dict) -> list[Hit]:
     lines = [f"{_hm(e)} {e.get('name')}".strip() for e in evs]
     items = [{"time": _hm(e), "name": e.get("name"), "cc": e.get("cc"), "stars": int(e.get("stars") or 0),
               "all": int(e.get("stars") or 0) >= s_all} for e in evs]
+    # 평일 휴장 = 마감 브리핑이 없는 날 — 이날만 예고가 폰으로 간다(주말은 월요일 아침 브리핑이 대신)
+    today = _today(ctx)
+    ring = {"level": "alert"} if today.weekday() < 5 and not market_dates.is_open_day("KR", today) else {}
     return _unseen(ctx, ev, [Hit(
         target=_target(ev, "calendar"), dir="new", value=len(evs), unit="건", asOf=tmr.isoformat(), fresh="live",
-        fields={"count": len(evs), "first": lines[0], "list": "\n".join(lines), "items": items,
+        fields={**ring, "count": len(evs), "first": lines[0], "list": "\n".join(lines), "items": items,
                 "stars": max(i["stars"] for i in items), "related": _related(ctx, [e.get("name") for e in evs])})])
 
 
@@ -441,6 +452,13 @@ def _prev_revised(ctx: Context, e: dict) -> bool:
     return prev is not None and last is not None and abs(prev - last) > 1e-6
 
 
+def _say(name, v):
+    """발표값을 단위와 함께 — 주택착공은 원천이 천 채 숫자만 준다(「1191.0」 → 「119.1만 채」). 그 밖은 그대로."""
+    if v and "주택착공" in str(name) and re.fullmatch(r"\d+(\.\d+)?", str(v)):
+        return f"{float(v) / 10:.1f}만 채"
+    return v
+
+
 def _told_values(ctx: Context, ev: dict) -> dict:
     """「날짜:이름」 → 마지막으로 보낸 값. 정정 행(「…:정정:값」)도 같은 일정으로 센다. 아무 데도 안 나간 행은 뺀다."""
     out = {}
@@ -455,6 +473,7 @@ def release_result(ctx: Context, ev: dict) -> list[Hit]:
     """E2 — 발표 결과(그날 · 발표 시각 뒤). key 가 일정마다 갈리게 asOf = 「날짜:이름」."""
     hits = []
     nxt = _next_star3(ctx)
+    big = {h.fields["event_name"] for h in surprise(ctx, {"id": "E3", "targets": ["calendar"], "params": {}})}   # 큰 차이(E3)도 이 한 통이 말한다
     told = _told_values(ctx, ev)
     told_n = collections.Counter(str(r.get("asOf") or "").split(":정정:")[0] for r in _event_rows(ctx, ev["id"]))   # 정정 차례 — 값이 되돌아와도 한 번 더 알린다
     for e, stars in _released_today(ctx, ev):
@@ -462,18 +481,25 @@ def release_result(ctx: Context, ev: dict) -> list[Hit]:
         was = told.get(as_of)
         fixed = was is not None and _num(was) is not None and _num(e.get("act")) is not None and abs(_num(was) - _num(e.get("act"))) > 1e-9
         act, fore = _num(e.get("act")), _num(e.get("fore"))
+        say = lambda k, e=e: _say(e.get("name"), e.get(k))   # noqa: E731
         verdict = ("" if act is None or fore is None else
                    "높음" if act > fore + 1e-9 else "낮음" if act < fore - 1e-9 else "같음")
         # 「컨센서스 …」 조각은 컨센서스가 있을 때만 — 나스닥에 없는 일정(한국 고용 · 산업활동)은 fore 가 빈다. 틀에
         # 「컨센서스」를 글자로 두면 fore 가 빌 때 「… · 컨센서스」만 남는다. 판정어는 사실(높음 · 낮음 · 같음)만 — 호재 · 악재로 읽지 않는다.
-        fields = {"event_name": e.get("name"), "act": e.get("act"), "fore": e.get("fore") or "",
+        fields = {"event_name": e.get("name"), "act": say("act"), "fore": say("fore") or "",
                   # 제목 한 줄 — 컨센서스 값은 본문. 판정어는 한 벌(웃돎 · 밑돎 · 예상대로) — 「예상보다 낮음」은 미국 소매판매 같은
                   # 일정에서 18칸을 넘어 이름이 「미국 소매…」로 잘렸다(P5 글자 수 검사, 2026-11-06)
                   "vs_fore": {"높음": "예상 웃돎", "낮음": "예상 밑돎", "같음": "예상대로"}.get(verdict, "") if not fixed else "값 정정",
-                  "was": was if fixed else "",                       # 앞서 보낸 값 — 정정 알림에만 있다
-                  "prev": e.get("prev") or "", "verdict_ko": verdict, "stars": stars, "next_event": nxt,
+                  "was": _say(e.get("name"), was) if fixed else "",                       # 앞서 보낸 값 — 정정 알림에만 있다
+                  "prev": say("prev") or "", "verdict_ko": verdict, "stars": stars, "next_event": nxt,
                   # 세 칸 「실제 · 예상 · 이전」(2026-11-20, 기획 4ioDhgSA ⑥) — 이전이 고쳐졌으면 「(수정)」(D12)
-                  "prev_txt": (f"{e.get('prev')}(수정)" if _prev_revised(ctx, e) else e.get("prev")) if e.get("prev") else ""}
+                  "prev_txt": (f"{say('prev')}(수정)" if _prev_revised(ctx, e) else say("prev")) if e.get("prev") else ""}
+        prev = _num(e.get("prev"))
+        if not fixed and e.get("name") in DECISION_NAMES and act is not None and prev is not None:   # 금리 결정 = 올렸나 내렸나가 먼저
+            fields["vs_fore"] = "인상" if act > prev + 1e-9 else "인하" if act < prev - 1e-9 else "동결"
+        is_big = e.get("name") in big
+        fields["big_line"] = f"큰 차이, 예상 {say('fore')} 이전 {say('prev')}" if is_big and e.get("prev") else ""
+        fields["big_short"] = f"큰 차이, 예상 {say('fore')}" if is_big else ""
         if lvl := _escalate(ev, stars):
             fields["level"] = lvl
         hits.append(Hit(target=_target(ev, "calendar"), dir="new", value=e.get("act"), unit="",

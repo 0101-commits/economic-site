@@ -4,6 +4,7 @@
 """
 import copy
 import datetime as dt
+from types import SimpleNamespace
 import json
 import os
 import sys
@@ -124,6 +125,26 @@ def test_e1_eve(tmp_path, monkeypatch):
     assert _run("E1", _ctx(tmp_path, "2026-10-02T21:00:00+09:00")) == []       # 10/3 일정 없음
 
 
+def test_e1_skips_late_schedule_run(tmp_path):
+    """예약 런이 밀려 낮에 돌면 판정하지 않는다 — 다음 정시 런을 중복으로 막던 자리(2026-12-14 12:25)."""
+    assert _run("E1", _ctx(tmp_path, "2026-10-01T12:25:00+09:00")) == []
+    assert len(_run("E1", _ctx(tmp_path, "2026-10-01T20:35:00+09:00"))) == 1
+
+
+def test_e1_rings_only_on_weekday_holiday(tmp_path, monkeypatch):
+    """마감 브리핑이 없는 평일 휴장일만 예고가 폰으로 간다."""
+    monkeypatch.setattr(J, "_CAL_MAP", {})
+    ctx = lambda: _ctx(tmp_path, "2026-10-01T21:00:00+09:00")   # noqa: E731
+    assert "level" not in _run("E1", ctx())[0].fields
+    monkeypatch.setattr(J.market_dates, "is_open_day", lambda m, d: False)
+    assert _run("E1", ctx())[0].fields["level"] == "alert"
+
+
+def test_release_value_says_unit():
+    assert J._say("미국 주택착공 (Housing Starts)", "1191.0") == "119.1만 채"
+    assert J._say("미국 CPI", "2.9%") == "2.9%" and J._say("미국 주택착공 (Housing Starts)", "") == ""
+
+
 def test_e2_release_time_guard(tmp_path):
     names = lambda hits: [h.fields["event_name"] for h in hits]   # noqa: E731
     assert names(_run("E2", _ctx(tmp_path, "2026-10-01T09:20:00+09:00"))) == []   # timeApprox → 09:30 부터
@@ -160,7 +181,7 @@ def test_e2_e3_wait_for_official_decision_value(tmp_path):
     assert names(_run("E2", _ctx(tmp_path, at, edit=fomc("4.00%")))) == []          # 이력이 채운 결정 전 금리 — 판정 안 함
     assert names(_run("E3", _ctx(tmp_path, at, edit=fomc("4.00%")))) == []
     hits = _run("E2", _ctx(tmp_path, "2026-12-10T07:11:00+09:00", edit=fomc("4.25%", "나스닥 경제 일정")))
-    assert names(hits) == ["미국 FOMC 회의"] and hits[0].fields["vs_fore"] == "예상대로"
+    assert names(hits) == ["미국 FOMC 회의"] and hits[0].fields["vs_fore"] == "인상"
     assert _run("E3", _ctx(tmp_path, "2026-12-10T07:11:00+09:00", edit=fomc("4.25%", "나스닥 경제 일정"))) == []
 
 
@@ -424,3 +445,20 @@ def test_h4_enso(tmp_path):
     hits = _run("H4", _ctx(tmp_path))
     assert [(h.value, h.fields["prev"], h.asOf) for h in hits] == [("엘니뇨", "중립", "JAS 2026")]
     assert _run("H4", _ctx(tmp_path, edit=lambda d, m: d["climate"]["enso"]["oni_history"][0].update(v=0.55))) == []
+
+
+def test_release_one_message_says_big_gap_and_direction(tmp_path):
+    """금리 결정은 인상 · 인하 · 동결, 큰 차이는 같은 한 통의 본문에(E3 는 기록만)."""
+    ctx = _ctx(tmp_path, "2026-10-02T12:00:00+09:00")
+    name = "ECB 통화정책 결정"
+    row = {"iso": "2026-10-02", "dt": "10.02 08:00", "name": name, "stars": 3, "act": "2.75%", "fore": "2.50%", "prev": "2.50%",
+           "actSrc": "나스닥 경제 일정", "actN": 2}
+    from types import SimpleNamespace
+    data = {"economicCalendar": {"consensusHistory": {"stats": {name: {"n": 8, "meanAbs": 0}}}}}
+    c = SimpleNamespace(now=ctx.now, calendar=[row], data=data, registry=ctx.registry, ledger=getattr(ctx, "ledger", None), history=getattr(ctx, "history", {}))
+    orig, J._event_rows = J._event_rows, lambda *_a: []
+    try:
+        f = J.release_result(c, EV["E2"])[0].fields
+    finally:
+        J._event_rows = orig
+    assert f["vs_fore"] == "인상" and f["big_line"] == "큰 차이, 예상 2.50% 이전 2.50%"

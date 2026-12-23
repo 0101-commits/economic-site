@@ -298,7 +298,7 @@
 - id: E1
   name: 발표 전날 예고
   family: E
-  level: alert
+  level: notice   # 폰 알림은 마감 브리핑 본문이 대신한다(2026-12-23 결정 5) — 알림 기록에만
   targets: [calendar]
   default_on: [calendar]
   judge: event_eve
@@ -323,13 +323,13 @@
   title: "{event_name} {act} · {vs_fore}"
   # 세 칸(2026-11-20): 알림 · 브리핑 말은 「예상 · 이전」(화면은 11/15 결정대로 「컨센서스」, D13). 예상이 없는 지표는 두 칸.
   # 보낸 뒤 값이 고쳐지면 정정 한 건(제목 「값 정정」) — was 는 그때만 있다.
-  why: ["앞서 보낸 값 {was}", "실제 {act} 예상 {fore} 이전 {prev_txt}", "실제 {act} 예상 {fore} 이전 {prev}", "실제 {act} · 이전 {prev_txt}", "실제 {act} · 이전 {prev}", "실제 {act}"]
+  why: ["앞서 보낸 값 {was}", "{big_line}", "{big_short}", "실제 {act} 예상 {fore} 이전 {prev_txt}", "실제 {act} 예상 {fore} 이전 {prev}", "실제 {act} · 이전 {prev_txt}", "실제 {act} · 이전 {prev}", "실제 {act}"]
   next: ["다음 주요 일정 {next_event}"]
   url: "#/market?a=macro&v=calendar"
 - id: E3
   name: 컨센서스와 큰 차이
   family: E
-  level: alert
+  level: notice   # 같은 발표의 E2 와 한 통으로 합침(2026-12-23) — 폰은 E2 만
   targets: [calendar]
   default_on: [calendar]
   judge: surprise

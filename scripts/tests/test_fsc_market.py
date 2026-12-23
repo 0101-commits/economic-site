@@ -65,6 +65,7 @@ def env(monkeypatch):
     monkeypatch.setattr(fd, "DATA_GO_KR_API_KEY", "p" * 20)
     monkeypatch.setattr(fd, "_KRX_ROWS", {})
     monkeypatch.setattr(fd, "_KRX_DENIED", set())
+    monkeypatch.setattr(fd, "_KR_FLOOR", {})
     monkeypatch.setattr(fd, "_data_go_kr_get", get)
     monkeypatch.setattr(fd, "log", lambda *_: None)
     import kind_notices
@@ -182,3 +183,30 @@ def test_admin_list_parser():
     assert kn.parse_admin(page) == {"광진실업"}
     with pytest.raises(kn.ReadError):
         kn.parse_admin("<html></html>")
+
+
+def test_older_day_never_replaces_what_the_last_build_had(env):
+    today = date(2026, 12, 22)
+    fd._kr_floor_set({"marketBreadth": {"kospi": {"as_of": "2026-12-22"}, "kosdaq": {"as_of": "2026-12-21"}}}, today)
+    assert fd.fetch_krx_latest("/sto/stk_bydd_trd") == (None, None)            # 직전 빌드가 하루 더 새것 — 보존하게 비운다
+    assert fd.fetch_krx_latest("/sto/ksq_bydd_trd")[1] == "2026-12-21"
+    fd._kr_floor_set({"marketBreadth": {"kospi": {"as_of": "2027-12-22"}}}, today)
+    assert fd._KR_FLOOR == {}                                                 # 앞날 날짜에 묶이지 않는다
+
+
+def test_blank_change_of_the_exact_index_is_not_replaced_by_another(env):
+    plan, _ = env
+    plan["getStockMarketIndex_V3"] = lambda p: ok([INDEX[0], {**INDEX[1], "fltRt": ""}])
+    assert fd.krx_index("/idx/kospi_dd_trd", "코스피") is None
+
+
+def test_label_names_the_source_that_answered(env):
+    assert fd._kr_label("/idx/kospi_dd_trd") == "KRX OpenAPI"
+    fd.fetch_krx_latest("/idx/kospi_dd_trd")
+    assert fd._kr_label("/idx/kospi_dd_trd", "/idx/kosdaq_dd_trd") == fm.SOURCE
+
+
+def test_unpublished_day_is_checked_again(env, monkeypatch):
+    monkeypatch.setattr(fd, "_krx_api", lambda ep, dd: None)
+    got = fd._fsc_check({}, datetime(2026, 12, 21, 9, 0, tzinfo=fd.KST))       # 월요일 오전 — 금요일 자료가 아직 없다
+    assert got["day"] == "2026-12-18" and got["pending"]

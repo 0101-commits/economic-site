@@ -166,10 +166,14 @@ def test_brief_push_slots_three_and_others_kakao_only(real_ctx, tmp_path, monkey
     monkeypatch.setattr(deliver, "memo_mode", lambda log=print: True)
     res = briefing.send("us", ctx, led, ALL_ON, log=lambda *a: None, queue_path=q)
     assert res["push"] == 0 and res["memo"] is True and res["kakao"] is False
-    for slot in ("morning", "noon", "close"):                        # 세 슬롯은 마스터 · 멤버 모두 폰 알림
+    ctx.now = now.replace(hour=12, minute=0)                          # 점심 = 폰 알림 기본 끔(2026-12-23), 카톡은 그대로
+    res = briefing.send("noon", ctx, led, ALL_ON, log=lambda *a: None, queue_path=q, uid="own", members=[("mem", ALL_ON)])
+    assert res["push"] == 0 and res["members"] == 0 and res["memo"] is True and not os.path.exists(q)
+    on = {**ALL_ON, "briefPush": {"noon": True}}
+    for slot in ("morning", "noon", "close"):                        # 폰 칸을 켜면 세 슬롯 모두 마스터 · 멤버 폰 알림
         ctx.now = now.replace(hour={"morning": 7, "noon": 12, "close": 16}[slot], minute=30)
-        res = briefing.send(slot, ctx, led, ALL_ON, log=lambda *a: None, queue_path=q, uid="own",
-                            members=[("mem", ALL_ON)])
+        res = briefing.send(slot, ctx, led, on, log=lambda *a: None, queue_path=q, uid="own",
+                            members=[("mem", on)])
         assert res["push"] == 1 and res["members"] == 1, slot
     items = json.load(open(q, encoding="utf-8"))
     assert sorted(i["uid"] for i in items) == ["mem", "mem", "mem", "own", "own", "own"]
@@ -247,9 +251,7 @@ def test_weekly_applies_corrections(real_ctx, tmp_path, monkeypatch):
     texts = [f"{a} {b}" for a, b in out["items"]] + out["lines"] + out["public_lines"]
     assert not any("4.00%" in t and "틀린 값" not in t for t in texts), texts       # 틀린 값을 사실처럼 다시 싣지 않는다
     assert not any("예상 밑돎" in t for t in texts), texts
-    fix = [b for a, b in out["items"] if a == "정정"]
-    # 주간은 7일치를 다시 싣는다 — 시각만 적으면 토요일 아침의 「04:06 알림」이 오늘 것처럼 읽힌다. 오늘이 아닌 알림은 날짜를 붙인다.
-    assert fix and "미국 FOMC 회의 4.25%" in fix[0] and "예상대로" in fix[0] and "12/10 04:06 알림 4.00%는 틀린 값" in fix[0], out["items"]
+    assert out["kakao"]["desc"].startswith("정정:") and "4.25%" in out["kakao"]["desc"], out["kakao"]      # 주간은 설명 줄이 정정
     assert briefing._fix_when({"at": "04:06", "ts": "2026-12-12T04:06:00+09:00"}, now) == "04:06"   # 오늘 알림은 시각만
     assert briefing._fix_when({"at": "04:06", "ts": "2026-12-11T19:06:00+00:00"}, now) == "04:06"   # UTC 로 적힌 오늘(KST) 알림
     assert all(compose.width(a) <= 20 and len(b) <= 60 for a, b in out["items"])
@@ -332,3 +334,31 @@ def test_next_event_row_is_absolute_when_card_fails(real_ctx, tmp_path, monkeypa
     out = briefing.build("evening", ctx, Ledger(day=now.date(), root=str(tmp_path)), ALL_ON)
     assert ("다음 일정", "12/4(금) 22:30 미국 비농업고용(NFP)") in out["items"], out["items"]
     assert not _no_relative(out), _no_relative(out)
+
+
+def test_tomorrow_lines_for_close_push():
+    """마감 폰 본문의 내일 일정 — 같은 시각은 묶고, 20칸 안에 드는 후보가 있고, 내일 일정이 없으면 빈 목록."""
+    from types import SimpleNamespace
+    now = dt.datetime(2026, 12, 22, 16, 30, tzinfo=KST)
+    ev = lambda iso, hm, name, st: {"iso": iso, "dt": f"12.23 {hm}", "name": name, "stars": st}   # noqa: E731
+    say = lambda *evs: board.tomorrow_lines(SimpleNamespace(calendar=list(evs)), now)   # noqa: E731
+    fit = lambda ls: next(x for x in ls if compose.width(x) <= compose.BODY_W)   # noqa: E731
+    assert fit(say(ev("2026-12-23", "22:30", "미국 GDP", 3), ev("2026-12-23", "22:30", "미국 PCE", 3))) == "내일 22:30 미국 GDP, PCE"
+    assert fit(say(ev("2026-12-23", "22:30", "미국 소매판매", 2), ev("2026-12-23", "08:00", "한국 고용동향", 3))).startswith("내일 08:00")
+    assert say(ev("2026-12-24", "22:30", "미국 GDP", 3)) == [] and say(ev("2026-12-23", "22:30", "가", 1)) == []
+
+
+def test_retry_wake_is_not_late():
+    """10분 뒤 재발송 깨움 + 잡 준비 몇 분이 「늦음」으로 버려지지 않는다."""
+    for slot, (h, m, days) in briefing.SLOT_AT.items():
+        day = next(d for d in range(21, 28) if dt.date(2026, 12, d).weekday() in days)
+        late = briefing.late_min(slot, dt.datetime(2026, 12, day, h, m, tzinfo=KST) + dt.timedelta(minutes=15))
+        assert late is not None and late <= briefing.LATE_MAX_MIN, slot
+
+
+def test_brief_push_survives_server_upgrade():
+    """화면에서 켠 점심 폰 알림이 서버 설정 변환을 지나도 남는다."""
+    from alerts_v2 import subscribe
+    st = lambda **k: subscribe.upgrade_prefs({"v": 2, "alerts": [], "settings": {"package": "normal", "sv": 4, **k}})["settings"]   # noqa: E731
+    assert briefing.push_on("noon", st(briefPush={"noon": True})) and not briefing.push_on("noon", st())
+    assert briefing.push_on("morning", st(briefPush={"noon": True}))

@@ -342,13 +342,15 @@ def _brief(slot: str, now, dry_run: bool) -> int:
     settings = (prefs or {}).get("settings")
     mem_settings = [(u, (p or {}).get("settings")) for u, p in members]
     done = briefing.parse_done(os.environ.get("BRIEF_DONE"))
-    res = briefing.send(slot, ctx, Ledger(day=now.astimezone(KST).date()), settings, dry_run=not live,
-                        uid=owner_uid, members=mem_settings, skip=done)
-    if live:
-        Ledger.rebuild_latest()
-        # 채널마다 표식 — 보냈거나(카톡은 「나와의 채팅」 성공 포함) 보낼 것이 없는 채널만. 실패한 채널은 두 번째 깨움이 그것만 다시 보낸다.
+
+    def mark(res):                                    # 채널마다 표식 — 보냈거나(「나와의 채팅」 성공 포함) 보낼 것이 없는 채널만. 실패한 채널은 다음 깨움이 다시 보낸다
         for ch in sorted(briefing.channels_done(slot, settings, mem_settings, res) - done):
             open(BRIEF_MARKERS[ch], "w").close()
+    res = briefing.send(slot, ctx, Ledger(day=now.astimezone(KST).date()), settings, dry_run=not live,
+                        uid=owner_uid, members=mem_settings, skip=done, on_sent=mark if live else None)
+    if live:
+        mark(res)
+        Ledger.rebuild_latest()
     return 0
 
 

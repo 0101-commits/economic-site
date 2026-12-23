@@ -91,8 +91,7 @@ def blind_check(state, counts, now):
             continue
         b = blind.setdefault(name, {"since": now.isoformat(timespec="seconds")})
         if not b.get("told") and (now - datetime.datetime.fromisoformat(b["since"])).days >= BLIND_DAYS:
-            b["told"] = now.isoformat(timespec="seconds")
-            tell.append(name)
+            tell.append(name)                 # told 는 실제로 보낸 뒤에 적는다(main)
     return tell
 
 
@@ -175,7 +174,9 @@ def main(dry=False):
             print("공지 감시 무력\n" + body)
         else:
             from notify_discord import system
-            system(body, title="공지 감시 무력")
+            if system(body, title="공지 감시 무력"):
+                for name in blind:
+                    state["_blind"][name]["told"] = now
     hits = keyword_filter(cands)
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     picked, used_ai = hits, False

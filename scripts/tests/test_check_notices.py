@@ -60,6 +60,8 @@ def test_blind_source_is_told_once_after_two_weeks_and_forgotten_on_recovery():
     t0, st = d.datetime(2026, 12, 21, 9, tzinfo=d.timezone.utc), {}
     assert cn.blind_check(st, {"A": 0, "B": 3, "C": "ERR"}, t0) == []
     assert cn.blind_check(st, {"A": 0, "B": 3, "C": 5}, t0 + d.timedelta(days=14)) == ["A"]
+    assert cn.blind_check(st, {"A": 0}, t0 + d.timedelta(days=15)) == ["A"]      # 못 보냈으면 다음에 다시
+    st["_blind"]["A"]["told"] = "x"
     assert cn.blind_check(st, {"A": 0}, t0 + d.timedelta(days=21)) == []
     cn.blind_check(st, {"A": 2}, t0 + d.timedelta(days=28))
     assert st["_blind"] == {}

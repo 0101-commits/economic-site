@@ -226,3 +226,16 @@ test('설정 화면 숫자: 꾸러미 · 하루 최대 · 조용한 시간 칸�
   assert.equal(statsLine(null, 'normal', 10, true), '')
   assert.equal(statsLine({ days: 0, sim: st.sim }, 'normal', 10, true), '')
 })
+
+test('보낸 뒤 값이 고쳐진 발표 알림에는 지금 값을 붙인다', () => {
+  const row = (o: object) => ({ target: 'calendar', event: 'E2', level: 'alert', title: '금리 결정', ts: '2026-12-17T22:27:00+09:00', sent: { push: 1 }, ...o })
+  const cal = [{ date: '2026-12-17', name: 'ECB 통화정책 결정', act: '2.75%' }, { date: '2026-12-17', name: '미국 주택착공', act: '1,191.0' }]
+  const got = fromLedger([
+    row({ key: 'a', asOf: '2026-12-17:ECB 통화정책 결정', value: '2.50%' }),
+    row({ key: 'b', asOf: '2026-12-17:ECB 통화정책 결정:정정:1:2.75%', value: '2.75%' }),
+    row({ key: 'c', asOf: '2026-12-17:미국 주택착공', value: '1191.0' }),
+    row({ key: 'd', asOf: '2026-12-16:없는 일정', value: '1.0' }),
+    row({ key: 'e', event: 'A1', target: 'kospi', asOf: '2026-12-17:ECB 통화정책 결정', value: 3 }),
+  ], new Map(), cal)
+  assert.deepEqual(Object.fromEntries(got.map(x => [x.key, x.fixed])), { a: '2.75%', b: undefined, c: undefined, d: undefined, e: undefined })
+})

@@ -74,6 +74,7 @@ export type Settings = {
   updown: Updown; unit: Unit; quiet: { from: string; to: string } | null
   package: Pkg; ringChannel: 'kakao' | 'push' | 'both'; dailyCap: number; quietAlarm: boolean
   briefings: { morning: boolean; close: boolean; noon: boolean; evening: boolean; us: boolean; weekly: boolean }
+  briefPush: { morning: boolean; noon: boolean; close: boolean; weekly: boolean }   // 켠 브리핑을 폰으로도 울릴지(카톡과 따로)
   families: Record<'A' | 'B' | 'C' | 'D' | 'E' | 'F' | 'G' | 'H', boolean>; rememberKey: boolean
   kakaoFriends: boolean                                           // 카톡 친구 모드로 받기(운영 변수 KAKAO_FRIENDS 와 짝)
   kakaoRecipients: { uuid: string; name: string; briefOnly: boolean }[]   // ≤5. uuid 는 서버가 친구 목록 이름으로 채운다

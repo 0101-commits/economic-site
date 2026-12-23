@@ -169,9 +169,13 @@ export async function deleteUser(env, uid) {
   return { ok: true };
 }
 
-export async function issueBackupKey(env, ownerUid) {
+// currentKey = 지금 마스터 앱키 원문. 앱키 해시만 얻은 사람이 예비 앱키를 새로 받아 마스터를 바꾸지 못하게 한다(12-23 보안 점검).
+// 예비 앱키로 들어온 상태에서는 만들 수 없다 — 먼저 /sync-key 로 마스터 앱키를 새로 정한다.
+export async function issueBackupKey(env, ownerUid, currentKey) {
   const u = await kvGet(env, `user:${ownerUid}`);
   if (!u || u.role !== 'owner') return { status: 404, error: 'not_found' };
+  const cur = typeof currentKey === 'string' ? normalizeEntryKey(currentKey) : '';
+  if (!cur || !u.keyHash || !hexEq(await sha256Hex(cur), u.keyHash)) return { status: 403, error: 'current_key_wrong' };
   const key = newEntryKey();
   const keyHash = await sha256Hex(normalizeEntryKey(key));
   const oldBackup = u.backupKeyHash;
