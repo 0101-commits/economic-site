@@ -781,3 +781,9 @@ snapshot, unparsable timestamp, clock skew, weekend/holiday IDLE via today or ye
 **Toss daily candles are an integrated session** (pre-market + regular + after-hours), so
 their close is not the base price percentage moves are quoted against. Use `rankings()`'s
 `changeRate` for per-stock moves. Indices have no after-hours print and are safe.
+
+## 국내 일별 확정치: KRX OpenAPI → 금융위 시세정보 (2026-12)
+
+- KRX OpenAPI ends 2027-01-29. Every daily table goes through `fetch_data.fetch_krx(table, day)`: KRX first, then `scripts/fsc_market.py` (data.go.kr, same row shape). Do not call `data-dbg.krx.co.kr` directly.
+- FSC rows appear after 13:00 KST on the next business day; an empty recent day is not a holiday. FSC stock rows have no 소속부, so 관리종목 comes from `kind_notices.admin_names()`; oil has no change (keep `None`).
+- `diagnostics.fscCheck` compares both sources once a day (daily run). A `denied` entry means the dataset is not subscribed on data.go.kr.
