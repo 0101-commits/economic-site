@@ -266,7 +266,12 @@ export function chartBasis(c: StockChart, now = Date.now()): { asOf: string | un
     const t = c.asOf ? Date.parse(c.asOf) : NaN
     return Number.isNaN(t) ? { asOf: c.asOf } : { asOf: c.asOf, state: 'live', liveUntil: new Date(t + 15 * 60_000).toISOString() }
   }
-  return { asOf: c.pts[c.pts.length - 1][0], state: 'prev' }
+  // Yahoo 가 마지막 날 일봉을 빈칸으로 주면 봉 날짜가 체결일보다 하루 늦다(2026-12-23: NVDA 12/22 값에 「12/21 기준」) — 체결일이 더 새것이면 그날
+  const bar = c.pts[c.pts.length - 1][0]
+  const day = /\.(KS|KQ)$/.test(c.sym ?? '') ? DAY_KR : /^[A-Z]+(-[A-Z])?$/.test(c.sym ?? '') ? DAY_US : null
+  const at = day && c.asOf ? new Date(c.asOf) : null
+  const traded = day && at && !Number.isNaN(at.getTime()) ? day.format(at) : ''
+  return { asOf: traded > bar ? traded : bar, state: 'prev' }
 }
 
 /** 일봉 응답 → StockChart. parseChart 와 같은 거래소 검사를 거친다. 종가가 2개 미만이면 null. */
