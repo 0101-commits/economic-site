@@ -2,7 +2,7 @@
 // · /quotes 묶음 응답(C5) 처리 · 30개씩 · 실패 · 404 면 하나씩 받는 길로
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { batchQuotes, chartBasis, chartUrl, holdingQuotes, indexSymbol, parseBatch, parseChart, parseSeries, quoteItem, rowItem, yahooSymbols } from './quotes.ts'
+import { batchQuotes, chartBasis, chartUrl, holdingQuotes, indexSymbol, isNoSuch, parseBatch, parseChart, parseSeries, quoteItem, rowItem, stockSeries, yahooSymbols } from './quotes.ts'
 import type { Holding, Quote } from './calc.ts'
 import { asOfLabel, marketCtx, staleHours, STALE_TITLE, type Market } from '../format.ts'
 
@@ -251,7 +251,7 @@ test('quoteItem · rowItem: 띠 칸 모양 — 체결 시각이 있으면 15분 
     id: '466920', label: 'SOL 조선TOP3', decimals: 0, value: 23380, change: 345, changePct: 1.5, asOf: '2026-10-14T05:22:00Z',
     state: 'live', liveUntil: '2026-10-14T05:37:00.000Z',
   })
-  assert.deepEqual(quoteItem('AAPL', undefined, undefined), { id: 'AAPL', label: 'AAPL', decimals: 2, value: null, change: null, changePct: null, asOf: null })
+  assert.deepEqual(quoteItem('AAPL', undefined, undefined), { id: 'AAPL', label: '애플', decimals: 2, value: null, change: null, changePct: null, asOf: null })
   assert.equal(quoteItem('MSFT', 'MSFT', { price: 50, prev: null, pct: null }).change, null)
   assert.deepEqual(rowItem({ code: '005930', name: '삼성전자', short: '삼성', price: 234000, chgPct: 0.86, asOf: '2026-10-14', state: 'prev' }), {
     id: '005930', label: '삼성', decimals: 0, value: 234000, change: null, changePct: 0.86, asOf: '2026-10-14', state: 'prev', liveUntil: undefined,
@@ -323,4 +323,18 @@ test('indexSymbol: 코스닥 종목 = 코스닥, 그 밖 국내 = 코스피, 미
   assert.equal(indexSymbol(true, '005930.KS'), '^KS11')
   assert.equal(indexSymbol(true), '^KS11')
   assert.equal(indexSymbol(false, 'AAPL'), '^GSPC')
+})
+
+test('isNoSuch: 후보 모두 없다고 답할 때만 없는 종목 · 통신 오류는 아니다', async () => {
+  const old = globalThis.fetch
+  const gone = () => Promise.resolve(new Response(JSON.stringify({ chart: { result: null, error: { code: 'Not Found' } } })))
+  try {
+    globalThis.fetch = gone as typeof fetch
+    assert.equal(await stockSeries('999999', true), null)
+    assert.equal(isNoSuch('999999'), true)
+    let n = 0
+    globalThis.fetch = (() => (n++ ? gone() : Promise.reject(new Error('timeout')))) as typeof fetch
+    assert.equal(await stockSeries('999999', true), null)
+    assert.equal(isNoSuch('999999'), false)
+  } finally { globalThis.fetch = old }
 })

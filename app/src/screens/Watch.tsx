@@ -9,12 +9,13 @@ import { ChevronDown, Pencil, Plus } from 'lucide-react'
 import { useWatch, useWatchGroups } from '../lib/watch'
 import { nameProblem, GROUP_MAX } from '../lib/watchGroups'
 import { loadBundle, loadHome, loadNews, loadStocks, useBundleRev, type HomeBundle, type NewsBundle, type Stock } from '../lib/bundle'
-import { isStockId, reasonOf, type StockRow } from '../lib/detail'
+import { isKrStock, isStockId, reasonOf, type StockRow } from '../lib/detail'
+import { byMove, ownClause } from '../components/home/model'
 import { KEYS, readRecent, type Recent } from '../lib/personal/store'
 import { kstDay } from '../lib/personal/calc'
 import { openSearch } from '../lib/search'
 import { AiBox, BottomSheet, Card, CARD_LINE, CHIP, CHIP_OFF, CHIP_ON, SegBar } from '../components/ui'
-import { useItems } from '../components/Rail'
+import { useItemSet } from '../components/Rail'
 import { useIsPc } from '../lib/useIsPc'
 import { EmptyNote, ValueRows } from '../components/home/parts'
 import { WatchTable, type Extra } from '../components/watch/WatchTable'
@@ -28,10 +29,16 @@ const SYS: { key: Sys; label: string; note: string }[] = [
   { key: 'top', label: '거래대금 상위', note: '오늘 거래대금이 많은 국내 종목 10' },
   { key: 'up', label: '상승 상위', note: '오늘 많이 오른 국내 종목 10(ETF 빼고)' },
 ]
-type SortKey = 'added' | 'chgDesc' | 'chgAsc' | 'name'
+type SortKey = 'added' | 'move' | 'chgDesc' | 'chgAsc' | 'name'
 const SORTS: { key: SortKey; label: string }[] = [
-  { key: 'added', label: '담은 순' }, { key: 'chgDesc', label: '등락률 높은 순' }, { key: 'chgAsc', label: '등락률 낮은 순' }, { key: 'name', label: '이름 순' },
+  { key: 'added', label: '담은 순' }, { key: 'move', label: '움직임 큰 순' }, { key: 'chgDesc', label: '등락률 높은 순' }, { key: 'chgAsc', label: '등락률 낮은 순' }, { key: 'name', label: '이름 순' },
 ]
+// 자동 묶음: 담은 것을 종류로 나눈 칩. 두 종류 이상 담았을 때만 보인다
+const AUTO = [
+  { key: 'kr', label: '국내', has: (id: string) => isStockId(id) && isKrStock(id) },
+  { key: 'us', label: '해외', has: (id: string) => isStockId(id) && !isKrStock(id) },
+  { key: 'ind', label: '지표', has: (id: string) => !isStockId(id) },
+] as const
 type ViewPref = { sort: SortKey; hide: Sys[] }
 function readView(): ViewPref {
   try {
@@ -85,26 +92,33 @@ export default function Watch() {
   }
   const shownSys = SYS.filter(s => !view.hide.includes(s.key) && sysIds[s.key].length)
 
-  // 고른 그룹(주소 ?g=): recent · all · u:<이름> · sys:top · sys:up — 없는 그룹이면 기본
+  const autos = AUTO.map(x => ({ ...x, ids: seen.filter(x.has), n: watch.ids.filter(x.has).length })).filter(x => x.ids.length)
+  const shownAuto = autos.length > 1 ? autos : []
+
+  // 고른 그룹(주소 ?g=): recent · all · auto:kr · auto:us · auto:ind · u:<이름> · sys:top · sys:up — 없는 그룹이면 기본
   const gRaw = sp.get('g') || 'all'
   const g = gRaw === 'recent' || gRaw === 'all' ? gRaw
     : gRaw.startsWith('u:') && wg.groups.some(x => x.name === gRaw.slice(2)) ? gRaw
+      : shownAuto.some(x => `auto:${x.key}` === gRaw) ? gRaw
       : gRaw.startsWith('sys:') && shownSys.some(s => `sys:${s.key}` === gRaw) ? gRaw : 'all'
   const group = g.startsWith('u:') ? wg.groups.find(x => x.name === g.slice(2)) ?? null : null
   const table = sp.get('v') === 'table'
   const setParam = (k: string, v: string | null) => setSp(p => { const n = new URLSearchParams(p); if (v == null) n.delete(k); else n.set(k, v); return n }, { replace: true })
 
-  const baseIds = g === 'recent' ? recentIds : g === 'all' ? seen : group ? group.ids : g.startsWith('sys:') ? sysIds[g.slice(4) as Sys] : []
+  const baseIds = g === 'recent' ? recentIds : g === 'all' ? seen : group ? group.ids : g.startsWith('auto:') ? shownAuto.find(x => `auto:${x.key}` === g)!.ids : g.startsWith('sys:') ? sysIds[g.slice(4) as Sys] : []
   const sugg = (home?.topAmount?.items ?? []).filter(x => !watch.has(x.code)).slice(0, 3).map(x => x.code)
-  const items = useItems([...seen, ...recentIds, ...baseIds, ...sugg], undefined, true)
+  const { items, got } = useItemSet([...seen, ...recentIds, ...baseIds, ...sugg], undefined, true)
 
   const today = kstDay()
   const reasons = (home as (HomeBundle & { reasons?: unknown }) | null)?.reasons
-  const why = (id: string) => (isStockId(id) ? reasonOf(reasons, id, today)?.line : null)
+  const why = (id: string) => (isStockId(id) ? ownClause(reasonOf(reasons, id, today)?.line, items.get(id)?.label) : null)
 
+  // 순서는 값을 새로 받았을 때만 매긴다 — 실시간 값마다 줄이 자리를 바꾸지 않게(홈 내 종목과 같다)
+  const baseKey = baseIds.join(',')
   const shown = useMemo(() => {
     if (view.sort === 'added' || g.startsWith('sys:')) return baseIds
     const val = (id: string) => items.get(id)?.changePct
+    if (view.sort === 'move') return byMove(baseIds, val)
     const name = (id: string) => items.get(id)?.short || items.get(id)?.label || id
     return [...baseIds].sort((a, b) => {
       if (view.sort === 'name') return name(a).localeCompare(name(b), 'ko')
@@ -112,7 +126,7 @@ export default function Watch() {
       if (va == null || vb == null) return va == null ? (vb == null ? 0 : 1) : -1
       return view.sort === 'chgDesc' ? vb - va : va - vb
     })
-  }, [baseIds, items, view.sort, g])
+  }, [baseKey, got, view.sort, g])
 
   // 「왜 움직였나」 돌림 띠 = 관심 종목 가운데 오늘 이유 줄이 있는 것
   const ticks = watch.ids.flatMap(id => { const line = why(id); return line ? [{ id, name: items.get(id)?.short || items.get(id)?.label || id, line }] : [] })
@@ -142,6 +156,7 @@ export default function Watch() {
           <div role="group" aria-label="관심 그룹" className="flex gap-1.5 overflow-x-auto pb-3 -mx-1 px-1 [scrollbar-width:none]">
             <Chip on={g === 'recent'} onClick={() => setParam('g', 'recent')}>최근 본</Chip>
             <Chip on={g === 'all'} onClick={() => setParam('g', null)}>기본 <span className="num">{watch.ids.length}</span></Chip>
+            {shownAuto.map(x => <Chip key={x.key} on={g === `auto:${x.key}`} onClick={() => setParam('g', `auto:${x.key}`)}>{x.label} <span className="num">{x.n}</span></Chip>)}
             {wg.groups.map(x => (
               <Chip key={x.name} on={g === `u:${x.name}`} onClick={() => setParam('g', `u:${x.name}`)}>{x.name} <span className="num">{x.ids.length}</span></Chip>
             ))}

@@ -12,20 +12,20 @@ import { useEffect, useMemo, useState } from 'react'
 import { BellPlus, ChevronRight } from 'lucide-react'
 import { useIsPc } from '../../lib/useIsPc'
 import { loadBundle, loadHome, loadIndicator, loadRegistry, loadStocks, useBundleRev, type MarketState, type NewsBundle, type RegRow, type StripItem } from '../../lib/bundle'
-import { changeLine, headChange, headPrev, headVolume, isKrStock, merMentions, merNames, rankNeighbors, reasonOf, regularClose, type Post, type Reason, type StockRow } from '../../lib/detail'
+import { changeLine, headChange, headPrev, headVolume, isKrStock, listedRows, merMentions, merNames, rankNeighbors, reasonOf, regularClose, usName, type Post, type ListedBundle, type Reason, type StockRow } from '../../lib/detail'
 import { changeDir, fmtNumber, fmtPct, fmtShares, range52, shortDate } from '../../lib/format'
 import { kstDay } from '../../lib/personal/calc'
 import { loadRootJson } from '../../lib/personal/data'
-import { chartBasis, stockSeries, type StockChart } from '../../lib/personal/quotes'
+import { chartBasis, INDEX_NAME, indexSymbol, isNoSuch, stockSeries, type StockChart } from '../../lib/personal/quotes'
 import { useWatch } from '../../lib/watch'
-import { fundaBasis, fundaEmpty, fundaRow, invMetrics, type Funda } from '../../lib/fundamentals'
+import { fundaBasis, fundaRow, invMetrics, type Funda } from '../../lib/fundamentals'
 import { watchArticles } from '../../lib/newsView'
 import { useViewParam } from '../../lib/useViewParam'
-import { range52Ohlc } from '../../lib/ta'
+import { range52Ohlc, returnSince, spanCut, upTo } from '../../lib/ta'
 import { AiBox, AsOfBadge, Card, KeyValueGrid, LiveDot, NumBlock, TopTabs } from '../ui'
 import { Range52 } from '../charts'
 import { Panel, WatchStar } from '../panels'
-import { BellPanel, Related } from './parts'
+import { BellPanel, NotFound, Related } from './parts'
 import { BTN2 } from '../personal/bits'
 import { BellSheet } from '../personal/BellSheet'
 import { StockAlertSheet } from '../personal/StockAlertSheet'
@@ -54,7 +54,7 @@ const CHIP = 'inline-flex items-center gap-1 min-h-7 px-2.5 py-0.5 rounded-chip 
 
 type Info = {
   row?: StockRow; flow?: StockFlow; flowState?: string; columns?: string[]; related: { reg: RegRow; item?: StripItem }[]
-  rank?: number; reason: Reason | null; events: CorpEvent[]; eventsAt?: { asOf?: string | null; state?: string }; mkLabel?: string
+  rank?: number; reason: Reason | null; events: CorpEvent[]; /** 받지 못한 묶음(없는 것과 나눈다) */ homeFail?: boolean; domFail?: boolean; eventsAt?: { asOf?: string | null; state?: string }; mkLabel?: string
 }
 
 export default function StockDetail({ id }: { id: string }) {
@@ -63,15 +63,20 @@ export default function StockDetail({ id }: { id: string }) {
   const rev = useBundleRev()
   const [info, setInfo] = useState<Info | null>(null)
   const [chart, setChart] = useState<StockChart | null | undefined>(undefined)   // undefined = 받는 중 · null = 못 받음
+  const [idx1, setIdx1] = useState<StockChart | null | undefined>(undefined)   // 같은 시장 지수 1년(지수 대비)
   const [posts, setPosts] = useState<Post[] | null>(null)
   // merblog.json(1.5MB)은 단추를 눌렀을 때만 받는다 — 칸이 보일 때 받기는 PC · 모바일 모두 첫 그림에 칸이 들어와(일봉이 오기 전) 첫 열기마다 받았다
   const [mer, setMer] = useState<'idle' | 'want' | 'fail'>('idle')
   const [funda, setFunda] = useState<Funda | null>(null)
   const [news, setNews] = useState<NewsBundle | null>(null)
+  const [fail, setFail] = useState<{ funda?: boolean; news?: boolean }>({})
+  const [tries, setTries] = useState(0)   // 「다시 시도」를 누른 수
+  const [listed, setListed] = useState<string | null | undefined>(undefined)   // 상장 종목 목록의 이름(묶음 행이 없는 국내 종목만 찾는다) · null = 목록에 없음
   const [tab, setTab] = useViewParam<Tab>('t', 'chart', ['chart', 'info', 'news', 'disc', 'flow', 'mer'])
   const [sheet, setSheet] = useState<'' | 'stock' | 'raw'>('')
   const [gloss, setGloss] = useState<string | null>(null)
   const pc = useIsPc()
+  const [held] = useState(() => watch.has(id))   // 담아 둔 채 연 종목은 별을 꺼도 화면을 바꾸지 않는다
 
   useEffect(() => {
     let live = true
@@ -102,22 +107,37 @@ export default function StockDetail({ id }: { id: string }) {
       if (live) setInfo({
         row, flow: st?.items?.[id], flowState: st?.state, columns: st?.columns, related: [...index, ...near],
         rank: rank >= 0 ? rank + 1 : undefined, reason: reasonOf((home as { reasons?: unknown } | null)?.reasons, id, kstDay()),
-        events, eventsAt: ce ? { asOf: ce.asOf, state: ce.state } : undefined, mkLabel: kr ? mk?.label : mk?.us?.label,
+        events, homeFail: !home, domFail: !ce, eventsAt: ce ? { asOf: ce.asOf, state: ce.state } : undefined, mkLabel: kr ? mk?.label : mk?.us?.label,
       })
-    })().catch(() => { if (live) setInfo(i => i ?? { related: [], reason: null, events: [] }) })   // 다시 읽기 실패는 그린 것을 그대로 둔다
+    })().catch(() => { if (live) setInfo(i => i ?? { related: [], reason: null, events: [], homeFail: true, domFail: true }) })   // 다시 읽기 실패는 그린 것을 그대로 둔다
     return () => { live = false }
-  }, [id, kr, rev])
+  }, [id, kr, rev, tries])
   useEffect(() => {
     let live = true
     stockSeries(id, kr).then(s => { if (live) setChart(s) }, () => { if (live) setChart(null) })
     return () => { live = false }
-  }, [id, kr])
+  }, [id, kr, tries])
+  const noRow = kr && !!info && !info.row
+  useEffect(() => {
+    if (!noRow) return
+    let live = true
+    loadBundle<ListedBundle>('stocks-kr').then(b => { if (live) setListed(listedRows(b).find(r => r.code === id)?.name ?? null) }, () => { if (live) setListed(null) })
+    return () => { live = false }
+  }, [noRow, id, tries])
+  const idxSym = indexSymbol(kr, chart?.sym)
+  const hasChart = !!chart
+  useEffect(() => {
+    if (!hasChart) return
+    let live = true
+    stockSeries(idxSym, false).then(s => { if (live) setIdx1(s) }, () => { if (live) setIdx1(null) })
+    return () => { live = false }
+  }, [hasChart, idxSym])
   useEffect(() => {
     let live = true
-    loadRootJson<Funda>('fundamentals.json').then(f => { if (live) setFunda(f) }, () => { if (live) setFunda({}) })
-    loadBundle<NewsBundle>('news').then(b => { if (live) setNews(b) }, () => { /* 뉴스 칸이 빈 줄로 */ })
+    loadRootJson<Funda>('fundamentals.json').then(f => { if (live) { setFunda(f); setFail(x => ({ ...x, funda: false })) } }, () => { if (live) setFail(x => ({ ...x, funda: true })) })
+    loadBundle<NewsBundle>('news').then(b => { if (live) { setNews(b); setFail(x => ({ ...x, news: false })) } }, () => { if (live) setFail(x => ({ ...x, news: true })) })
     return () => { live = false }
-  }, [rev])
+  }, [rev, tries])
   useEffect(() => {
     if (mer !== 'want' || posts) return
     let live = true
@@ -126,15 +146,19 @@ export default function StockDetail({ id }: { id: string }) {
   }, [mer, posts])
 
   // 옛 주소 t=info: 종합을 켠 채 투자 지표 구역으로 내린다(머리 밑으로 숨지 않게 scroll-mt)
-  const ready = !!info
+  const ready = !!info && (!!funda || !!fail.funda) && chart !== undefined && (!chart || idx1 !== undefined)   // 투자 지표와 그 위 칸이 다 그려진 뒤에 내린다(늦게 온 칸이 밀지 않게)
   useEffect(() => {
     if (tab === 'info' && ready && !pc) requestAnimationFrame(() => document.getElementById('stock-invest')?.scrollIntoView({ block: 'start' }))
   }, [tab, ready, pc])
 
   const row = info?.row
-  const name = row?.name ?? (kr ? id : chart?.name ?? id)
+  const name = (kr ? undefined : usName(id)) ?? row?.name ?? (kr ? listed ?? id : chart?.name ?? id)
   const mentions = useMemo(() => (posts ? merMentions(posts, merNames(kr, id, kr ? row?.name : row?.name ?? chart?.name, row?.short)) : []), [posts, kr, row, chart?.name, id])
   if (!info) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
+  // 어디에도 없는 코드 — 빈 칸만 늘어놓지 않고 검색을 연다. 시세를 잠깐 못 받은 것, 상장 목록이나 한글 이름표에 있는 것, 담아 둔 종목은 그대로 그린다
+  const unknown = !row && chart === null && isNoSuch(id) && !usName(id) && !held && !watch.has(id)
+  if (unknown && kr && listed === undefined) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
+  if (unknown && !listed) return <NotFound id={id} what="종목" />
 
   // 지금 값: 묶음 행이 있으면 그것(화면 다른 곳과 같은 값), 없으면 일봉 끝값.
   // 일봉이 있는데 행에 기준 시각이 없거나 행 날짜가 일봉 마지막 체결 날짜보다 앞이면(이어 쓴 지난 목록) 일봉 쪽. 행 기준 시각은 묶음 보기의 asOf(상승 · 하락 · ETF 포함).
@@ -185,41 +209,72 @@ export default function StockDetail({ id }: { id: string }) {
       )}
     </div>
   )
-  /* D7: 수급 · 왜 움직였나 자료가 둘 다 이 종목에 없으면 한 줄로 알린다(칸을 말없이 숨기지 않는다) */
-  const noData = !why && !(f && f.investor.length > 0) && (
-    <p className="m-0 text-13 text-ink-3">「왜 움직였나」를 아직 모으지 않은 종목이에요. 시세, 차트, 수급, 알림은 그대로 돼요</p>
+  /* 머리 요약(차트 위): 52주 자리 + 같은 시장 지수와의 수익률 차이. 자료가 없는 칸은 그리지 않는다 */
+  const gaps = !chart?.pts.length || !idx1?.pts.length ? [] : ([['3m', '3개월'], ['1y', '1년']] as const).flatMap(([k, label]) => {
+    const last = chart.pts[chart.pts.length - 1][0].slice(0, 10), cut = spanCut(last, k)
+    const a = returnSince(chart.pts, cut), b = returnSince(upTo(idx1.pts, last), cut)
+    return a == null || b == null ? [] : [{ k, label, gap: a - b }]
+  })
+  const facts = (r52 || gaps.length > 0) && (
+    <div className="flex flex-col gap-2.5">
+      {r52 && <Range52 low={r52.low} high={r52.high} value={price} decimals={decimals} />}
+      {gaps.length > 0 && (
+        <p className="m-0 flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-13 text-ink-3">
+          <span>{INDEX_NAME[idxSym]} 대비</span>
+          {gaps.map(x => <span key={x.k}>{x.label} <span className={`num font-bold ${changeDir(x.gap, 1) === 'up' ? 'text-up' : changeDir(x.gap, 1) === 'down' ? 'text-down' : 'text-ink-2'}`}>{x.gap > 0 ? '+' : ''}{fmtNumber(x.gap, 1)}%p</span></span>)}
+        </p>
+      )}
+    </div>
   )
 
-  /* 투자 지표 — 이름을 누르면 뜻 · 쉬운 풀이 · 지금 값 시트. 행이 없으면 fundaEmpty 한 줄(국내 · 미국 글이 다르다) */
-  const fundPanel = (
+  const newsAll = watchArticles(news, [id])
+  const eventsAll = info.events.length > 0
+  /* 이 종목에 없는 자료는 구역과 탭을 숨기고 맨 아래 한 줄로 알린다. 받는 중이거나 받지 못한 것은 없다고 하지 않는다 */
+  // 수급: 국내 종목은 묶음에 없어도 탭을 열 때 받아 온다(StockFlows). 수급 · 공시는 국내 종목만 모은다
+  const has = { why: !!why, invest: metrics.length > 0, disc: eventsAll, news: newsAll.length > 0 }
+  const none = { why: !has.why && !info.homeFail, invest: !has.invest && !!funda, disc: !has.disc && !info.domFail, news: !has.news && !!news }
+  const missing = [none.why && '왜 움직였나', none.invest && '투자 지표', kr && none.disc && '공시', none.news && '뉴스'].filter(Boolean)
+  const failed = [chart === null && !isNoSuch(id) && '시세 흐름', info.homeFail && '왜 움직였나', !funda && fail.funda && '투자 지표', kr && info.domFail && !has.disc && '공시', !news && fail.news && '뉴스'].filter(Boolean)
+  const retry = () => { if (chart === null) setChart(undefined); setFail({}); setTries(n => n + 1) }
+  const missLine = (missing.length > 0 || !kr || failed.length > 0) && (
+    <div className="flex flex-col items-start gap-1.5 text-13 text-ink-3">
+      {missing.length > 0 && <p className="m-0">이 종목은 자료가 없습니다: {missing.join(', ')}</p>}
+      {!kr && <p className="m-0">수급과 공시는 국내 종목만 볼 수 있습니다.</p>}
+      {failed.length > 0 && <>
+        <p className="m-0">불러오지 못했습니다: {failed.join(', ')}</p>
+        <button type="button" onClick={retry} className={BTN2}>다시 시도</button>
+      </>}
+    </div>
+  )
+  const discNone = !kr ? '공시는 국내 종목만 볼 수 있습니다' : info.domFail ? '공시를 불러오지 못했습니다' : '이 종목은 모아 둔 공시가 없습니다'
+  /** 자료가 없다고 확인된 탭만 숨긴다. 주소로 바로 연 탭은 자료가 없어도 남긴다(안내 한 줄을 그린다). */
+  const tabsOf = (all: typeof SUBTABS, cur: Tab) => all.filter(o => o.key === cur || (o.key === 'news' ? !none.news : o.key === 'disc' ? kr && !none.disc : o.key === 'flow' ? kr : true))
+
+  /* 투자 지표 — 이름을 누르면 뜻 · 쉬운 풀이 · 지금 값 시트. 행이 없으면 구역을 숨긴다 */
+  const fundPanel = has.invest && (
     <Panel id="stock-invest" title="투자 지표" source={fundaBasis(fRow, kr) ?? undefined} className="scroll-mt-[calc(var(--sticky-top)+46px)]">
-      {metrics.length ? (
         <KeyValueGrid label="투자 지표" rows={metrics.map(m => ({
           key: m.id,
           label: <button type="button" onClick={() => setGloss(m.id)} className="p-0 border-0 bg-transparent cursor-pointer text-14 text-ink-3 underline decoration-faint underline-offset-4 hover:text-ink-1">{m.label}</button>,
           value: m.value,
         }))} />
-      ) : <p className="m-0 text-13 text-ink-3">{fundaEmpty(funda === null, kr)}</p>}
     </Panel>
   )
 
-  /* 시세 — 머리 줄 꾸밈(거래대금 순위 · 거래대금 · 거래량)과 52주 고저를 2열 정보 칸으로 */
+  /* 시세 — 머리 줄 꾸밈(거래대금 순위 · 거래대금 · 거래량)을 2열 정보 칸으로 */
   const priceRows = [
     ...(info.rank != null ? [{ key: 'rank', label: '거래대금 순위', value: <><span className="num">{info.rank}</span>위</> }] : []),
-    { key: 'amt', label: '거래대금', value: amt != null ? (amt >= 1e12 ? `${fmtNumber(amt / 1e12, 2)}조` : `${fmtNumber(amt / 1e8, 0)}억`) : '—' },
-    { key: 'vol', label: '거래량', value: vol ? fmtShares(vol.value) : '—' },
-    ...(r52 ? [{ key: 'hi', label: '52주 최고', value: fmtNumber(r52.high, decimals) }, { key: 'lo', label: '52주 최저', value: fmtNumber(r52.low, decimals) }] : []),
+    ...(amt != null ? [{ key: 'amt', label: '거래대금', value: amt >= 1e12 ? `${fmtNumber(amt / 1e12, 2)}조` : `${fmtNumber(amt / 1e8, 0)}억` }] : []),
+    ...(vol ? [{ key: 'vol', label: '거래량', value: fmtShares(vol.value) }] : []),
   ]
-  const priceInfo = (
+  const priceInfo = priceRows.length > 0 && (
     <Panel title="시세">
       <KeyValueGrid label="시세" rows={priceRows} />
-      {r52 && <div className="mt-3"><Range52 low={r52.low} high={r52.high} value={price} decimals={decimals} /></div>}
     </Panel>
   )
 
   const bell = <BellPanel id={id} name={name} what="이 종목이" cur={price} unit={kr ? '원' : '달러'} />
 
-  const eventsAll = info.events.length > 0
   const eventsListOf = (limit?: number) => (
       <ul className="m-0 p-0 list-none">
         {info.events.slice(0, limit).map((e, i) => (
@@ -264,17 +319,15 @@ export default function StockDetail({ id }: { id: string }) {
   )
 
   /* 뉴스 — 수집기가 이 종목 이름을 단 기사(종목별 기사 + 칩이 이 종목인 주제 기사). 종합은 3건, 뉴스 탭은 전부 */
-  const newsAll = watchArticles(news, [id])
-  const merPanel = merEl()
   const newsEl = (limit: number, flush?: boolean) => (
     <Panel flush={flush} title="뉴스">
       {newsAll.length ? <NewsFeed items={newsAll.slice(0, limit)} names={news?.names} name={`${name} 뉴스`} more={false} />
-        : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없습니다' : '뉴스를 불러오는 중이에요'}</p>}
+        : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없습니다' : fail.news ? '뉴스를 불러오지 못했습니다' : '뉴스를 불러오는 중이에요'}</p>}
     </Panel>
   )
 
   const related = <Related title="함께 볼 것" items={info.related} cmp="" onCmp={() => {}} canOverlay={false} />
-  const chartBare = <StockChartPanel id={id} name={name} kr={kr} decimals={decimals} chart={chart} bare />
+  const chartBare = <StockChartPanel id={id} name={name} kr={kr} decimals={decimals} chart={chart} idx1={idx1} bare />
   const glossSheet = <GlossSheet id={gloss} onClose={() => setGloss(null)} now={fNow} />
 
   if (!pc) {
@@ -288,21 +341,21 @@ export default function StockDetail({ id }: { id: string }) {
     const sub: Tab = tab === 'info' ? 'chart' : tab
     const body = sub === 'chart' ? (
       <>
-        {whyBox}{noData}{priceInfo}
+        {whyBox}{priceInfo}
         {fundPanel}
         {bell}
         {eventsAll && <Panel title="이 종목 공시" source="OpenDART" asOf={info.eventsAt?.asOf} state={info.eventsAt?.state}>
           {eventsListOf(3)}{more('disc', '공시 더 보기')}
         </Panel>}
-        <Panel title="뉴스">
-          {newsAll.length ? <NewsFeed items={newsAll.slice(0, 3)} names={news?.names} name={`${name} 뉴스`} more={false} />
-            : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없습니다' : '뉴스를 불러오는 중이에요'}</p>}
+        {has.news && <Panel title="뉴스">
+          <NewsFeed items={newsAll.slice(0, 3)} names={news?.names} name={`${name} 뉴스`} more={false} />
           {newsAll.length > 3 && more('news', '뉴스 더 보기')}
-        </Panel>
+        </Panel>}
         {related}
+        {missLine && <div className="py-4">{missLine}</div>}
       </>
     ) : sub === 'news' ? newsEl(30, true)
-      : sub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : nothing('이 종목은 모아 둔 공시가 아직 없습니다'))
+      : sub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : nothing(discNone))
         : sub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} state={info.flowState} flush />
           : merEl(true)
     const up = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
@@ -327,10 +380,11 @@ export default function StockDetail({ id }: { id: string }) {
               {info.mkLabel && <span className="inline-flex items-center gap-1"><LiveDot on={info.mkLabel.includes('중') || info.mkLabel.includes('정규')} />{info.mkLabel}</span>}
             </p>
           </header>
+          {facts && <div className="mt-3">{facts}</div>}
           <div className="mt-4">{chartBare}</div>
         </Card>
         <div className="sticky top-(--sticky-top) z-10 bg-card max-pc:-mx-5 max-pc:px-(--pad-x)">
-          <TopTabs label="종목 화면" options={SUBTABS} value={sub} onChange={setTab} />
+          <TopTabs label="종목 화면" options={tabsOf(SUBTABS, sub)} value={sub} onChange={setTab} />
         </div>
         {body}
         {glossSheet}
@@ -345,9 +399,9 @@ export default function StockDetail({ id }: { id: string }) {
   //   자료 없는 탭도 주소로 열 수 있게 두고 안내 한 줄을 그린다(폰 「안내」와 같은 글).
   const pcSub: Tab = tab === 'info' ? 'chart' : tab
   const pcNothing = (text: string) => <Panel title="안내" flush><p className="m-0 text-13 text-ink-3">{text}</p></Panel>
-  const pcBody = pcSub === 'chart' ? <StockChartPanel id={id} name={name} kr={kr} decimals={decimals} chart={chart} pc />
+  const pcBody = pcSub === 'chart' ? <StockChartPanel id={id} name={name} kr={kr} decimals={decimals} chart={chart} idx1={idx1} pc />
     : pcSub === 'news' ? newsEl(30, true)
-      : pcSub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : pcNothing('이 종목은 모아 둔 공시가 아직 없습니다'))
+      : pcSub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : pcNothing(discNone))
         : pcSub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} state={info.flowState} flush />
           : merEl(true)
   const pcUp = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
@@ -372,6 +426,7 @@ export default function StockDetail({ id }: { id: string }) {
           {info.mkLabel && <span className="inline-flex items-center gap-1"><LiveDot on={info.mkLabel.includes('중') || info.mkLabel.includes('정규')} />{info.mkLabel}</span>}
         </p>
       </header>
+      {facts && <div className="mt-3.5">{facts}</div>}
       {why && (
         <div className="mt-3.5">
           <AiBox label="왜 움직였나" time={<>추정{why.hm && <> <span className="num">{why.hm}</span></>}</>}>{why.line}</AiBox>
@@ -385,25 +440,25 @@ export default function StockDetail({ id }: { id: string }) {
           )}
         </div>
       )}
-      {noData && <div className="mt-3.5">{noData}</div>}
       <h2 className="m-0 mt-4 mb-1 text-15 font-bold text-ink-1">시세</h2>
       <KeyValueGrid label="시세" rows={[{ key: 'prev', label: '전일', value: prev != null ? fmtNumber(prev, decimals) : '—' }, ...priceRows]} />
+      {has.invest && <>
       <h2 id="stock-invest" className="m-0 mt-4 mb-1 text-15 font-bold text-ink-1">투자 지표{fundaBasis(fRow, kr) && <span className="ml-1.5 text-12 font-normal text-ink-3">{fundaBasis(fRow, kr)}</span>}</h2>
-      {metrics.length ? (
         <KeyValueGrid label="투자 지표" rows={metrics.map(m => ({
           key: m.id,
           label: <button type="button" onClick={() => setGloss(m.id)} className="p-0 border-0 bg-transparent cursor-pointer text-14 text-ink-3 underline decoration-faint underline-offset-4 hover:text-ink-1">{m.label}</button>,
           value: m.value,
         }))} />
-      ) : <p className="m-0 text-13 text-ink-3">{fundaEmpty(funda === null, kr)}</p>}
+      </>}
       {/* 알림 구역 — 주소 bell=1 로 오면 시트를 연다(BellPanel). 카드 안 여백을 왼쪽 칸 여백에 맞춘다 */}
       <div className="mt-2 -mx-5">{bell}</div>
+      {missLine && <div className="mt-3">{missLine}</div>}
     </>
   )
   return (
     <>
       <PcSplit left={pcLeft} flush={pcSub !== 'chart'} after={pcSub === 'chart' ? related : undefined}
-        tabs={{ label: '종목 화면', options: PC_TABS, value: pcSub, onChange: setTab }}>
+        tabs={{ label: '종목 화면', options: tabsOf(PC_TABS, pcSub), value: pcSub, onChange: setTab }}>
         {pcBody}
       </PcSplit>
       {glossSheet}

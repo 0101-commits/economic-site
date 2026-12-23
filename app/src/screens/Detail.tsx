@@ -21,7 +21,7 @@ import { TrigPill, asOfText, btn, trigValue } from '../components/lens/parts'
 import type { LensBundle, LensChain } from '../components/lens/model'
 import { NewsPanel } from '../components/market/parts'
 import { itemTags, monthAvgRef } from '../lib/tags'
-import { BellPanel, FlowPanel, Related, useCmp } from '../components/detail/parts'
+import { BellPanel, FlowPanel, NotFound, Related, useCmp } from '../components/detail/parts'
 import { FlowsHeader, FlowsPanels, useFlowsView } from '../components/detail/InvestorFlows'
 import StockDetail from '../components/detail/Stock'
 import { ReadBig, ReadLines, ReleasesChart } from '../components/market/read'
@@ -83,14 +83,13 @@ function IndicatorDetail({ id }: { id: string }) {
   const item = got.item && overlayItem(got.item, lv.items.get(id), lv.at)
   if (!reg && !item) {
     return (
-      <div className="flex flex-col gap-3">
-        <h1 className="m-0 text-17 font-bold text-ink-1">「{id}」 지표를 찾지 못했습니다</h1>
-        {got.matches.length ? (
+      <NotFound id={id} what="지표">
+        {got.matches.length > 0 ? (
           <ul className="m-0 p-0 list-none flex flex-col gap-1">
             {got.matches.map(r => <li key={r.id}><Link to={`/i/${r.id}`} className="text-15">{r.label}</Link></li>)}
           </ul>
-        ) : <p className="m-0 text-15 text-ink-2">비슷한 이름도 없습니다. <Link to="/">홈으로</Link></p>}
-      </div>
+        ) : undefined}
+      </NotFound>
     )
   }
 

@@ -178,7 +178,16 @@ export function reasonOf(reasons: unknown, code: string, today: string): Reason 
 export const US_KO: Record<string, string> = {
   NVDA: '엔비디아', AAPL: '애플', MSFT: '마이크로소프트', AMZN: '아마존', GOOGL: '알파벳(구글)', META: '메타', TSLA: '테슬라',
   AVGO: '브로드컴', 'BRK.B': '버크셔 해서웨이', TSM: 'TSMC', PLTR: '팔란티어', NFLX: '넷플릭스', AMD: 'AMD', MU: '마이크론', INTC: '인텔',
+  QCOM: '퀄컴', ARM: 'ARM', ASML: 'ASML', AMAT: '어플라이드 머티어리얼즈', LRCX: '램리서치', MRVL: '마벨 테크놀로지', TXN: '텍사스 인스트루먼트',
+  ORCL: '오라클', CRM: '세일즈포스', ADBE: '어도비', IBM: 'IBM', CSCO: '시스코', NOW: '서비스나우', SNOW: '스노우플레이크', CRWD: '크라우드스트라이크',
+  UBER: '우버', ABNB: '에어비앤비', SHOP: '쇼피파이', COIN: '코인베이스', MSTR: '스트래티지', HOOD: '로빈후드', PYPL: '페이팔', RBLX: '로블록스',
+  JPM: 'JP모건', BAC: '뱅크오브아메리카', GS: '골드만삭스', MS: '모건스탠리', V: '비자', MA: '마스터카드', WMT: '월마트', COST: '코스트코',
+  KO: '코카콜라', PEP: '펩시코', MCD: '맥도날드', SBUX: '스타벅스', NKE: '나이키', DIS: '디즈니', PG: 'P&G', JNJ: '존슨앤드존슨',
+  LLY: '일라이 릴리', NVO: '노보 노디스크', PFE: '화이자', MRNA: '모더나', UNH: '유나이티드헬스', XOM: '엑손모빌', CVX: '셰브론',
+  BA: '보잉', CAT: '캐터필러', GE: 'GE 에어로스페이스', LMT: '록히드마틴', F: '포드', GM: 'GM', RIVN: '리비안', CPNG: '쿠팡', BABA: '알리바바', IONQ: '아이온큐',
 }
+/** 미국 종목 한글 이름(없으면 undefined). 주소는 BRK-B, 표는 BRK.B 라 이음표를 점으로도 찾는다. */
+export const usName = (id: string): string | undefined => US_KO[id] ?? US_KO[id.replace('-', '.')]
 /** 상장 종목 목록 묶음(bundles/stocks-kr.json — scripts/fetch_stock_list.py, 일일 런). rows = [코드, 이름, 시장 번호, 업종 번호]. ETF · ETN 은 없다. */
 export type ListedBundle = { asOf?: string; markets?: string[]; sectors?: string[]; rows?: unknown[] }
 const LISTED_MKT: Record<string, string> = { 코스피: 'KOSPI', 코스닥: 'KOSDAQ' }   // 묶음 종목 행과 같은 시장 이름으로
@@ -198,7 +207,7 @@ export function listedRows(b: ListedBundle | null | undefined): StockRow[] {
  */
 export function searchRows(bundle: Map<string, StockRow>, listed: StockRow[] = []): StockRow[] {
   const base = [
-    ...[...bundle.values()].map(r => (!r.short && US_KO[r.code] ? { ...r, short: US_KO[r.code] } : r)),
+    ...[...bundle.values()].map(r => (!r.short && usName(r.code) ? { ...r, short: usName(r.code) } : r)),
     ...Object.entries(US_KO).filter(([code]) => !bundle.has(code)).map(([code, name]): StockRow => ({ code, name, market: 'US', price: null, chgPct: null })),
   ]
   const seen = new Set(base.map(r => r.code))
@@ -233,11 +242,13 @@ const SNIP = 40
 /**
  * 메르 글 중 제목 · 전문에 names 가운데 하나가 든 글 n 편(글 차례 = 최신순). 전문에서 찾으면 일치한 곳 앞뒤 40자. 두 글자 미만 이름은 보지 않는다.
  * 영문 · 숫자로만 된 이름(미국 티커 등)은 낱말로만 찾는다 — 앞뒤가 영문 · 숫자면 다른 낱말의 일부다(「MU」가 「MUSIC」에 걸리지 않게).
+ * 한글로 시작하는 이름은 앞 글자가 한글이면 다른 낱말의 일부로 본다(「시스코」가 「샌프란시스코」, 「비자」가 「소비자」에 걸리지 않게). 뒤에는 조사가 붙으므로 보지 않는다.
  */
 export function merMentions(posts: Post[], names: (string | undefined)[], n = 3): Mention[] {
-  const keys = [...new Set(names.filter((x): x is string => !!x && x.length >= 2))].map(k => ({
-    k, re: /^[ -~]+$/.test(k) ? new RegExp(`(?<![A-Za-z0-9])${k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`) : null,
-  }))
+  const keys = [...new Set(names.filter((x): x is string => !!x && x.length >= 2))].map(k => {
+    const esc = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    return { k, re: /^[ -~]+$/.test(k) ? new RegExp(`(?<![A-Za-z0-9])${esc}(?![A-Za-z0-9])`) : /^[가-힣]/.test(k) ? new RegExp(`(?<![가-힣])${esc}`) : null }
+  })
   const find = (s: string, x: (typeof keys)[number]) => (x.re ? x.re.exec(s)?.index ?? -1 : s.indexOf(x.k))
   const out: Mention[] = []
   for (const p of posts) {
@@ -256,7 +267,7 @@ export function merMentions(posts: Post[], names: (string | undefined)[], n = 3)
 
 /** 메르 글에서 찾을 이름 — 국내 = 이름 + 줄임말(세 글자 이상만 — 「LG」는 LG전자 · LG화학 글을 다 잡는다), 미국 = 이름 + 티커. */
 export const merNames = (kr: boolean, id: string, name?: string, short?: string): (string | undefined)[] =>
-  kr ? [name, short && short.length > 2 ? short : undefined] : [name, id]
+  kr ? [name, short && short.length > 2 ? short : undefined] : [name, id, usName(id)?.replace(/\(.*\)$/, '')]
 
 type Periods = Partial<Record<PeriodKey, Pt[]>>
 /**

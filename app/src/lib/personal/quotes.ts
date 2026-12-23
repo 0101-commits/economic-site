@@ -9,7 +9,7 @@
 import type { Holding, Quote } from './calc'
 import type { Market, Pt } from '../format'
 import type { StripItem } from '../bundle'
-import type { StockRow } from '../detail'
+import { usName, type StockRow } from '../detail.ts'
 import type { Candle } from '../ta'
 import { WORKER, watchKind } from './remote.ts'
 import { storeKey } from './who.ts'
@@ -28,7 +28,7 @@ export function yahooSymbols(h: Pick<Holding, 'symbol' | 'market'> & { yahoo?: u
 export const chartUrl = (sym: string, range = '5d') =>
   `${WORKER}/?url=${encodeURIComponent(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${range}&interval=1d`)}`
 
-type Chart = { chart?: { result?: { meta?: Record<string, unknown>; timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }[] } }[] | null } }
+type Chart = { chart?: { error?: { code?: string } | null; result?: { meta?: Record<string, unknown>; timestamp?: number[]; indicators?: { quote?: { open?: (number | null)[]; high?: (number | null)[]; low?: (number | null)[]; close?: (number | null)[]; volume?: (number | null)[] }[] } }[] | null } }
 const pos = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
 type ChartRes = NonNullable<NonNullable<Chart['chart']>['result']>[number]
 /** i 번째 일봉의 거래소 현지 날짜(타임스탬프가 없으면 null). */
@@ -193,7 +193,7 @@ export function quoteItem(code: string, name: string | undefined, q: LiveQuote |
   const kr = /^\d/.test(code)
   const sess = kr ? market : market?.us
   const base: StripItem = {
-    id: code, label: name || code, decimals: kr ? 0 : 2,
+    id: code, label: usName(code) || name || code, decimals: kr ? 0 : 2,
     value: q?.price ?? null, change: q?.prev ? q.price - q.prev : null, changePct: q?.pct ?? null, asOf: q?.at ?? null,
   }
   if (Number.isNaN(at)) return base
@@ -203,7 +203,7 @@ export function quoteItem(code: string, name: string | undefined, q: LiveQuote |
 
 /** 묶음 종목 행 → 띠 칸 모양. 묶음 행엔 등락률만 있어 등락폭은 비운다. */
 export const rowItem = (r: StockRow): StripItem => ({
-  id: r.code, label: r.short || r.name, decimals: /^\d/.test(r.code) ? 0 : 2,
+  id: r.code, label: usName(r.code) || r.short || r.name, decimals: /^\d/.test(r.code) ? 0 : 2,
   value: r.price, change: null, changePct: r.chgPct, asOf: r.asOf ?? null, state: r.state, liveUntil: r.liveUntil,
 })
 
@@ -310,6 +310,9 @@ export function parseSeries(j: Chart | null | undefined, exchange?: string): Sto
 
 const SERIES_KEY = 'econStockSeries_v2'   // v2 = 봉(ohlc) 실음 — v1 저장본엔 봉이 없어 차트가 비었다
 const SERIES5_KEY = 'econStockSeries5y_v1'
+/** 후보 심볼 모두 「그런 종목 없음」이라고 답한 코드. 시간 초과 · 통신 오류는 넣지 않는다(잠깐 못 받은 종목을 없는 종목으로 보이지 않게). */
+const noSuch = new Set<string>()
+export const isNoSuch = (code: string) => noSuch.has(code)
 /** 지수 대비 수익률의 지수 Yahoo 심볼 — 코스닥 종목(.KQ) = 코스닥, 그 밖 국내 = 코스피, 미국 = S&P 500. */
 export const indexSymbol = (kr: boolean, sym?: string) => (!kr ? '^GSPC' : sym?.endsWith('.KQ') ? '^KQ11' : '^KS11')
 export const INDEX_NAME: Record<string, string> = { '^KS11': '코스피', '^KQ11': '코스닥', '^GSPC': 'S&P 500' }
@@ -328,10 +331,14 @@ export async function stockSeries(code: string, kr: boolean, now = Date.now(), r
   if (c && now - c.t < TTL_MS && c.pts?.length) return c
   const cand = code.startsWith('^') ? [code] : yahooSymbols({ symbol: code, market: kr ? 'KR' : 'US' })
   const syms = hint && cand.includes(hint) ? [hint, ...cand.filter(x => x !== hint)] : cand
+  let miss = 0
+  noSuch.delete(code)
   for (const sym of syms) {
     try {
       const r = await fetch(chartUrl(sym, range), { signal: AbortSignal.timeout(range === '5y' ? 12_000 : 8_000) })
-      const s = r.ok ? parseSeries(await r.json(), KR_EXCHANGE[sym.slice(-3)]) : null
+      const j = (r.ok || r.status === 404 ? await r.json() : null) as Chart | null
+      if (j?.chart?.error?.code === 'Not Found') miss++
+      const s = r.ok ? parseSeries(j, KR_EXCHANGE[sym.slice(-3)]) : null
       if (!s) continue
       const got = { ...s, sym }
       // 지난 저장본은 버리고 이번 것만 더한다(탭 안에서 본 종목 수만큼만 남는다) — 5년은 지수(^ — 셋뿐) 말고는 이번 것 하나만
@@ -343,5 +350,6 @@ export async function stockSeries(code: string, kr: boolean, now = Date.now(), r
       return got
     } catch { /* 다음 후보 */ }
   }
+  if (syms.length && miss === syms.length) noSuch.add(code)
   return null
 }

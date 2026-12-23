@@ -4,7 +4,7 @@
 // 시가가 없는 응답(캔들이 없는 종목)은 선으로만 그리고 선/막대 단추를 감춘다.
 // 고른 모양(선 · 막대, 이동평균 · 볼린저, 아래 칸, 주기)은 이 기기에 둔다(econChartPrefs_v1 — 개인 자료 아님).
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { CYCLES, firstAfter, MA_DAYS, resample, returnSince, SPANS, spanCut, type Candle, type Cycle, type Span } from '../../lib/ta'
+import { CYCLES, firstAfter, MA_DAYS, resample, returnSince, SPANS, spanCut, upTo, type Candle, type Cycle, type Span } from '../../lib/ta'
 import { changeDir, fmtNumber, fmtPct, fmtShares } from '../../lib/format'
 import { INDEX_NAME, indexSymbol, stockSeries, type StockChart } from '../../lib/personal/quotes'
 import { useViewParam } from '../../lib/useViewParam'
@@ -39,8 +39,8 @@ const PERIODS = SPANS.map(s => ({ ...s, label: s.label.replace('3달', '3개월'
 
 /** bare = 폰 종목 머리 아래에 상자 없이 붙인다(제목 · 칸 없음, 기간 알약 + 전체 화면 아이콘 한 줄). 선 · 막대 바꾸기, 보조지표는 전체 화면에 있다.
  *  pc = PC 종목 카드 안(목업 p02): 상자 없이 한 줄(세그먼트 기간 + 이동평균 5 20 + 오른쪽 도구) 아래 큰 차트(가격 칸 360). */
-export default function StockChartPanel({ id, name, kr, decimals, chart, className, bare, pc }: {
-  id: string; name: string; kr: boolean; decimals: number; chart: StockChart | null | undefined; className?: string; bare?: boolean; pc?: boolean
+export default function StockChartPanel({ id, name, kr, decimals, chart, idx1, className, bare, pc }: {
+  id: string; name: string; kr: boolean; decimals: number; chart: StockChart | null | undefined; /** 같은 시장 지수 1년(머리 요약과 한 번만 받는다) */ idx1?: StockChart | null; className?: string; bare?: boolean; pc?: boolean
 }) {
   const [span, setSpan] = useViewParam<Span>('p', '1y', SPANS.map(s => s.key))
   const [fs, setFs] = useViewParam<'' | '1'>('fs', '', ['', '1'])
@@ -48,7 +48,7 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, classNa
   const setPrefs = (p: Prefs) => { setPrefsState(p); try { localStorage.setItem(PREFS, JSON.stringify(p)) } catch { /* 이번 화면만 */ } }
   const [sheet, setSheet] = useState(false)
   const [c5, setC5] = useState<StockChart | null | undefined>(undefined)
-  const [idx, setIdx] = useState<{ y1?: StockChart | null; y5?: StockChart | null }>({})
+  const [idx5, setIdx5] = useState<StockChart | null | undefined>(undefined)
   const idxSym = indexSymbol(kr, chart?.sym)
 
   useEffect(() => {
@@ -58,13 +58,11 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, classNa
     return () => { live = false }
   }, [span, id, kr, c5, chart])
   useEffect(() => {
-    if (!chart) return
-    const k = span === '5y' ? 'y5' : 'y1'
-    if (idx[k] !== undefined) return
+    if (!chart || span !== '5y' || idx5 !== undefined) return
     let live = true
-    stockSeries(idxSym, false, Date.now(), span === '5y' ? '5y' : '1y').then(s => { if (live) setIdx(x => ({ ...x, [k]: s })) }, () => { if (live) setIdx(x => ({ ...x, [k]: null })) })
+    stockSeries(idxSym, false, Date.now(), '5y').then(s => { if (live) setIdx5(s) }, () => { if (live) setIdx5(null) })
     return () => { live = false }
-  }, [chart, span, idxSym, idx])
+  }, [chart, span, idxSym, idx5])
 
   const src5 = span === '5y' && c5 ? c5 : null
   const base = src5 ?? chart
@@ -80,8 +78,8 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, classNa
   const spanLabel = SPANS.find(s => s.key === span)!.label
 
   const ret = base && cut ? returnSince(base.pts, cut) : null
-  const ip = span === '5y' ? idx.y5 : idx.y1
-  const iret = ip && cut ? returnSince(ip.pts, cut) : null
+  const ip = span === '5y' ? idx5 : idx1
+  const iret = ip && cut ? returnSince(upTo(ip.pts, lastDay), cut) : null
 
   // 설명 시트 「지금 값」 — 마지막 봉 기준
   const L = cs.length - 1
