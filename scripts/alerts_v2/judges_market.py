@@ -165,7 +165,7 @@ def _today(ctx: Context, target: str, daily: bool = False):
         (day, v), prior = bars[-1], bars[:-1]
         return v, day, prior, (v / prior[-1][1] - 1) * 100, ctx.fresh(target)
     v = _num(ctx.value(target))
-    if v is None:
+    if v is None or (ctx.strip(target) or {}).get("suspect"):      # 정합 규칙을 어긴 칸은 판정하지 않는다(value_rules) — 그 칸만 뺀다
         return None
     fresh = ctx.fresh(target)
     day = _day_of(ctx, target, v, fresh, bars)

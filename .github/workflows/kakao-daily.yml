@@ -240,7 +240,7 @@ jobs:
       - name: Run tests
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && steps.tests-ok.outputs.cache-hit != 'true'
         run: |
-          pip install pytest PyYAML yfinance
+          pip install pytest PyYAML "yfinance==1.9.0"
           python -m pytest scripts/tests -q -x -m "not live_data"
           git status --short
           git checkout -- .

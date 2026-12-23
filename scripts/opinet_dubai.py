@@ -28,7 +28,9 @@ def parse_glopc(text):
             continue
         iso = f"20{d.group(1)}-{d.group(2)}-{d.group(3)}"
         for n, v in zip(_NAMES, cells[1:4]):
-            out[n].append((iso, float(v.replace(",", ""))))
+            px = float(v.replace(",", "") or 0)
+            if px > 0:                      # 그 시장이 쉰 날은 0.00 으로 온다(2026-11-09 등) — 값이 아니라 빈칸이다
+                out[n].append((iso, px))
     if not out["Dubai"]:
         raise ValueError("행 없음")
     for n in _NAMES:
@@ -36,7 +38,16 @@ def parse_glopc(text):
     return out
 
 
-def fetch_opinet_dubai(get=requests.get, days=45):
+def daily_series(new, prev_rows, monthly):
+    """일별 시계열 — 이번 조회 + 앞서 모은 일별. 옛 파일은 월평균과 일별이 한 줄에 섞여 있어, 월평균 행(같은 날짜 · 값)은 뺀다."""
+    month = {(r.get("date"), r.get("close")) for r in monthly or []}
+    out = {r["date"]: r["close"] for r in prev_rows or []
+           if isinstance(r, dict) and r.get("date") and (r.get("close") or 0) > 0 and (r["date"], r["close"]) not in month}
+    out.update({r["date"]: r["close"] for r in new or []})
+    return [{"date": d, "close": out[d]} for d in sorted(out)]
+
+
+def fetch_opinet_dubai(get=requests.get, days=400):
     """최신 두바이유 {"price","change","date","history","source","unofficial"} 또는 None. 예외 없음."""
     try:
         end = date.today()
@@ -56,7 +67,8 @@ def fetch_opinet_dubai(get=requests.get, days=45):
         if not 20 <= px <= 250 or d not in bre or abs(px - bre[d]) > 15:
             return None
         change = round((px / dub[-2][1] - 1) * 100, 2) if len(dub) > 1 else None
-        return {"price": px, "change": change, "date": d,
+        base = {"base": dub[-2][1], "baseDate": dub[-2][0]} if len(dub) > 1 else {}
+        return {"price": px, "change": change, "date": d, **base,
                 "history": [{"date": a, "close": b} for a, b in dub],
                 "source": SOURCE, "unofficial": True}
     except Exception:

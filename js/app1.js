@@ -12601,7 +12601,7 @@ function applyRealData(d) {
   const comMap = [
     [com.WTI,        0,  priceFmt2],
     [com.Brent,      1,  priceFmt2],
-    [com.Dubai,      2,  v => { const c = chgOf(v); return {price:'$'+fmt(v.price,2), chg: c.up == null ? c.chg : c.chg+'(월간)', up: c.up}; }],   // 두바이 현물유 (FRED POILDUBUSDM) — FRED 월간 MoM 변동률
+    [com.Dubai,      2,  v => { const c = chgOf(v); return {price:'$'+fmt(v.price,2), chg: c.up == null ? c.chg : v.kind === '일별' ? c.chg : c.chg+'(월간)', up: c.up}; }],   // 두바이유 — 오피넷 일별(등락 = 직전 고시일 대비). 월평균이 올라온 날만 (월간)
     [com.Gold,       3,  priceFmt2],
     [com.Silver,     4,  priceFmt2],
     [com.Platinum,   5,  priceFmt2],
@@ -13881,7 +13881,7 @@ async function loadRealtimeFx() {
         const dec = (fxPairs[i].pair === 'JPY/KRW' || fxPairs[i].pair === 'EUR/USD') ? 4 : 2;
         fxPairs[i].cur = q.price.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
         fxPairs[i].pct = q.change;
-        fxPairs[i].chg = +(q.price * q.change / 100).toFixed(4);
+        fxPairs[i].chg = q.change == null ? null : +(q.price * q.change / 100).toFixed(4);
         fxPairs[i].staleTag = '';   // 방금 받은 값 — 되살린 값의 기준일 꼬리표를 떼어 낸다
         updated++;
       }
@@ -14333,33 +14333,90 @@ async function fetchStooqHistory(symbol) {
   return { price: close, change: +changePct.toFixed(2) };
 }
 
-// Yahoo Finance v8 chart — 장중 '실시간(지연)' 시세. meta.regularMarketPrice(현재가) +
-// meta.chartPreviousClose(전일 종가)로 당일 등락률을 계산한다. Stooq 일봉(i=d)은 장중에
-// '직전 거래일 종가'에 고정되어 월요일 장중에도 KOSPI 가 금요일 종가(8476.15)로 멈춰 보였는데,
-// Yahoo 는 장중 현재가를 주므로 그 문제를 해결한다. (sentiment 의 ^VKOSPI 페치와 동일 경로/검증된 패턴.)
+// ▼ 기준가 규칙 — cloudflare-worker/quotebase.js 를 그대로 옮긴 것(test_quotebase.mjs 가 글자까지 견준다). 고칠 때는 원본을 고치고 다시 옮긴다.
+const _quoteBase = (() => {
+const DAY = 86400_000, KST = 9 * 3600_000, FUT_ROLL_HOUR = 18, KRW_CLOSE_MIN = 15 * 60 + 30, KRW_BAR_MIN = 30;
+const pos = v => { const n = v == null || v === '' ? NaN : Number(v); return Number.isFinite(n) && n > 0 ? n : null; };
+const dayOf = ms => new Date(ms).toISOString().slice(0, 10);
+const dow = day => new Date(day + 'T00:00:00Z').getUTCDay();
+const weekend = day => dow(day) === 0 || dow(day) === 6;
+const shift = (day, n) => dayOf(Date.parse(day + 'T00:00:00Z') + n * DAY);
+const prevWeekday = day => { let d = shift(day, -1); while (weekend(d)) d = shift(d, -1); return d; };
+const NONE = { base: null, baseDate: null };
+
+function kindOf(sym) {
+  const s = String(sym || '').toUpperCase();
+  return s.endsWith('=F') ? 'futures' : s.endsWith('KRW=X') ? 'krw' : s.endsWith('=X') ? 'fx' : s.endsWith('-USD') ? 'crypto' : 'session';
+}
+
+const GRAINS = ['ZW', 'ZC', 'ZS', 'ZL', 'ZM', 'KE'], SOFTS = ['KC', 'SB', 'CC', 'CT', 'OJ'];
+const rollHour = sym => { const r = String(sym).toUpperCase().slice(0, -2); return SOFTS.includes(r) ? 99 : GRAINS.includes(r) ? 20 : FUT_ROLL_HOUR; };
+const nyHour = now => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hourCycle: 'h23' }).format(now));
+/** 기호 → 조회 범위(요청은 늘 하나). 선물은 미 동부 18시(곡물 20시)부터 자정까지만 1일 조회여야 직전 정산가를 준다. */
+function chartQuery(sym, now) {
+  const k = kindOf(sym);
+  if (k === 'krw' || k === 'crypto') return { range: '5d', interval: '30m' };
+  return { range: k === 'futures' && nyHour(now) >= rollHour(sym) ? '1d' : '5d', interval: '1d' };
+}
+const chartUrl = (sym, now) => {
+  const q = chartQuery(sym, now);
+  return `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=${q.range}&interval=${q.interval}`;
+};
+
+/** chart 응답의 result[0] → {base, baseDate}. 확인하지 못하면 둘 다 null. dayRange = 범위 1일로 물은 응답. */
+function pickBase(sym, res, dayRange) {
+  const m = (res && res.meta) || {}, rt = m.regularMarketTime, off = (m.gmtoffset || 0) * 1000, kind = kindOf(sym);
+  if (typeof rt !== 'number') return NONE;
+  const ts = (res && res.timestamp) || [];
+  const closes = (res && res.indicators && res.indicators.quote && res.indicators.quote[0] && res.indicators.quote[0].close) || [];
+  if (kind === 'krw') {
+    let day = dayOf(rt * 1000 + KST);
+    while (weekend(day)) day = shift(day, -1);
+    let want = prevWeekday(day), base = null;
+    const days = ts.map(t => dayOf(t * 1000 + KST)).filter(d => d < day && !weekend(d)).sort();
+    if (days.length && days[days.length - 1] < want) want = days[days.length - 1];   // 봉이 하나도 없는 평일 = 외환 휴장
+    ts.forEach((t, i) => {
+      const at = new Date(t * 1000 + KST), c = pos(closes[i]), min = at.getUTCHours() * 60 + at.getUTCMinutes();
+      if (c != null && dayOf(at) === want && min >= KRW_CLOSE_MIN - 90 && min <= KRW_CLOSE_MIN - KRW_BAR_MIN) base = c;
+    });
+    return base ? { base, baseDate: want } : NONE;
+  }
+  if (kind === 'crypto') {
+    const want = shift(dayOf(rt * 1000), -1), bars = ts.map((t, i) => [new Date(t * 1000), pos(closes[i])]).filter(b => dayOf(b[0]) === want);
+    const good = bars.filter(b => b[1] != null && (bars.length === 1 || b[0].getUTCHours() >= 23));
+    return good.length ? { base: good[good.length - 1][1], baseDate: want } : NONE;
+  }
+  const local = rt * 1000 + off, day = dayOf(local);
+  if (kind === 'futures' && new Date(local).getUTCHours() >= FUT_ROLL_HOUR) {
+    const base = dayRange ? pos(m.chartPreviousClose) : null;
+    return base ? { base, baseDate: weekend(day) ? prevWeekday(day) : day } : NONE;
+  }
+  const bars = new Map();
+  ts.forEach((t, i) => {
+    const d = dayOf(t * 1000 + off), c = pos(closes[i]);
+    if (d < day && !weekend(d)) bars.set(d, c ?? bars.get(d) ?? null);
+  });
+  const last = [...bars.keys()].sort().pop();
+  if (!last || bars.get(last) == null) return NONE;
+  return { base: bars.get(last), baseDate: last };
+}
+return { chartQuery, chartUrl, pickBase };
+})();
+// ▲ 기준가 규칙
+// Yahoo 시세 → {price, change}. 기준가는 _quoteBase(자산별 거래일), 확인하지 못하면 change = null(0 을 지어내지 않는다).
+async function _yahooWithBase(symbol) {
+  const now = Date.now();
+  const j = await _fetchJsonWithProxies(_quoteBase.chartUrl(symbol, now));
+  const res = j && j.chart && j.chart.result && j.chart.result[0], meta = res && res.meta;
+  const price = meta && meta.regularMarketPrice != null ? +meta.regularMarketPrice : NaN;
+  if(!isFinite(price) || price <= 0) return null;
+  const { base } = _quoteBase.pickBase(symbol, res, _quoteBase.chartQuery(symbol, now).range === '1d');
+  return { meta, price, prev: base, pct: base ? (price / base - 1) * 100 : null };
+}
 async function fetchYahooQuote(symbol) {
   try {
-    // 일봉(5d) 으로 받는다. 종전엔 range=1d&interval=1m 이었고 전일 종가를
-    //   meta.chartPreviousClose 로 삼았는데, 지수에서 이 필드가 실제와 어긋난다 —
-    //   2026-08-14 ^KQ11 은 이 값 기준 +0.67% 였지만 실제(KRX·토스·data.json)는 +0.38%
-    //   였고, 그 값이 헤더 티커를 덮어써 사이트 안에서 숫자가 서로 달라 보였다.
-    //   일봉 배열의 직전 확정 종가를 기준가로 쓰면 그 오차가 사라진다(서버측 다이제스트·
-    //   서킷브레이커 판정도 같은 방식으로 고쳤다). meta.regularMarketPrice 는 5d 요청에도
-    //   장중 실시간 값이라 현재가 신선도는 그대로다.
-    const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(symbol) + '?range=5d&interval=1d';
-    const j = await _fetchJsonWithProxies(url);
-    const res = j && j.chart && j.chart.result && j.chart.result[0];
-    const meta = res && res.meta;
-    if(!meta) return null;
-    const closes = (((res.indicators || {}).quote || [{}])[0] || {}).close || [];
-    const valid = closes.filter(c => c != null && isFinite(c));
-    const price = (meta.regularMarketPrice != null) ? meta.regularMarketPrice
-                : (valid.length ? valid[valid.length - 1] : meta.previousClose);
-    let prev = valid.length >= 2 ? valid[valid.length - 2] : null;
-    if(prev == null) prev = (meta.chartPreviousClose != null) ? meta.chartPreviousClose : meta.previousClose;
-    if(price == null || !isFinite(price) || price <= 0) return null;
-    const change = (prev != null && prev > 0) ? +(((price - prev) / prev) * 100).toFixed(2) : 0;
-    return { price: +(+price).toFixed(2), change };
+    const q = await _yahooWithBase(symbol);
+    return q && { price: +q.price.toFixed(2), change: q.pct == null ? null : +q.pct.toFixed(2) };
   } catch(_) { return null; }
 }
 

@@ -53,6 +53,7 @@ import datetime
 # 카카오 발송/토큰 유틸은 시황 다이제스트와 공용 (scripts/ 가 sys.path[0])
 import send_kakao_digest as kakao
 import app_url as _au
+import quote_base
 import toss_api
 
 KST = datetime.timezone(datetime.timedelta(hours=9))
@@ -187,6 +188,13 @@ def yahoo_snapshot(symbol):
     if fresh and not kakao.yahoo_prev_bar_ok(symbol, [_day(r[0]) for r in rows[-2:]], today):
         return None
     prev = rows[-2][4] if fresh else rows[-1][4]
+    # 선물은 미 동부 18시부터 당일 봉이 새 거래일 값으로 덮인다 — 앞 봉 대비는 이틀치 등락이다(quote_base).
+    rng, step = quote_base.chart_query(symbol)
+    if fresh and quote_base.kind_of(symbol) == "futures" and rng == "1d":
+        q = quote_base.from_chart(symbol, {"chart": {"result": [kakao._yahoo_chart_result(symbol, rng, step)]}}, True)
+        if not q or not q["base"]:
+            return None
+        price, prev = q["price"], q["base"]
     closes = [r[4] for r in rows]
     closes[-1] = float(price)  # 마지막 봉은 '현재가' 기준 (장중 라이브 반영)
     return {

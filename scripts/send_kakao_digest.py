@@ -61,6 +61,7 @@ import urllib.error
 import kwmatch
 import app_url as _au
 import nyse_calendar
+import quote_base
 
 DASHBOARD_URL = _au.APP_URL
 KST = datetime.timezone(datetime.timedelta(hours=9))
@@ -1568,34 +1569,25 @@ def _yahoo_live_quote(symbol):
     #   ^KQ11 은 이 필드 기준 +0.67% 였지만 실제(토스·KRX·사이트)는 +0.38% 였고, 그 값이
     #   그대로 카톡·디스코드 본문에 실려 '알림 숫자가 사이트와 다르다'의 원인이 됐다.
     #   check_halts._yahoo_quote 가 서킷브레이커 오발동을 막으려 쓴 것과 같은 방식이다.
-    res = _yahoo_chart_result(symbol, rng="5d", interval="1d")
+    #   기준가 규칙은 quote_base 한 곳이다(선물 저녁 = 정산가, 원화 = 앞 평일 15:30). 확인하지 못하면 바꾸지 않는다.
+    rng, step = quote_base.chart_query(symbol)
+    res = _yahoo_chart_result(symbol, rng=rng, interval=step)
     if not res:
         return None
     meta = res.get("meta") or {}
-    rows = [(t, c) for t, c in zip(res.get("timestamp") or [], ((((res.get("indicators") or {})
-            .get("quote") or [{}])[0]) or {}).get("close") or []) if c is not None]
-    closes = [c for _, c in rows]
+    q = quote_base.from_chart(symbol, {"chart": {"result": [res]}}, rng == "1d")
+    if not q or not q["base"]:
+        return None                  # data.json 값·등락률 한 쌍을 그대로 둔다(apply_live_quotes)
     gmtoff = int(meta.get("gmtoffset") or 0)
     _day = lambda epoch: datetime.datetime.fromtimestamp(
         int(epoch) + gmtoff, datetime.timezone.utc).date()
-    if not yahoo_prev_bar_ok(symbol, [_day(t) for t, _ in rows],
-                             _day(datetime.datetime.now(datetime.timezone.utc).timestamp())):
-        return None                  # data.json 값·등락률 한 쌍을 그대로 둔다(apply_live_quotes)
-    price = _f(meta.get("regularMarketPrice"))
-    if price is None:
-        price = closes[-1] if closes else None
-    if price is None or price <= 0:
-        return None
-    if rows:
-        _LIVE_DAY[symbol] = _day(rows[-1][0]).isoformat()
-    # 직전 봉이 곧 기준가다. 장중이면 closes[-1]=오늘 봉·closes[-2]=전일 종가이고,
-    # 마감 후·휴장이면 closes[-1]=마지막 세션 종가·closes[-2]=그 전날이라 '마지막 세션의
-    # 등락률'이 나온다 — 사이트가 표시하는 것과 같은 값이다. (여기서 '신선도'로 pct 를 0 으로
-    # 눌러선 안 된다. 그건 알림 발동 판정의 규칙이고, 본문 표시는 마감 후에도 값이 필요하다.)
-    prev = closes[-2] if len(closes) >= 2 else None
-    if prev is None:
-        prev = _f(meta.get("chartPreviousClose")) or _f(meta.get("previousClose"))
-    pct = ((price / prev) - 1) * 100 if prev else None
+    day = _day(meta["regularMarketTime"])
+    base_day = datetime.date.fromisoformat(q["baseDate"])
+    if quote_base.kind_of(symbol) == "session" and not yahoo_prev_bar_ok(
+            symbol, [base_day, day], _day(datetime.datetime.now(datetime.timezone.utc).timestamp())):
+        return None                  # 직전 영업일 봉이 통째로 빠진 응답
+    _LIVE_DAY[symbol] = day.isoformat()
+    price, pct = q["price"], q["change"]
     return price, pct
 
 

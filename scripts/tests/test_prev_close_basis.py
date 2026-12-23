@@ -53,6 +53,8 @@ class FakeTicker:
         raise AssertionError("fast_info 는 등락률 기준으로 쓰지 않는다")
 
     def history(self, period=None, interval=None, auto_adjust=None, **kw):
+        if interval == "30m":                                    # 원화 환율의 기준 = 앞 평일 15:30(KST)에 끝나는 30분봉
+            return pd.DataFrame({"Close": [self.closes[-2]]}, index=pd.DatetimeIndex([pd.Timestamp("2026-12-10 15:00", tz="Asia/Seoul")]))
         assert interval == "1d"
         idx = pd.DatetimeIndex([pd.Timestamp(d).tz_localize(self.tz) for d in self.days])
         return pd.DataFrame({"Close": self.closes}, index=idx)
@@ -143,7 +145,7 @@ class FxTicker(FakeTicker):
 
 
 def test_fx_five_pairs_change_is_last_two_daily_bars(monkeypatch):
-    """환율 5종 — 저장된 등락률 = 그 쌍 Yahoo 일봉 마지막 두 칸(±0.05%p). 엔·원을 다리 등락률의 차(원·달러 −0.17 − 달러·엔 +0.29
+    """환율 5종 — 저장된 등락률 = 그 쌍 Yahoo 값의 기준 대비(원화 쌍 = 앞 평일 15:30, 그 밖 = 앞 일봉, ±0.05%p). 엔·원을 다리 등락률의 차(원·달러 −0.17 − 달러·엔 +0.29
     = −0.46%)로 두면 두 다리의 세션이 어긋나(원·달러만 토요일 봉) 방향이 뒤집힌다(실제 +0.37%, 점검 「엔·원 방향 뒤집힘」)."""
     pct = lambda s: _pct(*FX_DEC11[s][1])
     prev = {"lastUpdated": "2026-12-12T09:00:00+09:00", "indices": {}, "commodities": {},
@@ -164,16 +166,50 @@ def test_fx_five_pairs_change_is_last_two_daily_bars(monkeypatch):
 
 
 def test_fx_cross_jpykrw_change_from_its_own_bars():
-    """풀 런 — 엔·원 등락률은 다리 차로 먼저 채운 뒤 _fx_cross 가 그 쌍의 일봉 등락률로 바꾼다. 값이 교차값과 5% 넘게 다르면(다른 심볼) 그대로."""
+    """풀 런 — 엔·원 등락률은 다리 차로 먼저 채운 뒤 _fx_cross 가 그 쌍의 등락률로 바꾼다. 값이 교차값과 5% 넘게 다르거나(다른 심볼) 못 받으면 비운다."""
     fxd = {"USDKRW": {"rate": 1323.7, "change": -0.17}, "USDJPY": {"rate": 161.56, "change": 0.29},
            "JPYKRW": {"rate": 1.0, "change": -0.46}}
     fd._fx_cross(fxd, None, {"price": 8.21, "change": 0.37})
     assert fxd["JPYKRW"]["change"] == 0.37 and fxd["JPYKRW"]["rate"] == round(1323.7 / 161.56, 4)
     fxd["JPYKRW"]["change"] = -0.46
-    fd._fx_cross(fxd, None, {"price": 0.82, "change": 0.37})              # 100엔 단위 등 엉뚱한 값 → 다리 차 유지
-    assert fxd["JPYKRW"]["change"] == -0.46
+    fd._fx_cross(fxd, None, {"price": 0.82, "change": 0.37})              # 100엔 단위 등 엉뚱한 값 → 비움
+    assert fxd["JPYKRW"]["change"] is None
+    fxd["JPYKRW"]["change"] = -0.46
     fd._fx_cross(fxd, None, None)
-    assert fxd["JPYKRW"]["change"] == -0.46
+    assert fxd["JPYKRW"]["change"] is None
+
+
+class EveningOil(FakeTicker):
+    """미 동부 18시 뒤 — 당일 일봉이 새 거래일 값으로 덮이고, 정산가는 1일 조회의 chartPreviousClose 에만 있다(2026-12-22 실측)."""
+
+    def __init__(self, settle=84.34):
+        self.tz, self.days, self.closes, self.settle = "America/New_York", ["2026-12-21", "2026-12-22"], [81.94, 84.24], settle
+        self.history_metadata = {"regularMarketTime": dt.datetime(2026, 12, 22, 23, 20, tzinfo=dt.timezone.utc)}
+
+    def history(self, period=None, interval=None, auto_adjust=None, **kw):
+        self.history_metadata["chartPreviousClose"] = self.settle if period == "1d" else 71.0
+        return super().history(period=period, interval=interval)
+
+
+def test_empty_last_bar_takes_last_trade_not_yesterday(monkeypatch):
+    """당일 봉이 비어 온 지수 — 값은 메타의 마지막 체결, 기준은 앞 거래일 종가(2026-12-22 항셍 실측)."""
+    class Hsi(FakeTicker):
+        def __init__(self):
+            self.tz, self.days, self.closes = "Asia/Hong_Kong", ["2026-12-18", "2026-12-21"], [22006.64, 22214.80]
+            self.history_metadata = {"regularMarketPrice": 22230.68}
+    monkeypatch.setattr(fd, "_yf_src_at", lambda t, now=None: "2026-12-22T17:08:28+09:00")
+    monkeypatch.setattr(fd.yf, "Ticker", lambda s: Hsi())
+    got = fd.fetch_yf("^HSI")
+    assert (got["price"], got["change"], got["baseDate"]) == (22230.68, 0.07, "2026-12-21")
+
+
+def test_futures_evening_uses_settlement_not_two_days(monkeypatch):
+    monkeypatch.setattr(fd, "_yf_src_at", lambda t, now=None: "2026-12-23T08:20:00+09:00")
+    monkeypatch.setattr(fd.yf, "Ticker", lambda s: EveningOil())
+    got = fd.fetch_yf("CL=F")
+    assert (got["change"], got["base"], got["baseDate"]) == (-0.12, 84.34, "2026-12-22")   # 두 봉 규칙이면 +2.81%
+    monkeypatch.setattr(fd.yf, "Ticker", lambda s: EveningOil(settle=None))
+    assert fd.fetch_yf("CL=F") is None                                                      # 정산가를 모르면 지어내지 않는다
 
 
 # ── 2. 국내 지수 — 더 오래된 기준일은 덮지 못하고, 장 밖에서는 마감 값 하나만 ────────────────────────
@@ -312,3 +348,26 @@ def test_brief_date_is_value_as_of(monkeypatch):
     assert next(s for s in ab.build_sources(d, snap, SAT) if s.get("_key") == "KOSPI")["at"] == "12/10(목)"
     d = _brief(dict(FINAL))
     assert ab.build_snapshot(d)["KOSPI"]["기준일"] == "12/11(금)"
+
+
+@pytest.mark.parametrize("sym,days,want", [
+    ("^N225", ("2026-12-18", "2026-12-22"), None),              # 12-21(월) 봉이 행째 빠짐 — 이틀치 등락을 내지 않는다
+    ("^N225", ("2026-12-21", "2026-12-22"), "2026-12-21"),
+    ("^GSPC", ("2026-12-24", "2026-12-28"), "2026-12-24"),      # 성탄절 휴장은 빠진 날이 아니다
+])
+def test_missing_session_bar_is_not_skipped_over(monkeypatch, sym, days, want):
+    monkeypatch.setattr(fd, "_yf_src_at", lambda t, now=None: None)
+    monkeypatch.setitem(BARS, sym, ("Asia/Tokyo" if sym == "^N225" else "America/New_York", 100.0, 110.0, 90.0))
+    monkeypatch.setattr(fd.yf, "Ticker", lambda s: FakeTicker(sym, days=days, closes=[100.0, 110.0]))
+    got = fd.fetch_yf(sym)
+    assert (got and got["baseDate"]) == want
+
+
+def test_krw_base_steps_over_fx_holiday():
+    kst = dt.timezone(dt.timedelta(hours=9))
+    at = lambda *a: dt.datetime(*a, tzinfo=kst)   # noqa: E731
+    now = at(2026, 12, 28, 10, 0)
+    thu = [at(2026, 12, 24, 15, 0).timestamp()]
+    assert fd.quote_base.pick_krw(now, thu, [1340.0]) == (1340.0, dt.date(2026, 12, 24))      # 금요일 봉이 하나도 없음 = 휴장
+    fri = thu + [at(2026, 12, 25, 9, 0).timestamp()]
+    assert fd.quote_base.pick_krw(now, fri, [1340.0, 1341.0]) == (None, None)                 # 열렸는데 15:30 봉이 없음 = 모름

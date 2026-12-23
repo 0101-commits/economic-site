@@ -430,6 +430,15 @@ Trigger `fetch-data` or `kakao-daily` manually via **Actions → workflow_dispat
 
 ## Data Pipeline Architecture
 
+**시세 등락률의 기준가 = 한 규칙(2026-12-23).** 등락률 = 값 ÷ 마지막으로 끝난 거래일의 종가 − 1. 원본은 `scripts/quote_base.py`,
+사본은 `cloudflare-worker/quotebase.js`(허브 · 종목 중계 · 디스코드)와 `js/app1.js` 의 `_quoteBase` 블록(글자까지 같아야 한다),
+앱 종목은 `app/src/lib/personal/quotes.ts`. 공용 사례는 `scripts/tests/fixtures/quote_base_cases.json`.
+- 기준을 확인하지 못하면 등락은 **null** — 0.0 이나 `chartPreviousClose` 로 메우지 않는다. 그 칸이 맞는 때는 선물의 저녁 거래(미 동부 18시 뒤, 1일 조회)뿐이다.
+- 원화 환율은 앞 평일 15:30(30분봉), 비트코인은 전날(UTC) 끝 값(30분봉)이 기준이다.
+- 값을 쓰는 곳은 `base` · `baseDate` 를 함께 싣고, 다른 원천이 값을 덮으면 `_put_base` 로 옛 기준을 지운다.
+- `scripts/value_rules.py` 가 값 · 기준가 · 등락률의 정합을 본다. 어긴 칸은 화면에 「검증 필요」/「기준일 없음」, 등락 「—」, 알림 판정 제외(저장은 막지 않는다).
+- 발표 결과 알림(E2 · E3)은 공식 원천 값이 두 번 같을 때(`check_releases.act_confirmed`) 나가고, 보낸 뒤 바뀌면 정정 한 건이 나간다.
+
 ```
 GitHub Actions (fetch_data.py)
   → data.json + data_meta.json committed to main

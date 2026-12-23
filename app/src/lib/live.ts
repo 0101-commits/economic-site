@@ -79,6 +79,7 @@ export function overlayItem(it: StripItem, lv: LiveItem | undefined, now: number
     ...it, value: lv.p, change: lv.c, changePct: lv.cp, asOf: lv.t, srcAt: lv.t,
     state: lv.closed ? 'prev' : 'live', liveUntil: lv.closed ? null : new Date(Date.parse(lv.t) + 15 * 60_000).toISOString(),
     liveBadge: badge ?? undefined,
+    ...(it.flag === '검증 필요' || it.flag === '기준일 없음' ? { flag: null } : {}),   // 묶음 값의 표시 — 허브 값은 기준가를 따로 확인했다
   }
 }
 
