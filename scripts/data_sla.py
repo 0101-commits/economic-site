@@ -98,6 +98,7 @@ SLA_RULES = [
 # 분기 150(2026-11-04, 120 에서): 일본 · 영국 · 유로 GDP 와 한국 가계신용은 분기 끝 +45~55일에 나오므로 직전 분기는
 # 분기 끝부터 약 92+55=147일까지 최신이다 — 120 이던 때 11/4 에 최신 2분기 값 5건이 '지연'으로 떴다.
 # 연간 580(300 에서): 연간 값은 다음 해 중반(세계은행 7월)에 나오므로 직전 해 값이 기간 끝부터 ~560일까지 최신이다.
+RELEASE_GRACE = 7        # 발표 예정일(추정) 뒤 이만큼은 기다린다 — 휴일 · 발표처 순연
 CADENCE_SLA = {"daily": 4, "weekly": 12, "monthly": 50, "quarterly": 150, "annual": 580}
 _PERIOD_MONTHS = {"monthly": 1, "quarterly": 3, "annual": 12}
 # 주기 허용치에 더하는 경로별 공표 지연(일). 케이스실러는 두 달 뒤 마지막 화요일 공표라
@@ -613,10 +614,13 @@ def build_health(data, today=None, sources=None, cal_map=None, now=None, probe=N
                     (d for pat, d in EXTRA_LAG if fnmatch.fnmatchcase(path, pat)), 0)
                 # 미완 달(BOJ 콜금리 월평균의 이번 달 등)은 기간 끝이 미래라 나이가 음수가 된다 — 오늘로 눌러 0일로 센다
                 age = (today - min(_period_end(asof, cadence), today)).days
+                # 다음 기간의 발표 예정일(+여유)이 아직이면 날수가 넘어도 지연이 아니다 — 나온 것 중 최신이다
+                due = release_schedule.estimate(asof, cadence, path) if path in release_schedule.PATH_LAG_DAYS else None
             else:
                 sla_days = DEFAULT_SLA[0]
-                age = (today - asof).days
-            state = "stale" if age > sla_days else "ok"
+                age, due = (today - asof).days, None
+            waiting = bool(due) and today <= due.astimezone(KST).date() + timedelta(days=RELEASE_GRACE)
+            state = "stale" if age > sla_days and not waiting else "ok"
         else:
             age = (_weekdays_between(asof, today)
                    if any(fnmatch.fnmatchcase(path, p) for p in TRADING_DAY_PATHS)

@@ -103,6 +103,42 @@ export const YAHOO_MACRO = [
   { key: 'brent', sym: 'BZ=F' },
 ];
 
+// 원자재 둘째 원천 — Yahoo 연속 선물은 월물이 바뀌는 무렵 지금 값과 전일 종가가 다른 월물이라 등락률이 틀어진다
+// (2026-12-23 천연가스 -11.5%, 실제 -1.1%). CNBC 는 한 월물의 값과 전일 종가를 함께 준다. 규칙 = scripts/cnbc_quotes.py pick.
+export const CNBC_SYM = { '@CL.1': 'wti', '@GC.1': 'gold', '@SI.1': 'silver', '@HG.1': 'copper', '@NG.1': 'natgas', '@LCO.1': 'brent' };
+const CNBC_URL = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?requestMethod=itv&noform=1&output=json&symbols='
+  + Object.keys(CNBC_SYM).map(encodeURIComponent).join('%7C');
+const CNBC_BASE = 0.003, CNBC_PRICE = 0.005, CNBC_GAP = 1.0;
+const CNBC_EVERY_MS = 60_000, CNBC_KEEP_MS = 10 * 60_000;   // 1분에 한 번만 묻고, 못 받으면 10분까지 앞 값으로 견준다
+
+export function parseCnbc(j, now) {
+  const rows = j && j.FormattedQuoteResult && j.FormattedQuoteResult.FormattedQuote;
+  const out = {};
+  for (const q of Array.isArray(rows) ? rows : rows ? [rows] : []) {
+    const key = CNBC_SYM[q && q.symbol], p = num(q && q.last), b = num(q && q.previous_day_closing);
+    const m = /^(\d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d):?(\d\d)$/.exec(String(q && q.last_time));
+    const t = m ? Date.parse(m[1] + ':' + m[2]) : NaN;
+    if (!key || !(p > 0) || !(b > 0) || !(t <= now + 10 * 60_000) || now - t > 30 * 3600_000) continue;
+    const cp = (p / b - 1) * 100;
+    // 전일 종가가 어느 날 정산가인지 아는 줄만 — 기준일이 같을 때만 Yahoo 와 견준다(정산 뒤 저녁에는 바뀌는 때가 다를 수 있다)
+    const s = num(q.settlePrice), bd = /^\d{4}-\d\d-\d\d$/.test(String(q.settleDate)) ? q.settleDate : null;
+    if (Math.abs(cp) <= 25 && bd && s > 0 && Math.abs(s - b) / b < 1e-4) out[key] = { p, b, bd, c: r6(p - b), cp: r6(cp), t: iso(t) };
+  }
+  return out;
+}
+
+/** Yahoo 칸들에서 월물이 어긋난 원자재만 CNBC 값으로 바꾼다(지연 표시는 그대로). */
+export function fixRoll(items, cnbc) {
+  const out = { ...items };
+  for (const [k, q] of Object.entries(cnbc || {})) {
+    const y = items[k];
+    if (!y || y.cp == null || !(y.b > 0) || y.bd !== q.bd) continue;
+    const sameBase = Math.abs(y.b - q.b) / q.b <= CNBC_BASE, samePrice = Math.abs(y.p - q.p) / q.p <= CNBC_PRICE;
+    if (sameBase ? Math.abs(y.cp - q.cp) > CNBC_GAP : samePrice) out[k] = { ...y, ...q, src: 'cnbc' };
+  }
+  return out;
+}
+
 const num = v => {
   if (v == null || v === '') return null;
   const n = typeof v === 'number' ? v : Number(String(v).replace(/,/g, ''));
@@ -568,6 +604,17 @@ export class LiveHub {
     if (await this._naverTry(name, now, viaNaver)) await this._fallback(name, now, viaYahoo);
   }
 
+  /** 원자재 둘째 원천(CNBC) — 1분에 한 번. */
+  async _cnbc(now, budget) {
+    const had = this.cnbc;
+    if (had && now - had.at < CNBC_EVERY_MS) return had.items;
+    try {
+      const items = parseCnbc(await this._get(CNBC_URL, budget, YAHOO_HEAD), now);
+      if (Object.keys(items).length) this.cnbc = { at: now, items };
+    } catch (_) { /* 둘째 원천 — 없어도 Yahoo 로 그대로 간다 */ }
+    return this.cnbc && now - this.cnbc.at < CNBC_KEEP_MS ? this.cnbc.items : {};
+  }
+
   /** Yahoo 기호 여럿(따로따로 — 하나가 실패해도 나머지는 받는다). 하나도 못 받으면 빈 칸. */
   async _yahooMany(list, now, budget) {
     const out = {};
@@ -629,7 +676,10 @@ export class LiveHub {
     const stockDue = codes.length > 0 && (due('naverStock', w.kr) || codes.some(c => !this.items[c]) || this._pendingCodes());
     const jobs = [
       this._run('upbit', now, async () => parseUpbit(await this._get(UPBIT_URL, budget, { 'Accept': 'application/json' }))),
-      this._run('yahoo', now, () => this._yahooMany(YAHOO_MACRO, now, budget)),
+      this._run('yahoo', now, async () => {
+        const [got, second] = await Promise.all([this._yahooMany(YAHOO_MACRO, now, budget), this._cnbc(now, budget)]);
+        return fixRoll(got, second);
+      }),
     ];
     if (due('naverKr', w.kr)) jobs.push(this._naver('naverKr', now,
       async () => parseNaver(await this._get(NAVER_KR_URL, budget, NAVER_HEAD), r => NAVER_KR[r.itemCode]),
