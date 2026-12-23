@@ -12,7 +12,7 @@ import { ChevronRight, Trash2 } from 'lucide-react'
 import { Card, KeyValueGrid, SegBar } from '../components/ui'
 import { Panel } from '../components/panels'
 import { BTN, BTN2, Field, INPUT, LevelPill, LV, Row, Switch } from '../components/personal/bits'
-import { loadRegistry, ROOT, unitWord, type RegRow } from '../lib/bundle'
+import { loadBundle, loadRegistry, ROOT, unitWord, type RegRow } from '../lib/bundle'
 import { fmtNumber, fmtPct, mdHm, scaled, shortDate } from '../lib/format'
 import { useViewParam } from '../lib/useViewParam'
 import { useIsPc } from '../lib/useIsPc'
@@ -27,7 +27,7 @@ import { getKeyHash, scopeText, useSyncStatus, type SyncStatus } from '../lib/pe
 import { useMe } from '../lib/personal/account'
 import { pushSubscribed } from '../lib/push'
 import { CAP_MSG } from '../components/personal/BellSheet'
-import { adjustOf, ALERT_CAP, eventsFor, familyCount, FILTERS, fromLedger, groupDays, hhmm, levelChoices, listEvents, memberView, kakaoOnly, onPhone, passes, savedNote, statsLine, storyCards, yearCounts, type Dict, type DictEvent, type FeedRow, type Filter, type StoryCard } from '../lib/alerts/v2'
+import { adjustOf, ALERT_CAP, eventsFor, familyCount, FILTERS, fromLedger, groupDays, hhmm, levelChoices, listEvents, memberView, kakaoOnly, onPhone, passes, savedNote, statsLine, storyCards, yearCounts, type Dict, type DictEvent, type FeedRow, type Filter, type CalAct, type StoryCard } from '../lib/alerts/v2'
 import { loadDaily } from '../lib/alerts/daily'
 import { convertLegacy, type Imported } from '../lib/alerts/legacy'
 import dictJson from '../lib/alerts/dict.json'
@@ -135,6 +135,7 @@ export default function Alerts() {
   const pushOn = !!push
   const [msg, setMsg] = useState('')
   const [reg, setReg] = useState<RegRow[]>([])
+  const [cal, setCal] = useState<CalAct[]>([])   // 발표 일정의 지금 값 — 고쳐진 발표 알림에 정정 표시
   const [stats, setStats] = useState<unknown>(null)   // events/stats.json — 지난 4주에 지금 규칙을 대 본 하루 통수(stats.py)
   // 멤버: 공개 원장 · 공개 기록의 사용자 조건은 마스터 것이다 — 내 울림은 내 칸(GET /fired)에서 읽는다(lib/alerts/v2.ts memberView)
   const member = useMe()?.role === 'member'
@@ -145,6 +146,7 @@ export default function Alerts() {
     loadRootJson<Record<string, unknown>>('alerts_state.json').then(setState, () => setState(null))
     loadMarketData().then(setMd, () => {})
     loadRegistry().then(setReg, () => {})
+    loadBundle<{ views?: { calendar?: CalAct[] } }>('market-macro').then(b => setCal(b.views?.calendar ?? []), () => {})
     pushSubscribed().then(setPushOn, () => {})
   }, [])
   useEffect(() => {
@@ -175,11 +177,11 @@ export default function Alerts() {
   const from = kstDay(Date.now() - 6 * 86_400_000)
   const mv = useMemo(() => (member ? memberView(ledger, firedItems, from) : null), [member, ledger, firedItems, from])
   const feed = useMemo(() => {
-    if (ledger) return mv ? fromLedger(mv.rows, names).map(x => ({ ...x, kakao: false })) : fromLedger(ledger, names)   // 카톡은 마스터만 받는다
+    if (ledger) return mv ? fromLedger(mv.rows, names, cal).map(x => ({ ...x, kakao: false })) : fromLedger(ledger, names, cal)   // 카톡은 마스터만 받는다
     // 원장이 없을 때(배포 전) 현행 이력 — 멤버에겐 사용자 조건 기록(마스터 것)을 빼고 급변 · 렌즈 · 매매중단만, 내 울림은 /fired 에서
     const legacy = legacyFeed(mv ? { _swings: state?._swings } : state ?? null, md, new Map(prefs.alerts.map(a => [a.id, a])), names, toOf, from)
-    return mv ? [...fromLedger(mv.rows, names), ...legacy].sort((a, b) => b.at - a.at) : legacy
-  }, [ledger, mv, state, md, prefs.alerts, names, from])   // toOf 는 regName 을 따르고 regName 이 바뀌면 names 도 바뀐다
+    return mv ? [...fromLedger(mv.rows, names, cal), ...legacy].sort((a, b) => b.at - a.at) : legacy
+  }, [ledger, mv, state, md, prefs.alerts, names, from, cal])   // toOf 는 regName 을 따르고 regName 이 바뀌면 names 도 바뀐다
   // 조건 상태(울림 · 멈춤 · 다시 켜기)의 재료 — 마스터 = 공개 원장 + 공개 기록 _prefs, 멤버 = 내 울림(/fired)
   const statusRows = mv ? mv.mine : ledger ?? []
   const fired = (mv ? mv.fired : state?._prefs ?? {}) as Record<string, FiredRec>
@@ -323,6 +325,7 @@ function FeedList({ items, showDay }: { items: FeedRow[]; showDay?: boolean }) {
               <span className="block text-16 font-medium leading-[22px] text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>
               <span className="mt-0.5 flex items-start gap-2">
                 <LevelPill level={x.level} />
+                {x.fixed && <span className="shrink-0 text-13 text-ink-3">정정 <span className="num">{x.fixed}</span></span>}
                 {!onPhone(x) && <span className="shrink-0 text-13 text-ink-3">{kakaoOnly(x) ? '카톡' : '기록만'}</span>}
                 {sub && <span className="min-w-0 flex-1 text-13 text-ink-3 line-clamp-2 [overflow-wrap:anywhere]">{sub}</span>}
               </span>
