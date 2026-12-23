@@ -414,7 +414,7 @@ def _peer_seed(book, series, table, peer, peer_table, floor, scanned_to, today, 
 
 def _retry_run(book, got, fetch, pause, st, full):
     """일일 런이면 목록에서 아직 못 받은 날을 새 날부터 다시 묻는다(이번 런에 이미 받았거나 방금 실패한 날은 빼고)."""
-    if not full or st.get("blocked"):
+    if not full or st.get("blocked") or st.get("silent"):
         return
     failed_now = set(st.get("failedDays") or [])
     due = sorted((q for q, n in book.items() if n < _RETRY_MAX and q not in got and q not in failed_now),
@@ -629,7 +629,7 @@ def update_history(prev_hist, days, full=False, now=None, fetch=fetch_day, pause
     days = dict(days)
     _retry_run(book, days, fetch, pause, st, full)
     st["added"] += harvest(days, series)
-    if full and not st.get("blocked") and (not scanned_to or scanned_to > floor):
+    if full and not st.get("blocked") and not st.get("silent") and (not scanned_to or scanned_to > floor):
         start = date_from(scanned_to) - timedelta(days=1) if scanned_to else today
         qs = []
         d = start
@@ -641,7 +641,7 @@ def update_history(prev_hist, days, full=False, now=None, fetch=fetch_day, pause
         st["added"] += harvest(got, series)
         if got:
             # 막혀서 중간에 멈췄으면 실제로 받은 가장 오랜 날까지만 훑은 것으로 친다(빈 구멍이 남지 않게)
-            scanned_to = min(got) if (st.get("blocked") or st.get("budgetHit")) else min(qs)
+            scanned_to = min(got) if (st.get("blocked") or st.get("silent") or st.get("budgetHit")) else min(qs)
         days.update(got)
     st["relabeled"] += relabel(series)
     for k in series:
@@ -726,7 +726,7 @@ def update_official(prev_off, days, full=False, now=None, fetch=fetch_day, pause
         recent = [(today - timedelta(days=i)).isoformat() for i in range(_RECENT_SCAN + 1)]
         got.update(_fetch_days([q for q in recent if q not in got], fetch, pause, st))
     _retry_run(book, got, fetch, pause, st, full)
-    if not st.get("blocked") and (not scanned_to or scanned_to > floor):
+    if not st.get("blocked") and not st.get("silent") and (not scanned_to or scanned_to > floor):
         # 1년 채우기 — 일일 런은 120일(300초), 매시 풀 런은 20일(60초). 다 채우면 이 가지는 돌지 않는다
         per, budget = (_BACKFILL_PER_RUN, _BACKFILL_BUDGET_S) if full else (_BACKFILL_HOURLY, _BACKFILL_HOURLY_S)
         start = date_from(scanned_to) - timedelta(days=1) if scanned_to else today
@@ -739,7 +739,7 @@ def update_official(prev_off, days, full=False, now=None, fetch=fetch_day, pause
             back = _fetch_days(qs, fetch, pause, st, budget_s=budget)
             got.update(back)
             if back:
-                scanned_to = min(back) if (st.get("blocked") or st.get("budgetHit")) else min(qs)
+                scanned_to = min(back) if (st.get("blocked") or st.get("silent") or st.get("budgetHit")) else min(qs)
     st["added"] += harvest(got, series, OFFICIAL_MAP)
     st["relabeled"] += relabel(series, OFFICIAL_MAP)
     for k in series:

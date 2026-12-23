@@ -81,3 +81,16 @@ def test_push_retry_never_pulls_the_whole_history():
         for line in open(p, encoding="utf-8"):
             if "git fetch" in line and "origin" in line and not line.lstrip().startswith("#"):
                 assert "--depth=1" in line, (os.path.basename(p), line.strip())
+
+
+def test_reused_curve_drops_every_carried_mark(monkeypatch):
+    prev = _curve("2099-01-01")
+    prev["series"][0].update(preserved=True, preservedAt="x")
+    monkeypatch.setattr(intl_sources, "fetch_ecb_many", lambda *a, **k: 1 / 0)
+    out = F.fetch_ecb_yield_curve_eu(prev)
+    assert "preserved" not in str(out) and prev["series"][0]["preserved"]
+
+
+def test_silent_stop_does_not_mark_unasked_days_as_scanned():
+    src = open(os.path.join(ROOT, "scripts", "consensus.py"), encoding="utf-8").read()
+    assert src.count("scanned_to = min(") == src.count('st.get("silent") or st.get("budgetHit")) else min(qs)') == 2

@@ -3401,7 +3401,8 @@ def fetch_ecb_yield_curve_eu(prev=None):
     """유로존 AAA 국고채 곡선 → yieldCurve.eu (10칸 축). 실패 시 None."""
     if _ecb_curve_current(prev):
         log("[ECB-YC] 직전 곡선이 최신 — 그대로 쓴다")
-        return {k: v for k, v in prev.items() if not k.startswith("preserved")}
+        clean = lambda d: {k: v for k, v in d.items() if not k.startswith("preserved")}   # noqa: E731
+        return dict(clean(prev), series=[clean(s) for s in prev["series"]])
     cur, prv, series = [None] * 10, [None] * 10, []
     want = [t for t in _YC_TERMS if t != "1M"]   # ECB 곡선은 3M 부터
     try:                                         # 아홉 만기를 한 번에 — 따로 부르면 런마다 75~182초가 걸렸다(2026-12-23)
@@ -11044,7 +11045,7 @@ def fill_fred_act(events, now=None, vintage=None, series=None):
 
     왜: 나스닥 경제 일정이 2026-12-17 밤부터 답하지 않아, 그 값만 기다리는 발표 결과 알림이 갈 수 없었다(2026-12-23 확인).
     FRED 는 갱신 전에는 지난달 값을 준다 — 시리즈가 발표일(미국 날짜) 당일이나 그 뒤에 갱신된 것을 확인한 값만 쓴다."""
-    from check_releases import release_at
+    from check_releases import CONFIRM_N, act_confirmed, release_at
     import consensus
     if not FRED_API_KEY and vintage is None:
         return 0
@@ -11052,7 +11053,8 @@ def fill_fred_act(events, now=None, vintage=None, series=None):
     vintage, series, n = vintage or _fred_vintage, series or fetch_fred_series, 0
     for ev in events or []:
         spec = _FRED_ACT.get(ev.get("name"))
-        at = release_at(ev) if spec and not ev.get("actSrc") else None
+        first = ev.get("actSrc") == consensus.SOURCE and not act_confirmed(ev)      # 나스닥 값을 한 번만 받았다
+        at = release_at(ev) if spec and (first or not ev.get("actSrc")) else None
         if at is None or not timedelta(0) <= now - at <= timedelta(hours=24):
             continue
         sid, units, how = spec
@@ -11068,7 +11070,15 @@ def fill_fred_act(events, now=None, vintage=None, series=None):
             continue
         if not obs:
             continue
-        ev["act"], ev["actSrc"] = consensus._fmt(obs[0]["value"], "", how), FRED_ACT_SRC
+        act = consensus._fmt(obs[0]["value"], "", how)
+        if first:                # 두 원천이 같으면 확정. 다르면 나스닥이 10분 넘게 다시 답하지 않을 때만 FRED 값으로 바꾼다
+            if act == ev.get("act"):
+                ev["actN"] = max(CONFIRM_N, int(ev.get("actN") or 1))
+                n += 1
+                continue
+            if str(ev.get("consAt") or "") > (now - timedelta(minutes=10)).astimezone(KST).isoformat(timespec="minutes"):
+                continue
+        ev["act"], ev["actSrc"] = act, FRED_ACT_SRC
         ev.pop("actN", None)
         n += 1
         log(f"[FRED-ACT] {ev['name']} {ev['act']} (관측 {obs[0]['date']}, 갱신 {got})")
