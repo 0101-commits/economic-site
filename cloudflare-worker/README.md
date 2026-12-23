@@ -69,7 +69,7 @@ Yahoo VIX/MOVE, Stooq 시계열, CNN 공포·탐욕, 환율, 뉴스)를 안정�
 - 오픈 프록시 남용을 막기 위해 `worker.js`의 `ALLOWED_HOSTS` **화이트리스트에 등록된
   호스트만** 통과시킵니다. (네이버/야후/Stooq/CNN/환율/뉴스 출처만)
 - **Origin 화이트리스트** — POST(`/ai`·`/portfolio`·`/portfolio/test`)는 자기 사이트
-  출처(`https://0101-commits.github.io`)·로컬 개발만 허용합니다.
+  출처(`https://ecom-terminal.pages.dev`)·로컬 개발만 허용합니다.
 - **IP 레이트리밋** — `wrangler.jsonc` 의 Rate Limiting 바인딩으로 POST 분당 10회,
   프록시 GET 분당 120회를 제한합니다(무료 일 10만 요청 한도·LLM 비용 보호).
   바인딩 미설정 시에는 통과(fail-open)하므로 배포가 깨지지 않습니다.
@@ -337,7 +337,7 @@ npx wrangler kv key put --binding ECON_PORTFOLIO --remote portfolio:encHoldings 
 
 ### 출처(CORS)
 
-- **운영**: `https://0101-commits.github.io` 만 허용합니다. 새 화면 층은 `/economic-site/next/` 에 배포되어 출처가 같으므로 추가할 것이 없습니다. 응답의 `Access-Control-Allow-Origin` 은 별표가 아니라 요청 출처를 그대로 돌려줍니다.
+- **운영**: `https://ecom-terminal.pages.dev` 만 허용합니다. 옛 주소(github.io)는 다른 앱도 쓰는 주소라 2026-12-23 에 뺐습니다. 응답의 `Access-Control-Allow-Origin` 은 별표가 아니라 요청 출처를 그대로 돌려줍니다.
 - **개발**: `http://localhost:5173`·`http://127.0.0.1:5173`(Vite) 은 변수 `DEV_CORS=1` 일 때만 허용합니다. 기본은 불허입니다. 이 플래그는 `/ai`·`/portfolio` 같은 기존 POST 경로의 응답 CORS 에도 똑같이 적용됩니다.
   ```sh
   npx wrangler dev --var DEV_CORS:1          # 로컬 Worker 로 개발할 때

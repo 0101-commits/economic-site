@@ -6,7 +6,7 @@ import worker from './worker.js';
 
 const env = { PROXY_LIMITER: { limit: async () => ({ success: true }) } };
 const call = async (qs, e = env) => {
-  const r = await worker.fetch(new Request('https://w.test/quotes' + qs, { headers: { Origin: 'https://0101-commits.github.io' } }), e, { waitUntil() {} });
+  const r = await worker.fetch(new Request('https://w.test/quotes' + qs, { headers: { Origin: 'https://ecom-terminal.pages.dev' } }), e, { waitUntil() {} });
   let j = null;
   try { j = await r.clone().json(); } catch (_) {}
   return { status: r.status, j, h: r.headers };

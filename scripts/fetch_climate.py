@@ -11,6 +11,8 @@ data.json.climate.enso 블록을 만든다. 소스별 try/except 로 부분 실�
 import re
 import urllib.request
 
+import net_count
+
 ONI_URL = "https://www.cpc.ncep.noaa.gov/data/indices/oni.ascii.txt"
 NINO34_MTH_URL = "https://www.cpc.ncep.noaa.gov/data/indices/ersst5.nino.mth.91-20.ascii"
 NINO34_WK_URL = "https://www.cpc.ncep.noaa.gov/data/indices/wksst9120.for"
@@ -30,7 +32,7 @@ _SEASON_MONTH = {"DJF": 1, "JFM": 2, "FMA": 3, "MAM": 4, "AMJ": 5, "MJJ": 6,
 
 def _http_get(url, timeout=20):
     req = urllib.request.Request(url, headers={"User-Agent": "economic-site climate fetch"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with net_count.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", "replace")
 
 

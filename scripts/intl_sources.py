@@ -18,6 +18,8 @@ import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+import net_count
+
 KST = timezone(timedelta(hours=9))
 
 _UA = {"User-Agent": "economic-site/1.0 (+https://github.com/0101-commits/economic-site)"}
@@ -29,7 +31,7 @@ def _get_json(url, accept=None):
     if accept:
         headers["Accept"] = accept
     req = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(req, timeout=_TIMEOUT) as r:
+    with net_count.urlopen(req, timeout=_TIMEOUT) as r:
         return json.load(r)
 
 
@@ -276,7 +278,7 @@ def parse_umich_csv(text, n=60):
 
 def fetch_umich_sentiment(n=60):
     req = urllib.request.Request(UMICH_URL, headers={"User-Agent": "Mozilla/5.0 (compatible; economic-site/1.0)"})
-    with urllib.request.urlopen(req, timeout=_TIMEOUT) as r:
+    with net_count.urlopen(req, timeout=_TIMEOUT) as r:
         return _node(parse_umich_csv(r.read().decode("utf-8", "replace"), n),
                      "미국 소비자심리지수 (미시간대)", "UMich SCA:tbmics")
 

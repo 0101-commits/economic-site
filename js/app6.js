@@ -755,7 +755,7 @@ function pfRiskRender() {
   var ledRows = ledger.slice(-6).reverse().map(function (r) {
     var kindLbl = { div: '배당', dep: '입금', wd: '출금' }[r.kind] || r.kind;
     return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:var(--font-size-xs);padding:4px 0;border-bottom:1px dashed var(--c-border);font-family:var(--font-num);">' +
-      '<span>' + r.d + ' · ' + kindLbl + (r.memo ? ' · ' + pfEsc(r.memo) : '') + '</span>' +
+      '<span>' + pfEsc(r.d) + ' · ' + pfEsc(kindLbl) + (r.memo ? ' · ' + pfEsc(r.memo) : '') + '</span>' +
       '<span><b>' + pfFmtKrw(+r.amt || 0) + '</b> <button onclick="pfLedgerDel(\'' + r.id + '\')" aria-label="기록 삭제" style="background:transparent;border:none;color:var(--c-txt-muted);cursor:pointer;">🗑</button></span></div>';
   }).join('');
   var ledCard = _pfCard('배당·입출금 원장 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">이 브라우저에만 저장 · 총 ' + ledger.length + '건</span>',
@@ -774,7 +774,7 @@ function pfRiskRender() {
 }
 /* 원장 저장소 — localStorage 전용(프라이버시: 서버·동기화 페이로드에 절대 미포함) */
 function pfLedgerLoad() {
-  try { var a = JSON.parse(localStorage.getItem('pfLedgerV1') || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; }
+  try { var a = JSON.parse(localStorage.getItem('pfLedgerV1') || '[]'); return Array.isArray(a) ? safeIds(a) : []; } catch (_) { return []; }
 }
 function pfLedgerSave(a) { try { localStorage.setItem('pfLedgerV1', JSON.stringify(a.slice(-500))); } catch (_) {} }
 function pfLedgerAdd() {

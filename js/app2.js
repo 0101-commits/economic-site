@@ -30,7 +30,7 @@ function pfLoad() {
     if(j && Array.isArray(j.items)) {
       if(!Array.isArray(j.groups) || !j.groups.length) j.groups = [{id:'g_default', name:'기본 그룹'}];
       if(!Array.isArray(j.alerts)) j.alerts = [];
-      return j;
+      return safeIds(j);
     }
   } catch(_) {}
   return { groups:[{id:'g_default', name:'기본 그룹'}], items:[], alerts:[], lastSync:null };

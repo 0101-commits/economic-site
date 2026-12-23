@@ -127,7 +127,7 @@ def quote(symbols, log=print):
         return {}
 
 
-def cross_check(yahoo_quotes, td_quotes, tol_pct=1.0):
+def cross_check(yahoo_quotes, td_quotes, tol_pct=1.0, key="td"):
     """두 소스 가격 비교 -> [{sym, yahoo, td, diffPct, ok}]. yahoo_quotes 값은 {price} dict 또는 숫자."""
     res = []
     for sym, td in td_quotes.items():
@@ -145,5 +145,5 @@ def cross_check(yahoo_quotes, td_quotes, tol_pct=1.0):
         if not yp or tp is None:
             continue
         diff = abs(tp / yp - 1) * 100
-        res.append({"sym": sym, "yahoo": yp, "td": tp, "diffPct": round(diff, 3), "ok": diff <= tol_pct})
+        res.append({"sym": sym, "yahoo": yp, key: tp, "diffPct": round(diff, 3), "ok": diff <= tol_pct})
     return res

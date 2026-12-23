@@ -101,8 +101,8 @@ const SECURITY_HEADERS = {
 // Origin 이 아예 없는 서버측 호출(curl 등)은 아래 IP 레이트리밋으로 방어한다.
 // 대시보드 주소 — 디스코드 메시지 링크. (scripts/app_url.py 와 같은 값)
 const APP_URL = 'https://ecom-terminal.pages.dev/';
+// 옛 주소(github.io)는 뺐다 — 다른 앱도 쓰는 주소라 그 앱의 스크립트가 이 API 를 부를 수 있었다(2026-12-23)
 const ALLOWED_ORIGINS = new Set([
-  'https://0101-commits.github.io',
   'https://ecom-terminal.pages.dev',
 ]);
 function _originAllowed(request) {
@@ -2529,6 +2529,17 @@ async function handleDiscordInteractions(request, env, ctx) {
   return jsonResponse({ type: 4, data: { content: '지원하지 않는 상호작용 유형', flags: 64 } });
 }
 
+// watchdog 를 깨울 분이면 그 칸의 키, 아니면 null. 국내 정규장(09:00~15:30 KST, 영업일) = 5분 칸, 그 밖 = 30분 칸.
+export function watchSlot(now) {
+  const min = now.getUTCMinutes();
+  const kst = new Date(now.getTime() + 9 * 3600 * 1000);
+  const hm = kst.getUTCHours() * 60 + kst.getUTCMinutes();
+  const open = kst.getUTCDay() >= 1 && kst.getUTCDay() <= 5 && !isKrHoliday(now) && hm >= 9 * 60 && hm < 15 * 60 + 30;
+  const every = open ? 5 : 30;
+  if (min % every < 3 || min % every > 4) return null;
+  return `${now.toISOString().slice(0, 13)}-${every}-${Math.floor(min / every)}`;
+}
+
 export default {
   // Cloudflare Cron Trigger 진입점
   async scheduled(event, env, ctx) {
@@ -2585,11 +2596,11 @@ export default {
           if (ok === false) _lastFullSlot = prevFull;
         })());
       }
-      // 🐕 watchdog 침묵 감시 — 30분마다(:03, 드롭 보강 :04). GHA schedule(*/30)은 실측 3~5시간에
+      // 🐕 watchdog 침묵 감시 — 30분마다(:03, 드롭 보강 :04), 국내 장중에는 5분마다(:x3 · :x4) — 알림 판정 끊김을 5분 잣대로 본다. GHA schedule(*/30)은 실측 3~5시간에
       //   한 번만 발화해 '30분 감시'가 아니었다(2026-09-28). 이벤트 이름은 watchdog.yml 의
       //   repository_dispatch types 와 같아야 한다(scripts/tests/test_watchdog.py).
-      const watchKey = `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}-${now.getUTCHours()}-${Math.floor(min / 30)}`;
-      if (min % 30 >= 3 && min % 30 <= 4 && _lastWatchSlot !== watchKey) {
+      const watchKey = watchSlot(now);
+      if (watchKey && _lastWatchSlot !== watchKey) {
         const prevWatch = _lastWatchSlot;
         _lastWatchSlot = watchKey;
         ctx.waitUntil((async () => {

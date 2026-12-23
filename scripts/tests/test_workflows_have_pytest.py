@@ -1,8 +1,9 @@
-"""CI 관문 — 수집·발송 워크플로 셋에 「Run tests」 단계가 있고, 발송·수집 단계보다 앞이며, 실패를 삼키지 않는다.
+"""CI 관문 — 운영 워크플로에 「Run tests」 단계가 있고, 시험이 실패하면 수집 · 저장은 잇되 알림 발송은 멈춘다.
 
-테스트가 깨진 코드로 알림이 나가거나 data.json 이 커밋되는 것을 막는 장치가 이 한 단계다. 그래서 그 단계가
-①없어지거나 ②발송 단계 뒤로 밀리거나 ③continue-on-error 로 실패를 삼키거나 ④명령이 바뀌어 일부만 도는 일이
-조용히 일어나지 않게, 워크플로 파일을 글자로 읽어 확인한다(PyYAML 없이 — 줄 단위).
+테스트가 깨진 코드로 알림이 나가는 것을 막는 장치가 「Run tests」 → 「Send gate」 → 발송 단계의 조건이다. 그래서
+①시험 단계가 없어지거나 ②발송 단계 뒤로 밀리거나 ③명령이 바뀌어 일부만 돌거나 ④발송 비밀값을 가진 단계가
+관문 없이 도는 일이 조용히 일어나지 않게, 워크플로 파일을 글자로 읽어 확인한다(PyYAML 없이 — 줄 단위).
+continue-on-error 는 시험 단계에 id: tests 가 있고 발송이 모두 관문 뒤일 때만 허용한다.
 
 「Run tests」 는 통과 마커(actions/cache)가 적중하면 건너뛸 수 있다 — 그 조건부 구조도 같이 지킨다(marker_problems).
 
@@ -24,7 +25,14 @@ WORKFLOWS = {
     "fetch-data.yml": "fetch_data.py",
     "stock-alerts.yml": "check_alerts.py",
     "kakao-daily.yml": "send_kakao_digest.py",
+    "briefing.yml": "alerts_v2/run.py",
+    "alerts-v2.yml": "alerts_v2/run.py",
 }
+
+# 발송에 쓰는 비밀값 — 이것을 가진 단계는 관문(ok == '1')을 지나야 한다. 「Send gate」 자신(실패 경고 한 번)만 예외.
+SEND_SECRET = re.compile(r"\bsecrets\.(?:KAKAO_\w+|DISCORD_\w+|VAPID_\w+|PUSH_WRITE_KEY)")
+GATE_NAME = "Send gate"
+GATE_OK = "steps.send.outputs.ok == '1'"
 
 _STEP_START = re.compile(r"^\s*-\s+name:\s*(.*?)\s*$")
 _SCRIPT_RUN = re.compile(r"\bpython3?\s+scripts/\S+\.py\b")
@@ -93,8 +101,45 @@ def marker_problems(steps, t):
         out.append("마커 저장 단계가 「Run tests」 보다 앞이다 — 테스트 전에 마커가 저장된다")
     if _field(sl, "key") != key:
         out.append("마커 저장 키가 복원 키와 다르다")
+    if any(_CONTINUE.match(x) for x in steps[t][1]) and "steps.tests.outcome == 'success'" not in _field(sl, "if"):
+        out.append("마커 저장 단계가 steps.tests.outcome == 'success' 를 보지 않는다 — 시험이 실패해도 저장된다")
     if re.search(r"\b(always|failure|cancelled)\(\)", _field(sl, "if")):
         out.append("마커 저장 단계의 if 가 always()/failure()/cancelled() 다 — 테스트가 실패해도 저장된다")
+    return out
+
+
+def gate_problems(steps, t):
+    """시험 실패를 잇는 워크플로 — 발송 비밀값을 가진 단계가 전부 관문 뒤에 있고, 관문 입력이 시험 결과인지."""
+    out = []
+    gates = [i for i, (n, _) in enumerate(steps) if n == GATE_NAME]
+    if len(gates) != 1:
+        return [f"「{GATE_NAME}」 단계가 {len(gates)}개다(정확히 1개여야 한다)"]
+    g = gates[0]
+    body = "\n".join(steps[g][1])
+    for need in ("id: send", "uses: ./.github/actions/send-gate", "tests: ${{ steps.tests.outcome }}",
+                 "marker: ${{ steps.tests-ok.outputs.cache-hit }}"):
+        if need not in body:
+            out.append(f"「{GATE_NAME}」 에 `{need}` 가 없다")
+    if g < t:
+        out.append(f"「{GATE_NAME}」 가 「{STEP_NAME}」 보다 앞이다")
+    for i, (name, lines) in enumerate(steps):
+        if i == g or not any(SEND_SECRET.search(x) for x in lines):
+            continue
+        if i < g:
+            out.append(f"발송 비밀값을 가진 「{name}」 이 관문보다 앞이다")
+            continue
+        cond = _field(lines, "if")
+        if GATE_OK in [p.strip() for p in cond.split("&&")]:
+            continue
+        # 저장까지 하는 단계는 건너뛰지 않고 비밀값을 하나씩 관문 뒤에 둔다
+        naked = [x.strip() for x in lines if SEND_SECRET.search(x) and f"{GATE_OK} && " not in x]
+        if naked:
+            out.append(f"「{name}」 이 시험 실패에도 발송 비밀값을 받는다: {naked[0]}")
+    for name, lines in steps:
+        for x in lines:
+            if re.match(r"\s*ALERTS_V2:", x) and any("run.py" in y for y in lines):
+                if GATE_OK not in x and GATE_OK not in _field(lines, "if"):
+                    out.append(f"「{name}」 의 ALERTS_V2(발송 스위치)가 관문을 보지 않는다")
     return out
 
 
@@ -111,7 +156,9 @@ def problems(text, main_script):
     if PYTEST_CMD not in body:
         out.append(f"「{STEP_NAME}」 단계에 `{PYTEST_CMD}` 가 없다")
     if any(_CONTINUE.match(line) for line in steps[t][1]):
-        out.append(f"「{STEP_NAME}」 단계에 continue-on-error 가 있다 — 실패가 삼켜진다")
+        if _field(steps[t][1], "id") != "tests":
+            out.append(f"「{STEP_NAME}」 단계에 continue-on-error 가 있는데 id: tests 가 없다 — 실패가 삼켜진다")
+        out += gate_problems(steps, t)
     # Install deps 뒤: 테스트 단계가 아닌 첫 pip install 단계보다 뒤
     installs = [i for i, (n, ls) in enumerate(steps) if i != t and any(_PIP_INSTALL.search(x) for x in ls)]
     if not installs:
@@ -186,6 +233,79 @@ jobs:
 def test_checker_flags_continue_on_error():
     bad = GOOD.replace("      - name: Run tests\n", "      - name: Run tests\n        continue-on-error: true\n")
     assert any("continue-on-error" in p for p in problems(bad, "check_alerts.py"))
+
+
+SPLIT = f"""\
+jobs:
+  j:
+    steps:
+      - name: Install deps
+        run: pip install requests
+      - name: Restore test pass marker
+        id: tests-ok
+        uses: actions/cache/restore@abc # v4
+        with:
+          path: .pytest_ok
+          key: pytest-ok-${{{{ hashFiles('scripts/**/*.py') }}}}
+      - name: Run tests
+        id: tests
+        continue-on-error: true
+        if: steps.tests-ok.outputs.cache-hit != 'true'
+        run: |
+          pip install pytest
+          python -m pytest scripts/tests -q -x
+      - name: Save test pass marker
+        if: steps.tests-ok.outputs.cache-hit != 'true' && steps.tests.outcome == 'success'
+        uses: actions/cache/save@abc # v4
+        with:
+          path: .pytest_ok
+          key: pytest-ok-${{{{ hashFiles('scripts/**/*.py') }}}}
+      - name: Send gate
+        id: send
+        uses: ./.github/actions/send-gate
+        with:
+          tests: ${{{{ steps.tests.outcome }}}}
+          marker: ${{{{ steps.tests-ok.outputs.cache-hit }}}}
+          webhook: ${{{{ secrets.DISCORD_WEBHOOK_SYSTEM }}}}
+      - name: Send
+        if: steps.send.outputs.ok == '1'
+        env:
+          K: ${{{{ secrets.KAKAO_REFRESH_TOKEN }}}}
+        run: python scripts/check_alerts.py
+"""
+
+
+def test_checker_accepts_a_split_workflow():
+    assert problems(SPLIT, "check_alerts.py") == []
+
+
+@pytest.mark.parametrize("a,b", [
+    ("        if: steps.send.outputs.ok == '1'\n", ""),                              # 관문 없는 발송
+    ("if: steps.send.outputs.ok == '1'", "if: steps.send.outputs.ok == '1' || true"),
+    (" && steps.tests.outcome == 'success'", ""),                                    # 실패한 시험이 마커를 남긴다
+    ("      - name: Send gate", "      - name: Other"),
+])
+def test_checker_flags_broken_send_gate(a, b):
+    assert a in SPLIT
+    assert problems(SPLIT.replace(a, b), "check_alerts.py")
+
+
+def test_gate_action_only_opens_on_success_or_marker():
+    with open(os.path.join(ROOT, ".github", "actions", "send-gate", "action.yml"), encoding="utf-8") as f:
+        text = f.read()
+    assert 'if [ "$TESTS" = "success" ] || [ "$MARKER" = "true" ]; then ok=1; else ok=0; fi' in text
+    assert "run: python" not in text          # 경고는 저장소 파이썬에 기대지 않는다
+    assert text.count("inputs.tests == 'failure'") >= 3
+
+
+@pytest.mark.parametrize("name", sorted(WORKFLOWS))
+def test_production_workflows_split_the_test_step(name):
+    with open(os.path.join(WORKFLOWS_DIR, name), encoding="utf-8") as f:
+        steps = split_steps(f.read())
+    t = next(i for i, (n, _) in enumerate(steps) if n == STEP_NAME)
+    assert any(_CONTINUE.match(x) for x in steps[t][1]), "시험 실패가 수집 · 저장까지 멈춘다"
+    body = "\n".join(steps[t][1])
+    assert "git checkout -- ." in body and "exit $rc" in body and "|| rc=$?" in body   # 실패해도 시험 흔적을 되돌린다
 
 
 def test_checker_flags_changed_command():

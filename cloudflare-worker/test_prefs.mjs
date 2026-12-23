@@ -165,8 +165,8 @@ kv.delete('auth:syncKeyHash');
 console.log('출처 제한 CORS');
 const pre = async (origin, e = env) => (await worker.fetch(new Request('https://w.test/prefs', {
   method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'PUT' } }), e, {})).headers;
-let h = await pre('https://0101-commits.github.io');
-check('운영 출처 preflight → ACAO echo', h.get('access-control-allow-origin'), 'https://0101-commits.github.io');
+let h = await pre('https://ecom-terminal.pages.dev');
+check('운영 출처 preflight → ACAO echo', h.get('access-control-allow-origin'), 'https://ecom-terminal.pages.dev');
 check('PUT·DELETE 허용', /PUT/.test(h.get('access-control-allow-methods')) && /DELETE/.test(h.get('access-control-allow-methods')), true);
 check('If-Match 헤더 허용', /if-match/.test(h.get('access-control-allow-headers')), true);
 check('localhost:5173 기본 불허', (await pre('http://localhost:5173')).get('access-control-allow-origin'), null);
@@ -177,12 +177,12 @@ check('DEV_CORS 시크릿의 후행 개행도 켜짐', (await pre('http://localh
 check('DEV_CORS=1 이어도 다른 포트는 불허', (await pre('http://localhost:3000', dev)).get('access-control-allow-origin'), null);
 check('localhost:5173 GET (플래그 없음) → 403', (await call('GET', '/prefs', { headers: { Origin: 'http://localhost:5173' } })).status, 403);
 check('남의 출처 PUT → 403', (await call('PUT', '/prefs', { body: {}, headers: { Origin: 'https://evil.example' } })).status, 403);
-r = await call('GET', '/prefs', { headers: { Origin: 'https://0101-commits.github.io' } });
-check('운영 출처 GET → 200 + ACAO echo(별표 아님)', [r.status, r.h.get('access-control-allow-origin')], [200, 'https://0101-commits.github.io']);
+r = await call('GET', '/prefs', { headers: { Origin: 'https://ecom-terminal.pages.dev' } });
+check('운영 출처 GET → 200 + ACAO echo(별표 아님)', [r.status, r.h.get('access-control-allow-origin')], [200, 'https://ecom-terminal.pages.dev']);
 check('인증 응답은 캐시 금지', r.h.get('cache-control'), 'no-store');
 const boom = { ...env, ECON_PORTFOLIO: { ...KV, get: async () => ({ get updatedAt() { throw new Error('boom'); } }) } };
-r = await call('PUT', '/prefs', { body: {}, e: boom, headers: { Origin: 'https://0101-commits.github.io' } });
-check('예상 못 한 예외 → CORS 붙은 500', [r.status, r.h.get('access-control-allow-origin')], [500, 'https://0101-commits.github.io']);
+r = await call('PUT', '/prefs', { body: {}, e: boom, headers: { Origin: 'https://ecom-terminal.pages.dev' } });
+check('예상 못 한 예외 → CORS 붙은 500', [r.status, r.h.get('access-control-allow-origin')], [500, 'https://ecom-terminal.pages.dev']);
 
 console.log('웹 푸시 구독');
 const sub = n => ({ endpoint: `https://fcm.googleapis.com/fcm/send/fake-${n}`, expirationTime: null,

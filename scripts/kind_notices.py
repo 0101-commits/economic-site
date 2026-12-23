@@ -19,6 +19,8 @@ import time
 import urllib.parse
 import urllib.request
 
+import net_count
+
 KST = dt.timezone(dt.timedelta(hours=9))
 BASE = "https://kind.krx.co.kr"
 LIST = BASE + "/disclosure/todaydisclosure.do"
@@ -35,13 +37,13 @@ class ReadError(Exception):
 def _post(url: str, data: dict, timeout: float) -> str:
     req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode(), headers={
         "User-Agent": UA, "X-Requested-With": "XMLHttpRequest", "Referer": LIST + "?method=searchTodayDisclosureMain"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with net_count.urlopen(req, timeout=timeout) as r:
         return r.read().decode("utf-8", "replace")
 
 
 def _get(url: str, timeout: float) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with net_count.urlopen(req, timeout=timeout) as r:
         b = r.read()
     for enc in ("utf-8", "cp949"):
         try:
