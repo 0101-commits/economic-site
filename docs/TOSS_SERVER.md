@@ -92,6 +92,17 @@ curl -fsSL https://raw.githubusercontent.com/0101-commits/economic-site/main/scr
 - 설치가 끝나면 공인 IP 표시, 첫 실행 시험, 상태 점검 결과가 출력됨
 - 같은 명령을 다시 실행해도 안전함(이미 입력한 값은 다시 묻지 않음)
 
+### 전용 계정으로 옮기기 (설치 뒤 한 번)
+
+수집기를 관리자 권한이 없는 계정으로 옮김. 옮기기 전후로 한 번씩 돌려 보고, 실패하면 스스로 되돌림.
+
+```
+bash ~/economic-site/scripts/server/harden_toss_collector.sh
+```
+
+- 되돌리기: 같은 명령 끝에 `--undo`
+- 옮긴 뒤 상태 점검: `sudo -u tosscollect bash /var/lib/tosscollect/economic-site/scripts/server/healthcheck.sh`
+
 ## 9. 확인 명령
 
 ```
