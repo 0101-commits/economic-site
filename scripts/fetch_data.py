@@ -9391,6 +9391,12 @@ def build_data():
                     data.setdefault("diagnostics", {})["calendarKostat"] = {"filled": _kq}
             except Exception as e:
                 log(f"[KOSTAT] 빠른 채움 오류: {e}")
+            try:
+                _fq = fill_fred_act(cal_data.get("events", []) or [])
+                if _fq:
+                    data.setdefault("diagnostics", {})["calendarFred"] = {"filled": _fq}
+            except Exception as e:
+                log(f"[FRED-ACT] 오류: {type(e).__name__}")
             if os.environ.get("BOK_FAST_ACT", "").strip() in ("1", "true", "yes"):
                 try:
                     _bk = fill_bok_rate_act(cal_data.get("events", []) or [], _prev_ev)
@@ -10981,6 +10987,66 @@ def fill_kostat_cpi_act(events, prev_events=None, now=None, get=None):
         ev["actSrc"] = KOSTAT_ACT_SRC
         n += 1
         log(f"[KOSTAT] {title} 전년동월비 {ev['act']}")
+    return n
+
+
+FRED_ACT_SRC = "FRED 발표값"
+# 미국 발표 일정 → (FRED 시리즈, 서버 변환, 표기). 표기는 consensus.CONSENSUS_MAP 과 같다.
+_FRED_ACT = {
+    "미국 CPI (전월비)":              ("CPIAUCSL", "pch", "pct1"),
+    "미국 CPI (전년비)":              ("CPIAUCNS", "pc1", "pct1"),
+    "미국 PPI":                      ("PPIFIS", "pch", "pct1"),
+    "미국 소매판매":                  ("RSAFS", "pch", "pct1"),
+    "미국 GDP":                      ("A191RL1Q225SBEA", None, "pct1"),
+    "미국 PCE 물가지수":              ("PCEPI", "pch", "pct1"),
+    "미국 비농업고용(NFP)":           ("PAYEMS", "chg", "kd"),
+    "미국 산업생산":                  ("INDPRO", "pch", "pct1"),
+    "미국 주택착공 (Housing Starts)":  ("HOUST", None, "raw1k"),
+}
+
+
+def _fred_vintage(series_id):
+    """이 시리즈가 마지막으로 갱신된 날(미국 날짜, YYYY-MM-DD). 못 받으면 None."""
+    _fred_pace()
+    r = requests.get(f"{FRED_BASE}/series/vintagedates", timeout=15,
+                     params={"series_id": series_id, "api_key": FRED_API_KEY, "file_type": "json", "limit": 1, "sort_order": "desc"})
+    r.raise_for_status()
+    return (r.json().get("vintage_dates") or [None])[0]
+
+
+def fill_fred_act(events, now=None, vintage=None, series=None):
+    """나스닥이 답하지 않을 때 — 최근 하루 안에 발표된 미국 지표의 발표값을 FRED 로 채운다. 반환 = 채운 행 수.
+
+    왜: 나스닥 경제 일정이 2026-12-17 밤부터 답하지 않아, 그 값만 기다리는 발표 결과 알림이 갈 수 없었다(2026-12-23 확인).
+    FRED 는 갱신 전에는 지난달 값을 준다 — 시리즈가 발표일(미국 날짜) 당일이나 그 뒤에 갱신된 것을 확인한 값만 쓴다."""
+    from check_releases import release_at
+    import consensus
+    if not FRED_API_KEY and vintage is None:
+        return 0
+    now = now or datetime.now(KST)
+    vintage, series, n = vintage or _fred_vintage, series or fetch_fred_series, 0
+    for ev in events or []:
+        spec = _FRED_ACT.get(ev.get("name"))
+        at = release_at(ev) if spec and not ev.get("actSrc") else None
+        if at is None or not timedelta(0) <= now - at <= timedelta(hours=24):
+            continue
+        sid, units, how = spec
+        us_day = (at.astimezone(KST) - timedelta(hours=14)).date().isoformat()
+        try:
+            got = vintage(sid)
+            if not got or got < us_day:
+                log(f"[FRED-ACT] {ev['name']} 아직 갱신 전(마지막 {got})")
+                continue
+            obs = series(sid, limit=1, units=units)
+        except Exception as e:                       # noqa: BLE001 — 예비 길이 막혀도 나머지는 그대로 돈다
+            log(f"[FRED-ACT] {ev['name']} 조회 실패: {type(e).__name__}")
+            continue
+        if not obs:
+            continue
+        ev["act"], ev["actSrc"] = consensus._fmt(obs[0]["value"], "", how), FRED_ACT_SRC
+        ev.pop("actN", None)
+        n += 1
+        log(f"[FRED-ACT] {ev['name']} {ev['act']} (관측 {obs[0]['date']}, 갱신 {got})")
     return n
 
 
