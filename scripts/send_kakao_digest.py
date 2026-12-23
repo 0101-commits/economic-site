@@ -829,11 +829,8 @@ def _yahoo_chart_result(symbol, rng="1d", interval="5m"):
                              "(KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36"}
     candidates = [
         base,
-        # 저장소 전용 Cloudflare 프록시(Yahoo 허용·헤더 주입 → 가장 안정적). 공개 프록시는 폴백.
+        # 저장소 전용 Cloudflare 프록시(Yahoo 허용 · 헤더 주입). 남의 공개 중계는 거치지 않는다.
         f"https://ecom-dashboard-proxy.e-hcg.workers.dev/?url={quote_plus(base)}",
-        f"https://corsproxy.io/?{quote_plus(base)}",
-        f"https://api.allorigins.win/raw?url={quote_plus(base)}",
-        f"https://api.codetabs.com/v1/proxy/?quest={quote_plus(base)}",
     ]
     # 후보별 실패 사유를 한 줄씩 남긴다 — 종전엔 조용히 continue 해 '왜 인트라데이가 없는지'
     # (Yahoo 403? 프록시 다운?) 로그로 알 수 없었다. URL 쿼리는 빼고 호스트만 적는다(민감정보 없음).

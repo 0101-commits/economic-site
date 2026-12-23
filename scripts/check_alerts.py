@@ -106,8 +106,6 @@ def _http_get_json(url, mobile=False):
     candidates = [
         url,
         f"{WORKER}/?url={quote_plus(url)}",
-        f"https://api.allorigins.win/raw?url={quote_plus(url)}",
-        f"https://api.codetabs.com/v1/proxy/?quest={quote_plus(url)}",
     ]
     for u in candidates:
         try:
@@ -132,8 +130,6 @@ def _http_get_text(url):
     candidates = [
         url,
         f"{WORKER}/?url={quote_plus(url)}",
-        f"https://api.allorigins.win/raw?url={quote_plus(url)}",
-        f"https://api.codetabs.com/v1/proxy/?quest={quote_plus(url)}",
     ]
     for u in candidates:
         try:
