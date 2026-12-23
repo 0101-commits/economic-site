@@ -47,7 +47,7 @@ gh variable set ALERTS_V2 --body 1
 ```
 - 현행 발송 단계가 건너뛰어진다: 종목 조건(check_alerts) · 서킷(check_halts) · 급변(check_swings) · 발표 결과(check_releases) · 메르 임계(check_mer_thresholds) · 정기 시황 6통(kakao-daily 게이트).
 - 대신 돈다: 사건 추출 · 발송(run.py) · 브리핑(briefing.yml).
-- 되돌리기: `gh variable set ALERTS_V2 --body 0`. 원장은 계속 쓰인다(화면 「받은 알림」은 그대로).
+- 되돌리기: `gh variable set ALERTS_V2 --body 0`. 원장은 계속 쓰인다(화면 「받은 알림」은 그대로). 옛 알림 조건은 2026-12-23 부터 공개 파일이 아니라 KV `portfolio:alerts` 에 있다. 옛 발송까지 되살리려면 그 값을 `alerts_config.json` 의 `alerts` 에 다시 넣어야 한다(공개 저장소라 조건이 드러난다).
 
 ### 4. 첫날 확인
 - `events/latest.json` 이 커밋되는지(`stock-alerts` 「Commit … events/」 단계, `alerts-v2.yml` settle 런).

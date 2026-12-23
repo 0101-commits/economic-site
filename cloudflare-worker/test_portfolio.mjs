@@ -1,8 +1,8 @@
 // POST /portfolio 보존 규칙 검사 — GitHub 파일 API 는 가짜(fetch 가로채기), KV 도 가짜.
 // 실행: node cloudflare-worker/test_portfolio.mjs
 //   ① 보유 암호문만 온 요청 → KV 에만 쓰고 GitHub 커밋 0회(committed:false)
-//   ② alerts 미동봉 + settings 동봉 → 기존 파일의 alerts 를 보존해 커밋
-//   ③ alerts 동봉 → 그 목록으로 커밋(종전 동작 유지)
+//   ② alerts 미동봉 + settings 동봉 → 파일에 남은 조건은 KV 로 옮기고 파일에는 빈 목록으로 커밋(조건은 공개하지 않는다)
+//   ③ alerts 동봉 → KV 에만 쓰고 커밋하지 않음 · GET 은 KV 의 조건 · KV 에서 읽힌 뒤에만 파일을 비움
 //   ④ 보유 암호문을 덮을 때 덮기 전 판을 portfolio:encHoldings:prev:<한국 날짜> 에 그날 첫 판만 남김(30일, B5)
 import worker from './worker.js';
 import { createHash } from 'crypto';
@@ -63,16 +63,42 @@ r = await post({ settings: { enabled: false, frequency: 'daily' } });
 check('200', r.status, 200);
 check('PUT 1회', puts.length, 1);
 let cfg = decodePut(puts[0]);
-check('기존 alerts 보존(1개·KOSPI)', [cfg.alerts.length, cfg.alerts[0] && cfg.alerts[0].name], [1, 'KOSPI']);
+check('파일에는 조건 없음', cfg.alerts, []);
+check('조건은 KV 로(1개·KOSPI)', JSON.parse(kv.get('portfolio:alerts')).map(a => a.name), ['KOSPI']);
+check('커밋 글에 조건 수 없음', /알림/.test(puts[0].message), false);
 check('기존 tracking 보존', cfg.tracking && cfg.tracking.items.length, 1);
 check('settings 는 새 값(OFF)', cfg.settings.enabled, false);
 
-console.log('③ alerts 동봉(빈 배열) → 비우기는 명시했을 때만');
+console.log('③ 조건은 KV 에만');
 r = await post({ alerts: [] });
-check('PUT 2회', puts.length, 2);
+check('커밋 없음 · KV 비움', [r.j.count, puts.length, kv.get('portfolio:alerts')], [0, 1, '[]']);
+const jobs = [];
+const get = async () => {
+  const x = await worker.fetch(new Request('https://w.test/portfolio', { headers: { 'X-Sync-Key-Hash': KEY } }), env, { waitUntil: p => jobs.push(p) });
+  const j = await x.json(); await Promise.all(jobs.splice(0)); return j;
+};
+kv.delete('portfolio:alerts');
+let g = await get();
+check('첫 읽기 — KV 에 넣기만, 파일은 그대로', [g.alerts.length, JSON.parse(kv.get('portfolio:alerts')).length, puts.length], [1, 1, 1]);
+g = await get();
 cfg = decodePut(puts[1]);
-check('alerts 0개', cfg.alerts.length, 0);
-check('tracking 은 보존', cfg.tracking && cfg.tracking.items.length, 1);
+check('다음 읽기 — 파일을 비우고 나머지는 그대로', [g.alerts.length, puts.length, cfg.alerts, cfg.tracking.items.length, cfg.settings.enabled], [1, 2, [], 1, true]);
+const goodPut = KV.put;
+KV.put = async () => { throw new Error('kv'); };
+kv.delete('portfolio:alerts');
+r = await post({ settings: { enabled: true } });
+check('KV 에 못 넣으면 파일을 비우지 않음', [r.status, puts.length], [502, 2]);
+g = await get();
+check('KV 가 막혀도 읽기는 파일로', [g.alerts.length, puts.length], [1, 2]);
+KV.put = goodPut;
+const goodGet = KV.get;
+kv.set('portfolio:alerts', '[]');
+KV.get = async (k, t) => { if (k === 'portfolio:alerts') throw new Error('kv'); return goodGet.call(KV, k, t); };
+g = await get();
+r = await post({ settings: { enabled: true } });
+check('KV 를 못 읽으면 옛 값으로 덮지도 파일을 비우지도 않음', [g.alerts.length, kv.get('portfolio:alerts'), r.status, puts.length], [1, '[]', 502, 2]);
+KV.get = goodGet;
+kv.delete('portfolio:alerts');
 
 console.log('④ 보유 덮어쓰기 → 날짜별 이전 판(그날 첫 판만)');
 const realNow = Date.now;

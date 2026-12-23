@@ -54,7 +54,7 @@ export default function Settings() {
         <Fold title="고급"><Advanced s={prefs.settings} setS={setS} member={me?.role === 'member'} /></Fold>
       </div>
       {/* 전환 단계 A(공존): 현행 화면으로 가는 길 하나. 같은 origin 이라 PIN·보유·관심이 그대로다. */}
-      <p className="m-0 text-13 text-ink-3">{me?.role === 'owner' && <><a href={new URL('legacy.html', ROOT).href} className="text-ink-3 hover:text-ink-1">옛 화면으로</a> · </>}폰 알림은 이 화면을 홈 화면에 추가한 기기로만 옵니다.</p>
+      <p className="m-0 text-13 text-ink-3">{me?.role === 'owner' && <><a href={new URL('legacy.html', ROOT).href} className="text-ink-3 hover:text-ink-1">옛 화면 기록 내려받기</a> · </>}폰 알림은 이 화면을 홈 화면에 추가한 기기로만 옵니다.</p>
     </div>
   )
 }
@@ -170,7 +170,7 @@ function MyData({ onRestored }: { onRestored: () => void }) {
         {step === 1 && (
           <div className="flex flex-col gap-2">
             <p className="m-0 text-13 text-ink-1">지울 것: 보유 종목, 하루 평가 기록, 입출금·배당 기록, 관심, 알림 조건, 표시 설정, 렌즈 시나리오, 최근 검색, 이 기기의 앱키 기록, 옛 화면에 남은 앱키와 암호.</p>
-            <p className="m-0 text-13 text-ink-3">옛 화면도 같은 보유, 하루 평가 기록, 입출금·배당 기록을 쓰므로 거기서도 사라집니다. 잠금 PIN은 남깁니다. 이 기기에서 나가고 폰 알림도 끊습니다(ecom에 저장된 것은 남습니다).</p>
+            <p className="m-0 text-13 text-ink-3">잠금 PIN은 남깁니다. 이 기기에서 나가고 폰 알림도 끊습니다(ecom에 저장된 것은 남습니다).</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={BTN2} onClick={() => setStep(2)}>계속</button>
               <button type="button" className={BTN2} onClick={() => setStep(0)}>취소</button>
@@ -268,7 +268,7 @@ function Restore({ onDone }: { onDone: () => void }) {
           ].filter(Boolean).join(' · ')}</p>
           <p className="m-0 text-13 text-ink-3">{got.at ? `${kstDay(Date.parse(got.at))} 내려받음` : '내려받은 날짜 모름'}</p>
           {!got.legacy && kept.length > 0 && <p className="m-0 text-13 text-ink-3">이 파일에 없어서 그대로 두는 것: {kept.join(' · ')}</p>}
-          {got.legacy && <p className="m-0 text-13 text-ink-3">옛 화면 백업 — 보유, 하루 평가 기록만 가져옵니다. 노트, 스터디, 홈 배치 같은 나머지는 옛 화면 「설정 › 데이터 백업·복구」에서 복원하세요.</p>}
+          {got.legacy && <p className="m-0 text-13 text-ink-3">옛 화면 백업 — 보유, 하루 평가 기록만 가져옵니다. 노트, 스터디, 홈 배치는 새 화면에 없는 기능이라 파일에만 남습니다.</p>}
           {linked && <p className="m-0 text-13 text-warn">덮으면 관심, 알림 조건, 설정, 보유가 같은 앱키로 들어온 다른 기기에서도 곧 이 파일 것으로 바뀝니다.</p>}
           {!sure ? <button type="button" className={`${BTN2} self-start`} onClick={() => setSure(true)}>이 기기를 이 파일로 덮기</button> : (
             <div className="flex flex-col gap-2">
