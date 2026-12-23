@@ -11466,7 +11466,7 @@ def build_light_data():
 
     def _apply(node, field, sym, price_too=True):
         q = _hub_quote(sym, hub)
-        if q:
+        if q and node.get("srcAt") and not _src_goes_back(node, q["srcAt"]):     # 지금 값보다 옛것이거나 견줄 시각이 없으면 Yahoo 로
             from_hub.append(sym)
         else:
             q = fetch_yf(sym)

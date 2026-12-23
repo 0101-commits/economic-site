@@ -41,9 +41,10 @@ def test_unknown_symbol_or_broken_body():
 
 def test_light_build_takes_hub_first_and_yahoo_for_the_rest(tmp_path, monkeypatch):
     now = dt.datetime.now(dt.timezone.utc)
-    prev = {"lastUpdated": "2026-12-04T11:00:00+09:00", "commodities": {"WTI": {"price": 84.0}, "Corn": {"price": 100.0}}, "indices": {}, "fx": {}}
+    prev = {"lastUpdated": "2026-12-04T11:00:00+09:00", "commodities": {"WTI": {"price": 84.0, "srcAt": "2026-12-04T11:00:00+09:00"}, "Gold": {"price": 100.0, "srcAt": "2099-01-01T00:00:00+09:00"},
+            "Silver": {"price": 100.0}, "Corn": {"price": 100.0}}, "indices": {}, "fx": {}}
     monkeypatch.setattr(F, "_load_prev_data", lambda p: prev)
-    monkeypatch.setattr(F, "_hub_items", lambda: {"wti": dict(WTI, t=now.isoformat())})
+    monkeypatch.setattr(F, "_hub_items", lambda: {k: dict(WTI, t=now.isoformat()) for k in ("wti", "gold", "silver")})
     asked = []
     monkeypatch.setattr(F, "fetch_yf", lambda s: asked.append(s) or {"price": 101.0, "change": 1.0})
     monkeypatch.setattr(F, "_light_toss", lambda d: 0)
@@ -51,3 +52,4 @@ def test_light_build_takes_hub_first_and_yahoo_for_the_rest(tmp_path, monkeypatc
     d, n = F.build_light_data()
     assert d["commodities"]["WTI"]["price"] == 83.91 and d["commodities"]["WTI"]["baseDate"] == "2026-12-22"
     assert d["commodities"]["Corn"]["price"] == 101.0 and "CL=F" not in asked and "ZC=F" in asked and "^GSPC" in asked
+    assert "GC=F" in asked and "SI=F" in asked          # 허브가 지금 값보다 옛것 · 지금 값의 시각을 모름
