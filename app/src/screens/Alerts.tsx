@@ -426,7 +426,6 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
 
       {channels}
 
-      <h2 className="m-0 mt-5 mb-3 text-18 font-bold text-ink-1 pc:mt-2 pc:mb-0">알림 종류</h2>
       <div className={duo ? 'flex flex-col gap-4' : 'grid grid-cols-1 pc:grid-cols-2 max-pc:gap-0 pc:gap-4 items-stretch'}>
       <Panel title="알림 종류" source="종류를 누르면 알림마다 세기, 등급">
         <ul className="m-0 p-0 list-none">
