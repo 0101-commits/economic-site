@@ -53,7 +53,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: pip install requests pynacl matplotlib
+        run: pip install requests==2.34.2 pynacl==1.6.2 matplotlib==3.11.2
 
       - name: Korean fonts (cache)
         id: kofonts
@@ -86,7 +86,7 @@ jobs:
         env:
           KO_FONT_PATH: ~/kofonts
         run: |
-          pip install pytest PyYAML "yfinance==1.9.0"
+          pip install pytest==9.2.0 PyYAML==6.0.5 "yfinance==1.9.0"
           rc=0
           python -m pytest scripts/tests -q -x -m "not live_data" || rc=$?
           git status --short

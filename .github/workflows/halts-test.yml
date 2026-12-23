@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.11'
-      - run: pip install requests
+      - run: pip install requests==2.34.2
       - name: Test Kakao halt alert
         env:
           HALTS_TEST: '1'

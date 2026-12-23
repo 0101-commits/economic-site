@@ -31,9 +31,9 @@ jobs:
       matrix:
         include:
           - env: light
-            deps: requests pynacl matplotlib pytest PyYAML "yfinance==1.9.0"
+            deps: requests==2.34.2 pynacl==1.6.2 matplotlib==3.11.2 pytest==9.2.0 PyYAML==6.0.5 "yfinance==1.9.0"
           - env: full
-            deps: requests "yfinance==1.9.0" "pykrx==1.2.8" pypdf beautifulsoup4 lxml PyYAML matplotlib pynacl pytest
+            deps: requests==2.34.2 "yfinance==1.9.0" "pykrx==1.2.8" pypdf==7.4.2 beautifulsoup4==4.15.0 lxml==6.2.1 PyYAML==6.0.5 matplotlib==3.11.2 pynacl==1.6.2 pytest==9.2.0
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:

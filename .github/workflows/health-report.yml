@@ -29,7 +29,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install chart deps
-        run: pip install matplotlib requests
+        run: pip install matplotlib==3.11.2 requests==2.34.2
 
       - name: Install Korean fonts
         # 실패해도 카드가 영문 라벨로 강등될 뿐 발송엔 지장 없음.

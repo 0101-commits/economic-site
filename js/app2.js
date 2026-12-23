@@ -235,36 +235,6 @@ async function pfLookupSymbol() {
   } catch(e) { out.textContent = '조회 실패. 잠시 후 다시 시도하세요.'; }
 }
 
-// ── 초기 보유 종목 시드 — 사용자 보유 ETF 9종을 첫 방문 시 자동 등록 ──
-// (코드는 신규 상장 ETF 라 하드코딩 대신 네이버 검색으로 런타임 해석 — 코드 변경/오타 위험 제거)
-const PF_SEED_NAMES = [
-  'RISE 미국양자컴퓨팅', 'SOL 미국원자력SMR', 'RISE AI반도체TOP10',
-  'TIGER 미국S&P500', 'PLUS 글로벌희토류&전략자원생산기업', 'SOL 조선TOP3플러스',
-  'RISE 버크셔포트폴리오TOP10', 'SOL 미국AI전력인프라', 'SOL K방산',
-];
-async function pfSeedDefaults() {
-  pfState.seeded = true;
-  pfState.groups[0].name = '내 보유 ETF';
-  const out = document.getElementById('pfLookupResult');
-  if(out) out.textContent = '보유 ETF 자동 등록 중… (' + PF_SEED_NAMES.length + '종목)';
-  for(const nm of PF_SEED_NAMES) {
-    try {
-      const hit = pfBestNameMatch(await pfSearchKrByName(nm), nm);
-      if(!hit || pfState.items.some(it => it.symbol === hit.code && it.market === 'KR')) continue;
-      pfState.items.push({
-        id: 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        symbol: hit.code, market: 'KR', yahoo: null, name: hit.name,
-        secType: 'etf', ccy: 'KRW', avg: null, qty: null, group: pfState.groups[0].id,
-      });
-    } catch(_) { /* 미등록 종목은 직접 검색으로 추가 가능 */ }
-  }
-  pfSave();
-  if(out) out.textContent = pfState.items.length ?
-    `보유 ETF ${pfState.items.length}종목 자동 등록 완료. 평단가·수량을 입력하세요.` :
-    '자동 등록 실패. 종목명으로 직접 검색해 추가하세요.';
-  pfRenderAll();
-  pfRefreshQuotes();
-}
 function pfAddItem() {
   if(!pfPendingAdd) return;
   const dup = pfState.items.find(it => it.symbol === pfPendingAdd.symbol && it.market === pfPendingAdd.market);
@@ -1298,7 +1268,6 @@ async function pfPullTracking(auto) {
       added++;
     }
   });
-  pfState.seeded = true;   // 서버 목록을 받았으면 기본 시드 자동등록은 더 이상 불필요
   pfSave();
   if(typeof pfClearDirty === 'function') pfClearDirty();   // 서버 목록을 막 받음 → 관심목록은 서버와 동기 상태
   pfRenderAll();
@@ -1378,20 +1347,15 @@ async function pfApplyEncHoldings(blob, opts) {
 
 // ── 페이지 초기화 ────────────────────────────────────────────────────────────
 function initPortfolioPage() {
-  let isFresh = false;
   if(!pfState) {
-    try { isFresh = !localStorage.getItem(PF_LS_KEY); } catch(_) {}
     pfState = pfLoad();
   }
   if(!_pfInited) {
     _pfInited = true;
     pfFillGroupSelect(document.getElementById('pfAddGroup'));
-    // 첫 방문(저장된 포트폴리오 없음) → 보유 ETF 9종 자동 등록
-    // 단, 동기화 키가 있는 기기(=다른 기기에서 이미 목록을 올려둔 사용자)는 시드 대신 서버 목록을 받는다.
-    if(isFresh && !pfState.seeded && !pfState.items.length && !pfHasSyncKey()) setTimeout(() => pfSeedDefaults(), 100);
     // 동기화 키가 설정된 기기에서는 서버 관심목록을 1회 자동 병합(비파괴)해 기기 간 목록을 맞춘다.
     // 새 기기(첫 방문)도 포함한다 — 예전엔 제외해서 폰에서 목록·평단가가 영영 안 넘어왔다.
-    else setTimeout(async () => {
+    setTimeout(async () => {
       try { if(typeof pfGetSyncKeyHash === 'function' && await pfGetSyncKeyHash()) await pfPullTracking(true); } catch(_) {}
     }, 600);
     // 적응형 자동 갱신: 한국/미국 장중 1분, 그 외 5분 (페이지가 활성일 때만)

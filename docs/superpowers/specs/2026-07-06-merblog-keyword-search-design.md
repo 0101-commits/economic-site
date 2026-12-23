@@ -70,7 +70,7 @@
   - CORS: 기존 Worker CORS 정책(허용 오리진) 재사용. 읽기 전용 GET.
   - 에러: 네이버 비정상 응답 시 5xx + `{error}` JSON(날조 금지).
   - 레이트/남용: 기존 rate-limit 미들웨어 적용. full 파싱은 K로 제한.
-- **배포**: `cd cloudflare-worker && npx wrangler deploy` 1회(wrangler는 baldr0001@gmail.com 로그인됨). git push로는 배포 안 됨.
+- **배포**: `cd cloudflare-worker && npx wrangler deploy` 1회(wrangler 로그인 필요). git push로는 배포 안 됨.
 
 ## 파트 3 — 프론트 UI (`index.html`)
 

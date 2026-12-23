@@ -117,7 +117,7 @@ jobs:
 
       - name: Install deps
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
-        run: pip install matplotlib requests pynacl
+        run: pip install matplotlib==3.11.2 requests==2.34.2 pynacl==1.6.2
 
       # 한글 폰트 — 정적 OTF 2종을 actions/cache 로 재사용(stock-alerts · alerts-v2 와 같은 키). 실패해도 카드는 영문 라벨.
       - name: Korean fonts (cache)
@@ -193,7 +193,7 @@ jobs:
           KO_FONT_PATH: ~/kofonts
           PRET_FONT_PATH: ~/pretfonts
         run: |
-          pip install pytest PyYAML "yfinance==1.9.0"
+          pip install pytest==9.2.0 PyYAML==6.0.5 "yfinance==1.9.0"
           rc=0
           python -m pytest scripts/tests -q -x -m "not live_data" || rc=$?
           git status --short

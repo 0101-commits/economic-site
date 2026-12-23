@@ -37,7 +37,7 @@ jobs:
           set -e
           V=$(git rev-parse --short=8 HEAD)
           for f in js/app[0-9].js; do
-            npx --yes esbuild "$f" --minify --charset=utf8 --target=es2017 \
+            npx --yes esbuild@0.28.2 "$f" --minify --charset=utf8 --target=es2017 \
               --outfile="${f%.js}.min.js" --log-level=warning
           done
           # 로더의 BUILD_V 를 소스 커밋 sha 로 — 프로덕션 캐시버스팅
