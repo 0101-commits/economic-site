@@ -49,7 +49,7 @@
 
 ### S6 PIN 잊음 (새 화면 안에)
 - `components/PinGate.tsx:116-120` 옛 화면 링크 → 「PIN 잊음」 단추: 동기화 키 입력 → `POST /sync-key`(본문에 키 해시만, `newKeyHash` 없음 = 검사만, worker.js:800-817) 200 이면 `econLockPin_v2` 지우고 「정하기」로. 키가 없거나 401 이면 「동기화 키가 없으면 이 기기 데이터를 지운 뒤 새로 정해야 합니다」 + 그 자리에서 「이 기기 데이터 지우기」(확인 2번, `store.ts wipeDevice`).
-- 새 PIN 은 숫자 6자리만(옛 화면 4자 규칙 비켜 가기 차단).
+- 새 PIN 은 숫자 6자리만.
 
 ### S4 · D10 자동 이어 가기
 - `lib/personal/sync.ts:174-178` `startSync`: 기억 해시(`econSyncHashKeep_v1`)가 있으면 PIN 없이 이 탭 해시로 옮겨 잇는다(`isUnlocked()` 조건 삭제).
