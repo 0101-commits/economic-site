@@ -1,6 +1,6 @@
 // 화면 골격(네이버 짜임, 기획 판 1 2-3 · 2-5 — components/shell/*):
-//   폰 = 앱 바 56(로고 · 종목 검색 · 메뉴) + 위 탭 40(마켓 · 관심 · 국내 · 해외 · 지표 · 뉴스 · 발견 — 시장 화면에서만) / 아래 탭 68(시장 · 렌즈 · 알림 · 내 자산 · 설정) + 메뉴 시트.
-//   PC(≥980px) = 머리 65(로고 · 검색 칸 · 화면 모드 · 계정) + 메뉴 줄 52(위 탭 7 · 장 상태) + 오른쪽 레일 56 + 아래 지수 띠 34.
+//   폰 = 앱 바 56(로고 · 종목 검색 · 메뉴) + 시장 탭 40(국내 · 해외 · 지표 · 뉴스 · 일정 · 렌즈 — 시장 화면에서만) / 아래 탭 68(홈 · 관심 · 시장 · 알림 · 내 자산) + 메뉴 시트(설정).
+//   PC(≥980px) = 머리 65(로고 · 검색 칸 · 화면 모드 · 계정) + 메뉴 줄 52(주 메뉴 5 · 시장 탭 6 · 장 상태) + 오른쪽 레일 56 + 아래 지수 띠 34.
 // 주소는 바꾸지 않았다 — 어느 주소가 어느 탭을 켜는지는 lib/nav.ts 한 곳(북마크 · 폰 알림 링크가 깨지지 않게).
 // 주소는 해시 방식(#/market?a=kr) — GitHub Pages 는 없는 경로를 index.html 로 돌려주지 않아서,
 // 경로 방식이면 /next/market 을 새로 고칠 때 404 가 난다.
@@ -133,7 +133,7 @@ function Shell() {
       {/* 폰 머리: 앱 바 + (시장 화면이면) 위 탭 바. 화면 위에 붙어 있다 */}
       {!welcome && (
         <header className="pc:hidden sticky top-0 z-20 bg-card">
-          <AppBar menuOpen={menu} onMenu={() => setMenu(true)} />
+          <AppBar menuOpen={menu} onMenu={() => setMenu(true)} dot={gearDot} />
           {showTopTabs(pathname) && <TopTabBar />}
         </header>
       )}
@@ -194,8 +194,8 @@ function Shell() {
       {!welcome && home && <PcTicker items={home.strip} />}
       {!welcome && <SearchOverlay open={search} onClose={() => setSearch(false)} />}
       {!welcome && <Rail dots={{ alerts: alertDot, settings: gearDot }} />}
-      {!welcome && <BottomNav dots={{ alerts: alertDot, settings: gearDot }} />}
-      {!welcome && <MenuSheet open={menu} onClose={() => setMenu(false)} />}
+      {!welcome && <BottomNav dots={{ alerts: alertDot }} />}
+      {!welcome && <MenuSheet open={menu} onClose={() => setMenu(false)} dot={gearDot} />}
     </div>
   )
 }

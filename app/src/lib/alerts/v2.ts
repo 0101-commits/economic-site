@@ -142,12 +142,6 @@ export function groupDays(items: FeedRow[], today: string, yesterday: string) {
   }
 }
 
-/** 홈 「오늘 바뀐 것」: 오늘(한국 날짜) 원장 행 가운데 새것 순 limit 건 + 오늘 전체 건수. 기록(record)은 빼고 안내(notice)는 넣는다. */
-export function todayRows(rows: unknown, today: string, limit = 5): { rows: FeedRow[]; total: number } {
-  const all = fromLedger(rows, new Map()).filter(x => x.day === today)
-  return { rows: all.slice(0, limit), total: all.length }
-}
-
 /** 오늘 카카오로 나간 통 수(쌍당 하루 20 한도). */
 export const kakaoToday = (rows: unknown, today: string) =>
   Array.isArray(rows) ? (rows as LedgerRow[]).filter(r => r?.sent?.kakao && kstDay(Date.parse(r.ts)) === today).length : 0
