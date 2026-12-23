@@ -37,7 +37,8 @@ id "$U" >/dev/null 2>&1 || sudo useradd --system --user-group --home-dir "$H" --
 sudo install -d -o "$U" -g "$U" -m 750 "$H"
 sudo systemctl stop toss-snapshot.timer
 sudo cp -n "$SVC" "$BAK" 2>/dev/null || true
-trap 'echo "중간에 실패해 되돌립니다."; undo' ERR
+# EXIT 로 건다: ERR 은 함수(run_once) 안의 실패와 접속 끊김을 놓친다
+trap 'echo "중간에 실패해 되돌립니다."; undo' EXIT
 sudo rm -rf "$NEW"; sudo cp -a "$OLD" "$NEW"; sudo chown -R "$U:$U" "$NEW"
 
 echo "[3/5] 비밀값과 로그 권한"
@@ -77,9 +78,9 @@ sudo systemctl daemon-reload
 
 echo "[5/5] 새 계정으로 한 번 실행"
 run_once
-if sudo -u "$U" sudo -n true 2>/dev/null; then echo "$U 계정이 sudo 를 쓸 수 있습니다."; false; fi
-trap - ERR
+if sudo -u "$U" sudo -n true 2>/dev/null; then echo "$U 계정이 sudo 를 쓸 수 있습니다."; exit 1; fi
 sudo systemctl start toss-snapshot.timer
+trap - EXIT
 echo "끝: 수집기가 $U 계정으로 돕니다. 마지막 기록: $(sudo grep -E '\] exit [0-9]+' "$LOG" | tail -1)"
 echo "며칠 정상이면 옛 폴더를 지워도 됩니다: rm -rf $OLD   (지우면 --undo 는 못 씁니다)"
 echo "상태 점검: sudo -u $U bash $NEW/scripts/server/healthcheck.sh"

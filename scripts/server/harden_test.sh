@@ -32,7 +32,8 @@ sudo systemctl daemon-reload; sudo systemctl enable --now toss-snapshot.timer
 last() { sudo grep '^who=' "$LOG" | tail -1; }
 user() { systemctl show -p User --value toss-snapshot.service; }
 
-touch "$R/fail-me"; if bash "$S/harden_toss_collector.sh"; then bad "실패해야 하는데 통과"; fi
+touch "$R/fail-me"; if bash "$S/harden_toss_collector.sh" >/tmp/first.txt 2>&1; then bad "실패해야 하는데 통과"; fi
+cat /tmp/first.txt; grep -q '\[5/5\]' /tmp/first.txt && ok "새 계정으로 돌리는 단계까지 가서 실패했다" || bad "옮기기 전에 멈춤"
 [ "$(user)" = "$USER" ] && systemctl is-active -q toss-snapshot.timer && ok "새 계정에서 실패하면 스스로 되돌린다" || bad "되돌리기(계정 $(user), 타이머 $(systemctl is-active toss-snapshot.timer || true))"
 sudo systemctl start toss-snapshot.service && [[ "$(last)" = "who=$USER "* ]] && ok "되돌린 뒤 옛 계정으로 돈다" || bad "되돌린 뒤 실행"
 rm "$R/fail-me"
