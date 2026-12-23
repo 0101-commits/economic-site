@@ -22,6 +22,7 @@ except ImportError:
     _release_due_a3 = None
 import market_dates
 from check_releases import DECISION_NAMES
+from alerts_v2.context import release_lane
 from check_releases import act_confirmed             # 결정 일정은 공식 원천(actSrc)이 채운 값만 판정한다(2026-12-10 FOMC)
 
 WHO = {"foreign": "외국인", "inst": "기관", "retail": "개인"}
@@ -437,6 +438,9 @@ def _released_today(ctx: Context, ev: dict) -> list[tuple[dict, int]]:
     for e in ctx.calendar:
         stars = int(e.get("stars") or 0)
         d = _d(e.get("iso"))
+        run = getattr(ctx, "release_run", "")
+        if run and release_lane(e, ctx.now) != run:
+            continue
         if ((d == today or (ctx.now.hour < 3 and d == today - dt.timedelta(days=1))) and act_confirmed(e) and stars >= int(p.get("min_stars", 2))
                 and _due(e, ctx.now, int(p.get("approx_delay_min", 30)))):
             out.append((e, stars))

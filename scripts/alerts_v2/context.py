@@ -39,10 +39,43 @@ EXTRA_ROWS = {
 FRESH_STATES = ("live", "prev", "stale", "kept", "missing")    # 번들 신선도 5종(meta.json states)
 # 허브(Worker GET /live — LiveHub DO, 데이터 신선도 4b). 공개 · 무키 읽기라 비밀이 없다. peek=1 = 시청자로 세지 않는 읽기.
 LIVE_URL = os.environ.get("LIVE_URL", "https://ecom-dashboard-proxy.e-hcg.workers.dev/live")
-LIVE_KEYS = ("kospi", "kosdaq", "sp500", "nasdaq", "sox", "btc")   # A1 대상 중 허브가 드는 지수 + 비트코인(A4)
+LIVE_KEYS = ("kospi", "kosdaq", "sp500", "nasdaq", "sox", "btc",      # A1 지수 + 비트코인(A4)
+             "nikkei", "hsi", "shanghai",                            # A1 아시아(원천 15분 지연)
+             "usdkrw", "gold", "silver", "copper", "wti", "brent", "natgas")   # A2 환율 · A3 원자재(선물 10분 지연)
+# 원천이 늦게 주는 칸은 그 지연만큼 나이 한도를 늘린다 — 15분 한도로는 15분 늦은 아시아 지수가 한 번도 못 들어왔다(10-06 뒤 판정 0건)
+LIVE_DELAYED_AGE = dt.timedelta(minutes=30)
+LIVE_DELAYED = ("nikkei", "hsi", "shanghai", "gold", "silver", "copper", "wti", "brent", "natgas")
+LIVE_UNIT_GAP = 0.3          # 허브 값과 묶음 값이 이만큼 넘게 다르면 단위가 다른 것으로 보고 쓰지 않는다
 LIVE_MAX_AGE = dt.timedelta(minutes=15)                            # 원천 시각이 이보다 오래된 허브 값은 쓰지 않는다
 KR_CODE = re.compile(r"[0-9][0-9A-Z]{5}")         # 국내 종목 코드(check_alerts.KR_CODE 와 같은 꼴 — 신규 ETF 0018Z0)
 US_TICKER = re.compile(r"[A-Z][A-Z0-9.\-]{0,9}")  # 미국 티커. 사전 · 레지스트리 id 는 소문자라 겹치지 않는다(2026-10-09 127행 실측)
+
+
+RELEASE_LIGHT_MIN = 35       # 발표 뒤 이만큼은 매분 도는 light 런만 발표 결과를 판정한다(Worker 가 30분까지 매분 깨운다)
+DECISION_COUNT_MIN = 3       # 금리 결정 — 나스닥이 발표 직후 몇 분은 결정 전 값을 준다. 1분 간격으로 세면 4회 확인이 4분 만에 찬다
+
+
+def _minutes(a, b) -> float:
+    try:
+        return (dt.datetime.fromisoformat(b) - dt.datetime.fromisoformat(a)).total_seconds() / 60
+    except (TypeError, ValueError):
+        return 1e9
+
+
+RELEASE_FULL_MIN = 38        # 풀 런은 이 뒤부터 — 3분 틈은 light 런의 원장 커밋이 올라갈 시간
+
+
+def release_lane(e: dict, now: dt.datetime) -> str:
+    """이 일정을 지금 판정할 런 — "light" | "full" | ""(넘겨주는 틈 · 발표 전). 두 런이 서로 다른 원장 사본으로 같은 발표를 두 번
+    알리지 않게 시간으로 가른다. 나스닥 일정 표 밖의 일정(한국 고용 · 일본은행 등)은 풀 런만 값을 채우므로 늘 풀 런이다."""
+    import consensus
+    if e.get("name") not in consensus.CONSENSUS_MAP:
+        return "full"
+    at = consensus._release_kst(e)
+    if at is None:
+        return "full"
+    age = (now - at).total_seconds() / 60
+    return "" if age < 0 else "light" if age <= RELEASE_LIGHT_MIN else "full" if age > RELEASE_FULL_MIN else ""
 
 
 def is_stock(target) -> bool:
@@ -164,6 +197,7 @@ class Context:
     _snaps: dict = field(default_factory=dict)       # 종목 → check_alerts 스냅샷(None = 실패), 한 런 캐시
     _stock_rows: dict | None = None                  # 묶음의 종목 행(값은 오늘 live 칸만) — 처음 물을 때 만든다
     redact_codes: bool = False                       # 참 = 멤버 판정 중 — 종목 조회 실패 로그에 코드를 찍지 않는다(run._pipeline_b)
+    release_run: str = ""                            # "light" · "full" = 이 런이 맡은 발표만 판정(release_lane). 빈칸 = 가르지 않음
     hub_err: str = ""                                # 허브 값을 못 받은 까닭(예외 이름) — 런 로그 한 줄용
 
     @classmethod
@@ -243,7 +277,8 @@ class Context:
                 continue
             s = dict(self.strip(t) or {"id": self.rid(t)})
             s.update(value=q["value"], change=q.get("change"), changePct=q["changePct"], asOf=q["asOf"],
-                     state="live" if q.get("live") else "prev", src="naver")
+                     state="live" if q.get("live") else "prev", src="naver",
+                     srcAt=q["asOf"])                      # 옛 묶음 시각을 남기면 자료 파일이 20분 멈출 때 급변 판정도 멈춘다
             _drop_marks(s)
             self._strip[self.rid(t)] = s
             node = (self.data.get("indices") or {}).get(t.upper())
@@ -286,8 +321,8 @@ class Context:
     def apply_live_hub(self, fetch=None) -> list[str]:
         """허브 값(LiveHub — 국내 · 미국 지수 네이버 실시간, 비트코인 Yahoo)을 지금 값보다 새로울 때만 쓴다(데이터 신선도 4b).
 
-        light 런이 apply_live_kr · apply_live_btc 다음에 부른다 — 미국 지수 · 필라 반도체는 이것만 분 단위 값이고, 나머지는 직접
-        받기가 실패했을 때의 대체다. 쓰는 조건: 장이 열린 칸(closed 아님) · 원천 시각이 15분 안(5분 넘게 앞서지 않음) · 지금 값의
+        light 런이 apply_live_kr · apply_live_btc 다음에 부른다 — 해외 지수 · 환율 · 원자재는 이것만 분 단위 값이고, 나머지는 직접
+        받기가 실패했을 때의 대체다. 쓰는 조건: 장이 열린 칸(closed 아님) · 원천 시각이 15분(늦게 주는 원천은 30분) 안(5분 넘게 앞서지 않음) · 지금 값의
         시각(띠 srcAt · asOf, 잎 srcAt 중 가장 늦은 것)보다 나중. 비트코인은 apply_live_btc 로 넘긴다(A4 는 일봉 끝 봉을 본다).
         임계 · 원장 키는 그대로다 — 같은 런 규칙에 더 새로운 값만 댄다. fetch() -> items 를 주입하면 그것을 쓴다(시험).
         못 받으면 아무것도 안 바꾸고 까닭을 hub_err 에 둔다. 바꾼 대상 목록을 돌려준다."""
@@ -307,9 +342,12 @@ class Context:
             p, cp, at = it.get("p"), it.get("cp"), _when(it.get("t"))
             if not isinstance(p, (int, float)) or p <= 0 or not isinstance(cp, (int, float)) or cp <= -100 or at is None:
                 continue
-            if not -dt.timedelta(minutes=5) <= self.now - at <= LIVE_MAX_AGE:
+            if not -dt.timedelta(minutes=5) <= self.now - at <= (LIVE_DELAYED_AGE if t in LIVE_DELAYED else LIVE_MAX_AGE):
                 continue
             s = self.strip(t) or {}
+            was = s.get("value")
+            if isinstance(was, (int, float)) and was > 0 and abs(p / was - 1) > LIVE_UNIT_GAP:
+                continue
             cur = [x for x in (_when(s.get("srcAt")), _when(s.get("asOf")), self.src_at(t)) if x is not None]
             if cur and at <= max(cur):
                 continue
@@ -325,6 +363,40 @@ class Context:
             self._strip[self.rid(t)] = s
             done.append(t)
         return done
+
+    def apply_live_calendar(self, seen: dict | None, fetch=None) -> dict:
+        """발표 뒤 30분 안의 일정에 나스닥 발표값을 직접 채운다(light 런, 매분) → 다음 런이 이을 기록 {「날짜|이름」: 행}.
+
+        종전엔 매시 · 발표 깨움 풀 런이 받아 커밋한 값만 판정해 발표에서 알림까지 중앙 17분이 걸렸다. 값을 고르고 확정을 세는 규칙은
+        consensus.apply_consensus 그대로다(같은 값을 두 번 이어 받아야 알린다) — seen 이 지난 런의 첫 값을 잇는다. 못 받으면 묶음 값
+        그대로 둔다: 풀 런이 먼저 확정한 값이 있으면 그것으로 판정한다."""
+        import consensus
+        rows = [e for e in self.calendar if release_lane(e, self.now) == "light" and e.get("name") in consensus.CONSENSUS_MAP]
+        if not rows:
+            return {}
+        seen = seen if isinstance(seen, dict) else {}
+        key = lambda e: f"{e.get('iso')}|{e.get('name')}"            # noqa: E731
+        prev = []
+        for e in rows:
+            old = seen.get(key(e))
+            newer = isinstance(old, dict) and str(old.get("consAt") or "") > str(e.get("consAt") or "")
+            prev.append(dict(e, **old) if newer else dict(e))
+        hist = (((self.data.get("economicCalendar") or {}).get("consensusHistory") or {}).get("series")) or {}
+        try:
+            consensus.apply_consensus(rows, prev, now=self.now.astimezone(KST), pause=0, hist=hist,
+                                      fetch=fetch or (lambda q: consensus.fetch_day(q, timeout=8)))
+        except Exception as e:                             # noqa: BLE001 — 발표값을 못 받아도 급변 판정은 돈다
+            print(f"[v2] 발표값 직접 조회 실패: {type(e).__name__}")
+        from check_releases import DECISION_NAMES
+        for e, old in zip(rows, prev):
+            if e.get("actN") == 1 or not old.get("actAt"):
+                e["actAt"] = e.get("consAt")
+            elif (e.get("actN") or 0) > (old.get("actN") or 0) and e.get("name") in DECISION_NAMES \
+                    and _minutes(old["actAt"], e.get("consAt")) < DECISION_COUNT_MIN:
+                e["actN"], e["actAt"] = old["actN"], old["actAt"]      # 결정 일정은 매분 물어도 확인 횟수는 3분에 한 번만 센다
+            else:
+                e["actAt"] = e.get("consAt") if e.get("actN") != old.get("actN") else old["actAt"]
+        return {key(e): {k: e[k] for k in ("act", "fore", "prev", "actSrc", "actN", "actAt", "consSrc", "consAt") if e.get(k)} for e in rows}
 
     def apply_live_tiles(self) -> list[str]:
         """발송 직전 보정(send_kakao_digest.apply_live_quotes)이 data 에 심은 카드 오버레이(_liveTiles)를 번들 띠에 옮긴다.

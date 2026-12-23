@@ -11369,6 +11369,10 @@ def build_light_data():
         updated[0] += _light_toss(data)
     except Exception as e:                           # 토스 목록이 실패해도 시세 갱신은 나간다
         log(f"[light-toss] 오류(무시): {e!r}")
+    try:
+        updated[0] += _light_flows(data)
+    except Exception as e:                           # noqa: BLE001 — 수급이 실패해도 시세 갱신은 나간다
+        log(f"[light-flows] 오류(무시): {e!r}")
     if quotes:                                       # 시각은 시세가 움직였을 때만 — 묶음 · 화면이 이 시각으로 지수 · 환율 · 원자재를 「실시간」으로 잰다
         data["lastUpdated"] = datetime.now(KST).isoformat()
     # KRX 로그인은 import 때 경량 런도 한다 — 직전 빌드 값을 그대로 이으면 계정을 고친 뒤에도 몇 런 동안 「실패」로 보였다(2026-11-04)
@@ -11377,6 +11381,69 @@ def build_light_data():
         dg["krxLoggedIn"] = _KRX_LOGGED_IN
         dg["krxLoginTrace"] = [list(t) for t in KRX_LOGIN_TRACE][-3:]
     return data, updated[0]
+
+
+_NAVER_KEEP_MIN = 20       # Yahoo 국내 지수는 약 20분 늦다 — 직전 네이버 값이 이보다 새로우면 그쪽이 낫다
+
+
+def _keep_naver_index(ind, name, prev=None, now=None):
+    """네이버를 못 받은 런 — 직전 빌드의 네이버 값이 20분 안이면 그것을 잇는다. 아니면 이번 런의 Yahoo 값(원천 시각이 20분쯤 늦어
+    화면이 「지연」으로 보인다)을 쓴다. 되돌렸으면 True."""
+    import market_dates
+    prev = _load_prev_data("data.json") if prev is None else prev
+    old = ((prev or {}).get("indices") or {}).get(name)
+    cur = ind.get(name) if isinstance(ind.get(name), dict) else {}
+    at = market_dates.parse_ts((old or {}).get("srcAt")) if isinstance(old, dict) and old.get("src") == "naver" else None
+    cur_at = market_dates.parse_ts(cur.get("srcAt"))
+    age = ((now or datetime.now(KST)) - at).total_seconds() / 60 if at else None
+    if age is not None and 0 <= age <= _NAVER_KEEP_MIN and not (cur_at and cur_at > at):
+        ind[name] = dict(old)
+        log(f"[naver-rt] {name} 못 받음 — 직전 네이버 값 유지({old.get('srcAt')})")
+        return True
+    if cur.get("src") == "naver" and cur_at != at:
+        cur.pop("src", None)
+    return False
+
+
+_FLOW_EVERY_MIN = 8        # 장중 수급 화면 갱신 간격
+
+
+def _light_flows(data, now=None):
+    """장중 오늘 수급 행(코스피 · 코스닥)만 네이버에서 다시 받는다 → 바꾼 시장 수. 지난 날 행 · 대조는 매시 런 몫.
+
+    lastFetched 는 올리지 않는다 — merge_newer 가 이 시각으로 블록 주인을 고르므로, 올리면 매시 런이 새로 받은 지난 날 행을 되돌린다."""
+    now = now or datetime.now(KST)
+    inv = data.get("investorTrading")
+    if not isinstance(inv, dict) or not inv.get("daily") or not _kr_in_session(now):
+        return 0
+    import investor_flows
+    import market_dates
+    at = market_dates.parse_ts(inv.get("portalFetchedAt"))
+    if at and 0 <= (now - at).total_seconds() < _FLOW_EVERY_MIN * 60:
+        return 0
+    day, n = now.strftime("%Y-%m-%d"), 0
+    for market, blk in (("KOSPI", inv), ("KOSDAQ", inv.get("kosdaq"))):
+        rows = blk.get("daily") if isinstance(blk, dict) else None
+        if not rows:
+            continue
+        try:
+            r = investor_flows.naver_day(market, day.replace("-", ""), timeout=6)
+        except Exception as e:                       # noqa: BLE001 — 못 받으면 직전 행 그대로
+            log(f"[light-flows] {market} 못 받음: {type(e).__name__}")
+            continue
+        if not r:
+            continue
+        row = {**r, "src": "naver"}
+        if rows[-1].get("date") == day:
+            rows[-1] = {**rows[-1], **row}
+        elif str(rows[-1].get("date")) < day:
+            rows.append(row)
+        else:
+            continue
+        n += 1
+        if market == "KOSPI":
+            inv["portalFetchedAt"] = now.isoformat(timespec="seconds")
+    return n
 
 
 def _apply_naver_kr_indices(d):
@@ -11393,14 +11460,19 @@ def _apply_naver_kr_indices(d):
     ind = d.setdefault("indices", {})
     for t, name in (("kospi", "KOSPI"), ("kosdaq", "KOSDAQ")):
         q = naver_realtime.quote(t)
-        if not q or not q.get("live"):
+        if not q:
+            _keep_naver_index(ind, name)
+            continue
+        if not q.get("live"):
+            if isinstance(ind.get(name), dict):
+                ind[name].pop("src", None)           # 이 값은 네이버 장중 값이 아니다 — 다음 실패 때 이어받지 않게
             continue
         node = ind.get(name) if isinstance(ind.get(name), dict) else {}
         day = str(q.get("asOf") or "")[:10]
         if day and str(node.get("as_of") or "")[:10] > day:   # 더 새 거래일 값이 이미 있다(일어날 일은 없지만 날짜로 막는다)
             continue
         old = node.get("change")
-        node.update({"price": round(q["value"], 2), "change": round(q["changePct"], 2)})
+        node.update({"price": round(q["value"], 2), "change": round(q["changePct"], 2), "src": "naver"})
         _put_base(node, {"base": q.get("prevClose")})          # 옛 원천의 기준가를 남기지 않는다(등락과 어긋난다)
         if q.get("asOf"):
             node["srcAt"] = q["asOf"]                          # 네이버 localTradedAt(KST) — 번들 live asOf 가 수집 시각 대신 쓴다

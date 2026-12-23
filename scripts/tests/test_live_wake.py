@@ -48,7 +48,9 @@ def test_wake_tiers_match_a1_dictionary():
     assert set(tiers) <= set(EVS["A1"]["targets"])
     for k, lv in tiers.items():
         assert lv == (p.get(k) or p["default"]), k
-    assert set(LIVE_KEYS) == set(tiers) | {"btc"}             # 런이 덧입히는 대상 = 허브가 깨우는 대상
+    # 런이 덧입히는 대상 = 허브가 깨우는 대상 + 늦게 오는 아시아 지수(매분 런이 읽는다) + 환율 · 원자재
+    assert set(LIVE_KEYS) >= set(tiers) | {"btc"} and set(EVS["A1"]["targets"]) <= set(LIVE_KEYS)
+    assert set(EVS["A3"]["targets"]) <= set(LIVE_KEYS) and "usdkrw" in LIVE_KEYS
 
 
 def test_wake_btc_level_matches_a4_dictionary():

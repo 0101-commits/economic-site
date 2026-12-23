@@ -6,7 +6,7 @@
      연준 calendar.json(FOMC)
   ② 없으면 주기로 추정(estimated): 다음 기간 끝 + 통상 공표 지연
 로 다음 발표 시각을 정한다. 깨움은 ①(확실)만 쓴다 — 추정으로 풀 런을 깨우면 빗나갈 때마다 런을 낭비한다.
-Worker 는 발표 +1 · +3 · +6 · +12 · +29분에 깨우고, 그래도 안 들어오면 +180분에 한 번 더 깨운다(worker.RELEASE_WAKE_MIN).
+Worker 는 발표 +1 · +3 · +6 · +12 · +29 · +40분에 깨우고, 그래도 안 들어오면 +180분에 한 번 더 깨운다(worker.RELEASE_WAKE_MIN).
 키 · 네트워크가 없으면 조용히 ②만 낸다.
 """
 import datetime as dt

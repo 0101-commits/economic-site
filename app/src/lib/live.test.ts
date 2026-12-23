@@ -138,8 +138,8 @@ test('liveCodesOf · isLiveKey: 국내 종목 꼴만, 중복 없이 정렬, 60�
   const many = Array.from({ length: 70 }, (_, i) => String(100000 + i))
   assert.equal(liveCodesOf(many).length, 60)
   assert.equal(liveCodesOf(many)[0], '100000')
-  for (const k of ['kospi', 'kosdaq', 'sp500', 'nasdaq', 'sox', 'usdkrw', 'wti', 'gold', 'vix', 'btc', 'us10y', 'dxy_idx', '005930']) assert.equal(isLiveKey(k), true, k)
-  for (const k of ['cpi_us', 'dxy', 'brent', 'AAPL', 'breadth_kospi', '']) assert.equal(isLiveKey(k), false, k)
+  for (const k of ['kospi', 'kosdaq', 'sp500', 'nasdaq', 'sox', 'usdkrw', 'wti', 'gold', 'vix', 'btc', 'us10y', 'dxy_idx', 'nikkei', 'hsi', 'shanghai', 'brent', '005930']) assert.equal(isLiveKey(k), true, k)
+  for (const k of ['cpi_us', 'dxy', 'AAPL', 'breadth_kospi', '']) assert.equal(isLiveKey(k), false, k)
 })
 
 test('pollPlan: 2번 실패까지는 10초마다 얹기 켬, 3번 내리 실패하면 끄고 60초마다', () => {
@@ -147,4 +147,11 @@ test('pollPlan: 2번 실패까지는 10초마다 얹기 켬, 3번 내리 실패�
   assert.deepEqual(pollPlan(2), { on: true, every: 10_000 })
   assert.deepEqual(pollPlan(3), { on: false, every: 60_000 })
   assert.deepEqual(pollPlan(9), { on: false, every: 60_000 })
+})
+
+test('overlayItem: 기준가를 못 정한 실시간 값은 묶음의 등락을 지우지 않는다', () => {
+  const it = { id: 'nikkei', label: '닛케이', value: 60000, change: -300, changePct: -0.5, asOf: '2026-12-23T09:30:00+09:00', state: 'live', decimals: 2 } as unknown as Parameters<typeof overlayItem>[0]
+  const lv = { p: 60700, c: null, cp: null, t: '2026-12-23T01:20:00.000Z', src: 'yahoo' }
+  assert.equal(overlayItem(it, lv, Date.parse('2026-12-23T01:36:00Z')), it)
+  assert.equal(overlayItem(it, { ...lv, c: -291.9, cp: -0.48 }, Date.parse('2026-12-23T01:36:00Z')).liveBadge, '16분 지연')
 })
