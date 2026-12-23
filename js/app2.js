@@ -616,7 +616,8 @@ function pfRenderPie() {
 // KOSPI·S&P500(data.json history) 등락률과 같은 차트에 겹쳐 시장 대비 초과수익을 보여준다.
 const PF_SNAP_KEY = 'pfSnapshotsV1';
 function _pfLoadSnaps() {
-  try { const a = JSON.parse(localStorage.getItem(PF_SNAP_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch(_) { return []; }
+  // 날짜는 화면 글에 그대로 들어간다 — 날짜 꼴과 숫자만 받는다(백업 파일에서 온 것일 수 있다)
+  try { const a = JSON.parse(localStorage.getItem(PF_SNAP_KEY) || '[]'); return Array.isArray(a) ? a.filter(s => s && /^\d{4}-\d{2}-\d{2}$/.test(s.d) && typeof s.d === 'string' && Number.isFinite(s.ev) && Number.isFinite(s.ct)) : []; } catch(_) { return []; }
 }
 function pfRecordSnapshot() {
   if(!pfState || !pfState.items.length) return;

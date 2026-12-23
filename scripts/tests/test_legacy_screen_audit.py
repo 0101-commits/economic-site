@@ -483,7 +483,8 @@ process.stdout.write(JSON.stringify({ html: el.innerHTML, ids: vm.runInContext('
 
 def test_safe_ids_keep_links_and_drop_code():
     code = """const f = eval('(' + process.env.SRC + ')');
-process.stdout.write(JSON.stringify(f({ groups: [{ id: "g');x('" }], items: [{ id: 'i1', gid: "g');x('", avg: '<b>', qty: '3', name: "it's" }], n: null, fid: { a: 1 } })))"""
+process.stdout.write(JSON.stringify(f({ groups: [{ id: "g');x('" }], items: [{ id: 'i1', gid: "g');x('", avg: '<b>', qty: '3', name: "it's" }, { id: 'i2', avg: ['<b>'], qty: null, fxBuy: { a: 1 } }], n: null, fid: { a: 1 } })))"""
     r = _node(code, env={"SRC": _func(_app(1), "safeIds")})
     assert r["groups"][0]["id"] == r["items"][0]["gid"] == "g_);x(_"
-    assert r["items"][0]["avg"] == "" and r["items"][0]["qty"] == 3 and r["items"][0]["name"] == "it's" and r["fid"] == ""
+    assert r["items"][1] == {"id": "i2", "avg": None, "qty": None, "fxBuy": None}
+    assert r["items"][0]["avg"] is None and r["items"][0]["qty"] == 3 and r["items"][0]["name"] == "it's" and r["fid"] == ""

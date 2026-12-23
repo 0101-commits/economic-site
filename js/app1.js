@@ -4230,9 +4230,9 @@ function safeIds(v) {
   if (!v || typeof v !== 'object') return v;
   Object.keys(v).forEach(k => {
     const x = v[k];
-    if (typeof x !== 'string') v[k] = /id$/i.test(k) && x && typeof x === 'object' ? '' : safeIds(x);
+    if (k === 'avg' || k === 'qty' || k === 'fxBuy') v[k] = (typeof x === 'number' || typeof x === 'string') && x !== '' && Number.isFinite(+x) ? +x : null;   // null = 안 넣음
+    else if (typeof x !== 'string') v[k] = /id$/i.test(k) && x && typeof x === 'object' ? '' : safeIds(x);
     else if (/id$/i.test(k)) v[k] = x.replace(/['"`<>&\\]/g, '_');
-    else if ((k === 'avg' || k === 'qty') && x !== '') v[k] = Number.isFinite(+x) ? +x : '';
   });
   return v;
 }
