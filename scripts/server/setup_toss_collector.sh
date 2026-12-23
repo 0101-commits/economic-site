@@ -5,6 +5,10 @@
 set -euo pipefail
 
 [ "$(id -u)" -ne 0 ] || { echo "root 가 아닌 일반 사용자(ubuntu)로 실행하세요."; exit 1; }
+# 전용 계정으로 옮긴 서버에서 다시 돌리면 ubuntu 로 되돌아간다 → 멈춘다(harden_toss_collector.sh).
+if grep -qs '^User=tosscollect$' /etc/systemd/system/toss-snapshot.service; then
+  echo "이미 전용 계정(tosscollect)으로 옮긴 서버입니다. 다시 설치하려면 먼저 harden_toss_collector.sh --undo 를 실행하세요."; exit 1
+fi
 REPO_URL=https://github.com/0101-commits/economic-site.git
 ME=$(id -un)
 DIR=$HOME/economic-site
