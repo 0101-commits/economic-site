@@ -9214,6 +9214,12 @@ def build_data():
                         data.setdefault("diagnostics", {})["calendarBok"] = {"filled": _bk}
                 except Exception as e:
                     log(f"[BOK] 빠른 채움 오류: {e}")
+            try:
+                _bj = fill_boj_rate_act(cal_data.get("events", []) or [], _prev_ev)
+                if _bj:
+                    data.setdefault("diagnostics", {})["calendarBoj"] = {"filled": _bj}
+            except Exception as e:
+                log(f"[BOJ] 결정값 채움 오류: {e}")
             try:                                     # 공식 값이 act 를 덮었으면 beat 도 그 값으로(앞 값으로 센 판정을 남기지 않는다)
                 recheck_calendar_beats(cal_data.get("events", []) or [])
             except Exception as e:
@@ -10793,6 +10799,67 @@ def fill_kostat_cpi_act(events, prev_events=None, now=None, get=None):
 
 BOK_MPC_NAME = "한국은행 금통위 (통화정책방향)"
 BOK_ACT_SRC = "한국은행 ECOS 일별"
+
+
+BOJ_MPM_NAME = "일본은행(BOJ) 금융정책결정회합"
+BOJ_ACT_SRC = "일본은행 발표문"
+_BOJ_STATEMENT = "https://www.boj.or.jp/en/mopo/mpmdeci/mpr_{y}/k{ymd}a.pdf"
+
+
+def _parse_boj_statement(text, day):
+    """발표문 글 → 익일물 금리 유도목표(%) 또는 None. 문서 머리의 날짜가 결정일과 다르면 버린다."""
+    t = re.sub(r"\s+", " ", text or "")
+    if f"{day:%B} {day.day}, {day.year}" not in t[:200]:
+        return None
+    m = re.search(r"overnight call rate to remain at around (\d+(?:\.\d+)?) percent", t)
+    val = float(m.group(1)) if m else None
+    return val if val is not None and 0 <= val <= 20 else None
+
+
+def _boj_statement(day):
+    """결정일의 발표문 PDF → 첫 두 쪽 글. 아직 안 올라왔으면(404) 빈 글."""
+    import io
+    import pypdf
+    r = requests.get(_BOJ_STATEMENT.format(y=day.year, ymd=day.strftime("%y%m%d")), headers=_CAL_UA, timeout=25)
+    if r.status_code == 404:
+        return ""
+    r.raise_for_status()
+    return " ".join(p.extract_text() or "" for p in pypdf.PdfReader(io.BytesIO(r.content)).pages[:2])
+
+
+def fill_boj_rate_act(events, prev_events=None, now=None, statement=None):
+    """지난 60일 일본은행 결정 행에 공식 원천 값이 없으면 발표문의 유도목표로 채운다. 반환 = 채운 행 수.
+
+    왜(2026-12-23): 나스닥이 12/18 결정값을 끝내 안 올려, 화면에 콜금리 월평균(1.23% → 1.25%)이 남고 결과 알림도 없었다
+    (실제 1.50% 인상). 「이전」도 같은 월평균이라, 앞 회차에 공식 값이 있으면 그것으로 바꾼다.
+    한 번 채운 값은 앞 자료에서 잇는다(다시 받지 않음). statement(날짜) → 글 을 주입할 수 있다(시험)."""
+    from check_releases import release_due
+    now = now or datetime.now(KST)
+    today = now.astimezone(KST).date()
+    carry = {e.get("iso"): e["act"] for e in prev_events or []
+             if e.get("name") == BOJ_MPM_NAME and e.get("actSrc") == BOJ_ACT_SRC and e.get("act")}
+    n, before = 0, None
+    for ev in sorted((e for e in events or [] if e.get("name") == BOJ_MPM_NAME and e.get("iso")), key=lambda e: e["iso"]):
+        day = date_cls.fromisoformat(ev["iso"][:10])
+        if day > today:
+            break
+        if not ev.get("actSrc") and (today - day).days <= 60 and release_due(ev, now):
+            act = carry.get(ev["iso"])
+            if not act:
+                try:
+                    val = _parse_boj_statement((statement or _boj_statement)(day), day)
+                except Exception as e:               # noqa: BLE001 — 막혀도 나스닥 길은 그대로 돈다
+                    log(f"[BOJ] 발표문 조회 실패: {type(e).__name__}")
+                    val = None
+                act = _fmt_indicator(val, "pct2") if val is not None else ""
+            if act:
+                ev["act"], ev["actSrc"] = act, BOJ_ACT_SRC
+                n += 1
+                log(f"[BOJ] 발표문 결정값 {ev['iso']} {act}")
+                if before:
+                    ev["prev"] = before
+        before = ev.get("act") if ev.get("actSrc") else None
+    return n
 
 
 def fill_bok_rate_act(events, prev_events=None, now=None, rows=None):
