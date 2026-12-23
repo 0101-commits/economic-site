@@ -11414,6 +11414,44 @@ def _kr_light_takes(node, q, sym="", now=None):
     return True
 
 
+_HUB_KEY = {"^GSPC": "sp500", "^IXIC": "nasdaq", "^SOX": "sox", "USDKRW=X": "usdkrw", "CL=F": "wti", "GC=F": "gold",
+            "SI=F": "silver", "HG=F": "copper", "NG=F": "natgas"}
+_HUB_MAX_AGE_MIN = 20       # 선물은 원천이 10분 늦다
+
+
+def _hub_items(get=None):
+    """허브(/live?peek=1, 키 없음)의 칸들. 못 받으면 {} — 그러면 모두 종전처럼 Yahoo 에 묻는다."""
+    try:
+        r = (get or requests.get)("https://ecom-dashboard-proxy.e-hcg.workers.dev/live", params={"peek": "1"},
+                                  headers={"User-Agent": "economic-site-bot"}, timeout=4)
+        r.raise_for_status()
+        items = (r.json() or {}).get("items")
+        return items if isinstance(items, dict) else {}
+    except Exception as e:                           # noqa: BLE001 — 허브가 없어도 경량 런은 종전 길로 돈다
+        log(f"[light-hub] 못 받음: {type(e).__name__}")
+        return {}
+
+
+def _hub_quote(sym, items, now=None):
+    """허브 칸 → fetch_yf 와 같은 꼴 {price, change, base, baseDate, srcAt}. 장이 닫혔거나 늦거나 근거(기준가)를 모르면 None."""
+    import market_dates
+    it = items.get(_HUB_KEY.get(sym)) if isinstance(items, dict) else None
+    if not isinstance(it, dict) or it.get("closed"):
+        return None
+    p, cp, at = it.get("p"), it.get("cp"), market_dates.parse_ts(it.get("t"))
+    if not all(isinstance(x, (int, float)) for x in (p, cp)) or p <= 0 or cp <= -100 or at is None:
+        return None
+    if not -2 <= ((now or datetime.now(KST)) - at).total_seconds() / 60 <= _HUB_MAX_AGE_MIN:
+        return None
+    base, day = it.get("b"), it.get("bd")
+    if it.get("src") == "naver" and isinstance(it.get("c"), (int, float)):      # 미국 지수 — 네이버는 전일 대비만 준다
+        base, day = p - it["c"], market_dates.step_open_day("US", date_cls.fromisoformat(market_dates.session_date("US", at)), -1).isoformat()
+    if not isinstance(base, (int, float)) or base <= 0 or not day or abs((p / base - 1) * 100 - cp) > 0.02:
+        return None
+    return {"price": round(float(p), 2), "change": round((p / base - 1) * 100, 2), "base": round(float(base), 4), "baseDate": day,
+            "srcAt": at.astimezone(KST).isoformat(timespec="seconds")}
+
+
 def build_light_data():
     """직전 data.json 위에 라이브 시세만 갱신 → (data, 갱신 건수). prev 없으면 (None, 0).
 
@@ -11424,10 +11462,14 @@ def build_light_data():
     if not prev:
         return None, 0
     data = prev
-    updated = [0]
+    updated, hub, from_hub = [0], _hub_items(), []
 
     def _apply(node, field, sym, price_too=True):
-        q = fetch_yf(sym)
+        q = _hub_quote(sym, hub)
+        if q:
+            from_hub.append(sym)
+        else:
+            q = fetch_yf(sym)
         if not q or not q.get("price"):
             return
         if price_too and sym not in _YF_ASOF and _src_goes_back(node, q.get("srcAt")):   # 코스피 · 코스닥 시각은 원천이 섞여(토스 수집 시각 · 네이버 체결 시각) 비교 안 함
@@ -11466,6 +11508,7 @@ def build_light_data():
     for key, sym in _LIGHT_COMMODITIES:
         _apply(data.setdefault("commodities", {}).setdefault(key, {}), "price", sym)
     quotes = updated[0]
+    log(f"[light-hub] 허브 값 {len(from_hub)}개: {', '.join(from_hub) or '없음'} · 나머지는 Yahoo")
     try:
         updated[0] += _light_toss(data)
     except Exception as e:                           # 토스 목록이 실패해도 시세 갱신은 나간다

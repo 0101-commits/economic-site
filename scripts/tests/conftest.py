@@ -139,3 +139,11 @@ def _network_policy(request):
     _ALLOW[0] = request.node.get_closest_marker("network") is not None
     yield
     _ALLOW[0] = False
+
+
+@pytest.fixture(autouse=True)
+def _no_live_hub(monkeypatch):
+    """경량 런 시험이 진짜 허브 값을 섞지 않게 한다(허브 시험은 칸을 직접 넣는다)."""
+    fd = sys.modules.get("fetch_data")
+    if fd is not None and hasattr(fd, "_hub_items"):
+        monkeypatch.setattr(fd, "_hub_items", lambda get=None: {})
