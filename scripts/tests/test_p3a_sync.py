@@ -182,7 +182,7 @@ def test_fx_cross_source_times():
            "USDJPY": {"rate": 160.96, "srcAt": "2026-12-04T10:22:10+09:00"},
            "EURKRW": {"rate": 1.0, "change": 0.0}, "JPYKRW": {"rate": 1.0, "change": 0.0}}
     fd._fx_cross(fxd, None)                                                   # 야후 유로·원 없음 → 교차값 + 옛 다리 시각
-    assert fxd["EURKRW"] == {"rate": round(1315.18 * 1.0821, 2), "change": 0.0, "srcAt": "2026-12-04T09:02:31+09:00"}
+    assert fxd["EURKRW"] == {"rate": round(1315.18 * 1.0821, 2), "change": None, "srcAt": "2026-12-04T09:02:31+09:00"}
     assert fxd["JPYKRW"]["srcAt"] == "2026-12-04T10:22:10+09:00"
     fd._fx_cross(fxd, {"price": 1424.0, "change": -0.2, "srcAt": "2026-12-04T10:21:00+09:00"})
     assert fxd["EURKRW"] == {"rate": 1424.0, "change": -0.2, "srcAt": "2026-12-04T10:21:00+09:00"}

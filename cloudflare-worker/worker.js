@@ -33,6 +33,7 @@ import { resolveUser, touchSeen, normalizeEntryKey, getOwner, setUserKeyHash, he
   createUser, listUsers, patchUser, rekeyUser, deleteUser, issueBackupKey, migrateOwner, readSeen } from './users.js';
 import { LiveHub as LiveHubBase, handleLive } from './live.js';
 import { PrefsHub as PrefsHubBase, callPrefsHub } from './prefs.js';
+import { chartQuery, chartUrl, pickBase } from './quotebase.js';
 
 // 허용 호스트 — 대시보드가 실제로 호출하는 금융 데이터 출처만.
 const ALLOWED_HOSTS = [
@@ -318,7 +319,7 @@ function _quotesDay(res, i) {
 }
 // 일봉 응답 → {price, prev, exchange, at}. exchange 를 주면(국내) 거래소 표식 · MUTUALFUND 검사를 건다 — Yahoo 는
 // 접미사가 틀려도 빈 응답 대신 엉뚱한 값을 준다(2026-10-02 실측 247540.KS = KOE · MUTUALFUND).
-function _quotesParse(j, exchange) {
+function _quotesParse(j, exchange, sym) {
   const res = j && j.chart && j.chart.result && j.chart.result[0];
   const meta = res && res.meta;
   if (!meta) return null;
@@ -328,12 +329,11 @@ function _quotesParse(j, exchange) {
   const price = _quotesPos(meta.regularMarketPrice) ?? _quotesPos(closes[closes.length - 1]);
   if (price == null) return null;
   // 전일 = 마지막 일봉 바로 앞 확정 종가. 장중엔 같은 날짜 일봉이 둘 오므로 마지막 일봉과 같은 날짜는 건너뛴다.
+  //   그 앞 거래일 봉이 비었으면 더 앞 봉으로 넘어가지 않는다(이틀치 등락이 된다) — 비운다(quotebase.js 와 같은 규칙).
   let prev = null;
   const last = _quotesDay(res, closes.length - 1);
-  for (let i = closes.length - 2; i >= 0 && prev == null; i--) {
-    if (last == null || _quotesDay(res, i) !== last) prev = _quotesPos(closes[i]);
-  }
-  prev = prev ?? _quotesPos(meta.chartPreviousClose) ?? _quotesPos(meta.previousClose);
+  if (last != null && typeof meta.regularMarketTime === 'number') prev = pickBase(sym, res, false).base;
+  else if (closes.length > 1) prev = _quotesPos(closes[closes.length - 2]);
   const at = typeof meta.regularMarketTime === 'number' ? new Date(meta.regularMarketTime * 1000).toISOString() : null;
   return { price, prev, exchange: meta.exchangeName || exchange || null, at };
 }
@@ -343,7 +343,7 @@ async function _quotesChart(sym, exchange, budget) {
   try {
     const r = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?range=5d&interval=1d',
       { headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' } });
-    return r.ok ? _quotesParse(await r.json(), exchange) : null;
+    return r.ok ? _quotesParse(await r.json(), exchange, sym) : null;
   } catch (e) { return null; }
 }
 async function _quotesOne(code, budget) {
@@ -2431,14 +2431,14 @@ async function _discordQuote(label, env) {
     return `**${label}** ${Number(price).toLocaleString('en-US', { minimumFractionDigits: nd, maximumFractionDigits: nd })}${pctTxt}${nav}\n※ 무료 시세 기준(지연 가능) · [대시보드](${APP_URL})`;
   };
   try {
-    // range=1d — 이때 chartPreviousClose 가 '직전 거래일 종가'다. 5d 로 부르면 5일 전
-    // 종가가 되어 등락률이 주간 수익률로 부풀던 버그(실측 ▲16.51%) 방지.
-    const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?range=1d&interval=1d`,
+    // 범위와 전일 종가는 화면 · 허브와 같은 규칙(quotebase.js). 확인하지 못하면 등락을 적지 않는다.
+    const now = Date.now();
+    const r = await fetch(chartUrl(sym, now),
       { headers: { 'User-Agent': 'Mozilla/5.0 (economic-site-bot)' } });
     const j = await r.json();
-    const meta = j && j.chart && j.chart.result && j.chart.result[0] && j.chart.result[0].meta;
-    const price = meta && meta.regularMarketPrice;
-    const prev = meta && (meta.regularMarketPreviousClose || meta.chartPreviousClose);
+    const res = j && j.chart && j.chart.result && j.chart.result[0];
+    const price = res && res.meta && res.meta.regularMarketPrice;
+    const prev = pickBase(sym, res, chartQuery(sym, now).range === '1d').base;
     if (price == null) return `${label} 시세 조회 실패(Yahoo 응답 이상)`;
     return _fmt(price, prev ? ((price / prev - 1) * 100) : null);
   } catch (e) {

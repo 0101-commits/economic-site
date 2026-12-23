@@ -117,16 +117,12 @@ def _last_point(rows: list):
 def _yahoo_btc(timeout: float = 6.0) -> dict | None:
     """Yahoo chart 메타 — 비트코인 지금 값 · 소스 시각. 네트워크 실패는 None."""
     import requests
-    r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=1d&interval=1d",
+    import quote_base
+    r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=5d&interval=30m",
                      headers={"User-Agent": "Mozilla/5.0 (economic-site-bot)"}, timeout=timeout)
     r.raise_for_status()
-    meta = (((r.json().get("chart") or {}).get("result") or [{}])[0]).get("meta") or {}
-    price, t = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
-    if not isinstance(price, (int, float)) or not isinstance(t, (int, float)):
-        return None
-    prev = meta.get("chartPreviousClose") or meta.get("previousClose")
-    return {"price": float(price), "prev": float(prev) if isinstance(prev, (int, float)) else None,
-            "at": dt.datetime.fromtimestamp(t, tz=dt.timezone.utc).isoformat()}
+    q = quote_base.from_chart("BTC-USD", r.json())           # 전일 = 바로 전날(UTC) 끝 값 — 화면 · 허브와 같은 규칙
+    return {"price": q["price"], "prev": q["base"], "at": q["at"]} if q else None
 
 
 def _live_hub(timeout: float = 3.0) -> dict:
@@ -135,6 +131,12 @@ def _live_hub(timeout: float = 3.0) -> dict:
     r = requests.get(LIVE_URL, params={"peek": "1"}, headers={"User-Agent": "economic-site-bot"}, timeout=timeout)
     r.raise_for_status()
     return (r.json() or {}).get("items") or {}
+
+
+def _drop_marks(s: dict) -> None:
+    """실시간 값으로 덮은 띠 — 묶음을 만들 때의 신선도와 의심 표시는 옛 값의 것이다."""
+    for k in ("fresh", "suspect", "flag"):
+        s.pop(k, None)
 
 
 def _when(v) -> dt.datetime | None:
@@ -242,7 +244,7 @@ class Context:
             s = dict(self.strip(t) or {"id": self.rid(t)})
             s.update(value=q["value"], change=q.get("change"), changePct=q["changePct"], asOf=q["asOf"],
                      state="live" if q.get("live") else "prev", src="naver")
-            s.pop("fresh", None)
+            _drop_marks(s)
             self._strip[self.rid(t)] = s
             node = (self.data.get("indices") or {}).get(t.upper())
             if isinstance(node, dict) and q.get("live"):    # data.json 을 읽는 곳(옛 카드 · 휴장 판정)도 같은 값
@@ -273,11 +275,11 @@ class Context:
             bars[-1]["close"] = q["price"]
         elif not bars or str(bars[-1].get("date")) < day:
             bars.append({"date": day, "close": q["price"]})
-        prev = bars[-2]["close"] if len(bars) >= 2 else q.get("prev")
+        prev = q.get("prev") or (bars[-2]["close"] if len(bars) >= 2 else None)   # 일봉은 자정 직후 전날 칸이 빠져 이틀 앞 봉이 잡힌다
         s = dict(self.strip("btc") or {"id": "btc"})
         s.update(value=q["price"], changePct=round((q["price"] / prev - 1) * 100, 2) if prev else None, state="live",
                  asOf=at.astimezone(KST).isoformat(timespec="seconds"), srcAt=at.astimezone(KST).isoformat(timespec="seconds"))
-        s.pop("fresh", None)
+        _drop_marks(s)
         self._strip["btc"] = s
         return ["btc"]
 
@@ -319,7 +321,7 @@ class Context:
             s = dict(s or {"id": self.rid(t)})
             s.update(value=float(p), change=it.get("c"), changePct=float(cp), asOf=kst, srcAt=kst, state="live",
                      src=str(it.get("src") or "live"))
-            s.pop("fresh", None)
+            _drop_marks(s)
             self._strip[self.rid(t)] = s
             done.append(t)
         return done

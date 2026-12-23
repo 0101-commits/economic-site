@@ -6,6 +6,7 @@
 """
 from __future__ import annotations
 
+import collections
 import datetime as dt
 import json
 import os
@@ -19,7 +20,7 @@ try:                                             # 과제 A3 의 발표 시각 �
     from check_releases import release_due as _release_due_a3
 except ImportError:
     _release_due_a3 = None
-from check_releases import act_ready             # 결정 일정은 공식 원천(actSrc)이 채운 값만 판정한다(2026-12-10 FOMC)
+from check_releases import act_confirmed             # 결정 일정은 공식 원천(actSrc)이 채운 값만 판정한다(2026-12-10 FOMC)
 
 WHO = {"foreign": "외국인", "inst": "기관", "retail": "개인"}
 FINAL_HOUR = 18          # KRX 확정 — 이 시각(KST) 전의 오늘 행은 장중 잠정치(check_alerts.KRX_FINAL_HOUR 와 같은 규칙)
@@ -417,13 +418,15 @@ def event_eve(ctx: Context, ev: dict) -> list[Hit]:
 def _released_today(ctx: Context, ev: dict) -> list[tuple[dict, int]]:
     """오늘(KST) 일정 중 실제치가 있고 발표 시각이 지난 ★ min_stars 이상.
     금리 결정 일정은 공식 원천(actSrc)이 채운 값이 올 때까지 판정을 미룬다(act_ready) — 결정 전 금리가 실제 칸에 들어간
-    런이 「예상 밑돎」 경보를 냈다(2026-12-10 04:06 FOMC). 공식 값이 들어오는 첫 런에 판정한다."""
+    런이 「예상 밑돎」 경보를 냈다(2026-12-10 04:06 FOMC). 공식 값도 다음 조회가 같은 값을 줄 때 판정한다(act_confirmed).
+    그 확인이 자정을 넘길 수 있어(23시 발표) 새벽 3시까지는 전날 일정도 본다 — 이미 보낸 것은 원장 key 가 막는다."""
     p = ev.get("params") or {}
     today = _today(ctx)
     out = []
     for e in ctx.calendar:
         stars = int(e.get("stars") or 0)
-        if (_d(e.get("iso")) == today and act_ready(e) and stars >= int(p.get("min_stars", 2))
+        d = _d(e.get("iso"))
+        if ((d == today or (ctx.now.hour < 3 and d == today - dt.timedelta(days=1))) and act_confirmed(e) and stars >= int(p.get("min_stars", 2))
                 and _due(e, ctx.now, int(p.get("approx_delay_min", 30)))):
             out.append((e, stars))
     return out
@@ -438,12 +441,26 @@ def _prev_revised(ctx: Context, e: dict) -> bool:
     return prev is not None and last is not None and abs(prev - last) > 1e-6
 
 
+def _told_values(ctx: Context, ev: dict) -> dict:
+    """「날짜:이름」 → 마지막으로 보낸 값. 정정 행(「…:정정:값」)도 같은 일정으로 센다. 아무 데도 안 나간 행은 뺀다."""
+    out = {}
+    for r in sorted(_event_rows(ctx, ev["id"]), key=lambda r: str(r.get("ts") or "")):
+        if any((r.get("sent") or {}).values()):
+            out[str(r.get("asOf") or "").split(":정정:")[0]] = r.get("value")
+    return out
+
+
 @judge("release_result")
 def release_result(ctx: Context, ev: dict) -> list[Hit]:
     """E2 — 발표 결과(그날 · 발표 시각 뒤). key 가 일정마다 갈리게 asOf = 「날짜:이름」."""
     hits = []
     nxt = _next_star3(ctx)
+    told = _told_values(ctx, ev)
+    told_n = collections.Counter(str(r.get("asOf") or "").split(":정정:")[0] for r in _event_rows(ctx, ev["id"]))   # 정정 차례 — 값이 되돌아와도 한 번 더 알린다
     for e, stars in _released_today(ctx, ev):
+        as_of = f"{e['iso']}:{e.get('name')}"
+        was = told.get(as_of)
+        fixed = was is not None and _num(was) is not None and _num(e.get("act")) is not None and abs(_num(was) - _num(e.get("act"))) > 1e-9
         act, fore = _num(e.get("act")), _num(e.get("fore"))
         verdict = ("" if act is None or fore is None else
                    "높음" if act > fore + 1e-9 else "낮음" if act < fore - 1e-9 else "같음")
@@ -452,14 +469,15 @@ def release_result(ctx: Context, ev: dict) -> list[Hit]:
         fields = {"event_name": e.get("name"), "act": e.get("act"), "fore": e.get("fore") or "",
                   # 제목 한 줄 — 컨센서스 값은 본문. 판정어는 한 벌(웃돎 · 밑돎 · 예상대로) — 「예상보다 낮음」은 미국 소매판매 같은
                   # 일정에서 18칸을 넘어 이름이 「미국 소매…」로 잘렸다(P5 글자 수 검사, 2026-11-06)
-                  "vs_fore": {"높음": "예상 웃돎", "낮음": "예상 밑돎", "같음": "예상대로"}.get(verdict, ""),
+                  "vs_fore": {"높음": "예상 웃돎", "낮음": "예상 밑돎", "같음": "예상대로"}.get(verdict, "") if not fixed else "값 정정",
+                  "was": was if fixed else "",                       # 앞서 보낸 값 — 정정 알림에만 있다
                   "prev": e.get("prev") or "", "verdict_ko": verdict, "stars": stars, "next_event": nxt,
                   # 세 칸 「실제 · 예상 · 이전」(2026-11-20, 기획 4ioDhgSA ⑥) — 이전이 고쳐졌으면 「(수정)」(D12)
                   "prev_txt": (f"{e.get('prev')}(수정)" if _prev_revised(ctx, e) else e.get("prev")) if e.get("prev") else ""}
         if lvl := _escalate(ev, stars):
             fields["level"] = lvl
         hits.append(Hit(target=_target(ev, "calendar"), dir="new", value=e.get("act"), unit="",
-                        asOf=f"{e['iso']}:{e.get('name')}", fresh="live", fields=fields))
+                        asOf=f"{as_of}:정정:{told_n[as_of]}:{e.get('act')}" if fixed else as_of, fresh="live", fields=fields))
     return _unseen(ctx, ev, hits)
 
 

@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import release_schedule  # noqa: E402
 import spot_sla  # noqa: E402
+import value_rules
 
 KST = timezone(timedelta(hours=9))
 
@@ -49,7 +50,8 @@ SLA_RULES = [
     ("history.fx.USDKRW",                4,   "critical"),
     ("history.indices.*",                4,   "important"),
     ("history.fx.*",                     4,   "important"),
-    ("history.commodities.Dubai",        None, "normal"),    # FRED 월간 — 주기에서 도출
+    ("history.commodities.Dubai",        None, "normal"),    # 오피넷 일별(못 받으면 FRED 월평균) — 주기에서 도출
+    ("history.commodities.DubaiMonthly", None, "normal"),    # FRED 월평균 — 차트 보조 줄
     ("history.commodities.*",            5,   "important"),
     ("history.crypto.*",                 4,   "normal"),    # 24시간 일봉(2026-12-04: 규칙 없이 기본 60일로 재던 3곳 중 하나)
 
@@ -701,6 +703,15 @@ def build_health(data, today=None, sources=None, cal_map=None, now=None, probe=N
             items.append(it)
         if it.get("state") not in ("failed", "missing"):
             it["state"], it["reason"] = "suspect", why
+    # 정합 규칙 — 값 · 기준가 · 등락률이 서로 안 맞는 시세 칸(value_rules). 되살린 칸(preserved)은 등락이 비어 있어 걸리지 않는다.
+    for path, (why, flag) in value_rules.check(data).items():
+        it = by_path.get(path)
+        if it is None:
+            it = {"path": path, "asOf": None, "ageDays": None, "sla": None, "tier": "important"}
+            items.append(it)
+            by_path[path] = it
+        if it.get("state") not in ("failed", "missing"):
+            it["state"], it["reason"], it["flag"] = "suspect", why, flag
 
     counts = {}
     for it in items:

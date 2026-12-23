@@ -241,6 +241,17 @@ def test_releases_collect_waits_for_official_decision_value():
     assert cr.DECISION_NAMES is fd.CAL_DECISION_NAMES                               # 이름 목록은 한 곳
 
 
+def test_confirmed_needs_official_source_and_two_looks():
+    src = "나스닥 경제 일정"
+    cpi = {"name": "미국 CPI (전월비)", "act": "+0.3%", "prev": "+0.2%", "fore": "+0.2%"}
+    assert cr.act_confirmed(cpi) is False                                            # FRED 이력이 채운 값 — 화면용
+    assert cr.act_confirmed({**cpi, "actSrc": src, "actN": 1}) is False
+    assert cr.act_confirmed({**cpi, "actSrc": src, "actN": 2}) is True
+    assert cr.act_confirmed({"name": "한국 고용동향", "act": "+1.0%"}) is True        # 나스닥에 없는 일정 — 통계청 이력이 공식 값
+    fomc = {"name": "미국 FOMC 회의", "act": "4.00%", "prev": "4.00%", "fore": "4.25%", "actSrc": src}
+    assert [cr.act_confirmed({**fomc, "actN": n}) for n in (2, 3, 4)] == [False, False, True]
+
+
 def test_backfill_never_copies_prev_into_fore(monkeypatch):
     # 컨센서스가 없는 일정에 직전 값을 fore 로 복사하고 beat 도 그걸로 셌다 — 「예측」이 거짓(2026-10-12 점검, 4건 전부 fore = prev).
     # 세 갈래(전년비 · 증감 · 수준) 모두. 원천이 준 fore 가 있으면 beat 는 그것으로 센다.

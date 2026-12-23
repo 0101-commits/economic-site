@@ -41,7 +41,7 @@ function candleDay(res: ChartRes, i: number): string | null {
  * 일봉 응답 → 현재가 · 전일 종가. 현재가 = meta.regularMarketPrice(없으면 마지막 일봉 종가).
  * 전일 종가 = 마지막 일봉 「바로 앞」 일봉들 중 가장 최근의 확정 종가(현행 closes[-2] 규칙).
  * 빈칸(null)을 먼저 빼고 끝에서 두 번째를 고르면 안 된다 — 미국 종목은 마지막 일봉 종가가 null 로 오는 일이 있어
- * (2026-10-02 AAPL 실측) 그러면 하루 더 앞 종가를 전일로 잡는다. 앞 일봉이 없을 때만 meta.chartPreviousClose.
+ * (2026-10-02 AAPL 실측) 그러면 하루 더 앞 종가를 전일로 잡는다. 앞 일봉이 없으면 비운다(5일 조회의 chartPreviousClose 는 엿새 앞 종가다).
  * 장중엔 오늘 일봉이 둘(같은 날짜) 오는 일이 있어 마지막 일봉과 같은 날짜인 일봉은 전일로 보지 않는다.
  * 종목이 없으면 Yahoo 는 200 에 result: null 을 준다 → null.
  * exchange(국내만): 접미사가 틀린 물음에도 Yahoo 는 빈 응답 대신 엉뚱한 값을 준다 — 2026-10-02 실측 247540(코스닥).KS 가
@@ -56,10 +56,13 @@ export function parseChart(j: Chart | null | undefined, exchange?: string): { pr
   const closes = res.indicators?.quote?.[0]?.close ?? []
   const price = pos(meta.regularMarketPrice) ?? pos(closes[closes.length - 1])
   if (price == null) return null
-  let prev: number | null = null
-  const last = candleDay(res, closes.length - 1)
-  for (let i = closes.length - 2; i >= 0 && prev == null; i--) if (last == null || candleDay(res, i) !== last) prev = pos(closes[i])
-  return { price, prev: prev ?? pos(meta.chartPreviousClose) ?? pos(meta.previousClose) }
+  // 전일 = 마지막 체결 날짜보다 앞선 마지막 일봉. 그 봉이 비었으면 더 앞 봉으로 넘어가지 않는다(이틀치 등락이 된다) — quote_base.py 와 같은 규칙
+  const rt = meta.regularMarketTime, off = typeof meta.gmtoffset === 'number' ? meta.gmtoffset : 0
+  const day = typeof rt === 'number' ? new Date((rt + off) * 1000).toISOString().slice(0, 10) : candleDay(res, closes.length - 1)
+  if (day == null || candleDay(res, 0) == null) return { price, prev: pos(closes[closes.length - 2]) }
+  let i = closes.length - 1
+  while (i >= 0 && candleDay(res, i)! >= day) i--
+  return { price, prev: i >= 0 ? pos(closes[i]) : null }
 }
 
 const toQuote = (p: { price: number; prev: number | null }): Quote => ({ price: p.price, pct: p.prev ? (p.price / p.prev - 1) * 100 : null })

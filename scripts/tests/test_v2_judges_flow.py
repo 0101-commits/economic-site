@@ -25,6 +25,9 @@ with open(FIX, encoding="utf-8") as _f:
 
 def _ctx(tmp_path, now=NOW, edit=None):
     raw = copy.deepcopy(RAW)
+    for e in raw["data"]["economicCalendar"]["events"]:       # 자료 파일은 출처 칸이 생기기 전에 떴다 — 공식 값으로 둔다
+        if e.get("act"):
+            e.setdefault("actSrc", "나스닥 경제 일정")
     if edit:
         edit(raw["data"], raw["mer"])
     return Context(now=dt.datetime.fromisoformat(now), data=raw["data"], bundles={},
@@ -159,6 +162,32 @@ def test_e2_e3_wait_for_official_decision_value(tmp_path):
     hits = _run("E2", _ctx(tmp_path, "2026-12-10T07:11:00+09:00", edit=fomc("4.25%", "나스닥 경제 일정")))
     assert names(hits) == ["미국 FOMC 회의"] and hits[0].fields["vs_fore"] == "예상대로"
     assert _run("E3", _ctx(tmp_path, "2026-12-10T07:11:00+09:00", edit=fomc("4.25%", "나스닥 경제 일정"))) == []
+
+
+def test_e2_waits_for_second_look_then_corrects(tmp_path):
+    """첫 값은 잠정 — 다음 조회가 같을 때 보내고, 보낸 뒤 값이 바뀌면 정정 한 건. 자정을 넘긴 확인도 놓치지 않는다."""
+    name = "미국 소매판매"
+
+    def row(act, n, src="나스닥 경제 일정", **kw):
+        def edit(data, _mer):
+            data["economicCalendar"]["events"].append({"dt": "12.16 22:30", "name": name, "stars": 2, "prev": "+0.1%", "fore": "+0.3%",
+                                                       "act": act, "iso": "2026-12-16", "actSrc": src, "actN": n, **kw})
+        return edit
+    run = lambda at, e: [h for h in _run("E2", _ctx(tmp_path, at, edit=e)) if h.fields["event_name"] == name]   # noqa: E731
+    at = "2026-12-16T22:50:00+09:00"
+    assert run(at, row("+0.5%", 1)) == [] and run(at, row("+0.5%", 5, src="")) == []
+    first = run(at, row("+0.5%", 2))
+    assert [h.asOf for h in first] == [f"2026-12-16:{name}"]
+    assert len(run("2026-12-17T00:10:00+09:00", row("+0.5%", 2))) == 1
+    assert run("2026-12-17T03:10:00+09:00", row("+0.5%", 2)) == []
+    sent = {"event": "E2", "target": "calendar", "dir": "new", "sent": {"push": True}}
+    _ledger(tmp_path, "2026-12-16", {**sent, "key": f"E2:calendar:new:2026-12-16:{name}", "asOf": f"2026-12-16:{name}", "value": "+0.5%"})
+    assert run("2026-12-16T23:30:00+09:00", row("+0.5%", 3)) == []
+    assert run("2026-12-16T23:30:00+09:00", row("+0.2%", 1)) == []             # 바뀐 값도 두 번 확인한 뒤
+    fix = run("2026-12-16T23:40:00+09:00", row("+0.2%", 2))
+    assert [h.asOf for h in fix] == [f"2026-12-16:{name}:정정:1:+0.2%"]
+    r = compose.render(EV["E2"], fix[0], None)
+    assert "값 정정" in r["title"] and r["body_push"] == "앞서 보낸 값 +0.5%", r
 
 
 def test_board_releases_skip_unofficial_decision_value(tmp_path):
