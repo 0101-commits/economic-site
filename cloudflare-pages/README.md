@@ -12,6 +12,10 @@
 `pages (…)`. watchdog 의 `check_site_lag` 가 사이트 숫자가 저장소보다 30분 넘게 늦으면 #시스템에 알린다.
 새 숫자 파일을 화면이 읽게 되면 `collect_site.mjs` 와 `_worker.js` 두 목록에 같이 넣는다(시험이 맞춰 본다).
 
+**R2 사본(선택).** ①·②가 실패하거나 2.5초 안에 답이 없으면 R2 버킷 `economic-site-data` 의 사본을 내준다
+(`x-ecom-src: r2 (…)`). 수집 런이 커밋한 뒤 `scripts/r2_copy.py` 가 올린다. 켜는 법: 버킷을 만들고, 이 Pages 프로젝트에
+R2 바인딩 `DATA_COPY` 를 달고, 저장소 비밀 `R2_ACCOUNT_ID`·`R2_ACCESS_KEY_ID`·`R2_SECRET_ACCESS_KEY` 를 넣는다.
+
 시험: `node cloudflare-pages/test_proxy.mjs`
 
 ## 프로젝트 만들기 (한 번만)

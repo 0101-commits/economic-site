@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""사이트 숫자 파일의 R2 사본 — 저장소에 올린 뒤 같은 파일을 R2 에도 올린다(GitHub 이 멈추거나 느릴 때 화면이 읽는다).
+
+비밀 셋(R2_ACCOUNT_ID · R2_ACCESS_KEY_ID · R2_SECRET_ACCESS_KEY)이 모두 있을 때만 돈다. 올리는 파일 = 화면이 읽는
+목록(cloudflare-pages/_worker.js 의 DATA_FILES · DATA_DIRS). 인자 --changed 면 마지막 커밋이 바꾼 것만 올린다.
+"""
+import concurrent.futures
+import datetime as dt
+import hashlib
+import hmac
+import os
+import re
+import subprocess
+import sys
+import urllib.request
+
+import net_count
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+BUCKET = "economic-site-data"
+
+
+def allowed(root=ROOT):
+    """화면이 읽는 숫자 파일(저장소 상대 경로)."""
+    with open(os.path.join(root, "cloudflare-pages", "_worker.js"), encoding="utf-8") as f:
+        js = f.read()
+    pick = lambda n: re.findall(r"'([^']+)'", re.search(rf"const {n} = \[(.*?)\];", js, re.S).group(1))   # noqa: E731
+    out = [p for p in pick("DATA_FILES") if os.path.isfile(os.path.join(root, p))]
+    for d in pick("DATA_DIRS"):
+        for base, _, names in os.walk(os.path.join(root, d)):
+            out += [os.path.relpath(os.path.join(base, n), root).replace(os.sep, "/") for n in names if n.endswith(".json")]
+    return sorted(out)
+
+
+def signed(method, host, path, body, key_id, secret, now, region="auto", query=""):
+    """AWS 서명 4판 머리(S3 호환). path 는 이미 안전한 글자만 쓴다(우리 파일 이름)."""
+    stamp, day = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
+    digest = hashlib.sha256(body).hexdigest()
+    head = {"host": host, "x-amz-content-sha256": digest, "x-amz-date": stamp}
+    names = ";".join(sorted(head))
+    canon = "\n".join([method, path, query, *(f"{k}:{head[k]}" for k in sorted(head)), "", names, digest])
+    scope = f"{day}/{region}/s3/aws4_request"
+    text = "\n".join(["AWS4-HMAC-SHA256", stamp, scope, hashlib.sha256(canon.encode()).hexdigest()])
+    k = ("AWS4" + secret).encode()
+    for part in (day, region, "s3", "aws4_request"):
+        k = hmac.new(k, part.encode(), hashlib.sha256).digest()
+    sig = hmac.new(k, text.encode(), hashlib.sha256).hexdigest()
+    head["Authorization"] = f"AWS4-HMAC-SHA256 Credential={key_id}/{scope}, SignedHeaders={names}, Signature={sig}"
+    return head
+
+
+def put(rel, account, key_id, secret, opener=net_count.urlopen, root=ROOT):
+    with open(os.path.join(root, rel), "rb") as f:
+        body = f.read()
+    host, path = f"{account}.r2.cloudflarestorage.com", f"/{BUCKET}/{rel}"
+    head = signed("PUT", host, path, body, key_id, secret, dt.datetime.now(dt.timezone.utc))
+    req = urllib.request.Request(f"https://{host}{path}", data=body, method="PUT",
+                                 headers={**head, "Content-Type": "application/json; charset=utf-8"})
+    with opener(req, timeout=20):
+        return True
+
+
+def main(argv=None):
+    env = [os.environ.get(k, "").strip() for k in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")]
+    if not all(env):
+        print("[r2] 비밀이 없어 건너뜀")
+        return 0
+    files = allowed()
+    if "--changed" in (sys.argv[1:] if argv is None else argv):
+        out = subprocess.run(["git", "log", "-1", "--name-only", "--format="], cwd=ROOT, capture_output=True, text=True, check=True).stdout
+        files = [f for f in files if f in set(out.split())]
+    bad = {}
+
+    def one(rel):
+        try:
+            put(rel, *env)
+        except Exception as e:                       # noqa: BLE001 — 사본이 빠져도 저장소 본은 이미 올라갔다
+            bad[rel] = f"{type(e).__name__} {getattr(e, 'code', '')}".strip()
+    with concurrent.futures.ThreadPoolExecutor(8) as pool:
+        list(pool.map(one, files))
+    print(f"[r2] {len(files) - len(bad)}/{len(files)} 올림" + (f" · 실패 {sorted(bad.items())[:3]}" if bad else ""))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

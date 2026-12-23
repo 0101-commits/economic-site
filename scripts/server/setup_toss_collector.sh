@@ -37,7 +37,9 @@ TOSS_SNAPSHOT_ROLE=${TOSS_SNAPSHOT_ROLE:-primary}
   printf 'TOSS_CLIENT_ID=%q\nTOSS_CLIENT_SECRET=%q\nGH_TOKEN=%q\nTOSS_SNAPSHOT_HOST=%q\nTOSS_SNAPSHOT_ROLE=%q\n' \
     "$TOSS_CLIENT_ID" "$TOSS_CLIENT_SECRET" "$GH_TOKEN" "$TOSS_SNAPSHOT_HOST" "$TOSS_SNAPSHOT_ROLE" >"$ENV_FILE"
   # 바깥 감시의 알림 주소(선택)는 다시 설치해도 남긴다.
-  if [ -n "${DISCORD_WEBHOOK_SYSTEM:-}" ]; then printf 'DISCORD_WEBHOOK_SYSTEM=%q\n' "$DISCORD_WEBHOOK_SYSTEM" >>"$ENV_FILE"; fi )
+  if [ -n "${DISCORD_WEBHOOK_SYSTEM:-}" ]; then printf 'DISCORD_WEBHOOK_SYSTEM=%q\n' "$DISCORD_WEBHOOK_SYSTEM" >>"$ENV_FILE"; fi
+  # 멈춘 작업을 대신 시작하는 토큰(선택) — 이 저장소의 Actions 쓰기 권한만 준다.
+  if [ -n "${GH_WAKE_TOKEN:-}" ]; then printf 'GH_WAKE_TOKEN=%q\n' "$GH_WAKE_TOKEN" >>"$ENV_FILE"; fi )
 chmod 600 "$ENV_FILE"
 
 # 깃 인증: 토큰은 URL 에 넣지 않고, 위 env 파일을 읽는 도우미가 필요할 때만 꺼내 준다.

@@ -2,7 +2,7 @@
 // · 숫자 파일은 저장소에서(번호 → raw → raw main → 원본 차례) · 허용 목록이 collect_site.mjs 와 같은지.
 // 실행: node cloudflare-pages/test_proxy.mjs   (전역 fetch 를 가짜로 바꾼다)
 import fs from 'node:fs';
-import worker, { DATA, DATA_FILES, DATA_DIRS } from './_worker.js';
+import worker, { DATA, DATA_FILES, DATA_DIRS, SLOW_MS } from './_worker.js';
 
 let fail = 0;
 const ok = (c, m) => { if (c) console.log('OK  ', m); else { fail++; console.log('FAIL', m); } };
@@ -115,5 +115,27 @@ ok(r.status === 200 && (await r.text()) === '', 'HEAD → 본문 없음');
 // ⑤ 허용 목록 밖은 저장소로 안 간다
 calls = []; await get('/alerts_config.json');
 ok(calls.length === 1 && calls[0] === 'https://0101-commits.github.io/economic-site/alerts_config.json', 'alerts_config.json 은 원본(404)으로만');
+
+// ②' R2 사본 — 저장소가 실패하거나 느릴 때만, 사본이 없으면 종전 차례 그대로
+{
+  const asked = [];
+  const bucket = has => ({ get: async k => { asked.push(k); return has ? { body: '{"r2":1}', httpEtag: '"r"' } : null; } });
+  const via = (has, headers = {}) => worker.fetch(new Request('https://ecom-terminal.pages.dev/bundles/home.json', { headers }), { DATA_COPY: bucket(has) });
+  rawRes = () => new Response('', { status: 503 });
+  r = await via(true);
+  ok((await r.text()) === '{"r2":1}' && r.headers.get('x-ecom-src').startsWith('r2 ('), '저장소 실패 → R2 사본');
+  ok(asked[0] === 'bundles/home.json', 'R2 열쇠 = 앞 빗금 뺀 경로');
+  ok((await via(true, { 'if-none-match': '"r"' })).status === 304, 'R2 etag 같으면 304');
+  r = await via(false);
+  ok(r.headers.get('x-ecom-src').startsWith('pages ('), '사본에 없으면 다음 차례');
+  rawRes = () => new Promise(res => setTimeout(res, SLOW_MS + 400, new Response('{"x":1}', { status: 200 })));
+  r = await via(true);
+  ok((await r.text()) === '{"r2":1}', '저장소가 느리면 R2 사본');
+  r = await via(false);
+  ok((await r.text()) === '{"x":1}', '느려도 사본이 없으면 저장소 답을 기다린다');
+  rawRes = () => new Response('{"x":1}', { status: 200 });
+  asked.length = 0; r = await via(true);
+  ok((await r.text()) === '{"x":1}' && asked.length === 0, '저장소가 제때 답하면 R2 를 안 읽는다');
+}
 
 process.exit(fail ? 1 : 0);

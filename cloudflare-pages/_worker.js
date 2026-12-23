@@ -5,6 +5,8 @@
 // 가끔 실패해 실패 알림이 쌓였다. 그래서 숫자 파일은 배포를 거치지 않는다:
 //   ① main 최신 커밋 번호 = git 공개 주소 info/refs(토큰 없음, 20초 재사용)
 //   ② raw.githubusercontent.com/<번호>/<경로> — 번호가 박힌 주소는 내용이 안 바뀌어 오래 캐시해도 된다
+//   ②' ①·② 가 실패하거나 2.5초 안에 답이 없으면 R2 사본(바인딩 DATA_COPY, scripts/r2_copy.py 가 커밋 뒤 올린다).
+//      바인딩이 없으면 이 단계는 없는 것과 같다. 사본을 먼저 읽지 않는 까닭 = 올리기가 멈추면 옛 숫자가 나간다
 //   ③ ①·② 가 안 되면 raw 의 main 주소(GitHub CDN 이 최대 5분 붙잡는다 — 질의 꼬리도 무시, 2026-11-07 실측)
 //   ④ 그것도 안 되면 GitHub Pages 원본(코드 배포 · 6시간마다 배포분이라 늦을 수 있다)
 // 어느 길로 나갔는지는 머리 x-ecom-src 에 적는다 — watchdog 이 사이트 숫자가 저장소보다 늦은지 본다.
@@ -68,10 +70,35 @@ async function raw(ref, path, request, cacheTtl, src) {
   return new Response(request.method === 'HEAD' ? null : r.body, { status: 200, headers: h });
 }
 
-async function fromRepo(request, path) {
+async function copy(env, path, request, why) {
+  if (!env?.DATA_COPY) return null;
+  try {
+    const o = await env.DATA_COPY.get(path.slice(1));
+    if (!o) return null;
+    const h = new Headers({
+      'content-type': 'application/json; charset=utf-8', 'cache-control': 'max-age=15',
+      'access-control-allow-origin': '*', 'x-robots-tag': 'noindex', 'x-ecom-src': `r2 (${why})`, etag: o.httpEtag,
+    });
+    if (request.headers.get('if-none-match') === o.httpEtag) return new Response(null, { status: 304, headers: h });
+    return new Response(request.method === 'HEAD' ? null : o.body, { status: 200, headers: h });
+  } catch (_) { return null; }
+}
+
+export const SLOW_MS = 2500;
+
+async function fromRepo(request, path, env) {
   let why;
-  try { const sha = await headSha(); return await raw(sha, path, request, 86400, `repo@${sha.slice(0, 7)}`); }
-  catch (e) { why = String(e.message || e).slice(0, 40); }
+  const repo = (async () => { const sha = await headSha(); return raw(sha, path, request, 86400, `repo@${sha.slice(0, 7)}`); })();
+  try {
+    let timer;
+    const slow = env?.DATA_COPY ? new Promise(r => { timer = setTimeout(r, SLOW_MS, null); }) : repo;
+    const first = await Promise.race([repo, slow]).finally(() => clearTimeout(timer));
+    if (first) return first;
+    const c = await copy(env, path, request, 'slow');
+    return c || await repo;                      // 사본에 없는 파일이면 느린 답이라도 기다린다
+  } catch (e) { why = String(e.message || e).slice(0, 40); }
+  const c = await copy(env, path, request, why);
+  if (c) return c;
   try { return await raw('main', path, request, 60, `repo-main (${why})`); }
   catch (e) { why += ` · ${String(e.message || e).slice(0, 40)}`; }
   const res = await mirror(request, new URL(request.url));
@@ -100,12 +127,12 @@ async function mirror(request, u) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
     }
     const u = new URL(request.url);
-    if (DATA.test(u.pathname)) return fromRepo(request, u.pathname);
+    if (DATA.test(u.pathname)) return fromRepo(request, u.pathname, env);
     return mirror(request, u);
   },
 };
