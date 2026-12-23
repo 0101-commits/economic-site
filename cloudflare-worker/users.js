@@ -137,6 +137,9 @@ export async function patchUser(env, uid, { name, status } = {}) {
 export async function rekeyUser(env, uid) {
   const u = await kvGet(env, `user:${uid}`);
   if (!u) return { status: 404, error: 'not_found' };
+  // 마스터 자신은 여기서 재발급하지 않는다 — 앱키 해시만 얻은 사람이 새 앱키를 받아 주인을 내쫓을 수 있다.
+  // 마스터는 원문을 아는 사람만 되는 /sync-key 로 바꾼다(12-23 보안 점검).
+  if (u.role === 'owner') return { status: 403, error: 'owner_rekey_forbidden' };
   const key = newEntryKey();
   const keyHash = await sha256Hex(normalizeEntryKey(key));
   // 예비 키(backupKeyHash)는 별도 자격이라 rekeyUser 가 건드리지 않는다(재발급은 issueBackupKey).
