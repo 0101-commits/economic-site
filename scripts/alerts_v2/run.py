@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import faulthandler
 import argparse
 import contextlib
 import datetime as dt
@@ -357,6 +358,7 @@ def missing_judges(todo) -> list[str]:
 
 
 def main(argv=None) -> int:
+    faulthandler.dump_traceback_later(170)     # 판정 단계 상한(3분) 전에 어디서 멈췄는지 로그에 남긴다
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", required=True, choices=[*schema.RUNS, "brief"])   # brief 는 평가 런(RUNS) 밖
     ap.add_argument("--slot", default=None, help="--mode brief 의 슬롯(morning · close · noon · evening · us · weekly)")

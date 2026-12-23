@@ -139,6 +139,8 @@ jobs:
       #    A1~A3 급변 · A5 서킷 · B2 마디 · U1 · U2. 원장(events/)은 늘 쓰고, 발송은 저장소 변수 ALERTS_V2=1 일 때만.
       #    ALERTS_V2=1 이면 아래 현행 발송 단계 3개(종목 조건 · 서킷 · 급변)는 건너뛴다(전환 순서 docs/ALERTS_V2.md).
       - name: Alerts v2 — light (사건 추출 · 발송)
+        id: judge_v2
+        timeout-minutes: 3   # 넘으면 판정 스크립트가 170초에 남긴 호출 위치가 멈춘 곳이다
         if: steps.send.outputs.ok == '1'
         continue-on-error: true
         env:
@@ -160,6 +162,8 @@ jobs:
         run: python scripts/alerts_v2/run.py --mode light
 
       - name: Check alerts & send KakaoTalk
+        id: judge_old
+        timeout-minutes: 3
         if: vars.ALERTS_V2 != '1' && steps.send.outputs.ok == '1'
         env:
           # 토스 자격증명은 CI 에 주지 않는다 — 허용 IP 밖이라 발급이 매번 403(2026-09-28 제거).
@@ -191,6 +195,23 @@ jobs:
           #   만들기: python -c "import secrets;print(secrets.token_hex(32))". 미설정이면 새 화면 조건 평가를 통째로 건너뛴다.
           ALERTS_STATE_SALT: ${{ secrets.ALERTS_STATE_SALT }}
         run: python scripts/check_alerts.py
+
+      # 🫀 판정 흔적 — 판정이 끝났을 때만 남긴다. watchdog · 바깥 감시가 산출물 목록으로 읽는다(scripts/judge_trace.py).
+      - name: 판정 흔적 만들기
+        id: trace
+        if: (vars.ALERTS_V2 == '1' && steps.judge_v2.outcome == 'success') || (vars.ALERTS_V2 != '1' && steps.judge_old.outcome == 'success')
+        run: date -u +%Y-%m-%dT%H:%M:%SZ > judge_trace.txt
+      - name: 판정 흔적 올리기
+        if: steps.trace.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: judge-trace
+          path: judge_trace.txt
+          retention-days: 3
+      - name: 판정 중단 지점 알림
+        if: always() && (steps.judge_v2.outcome == 'failure' || steps.judge_old.outcome == 'failure')
+        run: echo "::error::판정 단계가 끝나지 않았다(실패 또는 3분 초과). 멈춘 곳은 판정 단계 로그의 호출 위치를 본다. light=${{ steps.judge_v2.outcome }} check_alerts=${{ steps.judge_old.outcome }}"
 
       # 웹 푸시 — check_alerts.py 가 쌓은 scripts/push_queue.json 을 구독한 기기에 보낸다(기획안 v4 D3).
       #   큐가 없거나 시크릿이 빠지면 아무것도 안 하고 끝난다. 실패해도 다음 감지 스텝·이력 커밋을 막지 않는다.

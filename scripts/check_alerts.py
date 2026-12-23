@@ -45,6 +45,7 @@
 
 필요한 GitHub Secrets: KAKAO_REST_API_KEY, KAKAO_REFRESH_TOKEN (시황 다이제스트와 공용), PUSH_READ_KEY · ALERTS_STATE_SALT(새 화면 조건)
 """
+import faulthandler
 import os
 import re
 import json
@@ -1277,6 +1278,7 @@ def confirm_push():
 
 
 def main():
+    faulthandler.dump_traceback_later(170)     # 판정 단계 상한(3분) 전에 어디서 멈췄는지 로그에 남긴다
     """현행 조건(alerts_config.json) 판정·발송 → 끝난 뒤 새 화면(/prefs) 조건.
 
     새 화면 조건이 뒤에 도는 이유: 그쪽 네트워크(Worker·종목 시세)가 느리거나 막혀도 현행 알림이 늦지 않게.
