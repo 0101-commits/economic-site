@@ -7925,7 +7925,7 @@ def build_data():
             _e = _snap_idx.get(_name)
             if _name not in data["indices"] and _e and _e.get("asOf") == _today \
                     and _e.get("price"):
-                data["indices"][_name] = {"price": _e["price"], "change": _e.get("change", 0.0), "as_of": _today}
+                data["indices"][_name] = {"price": _e["price"], "change": _e.get("change"), "as_of": _today}
                 _snap_at = (_toss_snapshot(max_age_hours=12) or {}).get("generatedAt")
                 if _snap_at:
                     data["indices"][_name]["srcAt"] = _snap_at     # 스냅샷을 만든 시각 = 토스 값의 시각
@@ -11126,6 +11126,7 @@ def _apply_naver_kr_indices(d):
             continue
         old = node.get("change")
         node.update({"price": round(q["value"], 2), "change": round(q["changePct"], 2)})
+        _put_base(node, {"base": q.get("prevClose")})          # 옛 원천의 기준가를 남기지 않는다(등락과 어긋난다)
         if q.get("asOf"):
             node["srcAt"] = q["asOf"]                          # 네이버 localTradedAt(KST) — 번들 live asOf 가 수집 시각 대신 쓴다
             node["as_of"] = day                                # 기준일 = 체결 시각의 날짜(live 는 오늘 09:00 뒤 값만)

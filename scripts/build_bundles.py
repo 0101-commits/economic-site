@@ -41,6 +41,7 @@ import zoneinfo
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_indicators as bi  # noqa: E402
+import value_rules
 import data_sla  # noqa: E402
 import market_dates as md  # noqa: E402
 import news_tags  # noqa: E402
@@ -74,7 +75,7 @@ STATE_LABEL = {"live": "실시간", "prev": "직전 종가", "stale": "지연", 
 #          (종전엔 한국 휴장만 봐 평일 저녁 현지 마감 4시간 뒤 · 현지 공휴일마다 「지연」이 됐다, 2026-12-11 점검)
 # ponytail: globex 는 미국 공휴일 단축 거래를 모른다 — 그날은 '실시간'이 과하게 나올 수 있다.
 MARKET_OF = {"kospi": "kr", "kosdaq": "kr", "sp500": "us", "nasdaq": "us", "sox": "us",
-             "nikkei": "asia", "shanghai": "asia", "hsi": "asia", "goldkrw": "daily"}
+             "nikkei": "asia", "shanghai": "asia", "hsi": "asia", "goldkrw": "daily", "dubai": "daily"}
 # 원자재 분류(원자재 화면의 묶음 탭). 없는 id 는 agri 가 아니라 None — 새 품목은 여기 한 줄을 더한다.
 COMMODITY_GROUP = {
     **{i: "energy" for i in ("wti", "brent", "dubai", "natgas", "gasoline", "heatingoil")},
@@ -635,6 +636,9 @@ class Quotes:
                         series[-1] = [session, value]
                     elif series[-1][0] < session and kind != "globex":
                         series.append([session, value])
+            if (self.health.item(path) or {}).get("state") == "suspect":     # 값 · 기준가 · 등락이 안 맞는다(value_rules · 범위) — 등락을 싣지 않는다
+                change = pct = None
+                out["suspect"] = True
         elif head == "yieldCurve":
             cc, _, tenor = path[len("yieldCurve."):].partition(":")
             s = next((x for x in (get(self.data, "yieldCurve." + cc + ".series") or [])
@@ -747,6 +751,8 @@ class Quotes:
                 out["carry"] = hi["carryLabel"]
             if hi.get("state") in HEALTH_FLAG:
                 out["flag"] = HEALTH_FLAG[hi["state"]]
+            elif hi.get("state") == "suspect" and out.get("suspect"):
+                out["flag"] = hi.get("flag") or value_rules.UNVERIFIED
         if isinstance(leaf, dict):
             if leaf.get("unofficial") is True:
                 out["unofficial"] = True                 # 공식 값이 아닌 원천(오피넷 두바이유 등) — 「비공식」 꼬리표

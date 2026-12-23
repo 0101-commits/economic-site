@@ -83,7 +83,7 @@ def test_fetch_yf_carries_src_at(monkeypatch):
     tk = types.SimpleNamespace(history=lambda **kw: hist,
                                history_metadata={"regularMarketTime": dt.datetime.now(dt.timezone.utc)})
     monkeypatch.setattr(fd.yf, "Ticker", lambda s: tk)
-    q = fd.fetch_yf("CL=F")
+    q = fd.fetch_yf("^GSPC")
     assert q["price"] == 60.0 and q["srcAt"].endswith("+09:00")
     tk.history_metadata = {}
-    assert "srcAt" not in fd.fetch_yf("CL=F")
+    assert "srcAt" not in fd.fetch_yf("^GSPC")

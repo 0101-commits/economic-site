@@ -7,7 +7,7 @@ export type TagInfo = {
   monthlyAvg?: { value: number; period?: string | null } | null
 }
 
-const FLAGS = new Set(['원천보다 늦음', '두 기간 섞임', '되돌아감'])
+const FLAGS = new Set(['원천보다 늦음', '두 기간 섞임', '되돌아감', '검증 필요', '기준일 없음'])
 
 /** 큰 숫자 옆 꼬리표 글 목록: 종류(속보 · 잠정 · 수정) · 비공식 · 판정 상태 · 이어 씀. 주의가 필요한 것(warn)은 따로 표시한다. */
 export function itemTags(it: TagInfo | null | undefined): { text: string; warn: boolean }[] {

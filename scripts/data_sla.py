@@ -19,6 +19,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import release_schedule  # noqa: E402
 import spot_sla  # noqa: E402
+import value_rules
 
 KST = timezone(timedelta(hours=9))
 
@@ -701,6 +702,15 @@ def build_health(data, today=None, sources=None, cal_map=None, now=None, probe=N
             items.append(it)
         if it.get("state") not in ("failed", "missing"):
             it["state"], it["reason"] = "suspect", why
+    # 정합 규칙 — 값 · 기준가 · 등락률이 서로 안 맞는 시세 칸(value_rules). 되살린 칸(preserved)은 등락이 비어 있어 걸리지 않는다.
+    for path, (why, flag) in value_rules.check(data).items():
+        it = by_path.get(path)
+        if it is None:
+            it = {"path": path, "asOf": None, "ageDays": None, "sla": None, "tier": "important"}
+            items.append(it)
+            by_path[path] = it
+        if it.get("state") not in ("failed", "missing"):
+            it["state"], it["reason"], it["flag"] = "suspect", why, flag
 
     counts = {}
     for it in items:
