@@ -280,6 +280,8 @@ def test_light_top_matches_light_build(tmp_path, monkeypatch):
         detect_market_halts=lambda d, p: {"active": [], "history": [], "kindRead": "ok"}))
     fd.run_light_build()
     out = json.loads((tmp_path / "data.json").read_text(encoding="utf-8"))
+    part = json.loads((tmp_path / "parts" / "light.json").read_text(encoding="utf-8"))
+    assert mn.with_light(prev, part) == out                    # 경량 런 몫 파일만으로 같은 본이 된다
     changed = {k for k in set(out) | set(prev) if out.get(k) != prev.get(k)}
     assert changed - set(mn.SHARED) <= mn.LIGHT_TOP | set(mn.SPOT) | set(mn.SNAP) | {"lastUpdated"}, changed
     assert {"stockMovers", "etfMovers", "indices", "lastUpdated"} <= changed                 # 시험이 경량 경로를 실제로 탔다

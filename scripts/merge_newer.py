@@ -12,6 +12,7 @@
 토스 스냅샷 블록은 잎 단위가 아니라 자기 타임스탬프가 더 큰 쪽을 채택한다.
 어떤 예외에도 run.json 을 그대로 out 에 쓰고 exit 0 (푸시가 막히면 안 된다).
 """
+import copy
 import json
 import os
 import shutil
@@ -111,6 +112,74 @@ def fresher_flow_today(kept, other):
     if n:
         out["portalFetchedAt"] = at
     return out
+
+
+PART = os.path.join("parts", "light.json")     # 경량 런 몫만 담은 파일(저장소 상대 경로)
+_LIGHT_BLOCKS = ("stockFlows", "marketCalendarKr", *sorted(LIGHT_TOP))      # 경량 런이 통째로 쓰는 칸
+
+
+def light_part(d):
+    """data.json 에서 경량 런이 주인인 것만 → 작성자별 파일(parts/light.json) 내용. with_light 의 반대."""
+    part = {"at": d.get("lastUpdated")}
+    for cat, syms in LIGHT_OWNED.items():
+        part[cat] = {s: d[cat][s] for s in syms if s in (d.get(cat) or {})}
+    part.update({k: d[k] for k in _LIGHT_BLOCKS if k in d})
+    if isinstance(d.get("rankingsKr"), dict):
+        part["rankingsKr"] = {k: v for k, v in d["rankingsKr"].items() if k not in KRX_RANK}
+    for k, mine in SHARED.items():
+        part[k] = {e: v for e, v in (d.get(k) or {}).items() if mine(e)}
+    inv = d.get("investorTrading") or {}
+    if inv.get("portalFetchedAt") and inv.get("daily"):
+        part["investorTrading"] = {"portalFetchedAt": inv["portalFetchedAt"], "daily": inv["daily"][-1:],
+                                   "kosdaq": {"daily": ((inv.get("kosdaq") or {}).get("daily") or [])[-1:]}}
+    return part
+
+
+def with_light(base, part):
+    """전체 런 본 위에 경량 런 몫을 얹은 새 본. 경량 런이 쓰지 않는 칸은 base 그대로다."""
+    out = copy.deepcopy(base)
+    for cat in LIGHT_OWNED:
+        out.setdefault(cat, {}).update(part.get(cat) or {})
+    out.update({k: part[k] for k in _LIGHT_BLOCKS if k in part})
+    if isinstance(part.get("rankingsKr"), dict):
+        krx = {k: v for k, v in (out.get("rankingsKr") or {}).items() if k in KRX_RANK}
+        out["rankingsKr"] = {**part["rankingsKr"], **krx}
+    for k, mine in SHARED.items():
+        if k in part:
+            out[k] = {**{e: v for e, v in (out.get(k) or {}).items() if not mine(e)}, **part[k]}
+    if isinstance(out.get("investorTrading"), dict) and isinstance(part.get("investorTrading"), dict):
+        out["investorTrading"] = fresher_flow_today(out["investorTrading"], part["investorTrading"])
+    if part.get("at"):
+        out["lastUpdated"] = part["at"]
+    return out
+
+
+def write_part(d, root="."):
+    path = os.path.join(root, PART)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    text = json.dumps(light_part(d), ensure_ascii=False, separators=(",", ":"))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def _read_part(root):
+    try:
+        with open(os.path.join(root, PART), encoding="utf-8") as f:
+            part = json.load(f)
+        return part if isinstance(part, dict) and part.get("at") else None
+    except (OSError, ValueError):
+        return None
+
+
+def merge_parts(run, origin, part, this_run):
+    """재시도 병합 — 경량 런은 원격 본 위에 자기 몫만 얹고, 전체 런은 종전 병합 뒤 원격의 경량 몫을 한 번 더 견준다.
+    part 가 없거나 이 런 것이 아니면(옛 코드가 만든 커밋) 종전 병합 그대로."""
+    if this_run == "light":
+        if part and part["at"] == run.get("lastUpdated"):
+            run = with_light(origin, part)
+        return merge(run, origin, "light")
+    out = merge(run, origin, "full")
+    return merge(out, with_light(out, part), "full") if part else out
 
 
 def owner(cat, sym):
@@ -265,7 +334,8 @@ def main(run_p, origin_p, out_p, run_meta_p=None):
         with open(origin_p, encoding="utf-8") as f:
             origin = json.load(f)
         before = run.get("lastUpdated")
-        merged = merge(run, origin)
+        this_run = "light" if os.environ.get("FETCH_LIGHT", "").strip() in ("1", "true", "yes") else "full"
+        merged = merge_parts(run, origin, _read_part(os.path.dirname(os.path.abspath(out_p))), this_run)
         payload = json.dumps(merged, ensure_ascii=False, separators=(",", ":"))
         with open(out_p, "w", encoding="utf-8") as f:
             f.write(payload)
