@@ -128,6 +128,15 @@ def test_e1_skips_late_schedule_run(tmp_path):
     assert len(_run("E1", _ctx(tmp_path, "2026-10-01T20:35:00+09:00"))) == 1
 
 
+def test_e1_rings_only_on_weekday_holiday(tmp_path, monkeypatch):
+    """마감 브리핑이 없는 평일 휴장일만 예고가 폰으로 간다."""
+    monkeypatch.setattr(J, "_CAL_MAP", {})
+    ctx = lambda: _ctx(tmp_path, "2026-10-01T21:00:00+09:00")   # noqa: E731
+    assert "level" not in _run("E1", ctx())[0].fields
+    monkeypatch.setattr(J.market_dates, "is_open_day", lambda m, d: False)
+    assert _run("E1", ctx())[0].fields["level"] == "alert"
+
+
 def test_release_value_says_unit():
     assert J._say("미국 주택착공 (Housing Starts)", "1191.0") == "119.1만 채"
     assert J._say("미국 CPI", "2.9%") == "2.9%" and J._say("미국 주택착공 (Housing Starts)", "") == ""

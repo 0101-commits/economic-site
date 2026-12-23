@@ -255,6 +255,13 @@ def test_events_single_day_and_circuit_first():
     assert weekly.events(rows, set())[0] == "12/9 코스피 서킷브레이커 1단계"
 
 
+def test_next_lines_keep_big_event_over_small():
+    """넘칠 때 ★★★ 가 잘리지 않는다(설 연휴 주: 휴장 둘 + ★★ 둘 + 금요일 ★★★)."""
+    nxt = [(D(2027, 2, 10), "22:30", "가", 2), (D(2027, 2, 11), "22:30", "나", 2), (D(2027, 2, 12), "22:30", "미국 CPI", 3)]
+    rows = weekly.next_lines(nxt, D(2027, 2, 5), 4)
+    assert len(rows) <= 4 and rows[-1] == (D(2027, 2, 12), ["22:30 미국 CPI"]) and rows == sorted(rows)
+
+
 def test_correction_lines_and_kakao_text_no_counts():
     fixes = [{"key": ("2026-12-10", "미국 FOMC 회의"), "name": "미국 FOMC 회의", "old": "4.00%", "new": "4.25%"}]
     lines = weekly.correction_lines(fixes)

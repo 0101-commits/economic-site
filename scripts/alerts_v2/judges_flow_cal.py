@@ -19,6 +19,7 @@ try:                                             # 과제 A3 의 발표 시각 �
     from check_releases import release_due as _release_due_a3
 except ImportError:
     _release_due_a3 = None
+import market_dates
 from check_releases import act_ready             # 결정 일정은 공식 원천(actSrc)이 채운 값만 판정한다(2026-12-10 FOMC)
 
 WHO = {"foreign": "외국인", "inst": "기관", "retail": "개인"}
@@ -414,9 +415,12 @@ def event_eve(ctx: Context, ev: dict) -> list[Hit]:
     lines = [f"{_hm(e)} {e.get('name')}".strip() for e in evs]
     items = [{"time": _hm(e), "name": e.get("name"), "cc": e.get("cc"), "stars": int(e.get("stars") or 0),
               "all": int(e.get("stars") or 0) >= s_all} for e in evs]
+    # 평일 휴장 = 마감 브리핑이 없는 날 — 이날만 예고가 폰으로 간다(주말은 월요일 아침 브리핑이 대신)
+    today = _today(ctx)
+    ring = {"level": "alert"} if today.weekday() < 5 and not market_dates.is_open_day("KR", today) else {}
     return _unseen(ctx, ev, [Hit(
         target=_target(ev, "calendar"), dir="new", value=len(evs), unit="건", asOf=tmr.isoformat(), fresh="live",
-        fields={"count": len(evs), "first": lines[0], "list": "\n".join(lines), "items": items,
+        fields={**ring, "count": len(evs), "first": lines[0], "list": "\n".join(lines), "items": items,
                 "stars": max(i["stars"] for i in items), "related": _related(ctx, [e.get("name") for e in evs])})])
 
 

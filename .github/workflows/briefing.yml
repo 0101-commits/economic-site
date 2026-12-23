@@ -67,20 +67,20 @@ jobs:
 
       # 중복 발송 방지 — 같은 날 같은 슬롯은 채널마다 한 번(cron 과 repository_dispatch 가 겹쳐도). 표식은 채널마다 하나
       # (폰 알림 .brief_sent_push · 카톡 .brief_sent_kakao — run.BRIEF_MARKERS): run.py 가 그 채널을 보냈거나(카톡은 「나와의 채팅」
-      # 성공 포함) 보낼 것이 없을 때만 만들고, 각 캐시가 잡 끝에 저장한다. 둘 다 있으면 건너뛰고, 하나만 있으면 남은 채널만
+      # 성공 포함) 보낼 것이 없을 때만 만들고, 발송 직후 단계가 저장한다. 둘 다 있으면 건너뛰고, 하나만 있으면 남은 채널만
       # 보낸다(BRIEF_DONE). 종전 표식 하나는 memo 를 안 세어 주간이 매주 두 통 갔고, 폰 알림만 성공해도 저장되어 실패한 카톡을
       # 다시 보내지 않았다(2026-12-11 점심). 수동 실행은 표식을 보지 않는다.
       - name: 중복 발송 방지 표식 복원 — 폰 알림
         if: steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch'
         id: mpush
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .brief_sent_push
           key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-push
       - name: 중복 발송 방지 표식 복원 — 카톡
         if: steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch'
         id: mkakao
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .brief_sent_kakao
           key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-kakao
@@ -220,6 +220,23 @@ jobs:
           DISCORD_WEBHOOK_SYSTEM: ${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
         run: python scripts/alerts_v2/run.py --mode brief --slot "$SLOT"
+
+      # 표식은 발송 직후 저장한다 — 잡 끝에 저장하면(actions/cache) 뒤의 원장 push 가 실패한 날 표식이 사라져,
+      # 10분 뒤 재발송 깨움이 이미 간 카톡과 폰 알림을 다시 보낸다(2026-12-23 검토).
+      - name: 중복 발송 방지 표식 저장 — 폰 알림
+        if: always() && steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch' && steps.mpush.outputs.cache-hit != 'true' && hashFiles('.brief_sent_push') != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .brief_sent_push
+          key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-push
+      - name: 중복 발송 방지 표식 저장 — 카톡
+        if: always() && steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch' && steps.mkakao.outputs.cache-hit != 'true' && hashFiles('.brief_sent_kakao') != ''
+        continue-on-error: true
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .brief_sent_kakao
+          key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-kakao
 
       # 웹 푸시 — run.py 가 쌓은 scripts/push_queue.json 을 보낸다(켜진 슬롯 전부, 2026-10-13 — 종전 아침 · 마감만).
       - name: Send web push

@@ -559,7 +559,7 @@ def test_briefing_members_get_push_with_uid(monkeypatch, tmp_path):
     res = briefing.send("morning", ctx, led, None, log=lambda *a: None, queue_path=str(q), uid=OWNER,
                         members=[(MEMBER, None)])
     items = json.loads(q.read_text(encoding="utf-8"))
-    assert [i.get("uid") for i in items] == [OWNER, MEMBER] and res["push"] == 1 and res["members"] == 1
+    assert sorted(i.get("uid") for i in items) == sorted([OWNER, MEMBER]) and res["push"] == 1 and res["members"] == 1
 
 
 def test_brief_marker_when_only_members_received(monkeypatch, tmp_path):
@@ -612,7 +612,7 @@ def _brief_run(monkeypatch, tmp_path, slot, now, owner_settings, send_res, done=
     seen = {}
 
     def fake_send(slot, ctx, ledger, settings=None, dry_run=False, log=print, queue_path=None, uid=None, members=None,
-                  skip=frozenset()):
+                  skip=frozenset(), on_sent=None):
         seen["skip"] = set(skip)
         return dict(send_res)
     monkeypatch.setattr(briefing, "send", fake_send)
@@ -637,6 +637,22 @@ def test_brief_kakao_retried_when_only_push_went(monkeypatch, tmp_path):
     skip, marks = _brief_run(monkeypatch, tmp_path, "noon", now, {}, {"push": 0, "kakao": False, "memo": True, "members": 0},
                              done="push")
     assert skip == {"push"} and marks == {"kakao"}                         # push 표식은 이미 캐시에 있다(다시 안 만듦)
+
+
+def test_brief_marks_before_ledger_save(monkeypatch, tmp_path):
+    """원장 저장이 실패해도 「보냄」 표식이 먼저 남는다 — 10분 뒤 재발송 깨움이 같은 카톡을 또 보내지 않게."""
+    from alerts_v2 import briefing
+    monkeypatch.setattr(briefing, "build", lambda *a, **k: {"title": "아침", "lines": ["가", "", ""], "items": [], "card_png": None,
+                                                             "caption": "가", "links": {}})
+    monkeypatch.setattr(deliver, "memo_mode", lambda log=print: True)
+    monkeypatch.setattr(briefing, "_kakao", lambda *a, **k: True)
+    monkeypatch.setattr(Ledger, "save", lambda self: (_ for _ in ()).throw(OSError("저장 실패")))
+    ctx = SimpleNamespace(now=dt.datetime(2026, 12, 11, 7, 30, tzinfo=KST), data={})
+    got = []
+    with pytest.raises(OSError):
+        briefing.send("morning", ctx, Ledger(day=ctx.now.date(), root=str(tmp_path / "events")), None, log=lambda *a: None,
+                      queue_path=str(tmp_path / "q.json"), uid=OWNER, members=[(MEMBER, None)], on_sent=lambda r: got.append(dict(r)))
+    assert briefing.channels_done("morning", None, [(MEMBER, None)], got[0]) == {"push", "kakao"}
 
 
 def test_brief_send_skips_done_channels(monkeypatch, tmp_path):
@@ -686,9 +702,16 @@ def test_briefing_workflow_caches_one_marker_per_channel():
     import yaml
     wf = os.path.join(os.path.dirname(__file__), "..", "..", ".github", "workflows", "briefing.yml")
     steps = yaml.safe_load(open(wf, encoding="utf-8"))["jobs"]["brief"]["steps"]
-    cached = {s["with"]["path"]: s["with"]["key"] for s in steps
-              if str(s.get("uses", "")).startswith("actions/cache@") and s.get("id") in ("mpush", "mkakao")}
-    assert {cached.get(f, "").rsplit("-", 1)[-1] for f in run.BRIEF_MARKERS.values()} == set(run.BRIEF_MARKERS)
+    def keys(kind):
+        return {s["with"]["path"]: s["with"]["key"] for s in steps if str(s.get("uses", "")).startswith(f"actions/cache/{kind}@")
+                and s["with"]["path"] in run.BRIEF_MARKERS.values()}
+    assert keys("restore") == keys("save")
+    assert {keys("save").get(f, "").rsplit("-", 1)[-1] for f in run.BRIEF_MARKERS.values()} == set(run.BRIEF_MARKERS)
+    # 저장은 발송 바로 뒤, 실패할 수 있는 원장 push 앞 — 뒤에 두면 원장 push 실패가 두 번 발송으로 이어진다
+    at = {str(s.get("name")): i for i, s in enumerate(steps)}
+    saves = [i for i, s in enumerate(steps) if "표식 저장" in str(s.get("name"))]
+    assert len(saves) == 2 and at["Briefing — 작성 · 발송"] < min(saves) and max(saves) < at["Commit events/ (사건 원장)"]
+    assert all(str(steps[i]["if"]).startswith("always()") for i in saves)
     brief = next(s for s in steps if "run.py --mode brief" in str(s.get("run")))
     assert brief["env"]["BRIEF_DONE"] == "${{ steps.marker.outputs.done }}"
     assert "steps.marker.outputs.cache-hit != 'true'" in brief["if"]       # 두 채널 다 끝났을 때만 통째로 건너뜀

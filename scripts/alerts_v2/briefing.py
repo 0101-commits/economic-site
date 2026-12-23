@@ -611,13 +611,14 @@ def channels_done(slot: str, settings: dict | None, members: list[tuple[str, dic
 
 def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = False, log=print,
          queue_path: str = deliver.PUSH_QUEUE_PATH, uid: str | None = None,
-         members: list[tuple[str, dict | None]] | None = None, skip=frozenset()) -> dict:
+         members: list[tuple[str, dict | None]] | None = None, skip=frozenset(), on_sent=None) -> dict:
     """카톡 + (아침만) 폰 알림 → {push, kakao, memo}. 꺼진 슬롯 · 휴장일 한국 슬롯은 아무것도 안 보낸다.
     받는 곳 나누기(2026-11-06 P1): 카톡 = 켠 브리핑 시각 전부, 폰 알림 = 아침 브리핑만(BRIEF_PUSH_SLOTS · 기획 D2).
     보낸 뒤 밤사이 보류 행을 「합류」(held=False · joined=True)로 적고 그 원장을 저장한다(드라이런은 쓰지 않음).
     uid = 마스터 uid(푸시 항목에 실음). members = [(멤버 uid, 그 사람 설정)] — 아침 브리핑을 켠 멤버에게 같은 브리핑을
     폰 알림으로만(카톡 · 원장 없음, 브리핑은 시장 자료라 모두 같다). members 를 주면 결과에 members(큐에 넣은 사람 수).
-    skip = 같은 슬롯 앞 깨움이 이미 보낸 채널(CHANNELS) — 두 번째 깨움은 남은 채널만 보낸다(폰 알림을 건너뛰면 멤버 몫도)."""
+    skip = 같은 슬롯 앞 깨움이 이미 보낸 채널(CHANNELS) — 두 번째 깨움은 남은 채널만 보낸다(폰 알림을 건너뛰면 멤버 몫도).
+    on_sent(res) = 발송 직후, 원장을 쓰기 전에 부른다 — 원장 저장이 실패해도 「보냄」 표식은 남는다."""
     res = {"push": 0, "kakao": False, "memo": False}
     if members is not None:
         res["members"] = 0
@@ -649,8 +650,6 @@ def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = F
     item = {"id": f"brief:{slot}:{ctx.now.date().isoformat()}", "title": p_title, "body": p_body,
             "url": deliver.abs_url("#/"), "ts": ctx.now.isoformat(timespec="seconds"),
             "level": "brief", "requireInteraction": False}
-    if owner_on:
-        _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip)
     if mem:                                            # 멤버 — 푸시만, 사람마다 uid 를 단 항목 · 시장 내용만(public_*)
         m_title, m_body = out.get("public_push") or push_text(out.get("public_title") or out["title"],
                                                               out.get("public_lines") or out["lines"], slot)
@@ -658,15 +657,21 @@ def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = F
         if deliver.enqueue_push([dict(item, **pub, uid=u) for u in mem], queue_path):
             res["members"] = len(mem)
         log(f"[v2 brief] {slot} → 멤버 {res['members']}명 푸시")
+    if owner_on:
+        _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip, on_sent)
+    elif on_sent:
+        on_sent(res)
     return res
 
 
-def _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip=frozenset()) -> None:
+def _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip=frozenset(), on_sent=None) -> None:
     """마스터 몫 — 카톡 · 메모(켠 시각 전부) + 폰 알림(아침만), 원장 BRIEF 행 · 밤사이 합류. skip = 이미 보낸 채널."""
     if push_on(slot, settings) and "push" not in skip:
         res["push"] = 1 if deliver.enqueue_push([dict(item, uid=uid) if uid else item], queue_path) else 0
     if "kakao" not in skip:
         res["memo" if deliver.memo_mode(log) else "kakao"] = _kakao(out, slot, log)
+    if on_sent:
+        on_sent(res)
     went = any(res[k] for k in ("push", "kakao", "memo"))   # 마스터 몫만(멤버 수는 따로)
     key = f"BRIEF:{slot}:{ctx.now.date().isoformat()}"
     if went:                                           # 받은 알림 「시황」 거르기 = 원장(기획서 2장) — 종전엔 안 적어 늘 빈칸이었다

@@ -150,19 +150,22 @@ def release_lines(ctx, mon: dt.date, fri: dt.date) -> list[tuple[dt.date, list[s
     return [(d, c) for _o, d, c in sorted(out, key=lambda x: (x[0], x[1]))]
 
 
-def next_lines(nxt: list[tuple], fri: dt.date) -> list[tuple[dt.date, list[str]]]:
-    """다음 주 일정 + 휴장 → [(날, [글 후보])]. 같은 날 같은 시각은 한 줄(「22:30 미국 GDP, PCE」)."""
+def next_lines(nxt: list[tuple], fri: dt.date, cap: int = 99) -> list[tuple[dt.date, list[str]]]:
+    """다음 주 일정 + 휴장 → [(날, [글 후보])]. 같은 날 같은 시각은 한 줄(「22:30 미국 GDP, PCE」).
+    cap 줄을 넘으면 ★★★ → 휴장 → ★★ 순으로 남기고 날짜순으로 놓는다."""
     groups: dict = {}
+    big = {(d, hm) for d, hm, _n, st in nxt if st >= 3}
     for d, hm, name, _s in nxt:
         groups.setdefault((d, hm), []).append(name)
-    out = [(d, hm, [" ".join(x for x in (hm, _join(ns)) if x)]) for (d, hm), ns in groups.items()]
+    out = [(d, hm, [" ".join(x for x in (hm, _join(ns)) if x)], 0 if (d, hm) in big else 2) for (d, hm), ns in groups.items()]
     mon = fri + dt.timedelta(days=3)
     for i in range(5):
         d = mon + dt.timedelta(days=i)
         shut = [ko for m, ko in (("KR", "한국"), ("US", "미국")) if not market_dates.is_open_day(m, d)]
         if shut:
-            out.append((d, "", [", ".join(shut) + " 휴장"]))
-    return [(d, c) for d, _hm, c in sorted(out, key=lambda x: (x[0], x[1]))]
+            out.append((d, "", [", ".join(shut) + " 휴장"], 1))
+    keep = sorted(out, key=lambda x: (x[3], x[0], x[1]))[:cap]
+    return [(d, c) for d, _hm, c, _r in sorted(keep, key=lambda x: (x[0], x[1]))]
 
 
 def _join(names: list[str]) -> str:
@@ -196,7 +199,7 @@ def card_spec(ctx, now: dt.datetime, nxt: list[tuple] = ()) -> dict:
     if f:
         bars.append({"title": f"외국인 {len(f['days'])}일 {board.eok(f['foreign'])}", "days": days(f["days"])})
     lab = lambda d: f"{WD[d.weekday()]} {d.day}일"      # noqa: E731
-    ahead = next_lines(list(nxt), fri)[:4]
+    ahead = next_lines(list(nxt), fri, 4)
     past = sorted(release_lines(ctx, mon, fri)[:min(3, LINES_MAX - len(ahead))], key=lambda x: x[0])
     sections = [{"title": "지난주 발표", "rows": [(lab(d), c) for d, c in past]},
                 {"title": "다음 주", "rows": [(lab(d), c) for d, c in ahead]}]
@@ -426,8 +429,8 @@ def build(ctx, ledger, base: str, links) -> dict:
             board._fit_row("외국인", flow_txt.removeprefix("외국인 ")) if flows else None,
             board._fit_row("원달러", f"주간 {_sg(fx['chg'])}") if fx else None) if r]
         items = (items + [event_row(e) for e in nxt[:2]])[:5]
-        desc_k = title_k or desc_k
-        title_k = board._fit_w(f"코스피 주간 {_sg(kp['chg'])}", TITLE_W) if kp else title_k
+        if kp:
+            title_k, desc_k = board._fit_w(f"코스피 주간 {_sg(kp['chg'])}", TITLE_W), title_k or desc_k
     else:
         items = krows
     out_lines = lines
