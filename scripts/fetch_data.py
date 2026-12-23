@@ -3386,16 +3386,41 @@ _ECB_YC = "YC/B.U2.EUR.4F.G_N_A.SV_C_YM.SR_{}"
 _BOE_YC = {"5Y": "IUDSNZC", "10Y": "IUDMNZC"}
 
 
-def fetch_ecb_yield_curve_eu():
+def _ecb_curve_current(prev, now=None):
+    """직전 곡선이 이미 ECB 가 낸 마지막 날의 것인가. ECB 는 하루 한 번(유럽 정오 무렵) 전 영업일 값을 낸다."""
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    day, back = now.date(), 1 if now.hour >= 10 else 2
+    while back:
+        day -= timedelta(days=1)
+        back -= day.weekday() < 5
+    last = {s.get("tenor"): ((s.get("data") or [{}])[-1].get("date") or "") for s in (prev or {}).get("series") or []}
+    return all(last.get(t, "") >= day.isoformat() for t in _YC_TERMS if t != "1M")
+
+
+def fetch_ecb_yield_curve_eu(prev=None):
     """유로존 AAA 국고채 곡선 → yieldCurve.eu (10칸 축). 실패 시 None."""
+    if _ecb_curve_current(prev):
+        log("[ECB-YC] 직전 곡선이 최신 — 그대로 쓴다")
+        return {k: v for k, v in prev.items() if not k.startswith("preserved")}
     cur, prv, series = [None] * 10, [None] * 10, []
+    want = [t for t in _YC_TERMS if t != "1M"]   # ECB 곡선은 3M 부터
+    try:                                         # 아홉 만기를 한 번에 — 따로 부르면 런마다 75~182초가 걸렸다(2026-12-23)
+        batch = intl_sources.fetch_ecb_many(_ECB_YC.format("+".join(want)), n=300)
+    except Exception as e:
+        log(f"[ECB-YC] 묶음 조회 오류 — 만기별로 받는다: {type(e).__name__}")
+        batch = {}
+    fails = 0
     for slot, tenor in enumerate(_YC_TERMS):
-        if tenor == "1M":                      # ECB 곡선은 3M 부터
+        if tenor == "1M":
             continue
+        rows = batch.get(f"SR_{tenor}")
         try:
-            rows = intl_sources.fetch_ecb(_ECB_YC.format(tenor), n=300)
+            if not rows and fails < 2:           # 묶음에 없는 만기만 따로. 두 번 이어 실패하면 서버 쪽 문제로 보고 멈춘다
+                rows = intl_sources.fetch_ecb(_ECB_YC.format(tenor), n=300)
+                fails = 0
         except Exception as e:
             log(f"[ECB-YC] {tenor} 오류: {e}")
+            fails += 1
             continue
         if not rows:
             continue
@@ -8851,7 +8876,7 @@ def build_data():
     # 화면이 '—' 를 표시한다 — 옛 숫자를 현재값인 척 보여주는 것보다 낫다.
     for _cc, _fn in (("eu", fetch_ecb_yield_curve_eu), ("uk", fetch_boe_yield_curve_uk)):
         try:
-            _blk = _fn()
+            _blk = _fn(((prev or {}).get("yieldCurve") or {}).get("eu")) if _cc == "eu" else _fn()
         except Exception as e:
             log(f"[YC-{_cc}] 오류: {e}")
             _blk = None
@@ -10990,7 +11015,7 @@ def fill_kostat_cpi_act(events, prev_events=None, now=None, get=None):
     return n
 
 
-FRED_ACT_SRC = "FRED 발표값"
+from consensus import FRED_ACT_SRC  # noqa: E402
 # 미국 발표 일정 → (FRED 시리즈, 서버 변환, 표기). 표기는 consensus.CONSENSUS_MAP 과 같다.
 _FRED_ACT = {
     "미국 CPI (전월비)":              ("CPIAUCSL", "pch", "pct1"),

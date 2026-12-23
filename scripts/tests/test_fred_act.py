@@ -48,6 +48,6 @@ def test_formats_match_the_calendar():
 def test_value_is_carried_while_nasdaq_is_silent():
     def silent(q):
         raise TimeoutError
-    ev, old = _ev(), _ev(act="+4.4%", actSrc=F.FRED_ACT_SRC, consSrc=consensus.SOURCE)
+    ev, old = _ev(), _ev(act="+4.4%", actSrc=F.FRED_ACT_SRC)
     consensus.apply_consensus([ev], [old], now=NOW, fetch=silent, pause=0)
     assert (ev["act"], ev["actSrc"]) == ("+4.4%", F.FRED_ACT_SRC)
