@@ -334,3 +334,31 @@ def test_next_event_row_is_absolute_when_card_fails(real_ctx, tmp_path, monkeypa
     out = briefing.build("evening", ctx, Ledger(day=now.date(), root=str(tmp_path)), ALL_ON)
     assert ("다음 일정", "12/4(금) 22:30 미국 비농업고용(NFP)") in out["items"], out["items"]
     assert not _no_relative(out), _no_relative(out)
+
+
+def test_tomorrow_lines_for_close_push():
+    """마감 폰 본문의 내일 일정 — 같은 시각은 묶고, 20칸 안에 드는 후보가 있고, 내일 일정이 없으면 빈 목록."""
+    from types import SimpleNamespace
+    now = dt.datetime(2026, 12, 22, 16, 30, tzinfo=KST)
+    ev = lambda iso, hm, name, st: {"iso": iso, "dt": f"12.23 {hm}", "name": name, "stars": st}   # noqa: E731
+    say = lambda *evs: board.tomorrow_lines(SimpleNamespace(calendar=list(evs)), now)   # noqa: E731
+    fit = lambda ls: next(x for x in ls if compose.width(x) <= compose.BODY_W)   # noqa: E731
+    assert fit(say(ev("2026-12-23", "22:30", "미국 GDP", 3), ev("2026-12-23", "22:30", "미국 PCE", 3))) == "내일 22:30 미국 GDP, PCE"
+    assert fit(say(ev("2026-12-23", "22:30", "미국 소매판매", 2), ev("2026-12-23", "08:00", "한국 고용동향", 3))).startswith("내일 08:00")
+    assert say(ev("2026-12-24", "22:30", "미국 GDP", 3)) == [] and say(ev("2026-12-23", "22:30", "가", 1)) == []
+
+
+def test_retry_wake_is_not_late():
+    """10분 뒤 재발송 깨움 + 잡 준비 몇 분이 「늦음」으로 버려지지 않는다."""
+    for slot, (h, m, days) in briefing.SLOT_AT.items():
+        day = next(d for d in range(21, 28) if dt.date(2026, 12, d).weekday() in days)
+        late = briefing.late_min(slot, dt.datetime(2026, 12, day, h, m, tzinfo=KST) + dt.timedelta(minutes=15))
+        assert late is not None and late <= briefing.LATE_MAX_MIN, slot
+
+
+def test_brief_push_survives_server_upgrade():
+    """화면에서 켠 점심 폰 알림이 서버 설정 변환을 지나도 남는다."""
+    from alerts_v2 import subscribe
+    st = lambda **k: subscribe.upgrade_prefs({"v": 2, "alerts": [], "settings": {"package": "normal", "sv": 4, **k}})["settings"]   # noqa: E731
+    assert briefing.push_on("noon", st(briefPush={"noon": True})) and not briefing.push_on("noon", st())
+    assert briefing.push_on("morning", st(briefPush={"noon": True}))

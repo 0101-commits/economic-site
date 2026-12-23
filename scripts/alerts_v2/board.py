@@ -179,13 +179,17 @@ def tomorrow_lines(ctx, now: dt.datetime) -> list[str]:
     day = (now.astimezone(KST).date() + dt.timedelta(days=1)).isoformat()
     evs = [e for e in ctx.calendar if str(e.get("iso") or "")[:10] == day and int(e.get("stars") or 0) >= 2]
     evs = sorted(evs, key=lambda e: -int(e.get("stars") or 0))[:2]
-    rows = []
+    by: dict = {}                                      # 같은 시각은 한 번만 적는다(「22:30 미국 GDP, PCE」)
     for e in evs:
         m = re.search(r"(\d{2}:\d{2})", str(e.get("dt") or ""))
-        full = compose.short_event(str(e.get("name") or ""))
-        rows.append((m[1] if m else "", full, re.sub(r"^(미국|한국)\s+", "", full)))
-    say = lambda rs, i: "내일 " + ", ".join(" ".join(x for x in (t[0], t[i]) if x) for t in sorted(rs))   # noqa: E731
-    return [say(rows, 1), say(rows, 2), say(rows[:1], 1), say(rows[:1], 2)] if rows else []
+        by.setdefault(m[1] if m else "", []).append((int(e.get("stars") or 0), compose.short_event(str(e.get("name") or ""))))
+    from .weekly import _join
+    bare = lambda n: re.sub(r"^(미국|한국)\s+", "", n)   # noqa: E731
+    slots = sorted(by.items())
+    say = lambda ss, cut=str: "내일 " + ", ".join(" ".join(x for x in (hm, _join([cut(n) for _s, n in ns])) if x) for hm, ns in ss)   # noqa: E731
+    top = sorted(slots, key=lambda x: -max(st for st, _n in x[1]))[:1]
+    one = [(hm, ns[:1]) for hm, ns in top]
+    return [say(x, c) for x in (slots, top, one) for c in (str, bare)] if slots else []
 
 
 # ---------- 정확성(T3 미국 휴장 · T4 정정) ----------

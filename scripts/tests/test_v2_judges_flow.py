@@ -178,7 +178,7 @@ def test_e2_e3_wait_for_official_decision_value(tmp_path):
     assert names(_run("E2", _ctx(tmp_path, at, edit=fomc("4.00%")))) == []          # 이력이 채운 결정 전 금리 — 판정 안 함
     assert names(_run("E3", _ctx(tmp_path, at, edit=fomc("4.00%")))) == []
     hits = _run("E2", _ctx(tmp_path, "2026-12-10T07:11:00+09:00", edit=fomc("4.25%", "나스닥 경제 일정")))
-    assert names(hits) == ["미국 FOMC 회의"] and hits[0].fields["vs_fore"] == "예상대로"
+    assert names(hits) == ["미국 FOMC 회의"] and hits[0].fields["vs_fore"] == "인상"
     assert _run("E3", _ctx(tmp_path, "2026-12-10T07:11:00+09:00", edit=fomc("4.25%", "나스닥 경제 일정"))) == []
 
 

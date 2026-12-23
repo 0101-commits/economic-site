@@ -20,6 +20,7 @@ try:                                             # 과제 A3 의 발표 시각 �
 except ImportError:
     _release_due_a3 = None
 import market_dates
+from check_releases import DECISION_NAMES
 from check_releases import act_ready             # 결정 일정은 공식 원천(actSrc)이 채운 값만 판정한다(2026-12-10 FOMC)
 
 WHO = {"foreign": "외국인", "inst": "기관", "retail": "개인"}
@@ -460,6 +461,7 @@ def release_result(ctx: Context, ev: dict) -> list[Hit]:
     """E2 — 발표 결과(그날 · 발표 시각 뒤). key 가 일정마다 갈리게 asOf = 「날짜:이름」."""
     hits = []
     nxt = _next_star3(ctx)
+    big = {h.fields["event_name"] for h in surprise(ctx, {"id": "E3", "targets": ["calendar"], "params": {}})}   # 큰 차이(E3)도 이 한 통이 말한다
     for e, stars in _released_today(ctx, ev):
         act, fore = _num(e.get("act")), _num(e.get("fore"))
         say = lambda k, e=e: _say(e.get("name"), e.get(k))   # noqa: E731
@@ -474,6 +476,12 @@ def release_result(ctx: Context, ev: dict) -> list[Hit]:
                   "prev": say("prev") or "", "verdict_ko": verdict, "stars": stars, "next_event": nxt,
                   # 세 칸 「실제 · 예상 · 이전」(2026-11-20, 기획 4ioDhgSA ⑥) — 이전이 고쳐졌으면 「(수정)」(D12)
                   "prev_txt": (f"{say('prev')}(수정)" if _prev_revised(ctx, e) else say("prev")) if e.get("prev") else ""}
+        prev = _num(e.get("prev"))
+        if e.get("name") in DECISION_NAMES and act is not None and prev is not None:   # 금리 결정 = 올렸나 내렸나가 먼저
+            fields["vs_fore"] = "인상" if act > prev + 1e-9 else "인하" if act < prev - 1e-9 else "동결"
+        is_big = e.get("name") in big
+        fields["big_line"] = f"큰 차이, 예상 {say('fore')} 이전 {say('prev')}" if is_big and e.get("prev") else ""
+        fields["big_short"] = f"큰 차이, 예상 {say('fore')}" if is_big else ""
         if lvl := _escalate(ev, stars):
             fields["level"] = lvl
         hits.append(Hit(target=_target(ev, "calendar"), dir="new", value=e.get("act"), unit="",

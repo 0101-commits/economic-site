@@ -27,7 +27,7 @@ import { getKeyHash, scopeText, useSyncStatus, type SyncStatus } from '../lib/pe
 import { useMe } from '../lib/personal/account'
 import { pushSubscribed } from '../lib/push'
 import { CAP_MSG } from '../components/personal/BellSheet'
-import { adjustOf, ALERT_CAP, eventsFor, familyCount, FILTERS, fromLedger, groupDays, hhmm, levelChoices, listEvents, memberView, onPhone, passes, savedNote, statsLine, storyCards, yearCounts, type Dict, type DictEvent, type FeedRow, type Filter, type StoryCard } from '../lib/alerts/v2'
+import { adjustOf, ALERT_CAP, eventsFor, familyCount, FILTERS, fromLedger, groupDays, hhmm, levelChoices, listEvents, memberView, kakaoOnly, onPhone, passes, savedNote, statsLine, storyCards, yearCounts, type Dict, type DictEvent, type FeedRow, type Filter, type StoryCard } from '../lib/alerts/v2'
 import { loadDaily } from '../lib/alerts/daily'
 import { convertLegacy, type Imported } from '../lib/alerts/legacy'
 import dictJson from '../lib/alerts/dict.json'
@@ -175,7 +175,7 @@ export default function Alerts() {
   const from = kstDay(Date.now() - 6 * 86_400_000)
   const mv = useMemo(() => (member ? memberView(ledger, firedItems, from) : null), [member, ledger, firedItems, from])
   const feed = useMemo(() => {
-    if (ledger) return fromLedger(mv ? mv.rows : ledger, names)
+    if (ledger) return mv ? fromLedger(mv.rows, names).map(x => ({ ...x, kakao: false })) : fromLedger(ledger, names)   // 카톡은 마스터만 받는다
     // 원장이 없을 때(배포 전) 현행 이력 — 멤버에겐 사용자 조건 기록(마스터 것)을 빼고 급변 · 렌즈 · 매매중단만, 내 울림은 /fired 에서
     const legacy = legacyFeed(mv ? { _swings: state?._swings } : state ?? null, md, new Map(prefs.alerts.map(a => [a.id, a])), names, toOf, from)
     return mv ? [...fromLedger(mv.rows, names), ...legacy].sort((a, b) => b.at - a.at) : legacy
@@ -195,7 +195,7 @@ export default function Alerts() {
         {!pc && <SegBar label="알림 보기" kind="seg" options={TABS} value={tab === 'chan' ? 'cond' : tab} onChange={setTab} />}
       </div>
       <p className="m-0 mt-1 text-14 text-ink-3">
-        오늘 폰 알림 <span className="num">{todays.filter(onPhone).length}</span>, 기록만 <span className="num">{todays.length - todays.filter(onPhone).length}</span>
+        오늘 폰 알림 <span className="num">{todays.filter(onPhone).length}</span>, 기록만 <span className="num">{todays.filter(x => !onPhone(x) && !kakaoOnly(x)).length}</span>
       </p>
     </>
   )
@@ -236,7 +236,7 @@ function Inbox({ feed, ledger, state, today, yesterday, duo, pushOn, member }: {
   const any = feed.some(x => passes(x, f))
   const td = feed.filter(x => x.day === today), yd = feed.filter(x => x.day === yesterday)
   const rang = (xs: FeedRow[]) => xs.filter(onPhone).length
-  const sum: [string, number][] = [['오늘 폰 알림', rang(td)], ['오늘 기록만', td.length - rang(td)], ['어제 폰 알림', rang(yd)], ['지난 7일 전체', feed.length]]
+  const sum: [string, number][] = [['오늘 폰 알림', rang(td)], ['오늘 기록만', td.filter(x => !onPhone(x) && !kakaoOnly(x)).length], ['어제 폰 알림', rang(yd)], ['지난 7일 전체', feed.length]]
   // PC: 목록 8칸 + 오른쪽 4칸 요약(같은 높이) — 한 칸 목록이 1300px 폭으로 늘어져 오른쪽이 비지 않게. 폰은 목록만.
   // duo(PC 두 칸): 설정이 옆 칸에 함께 보이므로 요약을 기록 위에 두고 「설정 탭에서」 안내는 뺀다.
   const sumList = (
@@ -287,14 +287,14 @@ function DayGroup({ head, items, f, showDay }: { head: string; items: FeedRow[];
   if (!shown.length) return null
   const told = new Set(shown.filter(x => onPhone(x) && x.story).map(x => x.story))
   const fold = f === 'all'
-  const first = (x: FeedRow) => onPhone(x) || (!!x.story && told.has(x.story))
+  const first = (x: FeedRow) => onPhone(x) || kakaoOnly(x) || (!!x.story && told.has(x.story))
   const main = fold ? shown.filter(first) : shown
   const notes = fold ? shown.filter(x => !first(x)) : []
   const rang = items.filter(onPhone).length
   return (
     <section>
       <h3 className="m-0 mb-1 text-14 font-bold text-ink-2">
-        {head}{!showDay && <span className="font-normal text-ink-3"> · 폰 알림 <span className="num">{rang}</span> · 기록만 <span className="num">{items.length - rang}</span></span>}
+        {head}{!showDay && <span className="font-normal text-ink-3"> · 폰 알림 <span className="num">{rang}</span> · 기록만 <span className="num">{items.filter(x => !onPhone(x) && !kakaoOnly(x)).length}</span></span>}
       </h3>
       <FeedList items={open ? [...main, ...notes].sort((a, b) => b.at - a.at) : main} showDay={showDay} />
       {notes.length > 0 && (
@@ -323,7 +323,7 @@ function FeedList({ items, showDay }: { items: FeedRow[]; showDay?: boolean }) {
               <span className="block text-16 font-medium leading-[22px] text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>
               <span className="mt-0.5 flex items-start gap-2">
                 <LevelPill level={x.level} />
-                {!onPhone(x) && <span className="shrink-0 text-13 text-ink-3">기록만</span>}
+                {!onPhone(x) && <span className="shrink-0 text-13 text-ink-3">{kakaoOnly(x) ? '카톡' : '기록만'}</span>}
                 {sub && <span className="min-w-0 flex-1 text-13 text-ink-3 line-clamp-2 [overflow-wrap:anywhere]">{sub}</span>}
               </span>
             </span>
