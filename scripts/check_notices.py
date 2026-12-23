@@ -96,11 +96,7 @@ def blind_check(state, counts, now):
 
 
 def fetch(url):
-    try:
-        r = requests.get(url, headers=UA, timeout=20)
-    except requests.exceptions.SSLError:
-        # 수출입은행 등 인증서 체인이 불완전한 공공기관 — 공개 공지 읽기 전용이라 검증 없이 재시도
-        r = requests.get(url, headers=UA, timeout=20, verify=False)
+    r = requests.get(url, headers=UA, timeout=20)
     r.raise_for_status()
     if not r.encoding or r.encoding.lower() == "iso-8859-1":
         r.encoding = r.apparent_encoding

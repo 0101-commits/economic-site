@@ -6,6 +6,7 @@
 가리키고 있는가'를 문자열 수준에서 붙잡아 둔다 — workflow_run 의 workflows: 는
 이름이 한 글자만 달라도 트리거가 아예 안 걸리고, 어떤 오류도 나지 않는다.
 """
+import pytest
 import os
 import re
 import sys
@@ -16,6 +17,12 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import watchdog as W  # noqa: E402
 
 WATCHDOG_YML = open(os.path.join(WFDIR, "watchdog.yml"), encoding="utf-8").read()
+
+
+@pytest.fixture(autouse=True)
+def _no_early_checks(monkeypatch):
+    """끊김 · 대기 점검은 지금 시각과 커밋된 스냅샷을 읽는다 — 여기서는 끄고 test_judge_watch 가 따로 본다."""
+    monkeypatch.setattr(W, "check_early", lambda *a, **k: ([], []))
 
 
 def _wf_name(fname):

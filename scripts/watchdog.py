@@ -31,6 +31,7 @@ import urllib.error
 import urllib.request
 
 import app_url                            # 사이트 주소 단일 원천
+import judge_trace                        # 매분 판정이 끝난 흔적
 import check_alerts as ca                 # is_market_open 재사용(장중/장외 임계가 다르다)
 import notify_discord
 
@@ -411,6 +412,114 @@ def check_site_lag(now=None):
                         "githubstatus.com 확인. 「pages」면 저장소 길이 막혀 대비책 원본을 비추는 중")]
 
 
+QUEUED_MIN = 10           # 대기만 하는 런이 이보다 오래면 알린다
+TOSS_GAP_MIN = 40         # 장중 토스 스냅샷 공백(수집 15분 간격 · 대기 수집기 인계 40분)
+EXPIRY_DAYS = (30, 7)     # 만료 예정 알림
+TOSS_SNAPSHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "toss_snapshot.json")
+
+
+def check_judge(now, prev):
+    """장중에 알림 판정이 5분 넘게 끝나지 않으면 한 번, 다시 끝나면 한 번 → (이상 목록, 회복 목록)."""
+    try:
+        traces = judge_trace.times(_api(f"/repos/{_repo()}{judge_trace.LIST_PATH}"))
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print(f"[watchdog] 판정 흔적 조회 실패 — {type(e).__name__}")
+        return [], []
+    kind, text = judge_trace.decide(traces, now, prev)
+    item = [("알림 판정", text)]
+    return (item if kind == "warn" else []), (item if kind == "recover" else [])
+
+
+def check_queued(now, prev):
+    """시작하지 못하고 대기만 하는 런(사이트 배포는 check_pages_stuck 이 따로 푼다)."""
+    try:
+        runs = (_api(f"/repos/{_repo()}/actions/runs?status=queued&per_page=30") or {}).get("workflow_runs") or []
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print(f"[watchdog] 대기 런 조회 실패 — {type(e).__name__}")
+        return []
+    gap = (now - prev).total_seconds() / 60.0 if prev else None
+    out = []
+    for r in runs:
+        age = _age_min(r.get("created_at"), now)
+        if age is None or age <= QUEUED_MIN or str(r.get("path", "")).endswith("pages.yml"):
+            continue
+        if _due(age - QUEUED_MIN, None if gap is None else age - gap - QUEUED_MIN):
+            out.append((r.get("name") or "이름 없는 런", f"{age:.0f}분째 대기만 한다(런 {r.get('id')})"))
+    return out
+
+
+def check_toss_gap(now, prev):
+    """장중에 토스 스냅샷이 끊겼는가 — 저장소에 올라온 파일의 생성 시각으로 본다."""
+    start = judge_trace.session_open(now)
+    if start is None:
+        return []
+    try:
+        with open(TOSS_SNAPSHOT, encoding="utf-8") as f:
+            made = _ts(json.load(f).get("generatedAt"))
+    except (OSError, ValueError, AttributeError):
+        return []
+    if made is None:
+        return []
+    if made.tzinfo is None:
+        made = made.replace(tzinfo=KST)
+    base = max(made, start)
+    over = (now - base).total_seconds() / 60.0 - TOSS_GAP_MIN
+    if over <= 0:
+        return []
+    gap = (now - prev).total_seconds() / 60.0 if prev else None
+    if not _due(over, None if gap is None else over - gap):
+        return []
+    return [("토스 수집", f"장중인데 {_kst(made)} 뒤로 새 스냅샷이 없다")]
+
+
+def _expiry_time(raw):
+    """만료 머리글 → 시각. 「… UTC」 와 「… +0900」 두 꼴로 온다."""
+    raw = raw.strip()
+    if raw.endswith(" UTC"):
+        raw = raw[:-4] + " +0000"
+    return datetime.datetime.strptime(raw, "%Y-%m-%d %H:%M:%S %z")
+
+
+def _token_expiry():
+    """GitHub 토큰의 만료 시각 — 응답 머리글에 실려 오는 경우만 안다(없으면 None, 날짜를 지어내지 않는다)."""
+    token = os.environ.get("GH_SECRETS_PAT", "").strip()
+    if not token:
+        return None
+    req = urllib.request.Request(API + "/rate_limit", headers={"User-Agent": "ecom-watchdog",
+                                                              "Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            raw = r.headers.get("github-authentication-token-expiration")
+        return _expiry_time(raw) if raw else None
+    except urllib.error.HTTPError as e:
+        print(f"[watchdog] 토큰 만료 조회 실패 — HTTP {e.code}")
+        return None
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print(f"[watchdog] 토큰 만료 조회 실패 — {type(e).__name__}")
+        return None
+
+
+def check_expiry(now, prev, expires=None):
+    """만료 30일 · 7일 전에 한 번씩(직전 감시 뒤 경계를 넘었을 때)."""
+    expires = expires or _token_expiry()
+    if expires is None:
+        return []
+    left = (expires - now).total_seconds() / 86400.0
+    before = (expires - prev).total_seconds() / 86400.0 if prev else None
+    for days in sorted(EXPIRY_DAYS):
+        if left <= days and (before is None or before > days):
+            return [("GitHub 토큰 만료 예정", f"카카오 토큰 갱신용 GitHub 토큰이 {_kst(expires)} 에 끝난다({max(0, left):.0f}일 남음)")]
+    return []
+
+
+def check_early(now=None):
+    """끊김 · 대기 · 수집 공백 · 만료 예정 → (이상 목록, 회복 목록)."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    prev = _prev_check()
+    stalled, recovered = check_judge(now, prev)
+    return stalled + check_queued(now, prev) + check_toss_gap(now, prev) + check_expiry(now, prev), recovered
+
+
 def _failed_steps(run_id):
     """실패한 job 의 실패 스텝 이름 → 'job › step' 목록. 조회 실패면 빈 목록."""
     try:
@@ -599,6 +708,12 @@ def main():
     except Exception as e:                             # noqa: BLE001 — 회복 통지가 감시 런을 깨면 본말전도
         print(f"[watchdog] 회복 점검 건너뜀({type(e).__name__}: {e})")
         recovered = []
+    try:
+        early, back = check_early()
+    except Exception as e:                             # noqa: BLE001 — 새 점검이 기존 통지를 막으면 본말전도
+        print(f"[watchdog] 끊김 · 대기 점검 건너뜀({type(e).__name__}: {e})")
+        early, back = [], []
+    stalled, recovered = stalled + early, recovered + back
     # 회복과 남은 이상은 한 통으로 — 따로 보내면 회복을 쓴 뒤 침묵 통지가 실패했을 때 이 런이 실패로 끝나
     # 다음 감시가 같은 창을 다시 보고 회복을 두 번 쓴다(2026-11-10 검토). 회복만 있을 때 통지가 실패해도
     # 런을 실패로 끝낸다 — 다음 감시가 직전 감시를 그 앞 런으로 보고 같은 회복을 다시 쓴다(이 런엔 다른 통지가 없다).

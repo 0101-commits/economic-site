@@ -215,8 +215,8 @@ jobs:
           restore-keys: |
             krx-hilo-
 
-      # 🧪 테스트 관문(알림 v2 A1) — 수집 앞에서 scripts/tests 전체를 돌린다. 실패하면 아래 수집·커밋이 전부 건너뛰어진다.
-      #   continue-on-error 를 달지 말 것 — scripts/tests/test_workflows_have_pytest.py 가 글자로 지킨다.
+      # 🧪 테스트 관문(알림 v2 A1) — 수집 앞에서 scripts/tests 전체를 돌린다. 실패해도 수집 · 저장은 잇고 알림 발송만 「Send gate」 가 막는다.
+      #   발송 단계를 더하면 관문(steps.send.outputs.ok)을 달 것 — scripts/tests/test_workflows_have_pytest.py 가 지킨다.
       #   시크릿·외부 네트워크 없이 통과한다(scripts/tests/conftest.py 가 외부 접속을 막는다) — 이 스텝엔 env 비밀값을 넣지 않는다.
       #   패키지는 위 「Install dependencies」 가 이미 깔았다(yfinance·PyYAML·matplotlib …) — pytest 만 더한다.
       #   KO_FONT_PATH: 위 폰트 캐시(경량 런도 시험이 돌면 복원한다 — 없으면 카드 시험이 「한글 폰트 없음」으로 실패한다).
@@ -226,22 +226,36 @@ jobs:
       #   (stock-alerts·kakao-daily 와 같은 키 — 한 곳에서 통과하면 다른 곳도 건너뛴다). 마커는 테스트가 통과한 직후에만 저장한다.
       #   (마커 복원 단계는 위 한글 폰트 단계 앞에 있다.) 검사: test_workflows_have_pytest.py.
       - name: Run tests
+        id: tests
+        continue-on-error: true   # 실패해도 수집 · 저장은 잇는다. 발송은 아래 「Send gate」 가 막는다
         if: steps.tests-ok.outputs.cache-hit != 'true'
         env:
           KO_FONT_PATH: ~/kofonts
         run: |
           pip install pytest
-          python -m pytest scripts/tests -q -x -m "not live_data"
+          rc=0
+          python -m pytest scripts/tests -q -x -m "not live_data" || rc=$?
           git status --short
           git checkout -- .
-          touch .pytest_ok
+          [ "$rc" -eq 0 ] && touch .pytest_ok
+          exit $rc
 
       - name: Save test pass marker
-        if: steps.tests-ok.outputs.cache-hit != 'true'
+        if: steps.tests-ok.outputs.cache-hit != 'true' && steps.tests.outcome == 'success'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .pytest_ok
           key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}-nolive
+
+      # 🚦 발송 관문 — 알림을 내보내는 단계는 모두 이 출력(ok)을 본다. 검사: test_workflows_have_pytest.py.
+      - name: Send gate
+        id: send
+        continue-on-error: true   # 관문이 탈 나도 수집 · 저장은 잇는다(ok 가 비면 발송 안 함)
+        uses: ./.github/actions/send-gate
+        with:
+          tests: ${{ steps.tests.outcome }}
+          marker: ${{ steps.tests-ok.outputs.cache-hit }}
+          webhook: ${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
 
       - name: Fetch market data
         env:
@@ -337,7 +351,7 @@ jobs:
       #    이 알림 스텝 자체도 continue-on-error 를 둔다 — 경고 채널이 본 파이프라인(커밋)을
       #    막으면 본말전도다(notify_discord.system() 주석과 같은 원칙).
       - name: Notify 메르 파이프라인 실패
-        if: always() && (steps.mer_extract.outcome == 'failure' || steps.mer_series.outcome == 'failure' || steps.mer_aggregate.outcome == 'failure')
+        if: always() && (steps.mer_extract.outcome == 'failure' || steps.mer_series.outcome == 'failure' || steps.mer_aggregate.outcome == 'failure') && steps.send.outputs.ok == '1'
         continue-on-error: true
         env:
           DISCORD_WEBHOOK_SYSTEM: ${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
@@ -432,7 +446,7 @@ jobs:
       #    발송 이력은 releases_state.json 에 둔다 — alerts_state.json 은 stock-alerts.yml
 #    소유라 여기서 커밋할 수 없고, 커밋 안 되면 매 런마다 같은 알림이 다시 나간다.
       - name: Check economic releases (발표 결과 알림)
-        if: env.FETCH_LIGHT != '1' && vars.ALERTS_V2 != '1'
+        if: env.FETCH_LIGHT != '1' && vars.ALERTS_V2 != '1' && steps.send.outputs.ok == '1'
         continue-on-error: true          # 알림 실패가 데이터 커밋을 막지 않는다
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -448,7 +462,7 @@ jobs:
       #    위 'Aggregate 메르 리스크 렌즈' 스텝이 mer_signals.json 을 갱신한 뒤라야
       #    판정이 의미 있으므로 여기 둔다. 첫 실행은 시딩(기록만, 발송 없음).
       - name: Check 메르 임계 돌파
-        if: env.FETCH_LIGHT != '1' && vars.ALERTS_V2 != '1'
+        if: env.FETCH_LIGHT != '1' && vars.ALERTS_V2 != '1' && steps.send.outputs.ok == '1'
         continue-on-error: true
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -464,27 +478,28 @@ jobs:
         continue-on-error: true
         env:
           KO_FONT_PATH: ~/kofonts
-          ALERTS_V2: ${{ vars.ALERTS_V2 || '0' }}
+          ALERTS_V2: ${{ steps.send.outputs.ok == '1' && vars.ALERTS_V2 || '0' }}
+          ALERTS_HOLD: ${{ steps.send.outputs.ok != '1' && '1' || '0' }}     # 관문이 닫히면 이력만 쌓고 원장은 그대로
           V2_MODE: ${{ (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily') && 'daily' || 'full' }}
-          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
-          KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          KAKAO_REST_API_KEY: ${{ steps.send.outputs.ok == '1' && secrets.KAKAO_REST_API_KEY || '' }}
+          KAKAO_REFRESH_TOKEN: ${{ steps.send.outputs.ok == '1' && secrets.KAKAO_REFRESH_TOKEN || '' }}
           KAKAO_FRIENDS: ${{ vars.KAKAO_FRIENDS || '0' }}
           GH_SECRETS_PAT: ${{ secrets.GH_SECRETS_PAT }}     # 카톡 메모 모드도 토큰을 받는다 — refresh_token 회전 저장
           GITHUB_TOKEN: ${{ github.token }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-          DISCORD_WEBHOOK_ALERTS: ${{ secrets.DISCORD_WEBHOOK_ALERTS }}
-          DISCORD_WEBHOOK_SWINGS: ${{ secrets.DISCORD_WEBHOOK_SWINGS }}
-          DISCORD_WEBHOOK_SYSTEM: ${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
-          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          DISCORD_WEBHOOK_URL: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_URL || '' }}
+          DISCORD_WEBHOOK_ALERTS: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_ALERTS || '' }}
+          DISCORD_WEBHOOK_SWINGS: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_SWINGS || '' }}
+          DISCORD_WEBHOOK_SYSTEM: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_SYSTEM || '' }}
+          DISCORD_BOT_TOKEN: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_BOT_TOKEN || '' }}
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}
-          PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}
+          PUSH_WRITE_KEY: ${{ steps.send.outputs.ok == '1' && secrets.PUSH_WRITE_KEY || '' }}
           ALERTS_STATE_SALT: ${{ secrets.ALERTS_STATE_SALT }}
         run: python scripts/alerts_v2/run.py --mode "$V2_MODE"
 
       # 웹 푸시 — 위 v2 단계가 쌓은 scripts/push_queue.json 을 구독한 기기에 보낸다(stock-alerts · alerts-v2 · briefing 과 같은 단계).
       #   이 단계가 없어 풀 · 일일 런의 푸시가 원장엔 「보냄」으로 적히고 폰엔 안 갔다(2026-10-13 발견).
       - name: Send web push
-        if: always() && env.FETCH_LIGHT != '1' && hashFiles('scripts/push_queue.json') != ''
+        if: always() && env.FETCH_LIGHT != '1' && hashFiles('scripts/push_queue.json') != '' && steps.send.outputs.ok == '1'
         continue-on-error: true
         env:
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}

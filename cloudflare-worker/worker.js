@@ -2519,6 +2519,17 @@ async function handleDiscordInteractions(request, env, ctx) {
   return jsonResponse({ type: 4, data: { content: '지원하지 않는 상호작용 유형', flags: 64 } });
 }
 
+// watchdog 를 깨울 분이면 그 칸의 키, 아니면 null. 국내 정규장(09:00~15:30 KST, 영업일) = 5분 칸, 그 밖 = 30분 칸.
+export function watchSlot(now) {
+  const min = now.getUTCMinutes();
+  const kst = new Date(now.getTime() + 9 * 3600 * 1000);
+  const hm = kst.getUTCHours() * 60 + kst.getUTCMinutes();
+  const open = kst.getUTCDay() >= 1 && kst.getUTCDay() <= 5 && !isKrHoliday(now) && hm >= 9 * 60 && hm < 15 * 60 + 30;
+  const every = open ? 5 : 30;
+  if (min % every < 3 || min % every > 4) return null;
+  return `${now.toISOString().slice(0, 13)}-${every}-${Math.floor(min / every)}`;
+}
+
 export default {
   // Cloudflare Cron Trigger 진입점
   async scheduled(event, env, ctx) {
@@ -2575,11 +2586,11 @@ export default {
           if (ok === false) _lastFullSlot = prevFull;
         })());
       }
-      // 🐕 watchdog 침묵 감시 — 30분마다(:03, 드롭 보강 :04). GHA schedule(*/30)은 실측 3~5시간에
+      // 🐕 watchdog 침묵 감시 — 30분마다(:03, 드롭 보강 :04), 국내 장중에는 5분마다(:x3 · :x4) — 알림 판정 끊김을 5분 잣대로 본다. GHA schedule(*/30)은 실측 3~5시간에
       //   한 번만 발화해 '30분 감시'가 아니었다(2026-09-28). 이벤트 이름은 watchdog.yml 의
       //   repository_dispatch types 와 같아야 한다(scripts/tests/test_watchdog.py).
-      const watchKey = `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}-${now.getUTCHours()}-${Math.floor(min / 30)}`;
-      if (min % 30 >= 3 && min % 30 <= 4 && _lastWatchSlot !== watchKey) {
+      const watchKey = watchSlot(now);
+      if (watchKey && _lastWatchSlot !== watchKey) {
         const prevWatch = _lastWatchSlot;
         _lastWatchSlot = watchKey;
         ctx.waitUntil((async () => {

@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import faulthandler
 import argparse
 import contextlib
 import datetime as dt
@@ -359,6 +360,7 @@ def missing_judges(todo) -> list[str]:
 
 
 def main(argv=None) -> int:
+    faulthandler.dump_traceback_later(170)     # 판정 단계 상한(3분) 전에 어디서 멈췄는지 로그에 남긴다
     ap = argparse.ArgumentParser()
     ap.add_argument("--mode", required=True, choices=[*schema.RUNS, "brief"])   # brief 는 평가 런(RUNS) 밖
     ap.add_argument("--slot", default=None, help="--mode brief 의 슬롯(morning · close · noon · evening · us · weekly)")
@@ -398,6 +400,9 @@ def main(argv=None) -> int:
         print(f"  + {r.key} [{r.level}] {r.title}")
     if args.mode == "daily":                         # 이력 1점 묶음(VKOSPI · 금 김프 · 운임 · LME · 폭 · 업종)의 하루치 적재
         history_sink.run(ctx, dry_run=args.dry_run)
+    if os.environ.get("ALERTS_HOLD") == "1":         # 시험이 실패한 코드 — 원장에 적으면 고친 뒤에도 「이미 아는 사건」이 되어 영영 안 간다
+        print("[v2] 발송 보류 — 새 행을 원장에 적지 않는다")
+        return 0
     state = _pipeline_b(ctx, new_rows, ledger, args.dry_run, args.mode)
     if not args.dry_run:
         ledger.save()

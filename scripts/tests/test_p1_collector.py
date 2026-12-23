@@ -269,30 +269,30 @@ def test_align_records_unavailable_cross(monkeypatch):
 
 
 # ── A11 Twelve Data 2순위 ──────────────────────────────────────────────────
-def test_twelvedata_fills_missing_index_once(monkeypatch):
+def test_index_cross_compares_only_and_never_fills(monkeypatch):
     calls = []
 
     def quote(syms, log=None):
         calls.append(list(syms))
-        return {"^GSPC": {"price": 6001.0, "change_pct": 0.5},
-                "^SOX": {"price": 5000.123, "change_pct": 1.234}}
+        return {"^GSPC": {"price": 6001.0, "change_pct": 0.5}, "^SOX": {"price": 5000.123, "change_pct": 1.234}}
 
     monkeypatch.setattr(fd.twelvedata, "enabled", lambda: True)
     monkeypatch.setattr(fd.twelvedata, "quote", quote)
+    monkeypatch.setattr(fd, "_naver_world_quotes", lambda syms: {"^GSPC": {"price": 6100.0, "change_pct": 0.5}})
     data = {"indices": {"SP500": {"price": 6000.0, "change": 0.4},
                         "SOX": {"price": 4900.0, "change": None, "stale": True}}, "sources": {}}
-    fd._apply_twelvedata(data, {"SP500": "^GSPC", "SOX": "^SOX", "HSI": "^HSI"})
-    assert len(calls) == 1
-    assert data["indices"]["SP500"] == {"price": 6000.0, "change": 0.4}             # yfinance 값 유지
-    assert data["indices"]["SOX"] == {"price": 5000.12, "change": 1.23, "source": "Twelve Data"}
-    assert "HSI" not in data["indices"]
+    before = {k: dict(v) for k, v in data["indices"].items()}
+    fd._cross_check_indices(data, {"SP500": "^GSPC", "SOX": "^SOX", "HSI": "^HSI"})
+    assert len(calls) == 1 and data["indices"] == before and data["sources"] == {}   # 화면 값은 손대지 않는다
     cross = data["diagnostics"]["indexCross"]
-    assert [c["sym"] for c in cross] == ["^GSPC"] and cross[0]["ok"] is True      # stale 값과는 대조 안 함
+    assert [c["sym"] for c in cross] == ["^GSPC", "^GSPC"]                          # stale 값과는 대조 안 함
+    assert cross[0]["naver"] == 6100.0 and cross[0]["ok"] is False and cross[1]["ok"] is True
 
 
-def test_twelvedata_disabled_is_noop(monkeypatch):
+def test_index_cross_works_without_twelvedata(monkeypatch):
     monkeypatch.setattr(fd.twelvedata, "enabled", lambda: False)
     monkeypatch.setattr(fd.twelvedata, "quote", lambda *a, **k: (_ for _ in ()).throw(AssertionError))
+    monkeypatch.setattr(fd, "_naver_world_quotes", lambda syms: {})
     data = {"indices": {}}
-    fd._apply_twelvedata(data, {"SP500": "^GSPC"})
+    fd._cross_check_indices(data, {"SP500": "^GSPC"})
     assert data == {"indices": {}}
