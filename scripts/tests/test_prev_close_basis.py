@@ -134,7 +134,7 @@ def test_light_run_keeps_same_contract_from_second_source(monkeypatch, fake_yaho
     monkeypatch.setattr(fd, "_light_toss", lambda data: 0)
     y = fd.fetch_yf("CL=F")
     good = {"price": round(y["base"] * 1.05, 2), "change": round(y["change"] + 5, 2), "base": y["base"],
-            "srcAt": "2026-12-11T23:00:00+09:00", "source": "CNBC"}
+            "srcAt": "2026-12-11T23:00:00+09:00", "source": "CNBC", "baseDate": y["baseDate"]}
     monkeypatch.setattr(fd, "_cnbc_second", lambda: {"WTI": good})
     d, _ = fd.build_light_data()
     assert (d["commodities"]["WTI"]["change"], d["commodities"]["WTI"]["source"]) == (good["change"], "CNBC")

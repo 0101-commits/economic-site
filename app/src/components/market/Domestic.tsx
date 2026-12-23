@@ -160,12 +160,12 @@ export default function Domestic({ b, selId, setS, today }: BodyProps<DomesticBu
   const ranks = RANKS.map(k => views.find(o => o.key === k)).filter((o): o is typeof VIEWS[number] => !!o)
   // 목차에서 업종 따위로 옮겨 가도 고른 순위는 그대로 둔다
   const [lastRank, setLastRank] = useState<View>('amount')
+  if (RANKS.includes(v) && v !== lastRank) setLastRank(v)      // 옛 주소(v=gainers 등)로 바로 들어온 순위도 기억한다
   const want = RANKS.includes(v) ? v : lastRank
   const rank: View = ranks.some(o => o.key === want) ? want : 'amount'
   // 시장 폭은 업종과 한 칸에 위아래로 둔다(둘 다 낮은 패널이라 한 줄씩 차지하면 빈 자리가 남는다)
   const rest = views.filter(o => !RANKS.includes(o.key)).map(o => ({ ...o, to: o.key === 'breadth' ? 'sectors' : o.key }))
-  const pickRank = (k: View) => { setLastRank(k); setV(k) }
-  const seg = <div className="mb-2"><SegBar scroll label="순위" options={ranks} value={rank} onChange={counted('국내 순위', ranks, pickRank)} /></div>
+  const seg = <div className="mb-2"><SegBar scroll label="순위" options={ranks} value={rank} onChange={counted('국내 순위', ranks, setV)} /></div>
   const flow20 = (inv?.rows || []).slice(-20)
   // KRX 순위가 하나라도 들어왔는지 — 52주가 비었을 때 「축적 중」인지 「KRX 자체가 아직」인지 가른다
   const krxOn = (['marketCap', 'volume'] as const).some(k => vw?.[k]?.kospi?.length || vw?.[k]?.kosdaq?.length)
@@ -242,8 +242,8 @@ export default function Domestic({ b, selId, setS, today }: BodyProps<DomesticBu
     volume: krxPanel('volume'),
     high52: krxPanel('high52'),
     low52: krxPanel('low52'),
-    gainers: (cls, primary) => <MoverPanel head={seg} cls={cls} primary={primary} all={m === 'all'} title={`상승 · ${scopeName}`} rows={lev(movers(vw, 'gainers', m))} at={moverAt(vw, 'gainers', m)} />,
-    losers: (cls, primary) => <MoverPanel head={seg} cls={cls} primary={primary} all={m === 'all'} title={`하락 · ${scopeName}`} rows={lev(movers(vw, 'losers', m))} at={moverAt(vw, 'losers', m)} />,
+    gainers: (cls, primary) => moverPanel({ head: seg, cls, primary, all: m === 'all', title: `상승 · ${scopeName}`, rows: lev(movers(vw, 'gainers', m)), at: moverAt(vw, 'gainers', m), toStock }),
+    losers: (cls, primary) => moverPanel({ head: seg, cls, primary, all: m === 'all', title: `하락 · ${scopeName}`, rows: lev(movers(vw, 'losers', m)), at: moverAt(vw, 'losers', m), toStock }),
     sectors: (cls, primary) => (
       <Panel className={cls} title={`업종 ${vw?.sectors?.items.length ?? ''}`} asOf={vw?.sectors?.asOf} state={vw?.sectors?.state} fold={!primary}>
         {vw?.sectors?.items.length ? (
@@ -353,8 +353,8 @@ function moverAt(v: DomesticBundle['views'], kind: 'gainers' | 'losers', scope: 
   return a.asOf === b.asOf && a.state === b.state ? a : [['코스피', a], ['코스닥', b]]
 }
 
-function MoverPanel({ head, cls, primary, all, title, rows, at }: { head: ReactNode; cls: string; primary: boolean; all: boolean; title: string; rows: Mover[]; at: At | [string, At][] }) {
-  const toStock = useToStock()
+// 부품이 아니라 함수로 부른다 — 부품이면 순위를 바꿀 때 세그먼트가 새로 만들어져 키보드 초점이 사라진다
+function moverPanel({ head, cls, primary, all, title, rows, at, toStock }: { toStock: ReturnType<typeof useToStock>; head: ReactNode; cls: string; primary: boolean; all: boolean; title: string; rows: Mover[]; at: At | [string, At][] }) {
   const one = Array.isArray(at) ? undefined : at
   const each = Array.isArray(at) ? at.filter(([, x]) => x.asOf) : []
   return (

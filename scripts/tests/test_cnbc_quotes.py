@@ -9,8 +9,9 @@ import cnbc_quotes as c  # noqa: E402
 NOW = datetime(2026, 12, 23, 22, 15, tzinfo=c.KST)
 
 
-def _q(sym, last, prev, at="2026-12-23T08:10:47.000-0500"):
-    return {"symbol": sym, "last": last, "previous_day_closing": prev, "last_time": at}
+def _q(sym, last, prev, at="2026-12-23T08:10:47.000-0500", settle=None):
+    return {"symbol": sym, "last": last, "previous_day_closing": prev, "last_time": at,
+            "settlePrice": settle or prev, "settleDate": "2026-12-22"}
 
 
 def _doc(*rows):
@@ -35,10 +36,20 @@ def test_pick_roll_mismatch_and_gap():
     yahoo = {"price": 3.17, "change": -11.37, "base": 3.579, "baseDate": "2026-12-22"}
     got, why = c.pick(yahoo, ng)
     assert (got["price"], got["change"], got["baseDate"], why) == (3.55, -0.7, "2026-12-22", "월물 어긋남")
-    same = {"price": 3.56, "change": -0.53, "base": 3.579}
+    D = {"baseDate": "2026-12-22"}
+    same = {"price": 3.56, "change": -0.53, "base": 3.579, **D}
     assert c.pick(same, ng) == (same, "")                                # 비슷하면 Yahoo 그대로
-    other = {"price": 3.17, "change": -11.4, "base": 3.4}
-    assert c.pick(other, ng) == (other, "")                              # 전일 종가가 다르면 견줄 수 없다
+    other = {"price": 3.17, "change": -6.8, "base": 3.4, **D}
+    assert c.pick(other, ng) == (other, "")                              # 둘 다 다르면 다른 월물끼리라 견줄 수 없다
+    hg = c.parse(_doc(_q("@HG.1", "5.45", "5.454")), NOW)["Copper"]      # 구리 — 지금 값은 같고 전일 종가만 앞 월물
+    assert c.pick({"price": 5.45, "change": 1.12, "base": 5.3885, **D}, hg)[0]["change"] == -0.07
+    si = c.parse(_doc(_q("@SI.1", "41.435", "41.345")), NOW)["Silver"]   # 은 — 등락 차이가 작아도(0.9%p) 정산가가 다르면 어긋남
+    assert c.pick({"price": 41.44, "change": 1.12, "base": 40.977, **D}, si)[0]["change"] == 0.22
+    # 기준일이 다르거나 모르면 견주지 않는다(정산 뒤 저녁)
+    late = {"price": 5.45, "change": 0.0, "base": 5.45, "baseDate": "2026-12-23"}
+    assert c.pick(late, hg) == (late, "")
+    nodate = c.parse(_doc(_q("@HG.1", "5.45", "5.454", settle="5.39")), NOW)["Copper"]
+    assert "baseDate" not in nodate and c.pick({"price": 5.45, "change": 1.12, "base": 5.3885, **D}, nodate)[0]["change"] == 1.12
     assert c.pick(None, ng) == (ng, "Yahoo 빔")
     assert c.pick({"price": 5737, "change": None}, ng)[1] == "Yahoo 빔"
     assert c.pick(yahoo, None) == (yahoo, "")

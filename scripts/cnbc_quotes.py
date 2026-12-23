@@ -4,6 +4,7 @@ Yahoo 연속 선물(NG=F 등)은 월물이 바뀌는 무렵 지금 값은 다음
 (2026-12-23 천연가스: Yahoo -11.4%, 같은 월물끼리 -0.7%). CNBC 는 한 월물의 값과 전일 종가를 함께 준다.
 """
 import math
+import re
 from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
@@ -14,8 +15,10 @@ SYMBOLS = {"Gold": "@GC.1", "Silver": "@SI.1", "Platinum": "@PL.1", "Palladium":
            "Wheat": "@W.1", "Corn": "@C.1", "Soybean": "@S.1", "Rice": "@RR.1",
            "Coffee": "@KC.1", "Sugar": "@SB.1", "Cocoa": "@CC.1"}      # 알루미늄은 CNBC 에 같은 상품이 없다
 MAX_AGE_H = 30          # 이보다 묵은 값은 쓰지 않는다
-SAME_BASE = 0.005       # 두 원천의 전일 종가가 이만큼(0.5%) 안이면 같은 월물의 같은 날 종가로 본다
-ROLL_GAP = 1.5          # 그런데도 등락률이 이만큼(%p) 넘게 다르면 Yahoo 의 지금 값이 다른 월물이다
+# 아래 셋은 cloudflare-worker/live.js 의 CNBC_BASE · CNBC_PRICE · CNBC_GAP 과 같다(실시간 값도 같은 규칙으로 바로잡는다)
+SAME_BASE = 0.003       # 같은 날 정산가끼리 이만큼(0.3%) 안이면 같은 월물이다
+SAME_PRICE = 0.005      # 지금 값은 10분쯤 늦을 수 있어 0.5% 까지 같은 월물로 본다
+ROLL_GAP = 1.0          # 정산가가 같은데 등락률이 이만큼(%p) 넘게 다르면 Yahoo 의 지금 값이 다른 월물이다
 
 
 def _num(v):
@@ -48,6 +51,9 @@ def parse(doc, now=None):
             continue
         out[name] = {"price": round(price, 2), "change": change, "base": round(base, 4),
                      "srcAt": at.astimezone(KST).isoformat(timespec="seconds"), "source": SOURCE}
+        settle, day = _num(q.get("settlePrice")), str(q.get("settleDate") or "")
+        if settle and abs(settle - base) / base < 1e-4 and re.fullmatch(r"\d{4}-\d\d-\d\d", day):
+            out[name]["baseDate"] = day              # 전일 종가가 어느 날 정산가인지 — 아는 때만 Yahoo 와 견준다
     return out
 
 
@@ -65,7 +71,11 @@ def pick(yahoo, cnbc):
         return yahoo, ""
     if not yahoo or yahoo.get("change") is None:
         return cnbc, "Yahoo 빔"
-    base = yahoo.get("base")
-    if base and abs(base - cnbc["base"]) / cnbc["base"] <= SAME_BASE and abs(yahoo["change"] - cnbc["change"]) > ROLL_GAP:
-        return {**cnbc, **({"baseDate": yahoo["baseDate"]} if yahoo.get("baseDate") else {})}, "월물 어긋남"
+    # 기준일이 다르면 견주지 않는다 — 정산 뒤 저녁에는 두 원천의 전일 종가가 바뀌는 때가 다를 수 있다
+    if not yahoo.get("base") or not cnbc.get("baseDate") or yahoo.get("baseDate") != cnbc["baseDate"]:
+        return yahoo, ""
+    same_base = abs(yahoo["base"] - cnbc["base"]) / cnbc["base"] <= SAME_BASE
+    same_price = abs(yahoo["price"] - cnbc["price"]) / cnbc["price"] <= SAME_PRICE
+    if (abs(yahoo["change"] - cnbc["change"]) > ROLL_GAP) if same_base else same_price:
+        return cnbc, "월물 어긋남"
     return yahoo, ""

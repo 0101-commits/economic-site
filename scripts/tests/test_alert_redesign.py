@@ -289,6 +289,16 @@ def test_alert_lines_add_market_relative_and_next_level():
     assert "코스피 대비 +2.0%p" in ln and "다음 85,000원" in ln, ln
 
 
+def test_live_quotes_keep_second_source_commodity(monkeypatch):
+    """둘째 원천(CNBC)으로 바로잡은 원자재는 발송 직전 Yahoo 값으로 되덮지 않는다."""
+    monkeypatch.setattr(k, "_yahoo_live_quote", lambda sym: (3.17, -11.37) if sym == "NG=F" else (82.0, -2.9) if sym == "CL=F" else None)
+    d = _data(open_today=True)
+    d["commodities"] = {"NatGas": {"price": 3.55, "change": -0.75, "source": "CNBC"}, "WTI": {"price": 83.0, "change": -1.0}}
+    k.apply_live_quotes(d)
+    assert (d["commodities"]["NatGas"]["price"], d["commodities"]["NatGas"]["change"]) == (3.55, -0.75)
+    assert d["commodities"]["WTI"]["change"] == -2.9
+
+
 def test_live_quotes_skip_kr_indices_on_holiday(monkeypatch):
     """휴장일 야후 '0%' 가 직전 영업일 등락을 지우지 않는다."""
     monkeypatch.setattr(k, "_yahoo_live_quote", lambda sym: (3000.0, 0.0) if sym == "^KS11" else None)

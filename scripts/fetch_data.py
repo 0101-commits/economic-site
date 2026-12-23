@@ -11523,7 +11523,8 @@ def _hub_quote(sym, items, now=None):
     if not isinstance(base, (int, float)) or base <= 0 or not day or abs((p / base - 1) * 100 - cp) > 0.02:
         return None
     return {"price": round(float(p), 2), "change": round((p / base - 1) * 100, 2), "base": round(float(base), 4), "baseDate": day,
-            "srcAt": at.astimezone(KST).isoformat(timespec="seconds")}
+            "srcAt": at.astimezone(KST).isoformat(timespec="seconds"),
+            **({"source": cnbc_quotes.SOURCE} if it.get("src") == "cnbc" else {})}      # 허브가 월물을 바로잡은 값
 
 
 def _cnbc_second():

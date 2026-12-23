@@ -7,7 +7,7 @@
 // 실행: node cloudflare-worker/test_live.mjs
 import worker, { LiveHub } from './worker.js';
 import { liveWho, liveNet,
-  naverTime, parseNaver, parseNaverRow, parseUpbit, parseYahoo, asiaWindow, LIVE_WEEKDAY_MS, liveNextDelay, liveCodes, NAVER_KR, NAVER_US,
+  naverTime, parseNaver, parseNaverRow, parseUpbit, parseYahoo, parseCnbc, fixRoll, asiaWindow, LIVE_WEEKDAY_MS, liveNextDelay, liveCodes, NAVER_KR, NAVER_US,
   LIVE_FAST_MS, LIVE_FAST_SLOW_MS, LIVE_OPEN_MS, LIVE_IDLE_MS,
   liveCrossings, btcWakeLevel, LIVE_WAKE_TIERS, LIVE_WAKE_DAY_MAX, LIVE_WAKE_GAP_MS,
 } from './live.js';
@@ -89,6 +89,24 @@ check('미 10년: 등락률 없음 · 변화 %p', [tnx.cp, tnx.c, tnx.closed], [
 check('거래소 표식 틀림 → null', parseYahoo(Y_CL, now1, { exchange: 'KSC' }), null);
 check('meta 없음 → null', parseYahoo({ chart: { result: null } }, now1), null);
 check('체결 시각 없음 → null(받은 시각으로 찍지 않는다)', parseYahoo(yahoo({ regularMarketPrice: 1 }), now1), null);
+
+console.log('CNBC — 원자재 월물 어긋남');
+{
+  const at = Date.parse('2026-12-23T13:20:00Z');
+  const row = (symbol, last, prev, last_time = '2026-12-23T08:17:48.000-0500') => ({ symbol, last, previous_day_closing: prev, last_time, settlePrice: prev, settleDate: '2026-12-22' });
+  const c = parseCnbc({ FormattedQuoteResult: { FormattedQuote: [row('@NG.1', '3.541', '3.579'), row('@HG.1', '5.45', '5.454'), row('@CL.1', '81.90', '84.34'),
+    row('@GC.1', 'NaN', '3,607.3'), row('@SI.1', '41.4', '41.3', '2026-12-22')] } }, at);
+  check('쓸 수 있는 줄만', Object.keys(c), ['natgas', 'copper', 'wti']);
+  check('값 · 시각', [c.natgas.p, c.natgas.cp, c.natgas.t], [3.541, -1.061749, '2026-12-23T13:17:48.000Z']);
+  check('빈 응답', parseCnbc(null, at), {});
+  const y = { natgas: { p: 3.169, cp: -11.46, b: 3.579, bd: '2026-12-22', src: 'yahoo', delayMin: 10 }, copper: { p: 5.449, cp: 1.12, b: 5.3885, bd: '2026-12-22', src: 'yahoo' },
+    wti: { p: 81.92, cp: -2.87, b: 84.34, bd: '2026-12-22', src: 'yahoo' }, brent: { p: 88.96, cp: -5.26, b: 93.9, src: 'yahoo' } };
+  const f = fixRoll(y, c);
+  check('천연가스 — 전일 종가 같고 지금 값이 다음 월물', [f.natgas.p, f.natgas.src, f.natgas.bd, f.natgas.delayMin], [3.541, 'cnbc', '2026-12-22', 10]);
+  check('구리 — 지금 값 같고 전일 종가가 앞 월물', [f.copper.b, f.copper.src], [5.454, 'cnbc']);
+  check('기준일이 다르면 견주지 않음', fixRoll({ copper: { ...y.copper, bd: '2026-12-23' } }, c).copper.src, 'yahoo');
+  check('비슷하면 Yahoo, CNBC 에 없으면 그대로', [f.wti, f.brent], [y.wti, y.brent]);
+}
 
 console.log('갱신 간격');
 const T = Date.parse('2026-12-04T02:00:00Z');
@@ -186,7 +204,7 @@ check('처음이라 곧바로 갱신(alarm ≈ 지금 + 0.2초)', st.alarm - clo
 check('storage 를 매 요청 부르지 않는다(getAlarm 은 메모리)', (await hub.fetch(req('005930,000660')), st.setAlarms.length), 1);
 calls.length = 0;
 await hub.alarm();
-check('한 번 갱신 하위 요청 ≤ 19(국내 · 미국 · 아시아 지수 3 + 종목 1 + 업비트 1 + Yahoo 11)', calls.length, 16);
+check('한 번 갱신 하위 요청 ≤ 20(국내 · 미국 · 아시아 지수 3 + 종목 1 + 업비트 1 + Yahoo 11 + CNBC 1)', calls.length, 17);
 check('다음 alarm = 15초(시청자 있음)', st.alarm - clock, LIVE_FAST_MS);
 r = await hub.fetch(req('005930,000660'));
 j = await r.json();

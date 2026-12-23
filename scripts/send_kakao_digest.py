@@ -58,6 +58,7 @@ import urllib.parse
 import urllib.request
 import urllib.error
 
+import cnbc_quotes
 import kwmatch
 import app_url as _au
 import nyse_calendar
@@ -1643,6 +1644,9 @@ def apply_live_quotes(d):
         if not isinstance(node, dict):
             node = {}
             d.setdefault(cat, {})[key] = node
+        # 월물이 어긋나 둘째 원천으로 바로잡은 원자재 — Yahoo 로 다시 덮으면 가짜 급락(천연가스 -11.4%)이 발송된다
+        if node.get("source") == cnbc_quotes.SOURCE:
+            continue
         old = _f(node.get(field))
         # 기존 값 대비 ±20% 초과 차이는 심볼 오매핑/이상치로 보고 무시(기존 값 유지)
         if old and abs(price / old - 1) > 0.20:
