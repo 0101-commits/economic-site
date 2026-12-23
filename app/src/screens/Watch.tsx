@@ -10,7 +10,7 @@ import { useWatch, useWatchGroups } from '../lib/watch'
 import { nameProblem, GROUP_MAX } from '../lib/watchGroups'
 import { loadBundle, loadHome, loadNews, loadStocks, useBundleRev, type HomeBundle, type NewsBundle, type Stock } from '../lib/bundle'
 import { isKrStock, isStockId, reasonOf, type StockRow } from '../lib/detail'
-import { byMove } from '../components/home/model'
+import { byMove, ownClause } from '../components/home/model'
 import { KEYS, readRecent, type Recent } from '../lib/personal/store'
 import { kstDay } from '../lib/personal/calc'
 import { openSearch } from '../lib/search'
@@ -111,7 +111,7 @@ export default function Watch() {
 
   const today = kstDay()
   const reasons = (home as (HomeBundle & { reasons?: unknown }) | null)?.reasons
-  const why = (id: string) => (isStockId(id) ? reasonOf(reasons, id, today)?.line : null)
+  const why = (id: string) => (isStockId(id) ? ownClause(reasonOf(reasons, id, today)?.line, items.get(id)?.label) : null)
 
   // 순서는 값을 새로 받았을 때만 매긴다 — 실시간 값마다 줄이 자리를 바꾸지 않게(홈 내 종목과 같다)
   const baseKey = baseIds.join(',')
