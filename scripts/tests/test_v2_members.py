@@ -713,5 +713,7 @@ def test_briefing_workflow_caches_one_marker_per_channel():
     assert len(saves) == 2 and at["Briefing — 작성 · 발송"] < min(saves) and max(saves) < at["Commit events/ (사건 원장)"]
     assert all(str(steps[i]["if"]).startswith("always()") for i in saves)
     brief = next(s for s in steps if "run.py --mode brief" in str(s.get("run")))
-    assert brief["env"]["BRIEF_DONE"] == "${{ steps.marker.outputs.done }}"
+    assert brief["env"]["BRIEF_DONE"] == "${{ inputs.kakao_only && 'push' || steps.marker.outputs.done }}"
+    for name in ("Send web push", "Commit events/ (사건 원장)"):                # 카톡 시험은 폰 · 기록을 건드리지 않는다
+        assert "!inputs.kakao_only" in steps[at[name]]["if"]
     assert "steps.marker.outputs.cache-hit != 'true'" in brief["if"]       # 두 채널 다 끝났을 때만 통째로 건너뜀

@@ -24,6 +24,10 @@ on:
         default: 'morning'
         type: choice
         options: [morning, close, noon, evening, us, weekly]
+      kakao_only:
+        description: '카톡 시험 — 나와의 채팅만(폰 알림 · 멤버 · 알림 기록 없음)'
+        type: boolean
+        default: false
   repository_dispatch:
     types: [brief]              # client_payload.slot
 
@@ -204,7 +208,7 @@ jobs:
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
         env:
           SLOT: ${{ steps.gate.outputs.slot }}
-          BRIEF_DONE: ${{ steps.marker.outputs.done }}
+          BRIEF_DONE: ${{ inputs.kakao_only && 'push' || steps.marker.outputs.done }}
           KO_FONT_PATH: ~/kofonts
           PRET_FONT_PATH: ~/pretfonts
           ALERTS_V2: ${{ vars.ALERTS_V2 || '0' }}
@@ -240,7 +244,7 @@ jobs:
 
       # 웹 푸시 — run.py 가 쌓은 scripts/push_queue.json 을 보낸다(켜진 슬롯 전부, 2026-10-13 — 종전 아침 · 마감만).
       - name: Send web push
-        if: always() && steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
+        if: always() && steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && !inputs.kakao_only
         continue-on-error: true
         env:
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}
@@ -251,7 +255,7 @@ jobs:
           python scripts/send_push.py
 
       - name: Commit events/ (사건 원장)
-        if: always() && steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
+        if: always() && steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && !inputs.kakao_only
         env:
           SLOT: ${{ steps.gate.outputs.slot }}
         run: |
