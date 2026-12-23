@@ -159,6 +159,11 @@ def test_krx_answers_first_and_is_not_called_after_the_end(env, monkeypatch):
     monkeypatch.setattr(fd, "_KRX_ROWS", {})
     monkeypatch.setattr(fd, "KRX_API_END", date(2026, 12, 21))
     assert fd.fetch_krx("/sto/stk_bydd_trd", DAY)[0]["ISU_NM"] == "가나전자" and len(seen) == 1
+    # 종료 전 시험 스위치 — 날짜와 상관없이 KRX 를 부르지 않는다
+    monkeypatch.setattr(fd, "_KRX_ROWS", {})
+    monkeypatch.setattr(fd, "KRX_API_END", date(2027, 1, 29))
+    monkeypatch.setattr(fd, "KRX_API_OFF", True)
+    assert fd.fetch_krx("/sto/stk_bydd_trd", DAY)[0]["ISU_NM"] == "가나전자" and len(seen) == 1
 
 
 def test_daily_check_records_denied_and_matches(env, monkeypatch):

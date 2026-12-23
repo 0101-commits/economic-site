@@ -30,7 +30,17 @@ UA = {"User-Agent": "Mozilla/5.0 (compatible; econ-dashboard/1.0)"}
 LAG_DAYS = {"daily": 1, "weekly": 5, "monthly": 15, "quarterly": 50, "annual": 180}
 # 잎별 공표 지연(일)이 주기 통상값과 크게 다른 곳 — ONS 실업률(3개월 이동 평균)은 끝 달 뒤 약 6~7주에 나온다.
 # 통상 15일로 셈하면 12월 중순에 나올 10월 끝 값을 11-15 로 적어, 「다음 발표」가 이미 지난 날로 보였다.
-PATH_LAG_DAYS = {"economicIndicators.uk.unemployment_uk": 46}
+# 고용 · 산업활동 · 소비 · 주택은 다음다음 달 초까지, 케이스-실러는 두 달 뒤 마지막 화요일에 나온다(12월에 정상인 10월분을 지연으로 셌다, 2026-12-23).
+PATH_LAG_DAYS = {"economicIndicators.uk.unemployment_uk": 46,
+                 **{f"economicIndicators.{p}": 32 for p in (
+                     "de.unemployment_de", "eu.unemployment_eu", "jp.unemployment_jp", "kr.ip_all_kr", "kr.ip_kr",
+                     "kr.retail_kr", "kr.mortgage_rate_kr", "us.core_pce_us", "us.pce_us")},
+                 "economicIndicators.kr.current_account_kr": 39,
+                 **{f"realestate.kr.{p}": 32 for p in (
+                     "housing_complete_kr", "housing_permit_kr", "housing_start_kr", "unsold_total_kr", "trade_count_kr")},
+                 "realestate.kr.trade_count_kr_rone": 46,
+                 "realestate.us.new_home_sales": 28,
+                 "realestate.us.case_shiller_20city": 60, "realestate.us.case_shiller_national": 60}
 # FRED 발표 시각(뉴욕 현지) — 기본 08:30, 아닌 것만 적는다(릴리스 id)
 FRED_RELEASE_TIME = {18: (16, 15), 20: (16, 30)}      # H.15 금리 · H.8
 # 잎 → ONS 발표 제목 키워드(영국 발표는 런던 07:00)

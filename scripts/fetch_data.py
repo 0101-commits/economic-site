@@ -36,6 +36,7 @@ import direct_sources
 import flash_lifecycle
 import opinet_dubai
 import release_schedule
+import cnbc_quotes
 import fsc_market
 import quote_base
 import stat_jp
@@ -335,7 +336,7 @@ def _krx_api(endpoint, bas_dd):
     key = (endpoint, bas_dd)
     if key in _KRX_ROWS:
         return _KRX_ROWS[key]
-    if not KRX_API_KEY or endpoint in _KRX_DENIED or datetime.now(KST).date() > KRX_API_END:
+    if not KRX_API_KEY or endpoint in _KRX_DENIED or KRX_API_OFF or datetime.now(KST).date() > KRX_API_END:
         return None
     st = _krx_fail_state()
     if st["cut"] or key in st["keys"]:
@@ -378,6 +379,7 @@ def _krx_api(endpoint, bas_dd):
 
 # ── KRX OpenAPI 뒤를 잇는 금융위 시세정보(2026-12, 기획 결정 1) ─────────────────────────────
 # KRX 가 답하지 못하면(종료 · 거부 · 장애) 같은 날을 금융위에 묻는다. 행 모양이 같아 소비처는 원천을 모른다 — 원천 이름은 _kr_src 로.
+KRX_API_OFF = os.environ.get("KRX_API_OFF", "").strip() == "1"      # 종료 대비 시험 — 켜면 오늘부터 금융위 길만으로 모은다
 KRX_API_END = date_cls(2027, 1, 29)       # KRX OpenAPI 마지막 날(2026-12-14 공지) — 뒤로는 부르지 않는다
 _FSC = {"of": None, "denied": set(), "keys": set(), "streak": 0, "cut": None, "src": set(), "admin": None, "last": {}}
 
@@ -8642,9 +8644,19 @@ def build_data():
         "Sugar":    "SB=F",    # 설탕 11호 (¢/lb)
         "Cocoa":    "CC=F",    # 코코아 ($/MT)
     }
+    try:
+        second = cnbc_quotes.fetch(requests.get)
+    except Exception as e:                              # 둘째 원천 — 없어도 Yahoo 로 그대로 간다
+        log(f"[CNBC] 원자재 오류: {type(e).__name__}")
+        second = {}
     for name, sym in intl_com.items():
-        q = fetch_yf(sym)
-        if q:
+        q, why = cnbc_quotes.pick(fetch_yf(sym), second.get(name))
+        if why:
+            log(f"[CNBC] {name}: {q['price']} ({q['change']:+.2f}%) — {why}")
+        if q and q.get("change") is None:               # 값만 있고 등락은 비었다
+            data["commodities"][name] = q
+            log(f"[yf] {name}: {q['price']} (등락 보류)")
+        elif q:
             data["commodities"][name] = q
             log(f"[yf] {name}: {q['price']} ({q['change']:+.2f}%)")
         else:
