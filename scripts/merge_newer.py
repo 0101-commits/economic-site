@@ -86,6 +86,33 @@ def take_full_owned(run, origin):
     return sorted(changed)
 
 
+def fresher_flow_today(kept, other):
+    """오늘 수급 행만은 포털에서 더 늦게 받은 쪽(portalFetchedAt)의 것을 쓴다 → 새 블록(바꿀 것이 없으면 kept 그대로).
+
+    블록 주인은 lastFetched 로 고르는데, 경량 런은 오늘 행만 새로 받고 그 시각을 올리지 않는다. 그래서 전체 런이 끝날 때마다
+    오늘 수급이 몇 분 전 값으로 되돌아갔다. 지난 날 행은 그대로 블록 주인 것이다."""
+    at = other.get("portalFetchedAt")
+    if not _newer(at, kept.get("portalFetchedAt")):
+        return kept
+    day, out, n = str(at)[:10], dict(kept), 0
+    for name in (None, "kosdaq"):
+        k, o = (kept, other) if name is None else (kept.get(name), other.get(name))
+        if not isinstance(k, dict) or not isinstance(o, dict) or not k.get("daily") or not o.get("daily"):
+            continue
+        last, new = k["daily"][-1], o["daily"][-1]
+        if new.get("date") != day or str(last.get("date")) > day:
+            continue
+        rows = (k["daily"][:-1] if last.get("date") == day else k["daily"]) + [new]
+        if name is None:
+            out["daily"] = rows
+            n += 1
+        else:
+            out[name] = dict(k, daily=rows)
+    if n:
+        out["portalFetchedAt"] = at
+    return out
+
+
 def owner(cat, sym):
     """시세 잎의 (주인, 보조) 수집."""
     return ("light", "full") if sym in LIGHT_OWNED.get(cat, ()) else ("full", None)
@@ -201,6 +228,9 @@ def merge(run, origin, this_run=None, now=None):
         run["historyVersion"] = origin["historyVersion"]
     for k, f in SNAP.items():
         r, o = run.get(k), origin.get(k)
+        if k == "investorTrading" and isinstance(r, dict) and isinstance(o, dict):
+            run[k] = fresher_flow_today(o, r) if _newer(o.get(f), r.get(f)) else fresher_flow_today(r, o)
+            continue
         if isinstance(r, dict) and isinstance(o, dict) and _newer(o.get(f), r.get(f)):
             if k == "rankingsKr":
                 # KRX 목록은 각자 as_of 로 고르고, 이 런이 일부러 안 실은 목록(52주 축적 중)은 origin 에서 되살리지 않는다
