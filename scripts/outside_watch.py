@@ -2,7 +2,8 @@
 # -*- coding: utf-8 -*-
 """바깥 감시 — GitHub 밖의 서버(토스 수집기)에서 15분마다 사이트 · 깨움 · 알림 판정을 본다.
 
-키 없는 공개 주소만 읽는다. DISCORD_WEBHOOK_SYSTEM 이 없으면 아무것도 하지 않는다. 한 번의 이상에 경고 한 번,
+키 없는 공개 주소만 읽는다. DISCORD_WEBHOOK_SYSTEM(알리기)도 GH_WAKE_TOKEN(깨우기)도 없으면 아무것도 하지 않는다.
+GH_WAKE_TOKEN = 이 저장소의 Actions 쓰기 권한만 있는 토큰 — 장중에 자료나 판정이 멈췄으면 그 작업을 직접 시작한다. 한 번의 이상에 경고 한 번,
 풀리면 회복 한 번 — 알린 상태는 저장소 밖 파일(ECOM_WATCH_STATE, 기본 ~/.ecom_watch.json)에 둔다.
 표준 라이브러리만 쓴다(설치 없는 서버).
 """
@@ -68,10 +69,29 @@ def check_judge(now, get=_get):
     return bad, f"알림 판정이 {base.astimezone(KST):%H:%M} 뒤로 끝나지 않았다" if bad else ""
 
 
+WAKE = {"site": ("fetch-data.yml", {"light": "true"}), "judge": ("stock-alerts.yml", {})}
+
+
+def wake(key, token, opener=urllib.request.urlopen):
+    """멈춘 작업을 시작한다 → 시작 요청이 받아들여졌는가. 겹쳐도 워크플로의 동시 실행 규칙이 하나만 돌린다."""
+    name, inputs = WAKE[key]
+    req = urllib.request.Request(
+        f"{REPO_API}/actions/workflows/{name}/dispatches", method="POST",
+        data=json.dumps({"ref": "main", "inputs": inputs}).encode(),
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "ecom-outside-watch"})
+    try:
+        with opener(req, timeout=15):
+            print(f"[outside-watch] {name} 시작 요청")
+            return True
+    except (OSError, ValueError) as e:
+        print(f"[outside-watch] {name} 시작 요청 실패: {type(e).__name__} {getattr(e, 'code', '')}")
+        return False
+
+
 CHECKS = {"site": (check_site, "사이트 자료"), "wake": (check_wake, "깨움"), "judge": (check_judge, "알림 판정")}
 
 
-def run(now, state, send):
+def run(now, state, send, waker=None):
     """점검마다 이상이 시작될 때 · 풀릴 때 한 번 보낸다. 보내기에 성공했을 때만 상태를 바꾼다 → 새 상태."""
     for key, (check, label) in CHECKS.items():
         try:
@@ -79,6 +99,8 @@ def run(now, state, send):
         except Exception as e:                       # noqa: BLE001 — 점검 하나가 탈 나도 나머지와 상태 저장은 잇는다
             print(f"[outside-watch] {key} 점검 실패: {type(e).__name__}")
             continue
+        if bad and waker and key in WAKE:
+            waker(key)                               # 풀릴 때까지 15분마다 다시 깨운다
         if bad and key not in state:
             if send(f"바깥 감시: {text}"):
                 state[key] = now.isoformat(timespec="seconds")
@@ -89,7 +111,8 @@ def run(now, state, send):
 
 
 def main():
-    if not os.environ.get("DISCORD_WEBHOOK_SYSTEM", "").strip():
+    token = os.environ.get("GH_WAKE_TOKEN", "").strip()
+    if not token and not os.environ.get("DISCORD_WEBHOOK_SYSTEM", "").strip():
         return
     path = os.environ.get("ECOM_WATCH_STATE") or os.path.join(os.path.expanduser("~"), ".ecom_watch.json")
     try:
@@ -97,7 +120,7 @@ def main():
             state = json.load(f)
     except (OSError, ValueError):
         state = {}
-    state = run(dt.datetime.now(KST), state, notify_discord.system)
+    state = run(dt.datetime.now(KST), state, notify_discord.system, (lambda key: wake(key, token)) if token else None)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(state, f)
 

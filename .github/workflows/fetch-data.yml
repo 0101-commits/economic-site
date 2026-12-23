@@ -594,6 +594,17 @@ jobs:
           done
           echo "::error::data.json push 실패 (재시도 소진)"; exit 1
 
+      # 화면 숫자의 R2 사본 — GitHub 이 멈추거나 느릴 때 사이트가 읽는다. 비밀이 없으면 아무 일도 안 한다.
+      #   경량 런은 이번 커밋이 바꾼 파일만, 풀 런은 전부(빠진 것이 있어도 한 시간 안에 채워진다).
+      - name: R2 사본 올리기
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: python scripts/r2_copy.py ${{ env.FETCH_LIGHT == '1' && '--changed' || '' }}
+
       # 일일 스냅샷 보관 — 왜: data.json 은 런마다 덮어써져 "그날 화면"을 되살릴 길이 없다.
       #   일일 런(client_payload.mode=daily, UTC 0·7·13시 = KST 09·16·22시)마다 커밋이 끝난 data.json 을
       #   Release `snapshots` 에 data-YYYY-MM-DD.json.gz 로 덮어쓴다(--clobber) → 그날 마지막 일일 런본이 남는다.
