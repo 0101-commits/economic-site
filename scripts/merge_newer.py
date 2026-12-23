@@ -171,11 +171,19 @@ def _read_part(root):
         return None
 
 
+_UNDATED = ("stockMovers", "etfMovers", "marketHalts")
+
+
 def merge_parts(run, origin, part, this_run):
     """재시도 병합 — 경량 런은 원격 본 위에 자기 몫만 얹고, 전체 런은 종전 병합 뒤 원격의 경량 몫을 한 번 더 견준다.
     part 가 없거나 이 런 것이 아니면(옛 코드가 만든 커밋) 종전 병합 그대로."""
     if this_run == "light":
         if part and part["at"] == run.get("lastUpdated"):
+            if _newer(origin.get("lastUpdated"), part["at"]):      # 늦게 저장하는 옛 런 — 시각이 없는 통째 칸은 원격이 새것이다
+                part = {k: v for k, v in part.items() if k not in _UNDATED}
+                if isinstance(part.get("sources"), dict):
+                    part["sources"] = {**part["sources"], **{k: v for k, v in (origin.get("sources") or {}).items()
+                                                             if k.split(".")[0] in _UNDATED}}
             run = with_light(origin, part)
         return merge(run, origin, "light")
     out = merge(run, origin, "full")

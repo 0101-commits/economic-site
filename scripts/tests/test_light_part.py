@@ -70,3 +70,10 @@ def test_broken_or_missing_part_file_is_ignored(tmp_path):
     (tmp_path / "parts").mkdir()
     (tmp_path / "parts" / "light.json").write_text("{", encoding="utf-8")
     assert M._read_part(str(tmp_path)) is None
+
+
+def test_older_light_run_saving_late_does_not_bring_back_old_lists(real):
+    old, new = _light_run(real, "2099-01-01T10:00:00+09:00"), _light_run(real, "2099-01-01T10:05:00+09:00")
+    new["stockMovers"], new["marketHalts"], new["sources"]["stockMovers"] = {"newer": 1}, {"newer": 2}, "newer"
+    out = M.merge_parts(copy.deepcopy(old), copy.deepcopy(new), M.light_part(old), "light")
+    assert out["stockMovers"] == {"newer": 1} and out["marketHalts"] == {"newer": 2} and out["sources"]["stockMovers"] == "newer"
