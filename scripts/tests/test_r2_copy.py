@@ -38,6 +38,7 @@ def test_one_failed_file_does_not_stop_the_rest(monkeypatch, capsys):
             raise OSError
         sent.append(rel)
     monkeypatch.setattr(R, "put", put)
+    monkeypatch.setattr(R, "reserve", lambda n, env: True)
     assert R.main([]) == 1 and len(sent) == len(R.allowed()) - 1
     assert "data.json" in capsys.readouterr().out
 
@@ -103,3 +104,45 @@ def test_only_this_runs_commit_is_sent_and_from_the_commit(monkeypatch, tmp_path
             return False
     R.put("data.json", "acct", "id", "secret", lambda req, timeout: sent.append(req) or Ok())
     assert sent[0].data == b"3" and sent[0].full_url == "https://acct.r2.cloudflarestorage.com/economic-site-data/data.json"
+
+
+class _Store:
+    """버킷 흉내. fail 이면 GET 이 그 번호로 실패한다."""
+
+    def __init__(self, puts=None, fail=None):
+        self.puts, self.fail, self.writes = puts, fail, []
+
+    def __call__(self, method, name, body, *env):
+        import urllib.error
+        if method == "PUT":
+            self.writes.append((name, json.loads(body)["puts"]))
+            return True
+        if self.fail or self.puts is None:
+            raise urllib.error.HTTPError("u", self.fail or 404, "x", {}, None)
+        return json.dumps({"puts": self.puts}).encode()
+
+
+def test_month_count_is_written_before_upload_and_starts_over_each_month():
+    now, env = dt.datetime(2026, 12, 23, tzinfo=dt.timezone.utc), ["a", "b", "c"]
+    st = _Store()
+    assert R.reserve(8, env, now, st) is True and st.writes == [("_usage-2026-12.json", 9)]
+    st = _Store(100)
+    assert R.reserve(8, env, dt.datetime(2027, 1, 1, tzinfo=dt.timezone.utc), st) and st.writes == [("_usage-2027-01.json", 109)]
+
+
+def test_no_upload_at_the_cap_or_when_the_count_is_unknown():
+    env = ["a", "b", "c"]
+    for st in (_Store(R.MONTH_PUTS - 8), _Store(5, fail=403), _Store(5, fail=500), _Store("broken")):
+        assert R.reserve(8, env, call=st) is False and st.writes == []
+    assert R.MONTH_PUTS <= 300_000 and R.MAX_BYTES <= 1_000_000_000
+
+
+def test_main_sends_nothing_when_not_allowed(monkeypatch):
+    for k in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
+        monkeypatch.setenv(k, "x")
+    monkeypatch.setattr(R, "put", lambda *a: 1 / 0)
+    monkeypatch.setattr(R, "reserve", lambda n, env: False)
+    assert R.main([]) == 0
+    monkeypatch.setattr(R, "reserve", lambda n, env: True)
+    monkeypatch.setattr(R, "MAX_BYTES", 1)
+    assert R.main([]) == 0

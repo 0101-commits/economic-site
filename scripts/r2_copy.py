@@ -5,21 +5,29 @@
 비밀 셋(R2_ACCOUNT_ID · R2_ACCESS_KEY_ID · R2_SECRET_ACCESS_KEY)이 모두 있을 때만 돈다. 올리는 파일 = 화면이 읽는
 목록(cloudflare-pages/_worker.js 의 DATA_FILES · DATA_DIRS), 내용 = 커밋된 것(HEAD). 인자 --changed 면 이 런이 만든 커밋이
 바꾼 것만 올린다 — 커밋이 없던 런은 옛 내용으로 새 사본을 덮지 않게 아무것도 안 올린다.
+
+요금이 나오지 않게(2026-12-23 사용자 지시): R2 무료 한도는 한 달 쓰기 100만 · 읽기 1,000만 · 저장 10GB 다. 이번 달 쓰기 수를
+버킷의 _usage-YYYY-MM.json 에 먼저 적고 올리며, 상한(MONTH_PUTS)에 닿거나 수를 확인하지 못하면 올리지 않는다. 읽기는 사이트
+앞단만 하는데, Workers 무료 요금제가 하루 10만 요청에서 막아 한 달에 많아야 620만(요청 하나에 최대 두 번)이다.
 """
 import concurrent.futures
 import datetime as dt
 import hashlib
 import hmac
+import json
 import os
 import re
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
 import net_count
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUCKET = "economic-site-data"
+MONTH_PUTS = 300_000              # 무료 한도의 30%
+MAX_BYTES = 1_000_000_000         # 한 번에 올리는 합계. 무료 저장 한도의 10%
 
 
 def allowed(root=ROOT):
@@ -64,14 +72,40 @@ def changed():
     return set(_git("diff", "--name-only", "HEAD^", "HEAD").decode().split())
 
 
-def put(rel, account, key_id, secret, opener=net_count.urlopen):
-    body = _git("show", f"HEAD:{rel}")
+def _call(method, rel, body, account, key_id, secret, opener=net_count.urlopen):
     host, path = f"{account}.r2.cloudflarestorage.com", f"/{BUCKET}/{rel}"
-    head = signed("PUT", host, path, body, key_id, secret, dt.datetime.now(dt.timezone.utc))
-    req = urllib.request.Request(f"https://{host}{path}", data=body, method="PUT",
-                                 headers={**head, "Content-Type": "application/json; charset=utf-8"})
-    with opener(req, timeout=20):
-        return True
+    head = signed(method, host, path, body, key_id, secret, dt.datetime.now(dt.timezone.utc))
+    if method == "PUT":
+        head["Content-Type"] = "application/json; charset=utf-8"
+    req = urllib.request.Request(f"https://{host}{path}", data=body if method == "PUT" else None, method=method, headers=head)
+    with opener(req, timeout=20) as r:
+        return r.read() if method == "GET" else True
+
+
+def put(rel, account, key_id, secret, opener=net_count.urlopen):
+    return _call("PUT", rel, _git("show", f"HEAD:{rel}"), account, key_id, secret, opener)
+
+
+def reserve(n, env, now=None, call=_call):
+    """이번 달 쓰기 수에 n(+ 이 기록 1)을 먼저 더해 적는다 → 올려도 되면 True. 상한을 넘거나 수를 모르면 False(올리지 않는다)."""
+    name = f"_usage-{(now or dt.datetime.now(dt.timezone.utc)):%Y-%m}.json"
+    try:
+        try:
+            used = json.loads(call("GET", name, b"", *env))["puts"]
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                raise
+            used = 0                                  # 이 달 첫 업로드
+        total = int(used) + n + 1
+        if total > MONTH_PUTS:
+            print(f"::warning::[r2] 이번 달 쓰기 {used} — 무료 한도를 지키려고 다음 달까지 올리지 않는다")
+            return False
+        call("PUT", name, json.dumps({"puts": total}).encode(), *env)
+    except Exception as e:                           # noqa: BLE001 — 수를 모르면 올리지 않는다
+        print(f"::warning::[r2] 쓰기 수를 확인하지 못해 올리지 않는다: {type(e).__name__} {getattr(e, 'code', '')}")
+        return False
+    print(f"[r2] 이번 달 쓰기 {total}/{MONTH_PUTS}")
+    return True
 
 
 def main(argv=None):
@@ -83,6 +117,15 @@ def main(argv=None):
     if "--changed" in (sys.argv[1:] if argv is None else argv):
         mine = changed()
         files = [f for f in files if f in mine]
+    if not files:
+        print("[r2] 바뀐 파일 없음")
+        return 0
+    size = sum(os.path.getsize(os.path.join(ROOT, f)) for f in files)
+    if size > MAX_BYTES:
+        print(f"::warning::[r2] 합계 {size}바이트 — 상한을 넘어 올리지 않는다")
+        return 0
+    if not reserve(len(files), env):
+        return 0
     bad = {}
 
     def one(rel):
