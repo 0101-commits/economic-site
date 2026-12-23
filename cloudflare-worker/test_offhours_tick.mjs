@@ -80,10 +80,11 @@ check('월 UTC 13:40 → brief us', tick(at(MON, 13, 40)), 'brief:us');
 check('월 UTC 09:05 → alerts-v2 settle', tick(at(MON, 9, 5)), 'alerts-v2:settle');
 check('토 UTC 09:05 → 없음(settle 평일만)', tick(at(SAT, 9, 5)), '');
 check('일 UTC 12:00 → alerts-v2 eve(매일)', tick(at(SUN, 12, 0)), 'alerts-v2:eve');
+check('브리핑 10분 뒤 재발송 깨움', v2Ticks(at(MON, 7, 40))[0].key, '2026-09-07-brief-close-again');
 check('key = UTC 날짜 + 항목', v2Ticks(at(MON, 7, 30))[0].key, '2026-09-07-brief-close');
 const countV2 = (date) => { let n = 0; for (let h = 0; h < 24; h++) for (let m = 0; m < 60; m++) n += v2Ticks(at(date, h, m)).length; return n; };
-check('평일 하루 깨움 분 수(7항목 × 2분)', countV2(MON), 14);
-check('토요일 하루 깨움 분 수(weekly · eve × 2분)', countV2(SAT), 4);
+check('평일 하루 깨움 분 수(7항목 × 2분 + 브리핑 5번 재발송)', countV2(MON), 19);
+check('토요일 하루 깨움 분 수(weekly · eve × 2분 + 주간 재발송)', countV2(SAT), 5);
 
 // 🔔 stock-alerts 21:05 KST 런 — 매일(주말 · KR 휴장일 포함) UTC 12:05 · 12:06(드롭 보강)만.
 //   GHA schedule(`5 12 * * *`)은 5시간 늦게 돌았다(2026-10-10 17:17Z · 10-11 17:39Z).

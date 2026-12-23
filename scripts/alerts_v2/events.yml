@@ -355,20 +355,6 @@
   why: ["직전 {prev_n}회 {prev_dir_ko}"]
   next: ["다음 회의 {next_meeting}"]
   url: "#/i/{target}"
-- id: E6
-  name: 발표값 정정
-  family: E
-  level: alert
-  targets: [calendar]
-  default_on: [calendar]
-  judge: release_fix
-  params: {days: 7}   # 이만큼 지난 알림까지 지금 일정 칸과 대조
-  run: full
-  cooldown: {per: [target, asof], days: 1}
-  title: "정정: {event_name} {act}"
-  why: ["{when} 알림의 {old}는 틀린 값"]
-  next: []
-  url: "#/market?a=macro&v=calendar"
 - id: E5
   merge: close
   name: 휴장 안내

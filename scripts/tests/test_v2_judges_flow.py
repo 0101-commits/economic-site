@@ -51,7 +51,7 @@ def _add_flow(date, foreign, inst=0, retail=0):
 
 def test_every_a7_judge_is_registered():
     mine = [ev for ev in EV.values() if ev["family"] in "DEFG" or ev["id"] in ("H2", "H3", "H4")]
-    assert len(mine) == 23
+    assert len(mine) == 22
     assert all(ev["judge"] in JUDGES for ev in mine)
 
 
@@ -128,24 +128,9 @@ def test_e1_skips_late_schedule_run(tmp_path):
     assert len(_run("E1", _ctx(tmp_path, "2026-10-01T20:35:00+09:00"))) == 1
 
 
-def test_e6_fix_after_wrong_push(tmp_path):
-    """폰으로 보낸 E2 값이 일정 칸과 다르면 정정 한 통. 폰으로 안 나갔거나 값이 같으면 없음."""
-    ctx = _ctx(tmp_path, "2026-10-02T12:00:00+09:00")
-    cal = [{"iso": "2026-10-02", "name": "한국 소비자물가동향", "dt": "08:00", "stars": 3, "act": "2.4%"}]
-    ctx = copy.copy(ctx)
-    ctx.data = {**ctx.data, "economicCalendar": {"upcoming": cal, "recent": []}}
-    def hits(value, push=1):
-        rows = [{"event": "E2", "target": "calendar", "asOf": "2026-10-02:한국 소비자물가동향", "value": value, "key": "k",
-                 "ts": "2026-10-02T08:03:00+09:00", "sent": {"push": push}}]
-        orig = J._event_rows
-        J._event_rows = lambda c, i: rows if i == "E2" else []
-        try:
-            return J.release_fix(SimpleNamespace(now=ctx.now, calendar=cal, data=ctx.data, registry=ctx.registry), EV["E6"])
-        finally:
-            J._event_rows = orig
-    h = hits("2.1%")
-    assert len(h) == 1 and h[0].fields["old"] == "2.1%" and h[0].fields["when"] == "10/2 08:03"
-    assert hits("2.4%") == [] and hits("2.1%", push=0) == []
+def test_release_value_says_unit():
+    assert J._say("미국 주택착공 (Housing Starts)", "1191.0") == "119.1만 채"
+    assert J._say("미국 CPI", "2.9%") == "2.9%" and J._say("미국 주택착공 (Housing Starts)", "") == ""
 
 
 def test_e2_release_time_guard(tmp_path):

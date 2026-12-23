@@ -2174,8 +2174,10 @@ export const v2Ticks = (d) => {
   const out = [];
   for (const [mi, hr, dow, event, payload] of V2_DISPATCH) {
     const m = d.getUTCMinutes();
-    if (d.getUTCHours() !== hr || m < mi || m > mi + 1 || !_dowMatch(dow, d.getUTCDay())) continue;
-    out.push({ event, payload, key: `${d.toISOString().slice(0, 10)}-${event}-${Object.values(payload)[0]}` });
+    // 브리핑은 10분 뒤 한 번 더 깨운다 — 카톡이 실패한 날의 재발송. 이미 보낸 채널은 briefing.yml 표식이 건너뛴다.
+    const again = event === 'brief' && m === mi + 10;
+    if (d.getUTCHours() !== hr || (!again && (m < mi || m > mi + 1)) || !_dowMatch(dow, d.getUTCDay())) continue;
+    out.push({ event, payload, key: `${d.toISOString().slice(0, 10)}-${event}-${Object.values(payload)[0]}${again ? '-again' : ''}` });
   }
   return out;
 };

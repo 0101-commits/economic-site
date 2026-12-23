@@ -444,6 +444,13 @@ def _prev_revised(ctx: Context, e: dict) -> bool:
     return prev is not None and last is not None and abs(prev - last) > 1e-6
 
 
+def _say(name, v):
+    """발표값을 단위와 함께 — 주택착공은 원천이 천 채 숫자만 준다(「1191.0」 → 「119.1만 채」). 그 밖은 그대로."""
+    if v and "주택착공" in str(name) and re.fullmatch(r"\d+(\.\d+)?", str(v)):
+        return f"{float(v) / 10:.1f}만 채"
+    return v
+
+
 @judge("release_result")
 def release_result(ctx: Context, ev: dict) -> list[Hit]:
     """E2 — 발표 결과(그날 · 발표 시각 뒤). key 가 일정마다 갈리게 asOf = 「날짜:이름」."""
@@ -451,44 +458,22 @@ def release_result(ctx: Context, ev: dict) -> list[Hit]:
     nxt = _next_star3(ctx)
     for e, stars in _released_today(ctx, ev):
         act, fore = _num(e.get("act")), _num(e.get("fore"))
+        say = lambda k, e=e: _say(e.get("name"), e.get(k))   # noqa: E731
         verdict = ("" if act is None or fore is None else
                    "높음" if act > fore + 1e-9 else "낮음" if act < fore - 1e-9 else "같음")
         # 「컨센서스 …」 조각은 컨센서스가 있을 때만 — 나스닥에 없는 일정(한국 고용 · 산업활동)은 fore 가 빈다. 틀에
         # 「컨센서스」를 글자로 두면 fore 가 빌 때 「… · 컨센서스」만 남는다. 판정어는 사실(높음 · 낮음 · 같음)만 — 호재 · 악재로 읽지 않는다.
-        fields = {"event_name": e.get("name"), "act": e.get("act"), "fore": e.get("fore") or "",
+        fields = {"event_name": e.get("name"), "act": say("act"), "fore": say("fore") or "",
                   # 제목 한 줄 — 컨센서스 값은 본문. 판정어는 한 벌(웃돎 · 밑돎 · 예상대로) — 「예상보다 낮음」은 미국 소매판매 같은
                   # 일정에서 18칸을 넘어 이름이 「미국 소매…」로 잘렸다(P5 글자 수 검사, 2026-11-06)
                   "vs_fore": {"높음": "예상 웃돎", "낮음": "예상 밑돎", "같음": "예상대로"}.get(verdict, ""),
-                  "prev": e.get("prev") or "", "verdict_ko": verdict, "stars": stars, "next_event": nxt,
+                  "prev": say("prev") or "", "verdict_ko": verdict, "stars": stars, "next_event": nxt,
                   # 세 칸 「실제 · 예상 · 이전」(2026-11-20, 기획 4ioDhgSA ⑥) — 이전이 고쳐졌으면 「(수정)」(D12)
-                  "prev_txt": (f"{e.get('prev')}(수정)" if _prev_revised(ctx, e) else e.get("prev")) if e.get("prev") else ""}
+                  "prev_txt": (f"{say('prev')}(수정)" if _prev_revised(ctx, e) else say("prev")) if e.get("prev") else ""}
         if lvl := _escalate(ev, stars):
             fields["level"] = lvl
         hits.append(Hit(target=_target(ev, "calendar"), dir="new", value=e.get("act"), unit="",
                         asOf=f"{e['iso']}:{e.get('name')}", fresh="live", fields=fields))
-    return _unseen(ctx, ev, hits)
-
-
-@judge("release_fix")
-def release_fix(ctx: Context, ev: dict) -> list[Hit]:
-    """E6 — 폰으로 보낸 발표 알림(E2)의 값이 지금 일정 칸과 다르면 정정 한 통(2026-12 정책금리 3건이 결정 전 금리로 나갔다).
-    같은 값으로는 한 번만(asOf 에 새 값을 넣는다). 금리 결정은 공식 원천이 채운 값만 믿는다(act_ready)."""
-    first = _today(ctx) - dt.timedelta(days=int((ev.get("params") or {}).get("days", 7)))
-    cal = {(str(e.get("iso") or "")[:10], e.get("name")): e for e in ctx.calendar}
-    hits, seen = [], set()
-    for r in sorted(_event_rows(ctx, "E2"), key=lambda r: str(r.get("ts") or ""), reverse=True):
-        day, _, name = str(r.get("asOf") or "").partition(":")
-        d, e = _d(day), cal.get((day, name))
-        if not d or d < first or (day, name) in seen or not (r.get("sent") or {}).get("push") or not e or not act_ready(e):
-            continue
-        seen.add((day, name))
-        old, new = _num(r.get("value")), _num(e.get("act"))
-        if old is None or new is None or abs(old - new) < 1e-9:
-            continue
-        ts = dt.datetime.fromisoformat(str(r["ts"])).astimezone(KST)
-        hits.append(Hit(target=_target(ev, "calendar"), dir="new", value=e.get("act"), unit="", asOf=f"{day}:{name}:{e.get('act')}",
-                        fresh="live", fields={"event_name": name, "act": e.get("act"), "old": r.get("value"),
-                                              "when": f"{_md(ts.date())} {ts:%H:%M}", "stars": int(e.get("stars") or 0)}))
     return _unseen(ctx, ev, hits)
 
 
