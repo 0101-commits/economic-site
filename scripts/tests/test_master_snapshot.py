@@ -306,7 +306,7 @@ def test_run_put_failure_is_exit_1_without_leaking(monkeypatch, fake_net, capsys
 def test_workflow_file_shape():
     y = open(os.path.join(ROOT, ".github", "workflows", "master-snapshot.yml"), encoding="utf-8").read()
     assert "cron: '10 22 * * 1-5'" in y and "workflow_dispatch" in y and "timeout-minutes: 10" in y
-    assert "python-version: '3.11'" in y and "pip install cryptography requests" in y
+    assert "python-version: '3.11'" in y and re.search(r"pip install cryptography==[\d.]+ requests==[\d.]+", y)
     for k in ("MASTER_HOLD_KEY", "PUSH_READ_KEY", "PUSH_WRITE_KEY"):
         assert f"{k}: ${{{{ secrets.{k} }}}}" in y
     assert "git commit" not in y and "git push" not in y and "contents: read" in y
