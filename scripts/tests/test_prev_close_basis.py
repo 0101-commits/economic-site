@@ -363,6 +363,16 @@ def test_missing_session_bar_is_not_skipped_over(monkeypatch, sym, days, want):
     assert (got and got["baseDate"]) == want
 
 
+def test_asia_index_keeps_fresh_price_when_prev_bar_is_blank(monkeypatch):
+    """등락 기준이 없다고 값까지 버리면 며칠 전 종가가 남는다(2026-12-23 상하이). 미국 지수는 종전대로 통째로 보류."""
+    monkeypatch.setattr(fd, "_yf_src_at", lambda t, now=None: "2026-12-22T15:00:00+09:00")
+    monkeypatch.setattr(fd.yf, "Ticker", lambda s: FakeTicker(s, days=("2026-12-18", "2026-12-22"), closes=[100.0, 110.0]))
+    monkeypatch.setitem(BARS, "^N225", ("Asia/Tokyo", 100.0, 110.0, 90.0))
+    assert fd.fetch_yf("^N225") == {"price": 110.0, "change": None, "srcAt": "2026-12-22T15:00:00+09:00"}
+    monkeypatch.setitem(BARS, "^GSPC", ("America/New_York", 100.0, 110.0, 90.0))
+    assert fd.fetch_yf("^GSPC") is None
+
+
 def test_krw_base_steps_over_fx_holiday():
     kst = dt.timezone(dt.timedelta(hours=9))
     at = lambda *a: dt.datetime(*a, tzinfo=kst)   # noqa: E731

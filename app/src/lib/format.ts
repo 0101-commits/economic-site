@@ -114,7 +114,7 @@ export const STALE_SRC_MS = 2 * 3_600_000
 export const STALE_TITLE = '자료 시각이 2시간 넘게 그대로예요'
 export function staleHours(it: { state?: string; srcAt?: string | null; asOf?: string | null } | null | undefined, now: Date = new Date()): number | null {
   if (!it || (it.state !== 'live' && it.state !== 'stale')) return null
-  const at = it.srcAt || (it.asOf && !/^\d{4}-\d{2}-\d{2}$/.test(it.asOf) ? it.asOf : null)
+  const at = it.srcAt || (it.asOf && /T\d{2}:/.test(it.asOf) ? it.asOf : null)   // 날짜 · 달(2026-10) · 분기만 있으면 몇 시간 전인지 잴 수 없다
   const t = at ? parseAsOf(at).getTime() : NaN
   if (Number.isNaN(t)) return null
   const age = now.getTime() - t

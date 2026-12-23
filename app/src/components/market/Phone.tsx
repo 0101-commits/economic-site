@@ -6,7 +6,7 @@
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { loadBundle, loadHome, useBundleRev, type HomeBundle, type StripItem } from '../../lib/bundle'
-import { changeDir, fmtNumber } from '../../lib/format'
+import { changeDir, fmtNumber, mdHm } from '../../lib/format'
 import { briefFacts } from '../../lib/signals'
 import { useViewParam } from '../../lib/useViewParam'
 import { AiBox, Card, GridCells, IndicatorRow, TopTabs } from '../ui'
@@ -164,7 +164,7 @@ export default function MarketPhone() {
               {home && openToday && <div className="mt-3 -mx-5"><TodayCard home={home} /></div>}
             </Card>
             {inv?.today && (
-              <Card title="투자자별 순매수" more={{ to: '/market?a=flow', label: inv.asOf ? `${inv.market === 'KOSPI' ? '코스피' : inv.market ?? ''} ${inv.asOf.slice(5).replace('-', '. ')} 기준` : '수급' }}>
+              <Card title="투자자별 순매수" more={{ to: '/market?a=flow', label: inv.asOf ? `${inv.market === 'KOSPI' ? '코스피' : inv.market ?? ''} ${mdHm(inv.asOf)} 기준` : '수급' }}>
                 <InvestorBars today={inv.today} unit={inv.unit ?? '억원'} />
               </Card>
             )}

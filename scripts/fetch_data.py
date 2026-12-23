@@ -7163,6 +7163,11 @@ def _yf_daily_change(symbol, bars):
 _YF_MARKET = {"^GSPC": "US", "^IXIC": "US", "^SOX": "US", "^VIX": "US", "^N225": "JP", "000001.SS": "CN", "^HSI": "HK"}
 
 
+# 직전 거래일 봉이 비어도 값만은 내보내는 지수. 통째로 버리면 며칠 전 값이 화면에 남는다
+# (2026-12-23 15:16: 상하이 12-21 종가 3,624.26 ↔ 실제 3,571). 등락이 빈 것은 소비처가 이미 다룬다(_prev_spot 과 같은 꼴).
+_YF_PRICE_ONLY = {"^N225", "000001.SS", "^HSI"}
+
+
 def _yf_skipped_day(symbol, prev_day, day):
     """앞 봉과 끝 봉 사이에 열렸던 거래일이 빠졌나 — yfinance 는 빈 봉을 행째 지워, 그대로 두면 이틀치 등락이 된다."""
     import market_dates
@@ -7233,6 +7238,8 @@ def fetch_yf(symbol):
         prev, prev_day = _yf_base(symbol, ticker, hist, src_at, prev, bars[-2][0], day)
         if not prev:
             log(f"[yfinance] {symbol} 직전 거래일 종가를 확인하지 못함 — 등락률 보류")
+            if symbol in _YF_PRICE_ONLY and src_at:      # 값은 새것이다 — 등락만 비운다
+                return {"price": round(float(price), 2), "change": None, "srcAt": src_at}
             return None
         out = {"price": round(float(price), 2), "change": round((price - prev) / prev * 100, 2),
                "base": round(float(prev), 4), "baseDate": prev_day.isoformat()}
@@ -8561,7 +8568,7 @@ def build_data():
         q = fetch_yf(sym)
         if q:
             data["indices"][name] = q
-            log(f"[yf] {name}: {q['price']} ({q['change']:+.2f}%)")
+            log(f"[yf] {name}: {q['price']} ({'등락 보류' if q['change'] is None else format(q['change'], '+.2f') + '%'})")
         else:
             fb = _prev_spot(prev, "indices", name)
             if fb:

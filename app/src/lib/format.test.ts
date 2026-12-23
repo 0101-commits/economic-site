@@ -319,5 +319,6 @@ test('staleHours: 장 열림(live · stale)인데 원천 시각이 2시간 넘�
   assert.equal(staleHours({ state: 'prev', srcAt: '2026-12-03T10:30:00+09:00' }, now), null)   // 닫힌 장은 「M/D 마감」
   assert.equal(staleHours({ state: 'live', asOf: '2026-12-04' }, now), null)                   // 날짜만 있으면 못 잰다
   assert.equal(staleHours({ state: 'live', asOf: '2026-12-04T09:00:00+09:00' }, now), 6)       // srcAt 이 없으면 시각 있는 asOf
+  assert.equal(staleHours({ state: 'stale', asOf: '2026-10' }, now), null)                     // 월간 지표 — 「1998시간 전 값」이 나가던 것
   assert.equal(staleHours(undefined, now), null)
 })

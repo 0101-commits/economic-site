@@ -107,7 +107,7 @@ export default function Home() {
               </section>
               {facts.length > 0 && (
                 <section aria-label="투자자별 순매수" className="min-w-0">
-                  <h2 className="m-0 mb-1 text-13 font-bold text-ink-1">투자자 매매<span className="ml-1.5 num font-normal text-ink-3">{inv?.market === 'KOSDAQ' ? '코스닥' : '코스피'}{inv?.asOf ? ` ${inv.asOf.slice(5).replace('-', '. ')} 기준` : ''}</span></h2>
+                  <h2 className="m-0 mb-1 text-13 font-bold text-ink-1">투자자 매매<span className="ml-1.5 num font-normal text-ink-3">{inv?.market === 'KOSDAQ' ? '코스닥' : '코스피'}{inv?.asOf ? ` ${mdHm(inv.asOf)} 기준` : ''}</span></h2>
                   <dl className="m-0">
                     {facts.map(([k, val, cls]) => (
                       <div key={k} className="flex items-center justify-between gap-3 h-[34px] border-b border-line">
