@@ -1225,6 +1225,7 @@ const PREFS_PACKAGES = ['quiet', 'normal', 'many'];
 const PREFS_RING_CH = ['kakao', 'push', 'both'];
 const PREFS_BRIEFS = ['morning', 'close', 'noon', 'evening', 'us', 'weekly'];
 const PREFS_BRIEF_ON = ['morning', 'noon', 'close', 'weekly'];   // 설정 판 4(2026-11-20) — model.DEFAULT_SETTINGS · prefsV2 PACKAGE_PRESET.normal 과 같다
+const PREFS_BRIEF_PUSH = { morning: true, noon: false, close: true, weekly: true };   // 브리핑을 폰으로도(2026-12-23) — model.DEFAULT_SETTINGS.briefPush 와 같다
 // 2층 필드 이름 — NFKC 로 정규화(전각 ｑｔｙ → qty)하고 소문자로 바꾼 뒤 공백·_·-·보이지 않는 글자를 빼고 비교한다.
 // 현행 보유 항목이 실제로 쓰는 이름(avg·qty·fxBuy, js/app2.js)과 흔한 다른 이름을 담는다.
 // 단독 amount·금액·balance 는 넣지 않는다 — 수급 알림 cond 의 금액 기준이나 시나리오 입력이 정당하게 쓴다.
@@ -1322,6 +1323,7 @@ function _sanitizePrefs(raw) {
     sv: Number.isInteger(s.sv) && s.sv >= 0 && s.sv <= 99 ? s.sv : 0,
     quietAlarm: s.quietAlarm === true,
     briefings: Object.fromEntries(PREFS_BRIEFS.map(k => [k, _isObj(s.briefings) && typeof s.briefings[k] === 'boolean' ? s.briefings[k] : PREFS_BRIEF_ON.includes(k)])),
+    briefPush: Object.fromEntries(Object.entries(PREFS_BRIEF_PUSH).map(([k, d]) => [k, _isObj(s.briefPush) && typeof s.briefPush[k] === 'boolean' ? s.briefPush[k] : d])),
     families: Object.fromEntries([...'ABCDEFGH'].map(f => [f, !(_isObj(s.families) && s.families[f] === false)])),
     rememberKey: s.rememberKey === true,
     kakaoFriends: s.kakaoFriends === true,
@@ -2174,8 +2176,10 @@ export const v2Ticks = (d) => {
   const out = [];
   for (const [mi, hr, dow, event, payload] of V2_DISPATCH) {
     const m = d.getUTCMinutes();
-    if (d.getUTCHours() !== hr || m < mi || m > mi + 1 || !_dowMatch(dow, d.getUTCDay())) continue;
-    out.push({ event, payload, key: `${d.toISOString().slice(0, 10)}-${event}-${Object.values(payload)[0]}` });
+    // 브리핑은 10분 뒤 한 번 더 깨운다 — 카톡이 실패한 날의 재발송. 이미 보낸 채널은 briefing.yml 표식이 건너뛴다.
+    const again = event === 'brief' && m === mi + 10;
+    if (d.getUTCHours() !== hr || (!again && (m < mi || m > mi + 1)) || !_dowMatch(dow, d.getUTCDay())) continue;
+    out.push({ event, payload, key: `${d.toISOString().slice(0, 10)}-${event}-${Object.values(payload)[0]}${again ? '-again' : ''}` });
   }
   return out;
 };

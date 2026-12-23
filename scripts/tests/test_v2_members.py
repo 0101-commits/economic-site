@@ -404,8 +404,8 @@ def _brief_env(monkeypatch, tmp_path, now, ai=None):
 
     def run_slot(slot):
         q = tmp_path / f"q-{slot}.json"
-        briefing.send(slot, ctx, led, {"briefings": {slot: True}}, log=lambda *a: None, queue_path=str(q),
-                      uid=OWNER, members=[(MEMBER, None)])
+        briefing.send(slot, ctx, led, {"briefings": {slot: True}, "briefPush": {"noon": True}}, log=lambda *a: None,
+                      queue_path=str(q), uid=OWNER, members=[(MEMBER, {"briefPush": {"noon": True}})])
         if not q.exists():                                                     # 아침 아니면 큐에 아무것도 안 들어간다
             return {}
         return {i.get("uid"): i for i in json.loads(q.read_text(encoding="utf-8"))}
@@ -456,13 +456,15 @@ def test_member_morning_briefing_has_no_owner_personal_rows_ai_fallback(monkeypa
     assert _no_secret(items[MEMBER]), items[MEMBER]
 
 
-def test_member_gets_no_weekly_push_briefing(monkeypatch, tmp_path):
-    """주간 등 폰 알림 브리핑(아침 · 점심 · 마감) 밖 — 마스터 · 멤버 모두 큐에 아무것도 안 들어간다(카톡은 마스터만)."""
-    now = dt.datetime(2026, 10, 10, 18, 0, tzinfo=KST)
+def test_weekly_push_goes_to_owner_and_members(monkeypatch, tmp_path):
+    """주간도 폰 알림(2026-12-23 결정) — 멤버는 폰 알림만, 저녁 · 미국 개장은 그대로 폰 알림 없음."""
+    now = dt.datetime(2026, 10, 10, 9, 0, tzinfo=KST)
     led, run_slot = _brief_env(monkeypatch, tmp_path, now)
     _owner_rows(led, "2026-10-10")
     led.save()
-    assert run_slot("weekly") == {}
+    items = run_slot("weekly")
+    assert items and all(i["title"].startswith("주간") for i in (items.values() if isinstance(items, dict) else items)), items
+    assert run_slot("evening") == {}
 
 
 @pytest.mark.parametrize("slot,hm", [("noon", (12, 0)), ("close", (16, 30))])
@@ -557,7 +559,7 @@ def test_briefing_members_get_push_with_uid(monkeypatch, tmp_path):
     res = briefing.send("morning", ctx, led, None, log=lambda *a: None, queue_path=str(q), uid=OWNER,
                         members=[(MEMBER, None)])
     items = json.loads(q.read_text(encoding="utf-8"))
-    assert [i.get("uid") for i in items] == [OWNER, MEMBER] and res["push"] == 1 and res["members"] == 1
+    assert sorted(i.get("uid") for i in items) == sorted([OWNER, MEMBER]) and res["push"] == 1 and res["members"] == 1
 
 
 def test_brief_marker_when_only_members_received(monkeypatch, tmp_path):
@@ -610,7 +612,7 @@ def _brief_run(monkeypatch, tmp_path, slot, now, owner_settings, send_res, done=
     seen = {}
 
     def fake_send(slot, ctx, ledger, settings=None, dry_run=False, log=print, queue_path=None, uid=None, members=None,
-                  skip=frozenset()):
+                  skip=frozenset(), on_sent=None):
         seen["skip"] = set(skip)
         return dict(send_res)
     monkeypatch.setattr(briefing, "send", fake_send)
@@ -620,9 +622,9 @@ def _brief_run(monkeypatch, tmp_path, slot, now, owner_settings, send_res, done=
 
 def test_brief_memo_counts_as_kakao_so_weekly_marks_done(monkeypatch, tmp_path):
     """주간 카톡이 매주 2통 갔다 — 운영 수신이 「나와의 채팅」이라 성공이 늘 memo=True 인데 표식이 memo 를 안 세어
-    두 번째 깨움(:01 dispatch)도 다시 보냈다(감사 es-alerts-04). memo 성공 = 카톡 성공, 폰 알림이 없는 슬롯은 push 도 끝."""
+    두 번째 깨움(:01 dispatch)도 다시 보냈다(감사 es-alerts-04). memo 성공 = 카톡 성공, 주간 폰 알림(2026-12-23)도 나갔으면 둘 다 끝."""
     now = dt.datetime(2026, 12, 12, 9, 0, tzinfo=KST)
-    skip, marks = _brief_run(monkeypatch, tmp_path, "weekly", now, {}, {"push": 0, "kakao": False, "memo": True, "members": 0})
+    skip, marks = _brief_run(monkeypatch, tmp_path, "weekly", now, {}, {"push": 1, "kakao": False, "memo": True, "members": 1})
     assert skip == set() and marks == {"push", "kakao"}
 
 
@@ -637,6 +639,22 @@ def test_brief_kakao_retried_when_only_push_went(monkeypatch, tmp_path):
     assert skip == {"push"} and marks == {"kakao"}                         # push 표식은 이미 캐시에 있다(다시 안 만듦)
 
 
+def test_brief_marks_before_ledger_save(monkeypatch, tmp_path):
+    """원장 저장이 실패해도 「보냄」 표식이 먼저 남는다 — 10분 뒤 재발송 깨움이 같은 카톡을 또 보내지 않게."""
+    from alerts_v2 import briefing
+    monkeypatch.setattr(briefing, "build", lambda *a, **k: {"title": "아침", "lines": ["가", "", ""], "items": [], "card_png": None,
+                                                             "caption": "가", "links": {}})
+    monkeypatch.setattr(deliver, "memo_mode", lambda log=print: True)
+    monkeypatch.setattr(briefing, "_kakao", lambda *a, **k: True)
+    monkeypatch.setattr(Ledger, "save", lambda self: (_ for _ in ()).throw(OSError("저장 실패")))
+    ctx = SimpleNamespace(now=dt.datetime(2026, 12, 11, 7, 30, tzinfo=KST), data={})
+    got = []
+    with pytest.raises(OSError):
+        briefing.send("morning", ctx, Ledger(day=ctx.now.date(), root=str(tmp_path / "events")), None, log=lambda *a: None,
+                      queue_path=str(tmp_path / "q.json"), uid=OWNER, members=[(MEMBER, None)], on_sent=lambda r: got.append(dict(r)))
+    assert briefing.channels_done("morning", None, [(MEMBER, None)], got[0]) == {"push", "kakao"}
+
+
 def test_brief_send_skips_done_channels(monkeypatch, tmp_path):
     """briefing.send(skip={"push"}) — 카톡만 보내고 마스터 · 멤버 폰 알림 큐는 건드리지 않는다. 원장 BRIEF 행은 하나, 카톡 성공을 더한다."""
     from alerts_v2 import briefing
@@ -645,24 +663,24 @@ def test_brief_send_skips_done_channels(monkeypatch, tmp_path):
                                                              "links": {}})
     monkeypatch.setattr(briefing.dc, "kr_closed", lambda *a, **k: False)
     monkeypatch.setattr(deliver, "memo_mode", lambda log=print: True)
-    kak = []
+    kak, on = [], {"briefPush": {"noon": True}}
     monkeypatch.setattr(briefing, "_kakao", lambda *a, **k: kak.append(a[1]) or len(kak) > 1)   # 첫 번째 카톡은 실패
     ctx = SimpleNamespace(now=dt.datetime(2026, 12, 11, 12, 0, tzinfo=KST), data={})
     q = tmp_path / "q.json"
     led = Ledger(day=ctx.now.date(), root=str(tmp_path / "events"))
-    res = briefing.send("noon", ctx, led, None, log=lambda *a: None, queue_path=str(q), uid=OWNER, members=[(MEMBER, None)])
+    res = briefing.send("noon", ctx, led, on, log=lambda *a: None, queue_path=str(q), uid=OWNER, members=[(MEMBER, on)])
     assert res == {"push": 1, "kakao": False, "memo": False, "members": 1}
-    assert briefing.channels_done("noon", None, [(MEMBER, None)], res) == {"push"}
+    assert briefing.channels_done("noon", on, [(MEMBER, on)], res) == {"push"}
     first = json.loads(q.read_text(encoding="utf-8"))
     led = Ledger(day=ctx.now.date(), root=str(tmp_path / "events"))
-    res = briefing.send("noon", ctx, led, None, log=lambda *a: None, queue_path=str(q), uid=OWNER,
-                        members=[(MEMBER, None)], skip={"push"})
+    res = briefing.send("noon", ctx, led, on, log=lambda *a: None, queue_path=str(q), uid=OWNER,
+                        members=[(MEMBER, on)], skip={"push"})
     assert res == {"push": 0, "kakao": False, "memo": True, "members": 0} and kak == ["noon", "noon"]
     assert json.loads(q.read_text(encoding="utf-8")) == first                # 폰 알림 다시 안 넣음(멤버 포함)
-    assert briefing.channels_done("noon", None, [(MEMBER, None)], res) == {"kakao"}
+    assert briefing.channels_done("noon", on, [(MEMBER, on)], res) == {"kakao"}
     rows = [r for r in Ledger(day=ctx.now.date(), root=str(tmp_path / "events")).rows if r["event"] == "BRIEF"]
     assert len(rows) == 1 and rows[0]["sent"]["push"] == 1 and rows[0]["sent"]["memo"] is True
-    assert briefing.channels_done("weekly", None, [], {"push": 0, "kakao": False, "memo": True}) == {"push", "kakao"}
+    assert briefing.channels_done("evening", {"briefings": {"evening": True}}, [], {"push": 0, "kakao": False, "memo": True}) == {"push", "kakao"}
     assert briefing.channels_done("noon", {"briefings": {"noon": False}}, [], {"push": 0, "kakao": False,
                                                                               "memo": False}) == {"push", "kakao"}
 
@@ -684,9 +702,18 @@ def test_briefing_workflow_caches_one_marker_per_channel():
     import yaml
     wf = os.path.join(os.path.dirname(__file__), "..", "..", ".github", "workflows", "briefing.yml")
     steps = yaml.safe_load(open(wf, encoding="utf-8"))["jobs"]["brief"]["steps"]
-    cached = {s["with"]["path"]: s["with"]["key"] for s in steps
-              if str(s.get("uses", "")).startswith("actions/cache@") and s.get("id") in ("mpush", "mkakao")}
-    assert {cached.get(f, "").rsplit("-", 1)[-1] for f in run.BRIEF_MARKERS.values()} == set(run.BRIEF_MARKERS)
+    def keys(kind):
+        return {s["with"]["path"]: s["with"]["key"] for s in steps if str(s.get("uses", "")).startswith(f"actions/cache/{kind}@")
+                and s["with"]["path"] in run.BRIEF_MARKERS.values()}
+    assert keys("restore") == keys("save")
+    assert {keys("save").get(f, "").rsplit("-", 1)[-1] for f in run.BRIEF_MARKERS.values()} == set(run.BRIEF_MARKERS)
+    # 저장은 발송 바로 뒤, 실패할 수 있는 원장 push 앞 — 뒤에 두면 원장 push 실패가 두 번 발송으로 이어진다
+    at = {str(s.get("name")): i for i, s in enumerate(steps)}
+    saves = [i for i, s in enumerate(steps) if "표식 저장" in str(s.get("name"))]
+    assert len(saves) == 2 and at["Briefing — 작성 · 발송"] < min(saves) and max(saves) < at["Commit events/ (사건 원장)"]
+    assert all(str(steps[i]["if"]).startswith("always()") for i in saves)
     brief = next(s for s in steps if "run.py --mode brief" in str(s.get("run")))
-    assert brief["env"]["BRIEF_DONE"] == "${{ steps.marker.outputs.done }}"
+    assert brief["env"]["BRIEF_DONE"] == "${{ inputs.kakao_only && 'push' || steps.marker.outputs.done }}"
+    for name in ("Send web push", "Commit events/ (사건 원장)"):                # 카톡 시험은 폰 · 기록을 건드리지 않는다
+        assert "!inputs.kakao_only" in steps[at[name]]["if"]
     assert "steps.marker.outputs.cache-hit != 'true'" in brief["if"]       # 두 채널 다 끝났을 때만 통째로 건너뜀

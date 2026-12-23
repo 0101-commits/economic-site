@@ -83,6 +83,12 @@ def push_text(title: str, lines: list, slot: str) -> tuple[str, str]:
     return p_title, body or compose.cut_w(next((c for c in cands if c), ""), compose.BODY_W)
 
 
+def push_on(slot: str, settings: dict | None) -> bool:
+    """이 브리핑을 폰으로도 울리나 — 켠 브리핑이고 폰 칸(briefPush)도 켬."""
+    b = {**DEFAULT_SETTINGS["briefPush"], **((settings or {}).get("briefPush") or {})}
+    return slot in BRIEF_PUSH_SLOTS and enabled(slot, settings) and bool(b.get(slot))
+
+
 def enabled(slot: str, settings: dict | None) -> bool:
     b = {**DEFAULT_SETTINGS["briefings"], **((settings or {}).get("briefings") or {})}
     return bool(b.get(slot))
@@ -241,20 +247,9 @@ def _foreign_tile(inv) -> dict:
             "sub": "확정" if inv.get("confirmed") else "잠정"}
 
 
-def _week_tile(ctx, target: str) -> dict | None:
-    q = cards.quote(ctx, target)
-    ser = [p["close"] for p in ctx.series(target, 6) if p.get("close") is not None]
-    if not q or len(ser) < 2 or not ser[0]:
-        return None
-    c = (ser[-1] / ser[0] - 1) * 100
-    return {"label": f"{q[0]} 주간", "big": _pct(c), "chg": c, "sub": q[1]}
-
-
 def _tiles(slot: str, ctx, focus_key, inv) -> list[dict]:
     if slot in ("morning", "us"):
         t = [_tile(ctx, "sp500"), _tile(ctx, "nasdaq"), _mover(ctx, focus_key)]
-    elif slot == "weekly":
-        t = [_week_tile(ctx, x) for x in ("kospi", "sp500", "usdkrw")]
     elif slot == "close":
         t = [_tile(ctx, "kospi"), _tile(ctx, "kosdaq"), _foreign_tile(inv)]
     else:
@@ -406,8 +401,8 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
     """브리핑 한 통 → {title, lines[3], items[≤5], card_png, held_rows, changed_rows, calendar_lines, holiday, links}.
 
     카드 = 기획서 5장 대화창 목업(cards.brief_card_png): 아침 · 미국 개장은 목록(미국 · 환율 · 금리 · 유가), 마감 · 점심 ·
-    저녁은 칸 3 + 코스피 하루 흐름 + 수급 3주체, 주간은 칸 4 + 행. 카톡 행 = 기획서 「행 ≤5」 — 아침은 밤사이 알림 · 오늘
-    일정(휴장일은 + 외국인), 마감은 오늘 바뀐 것 · S&P500(전일) · 일정 · 휴장, 주간은 사건 · 가장 큰 움직임 · 다음 주.
+    저녁은 칸 3 + 코스피 하루 흐름 + 수급 3주체. 카톡 행 = 기획서 「행 ≤5」 — 마감은 오늘 바뀐 것 · S&P500(전일) · 일정 · 휴장.
+    아침 · 점심 · 마감은 board.build(넓은 그림), 주간은 weekly.build(요일 블록 · 다음 주 일정 행)로 간다.
     옛 다이제스트 묶음 글(「금리 | 미국채10Y … 한미차 …」)은 행에 싣지 않고 AI 한 문장의 재료로만 넘긴다.
     lines = AI 한 문장(실패하면 경보 · 알림 「왜」 → 카드의 큰 움직임) · 수급/휴장 · 바뀐 것/일정 요약."""
     if slot not in SLOTS:
@@ -423,63 +418,49 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
                      key=lambda r: r.get("ts", "")) if slot == "close" else []
     if slot in board.BOARD_SLOTS:                      # 아침 · 점심 · 마감 — B안 시세판 + 규칙 글(시간띠 · AI 문장 없음)
         return board.build(slot, ctx, ledger, holiday=holiday, closed=closed, held=held, changed=changed)
+    if slot == "weekly":                               # 주간 — 3안 요일 블록 + 규칙 글(2026-12-12 기획 판 2, 건수 · AI 문장 없음)
+        from . import weekly
+        return weekly.build(ctx, ledger, base, k.card_links(d, None, False, now, weekly=True))
     hm = f"{_md(now)}({WD[now.weekday()]}) {now:%H:%M}"
     spec = {"foot": f"{now:%m/%d %H:%M} 기준 · ecom"}
     items, mid, ai_blocks = [], "", []
-
-    if slot == "weekly":
-        week = [r for r in Ledger.load_days(7, end=ledger.day, root=ledger.root)
-                if r.get("level") in ("alarm", "alert", "notice")]      # 기록 · 브리핑 행은 사건이 아니다
-        lv = {x: sum(1 for r in week if r.get("level") == x) for x in ("alarm", "alert", "notice")}
-        big = max(dc.weekly_rows(d), key=lambda r: abs(r[3]), default=None)
-        big_txt = f"{big[0]} {big[3]:+.1f}%" if big else ""
-        cal = calendar_lines(ctx, today + dt.timedelta(days=1), today + dt.timedelta(days=7), min_stars=3)
-        title = k._fit(base, [f"알림 {len(week)}건", big_txt])
-        mid = " · ".join(x for x in (f"{dc.week_period(now)} 알림 {len(week)}건",
-                                     big_txt and f"가장 큰 움직임 {big_txt}") if x)
-        facts = [("외국인", flow_streak(ctx)[0].removeprefix("외국인 ")), ("가장 큰 움직임", big_txt)]
-        spec.update(title="주간 브리핑", meta=dc.week_period(now), tiles=_tiles(slot, ctx, None, None))
-        inv = None
-        links = k.card_links(d, None, False, now, weekly=True)
-        ai_rows = week
+    extra, inv = "", None
+    if slot == "morning":
+        mid, n = ("", 0) if closed else flow_streak(ctx)
+        extra = f"외국인 {n}일째" if n >= 2 else ""
+    elif slot == "us":
+        mid = dict(k.build_digest_parts(d)[1]).get("금리", "")       # 미국 개장 — 금리 3국 · 한미차 · 장단기
     else:
-        extra, inv = "", None
-        if slot == "morning":
-            mid, n = ("", 0) if closed else flow_streak(ctx)
-            extra = f"외국인 {n}일째" if n >= 2 else ""
-        elif slot == "us":
-            mid = dict(k.build_digest_parts(d)[1]).get("금리", "")       # 미국 개장 — 금리 3국 · 한미차 · 장단기
-        else:
-            inv = k._verified_investor()
-            mid = k._investor_row(inv)[1]
-            if inv and inv.get("foreign") is not None:
-                extra = f"외국인 {inv['foreign']:+,.0f}억" + ("" if inv.get("confirmed") else "(잠정)")
-        cal = calendar_lines(ctx, today, today + dt.timedelta(days=1 if slot == "close" else 0), after=now)
-        fkey, fz = k.pick_focus(d, lslot, False, now)[:2]
-        if closed and fkey in dc._KR_KEYS:             # 휴장일 — 한국 지수 움직임은 어제 것이다
-            fkey, fz = None, None
-        focus = (fkey, fz) if fkey else None
-        title = k.headline(d, lslot, False, now, focus=focus, extra=extra, base=base)[0]
-        if slot == "morning" and closed:
-            mid = holiday                                # 휴장일 아침 — 수급 대신 휴장 · 다음 개장
-        sp = cards.quote(ctx, "sp500")
-        meta = (f"{_md(now)}({WD[now.weekday()]}) · 미국 {_md(sp[4])} 마감" if sp and sp[4] else f"{_md(now)}({WD[now.weekday()]})") \
-            if slot == "morning" else f"{_md(now)}({WD[now.weekday()]}) 15:30 마감" if slot == "close" \
-            else f"{_md(now)}({WD[now.weekday()]}) {now:%H:%M} 기준"
-        spec.update(title=f"{name} 브리핑", meta=meta, tiles=_tiles(slot, ctx, fkey, inv))
-        flow = flow_streak(ctx)[0].removeprefix("외국인 ")
-        facts = [("외국인", flow)] if flow and slot != "us" else []
-        if slot in ("close", "noon", "evening"):
-            sp1 = cards.quote(ctx, "sp500")
-            if sp1:
-                facts.append((f"{sp1[0]}(전일)", f"{sp1[1]} {sp1[2]}".strip()))
-        if holiday:
-            facts.append(("휴장", holiday))
-        if changed:                                    # 합침 사건(G3 · E5)의 유일한 길 — 시간띠 창(09:00~15:30) 밖 안내도 빠지지 않게 늘 행으로
-            facts.insert(0, ("오늘 바뀐 것", f"안내 {len(changed)}건 · " + " · ".join(changed_lines(changed))))
-        links = k.card_links(d, lslot, False, now, focus_key=fkey)
-        ai_rows = held + list(ledger.rows)
-        ai_blocks = k.build_digest_parts(d, slot=lslot)[1]          # 옛 묶음 글 — 행엔 안 싣고 AI 재료로만
+        inv = k._verified_investor()
+        mid = k._investor_row(inv)[1]
+        if inv and inv.get("foreign") is not None:
+            extra = f"외국인 {inv['foreign']:+,.0f}억" + ("" if inv.get("confirmed") else "(잠정)")
+    cal = calendar_lines(ctx, today, today + dt.timedelta(days=1 if slot == "close" else 0), after=now)
+    fkey, fz = k.pick_focus(d, lslot, False, now)[:2]
+    if closed and fkey in dc._KR_KEYS:             # 휴장일 — 한국 지수 움직임은 어제 것이다
+        fkey, fz = None, None
+    focus = (fkey, fz) if fkey else None
+    title = k.headline(d, lslot, False, now, focus=focus, extra=extra, base=base)[0]
+    if slot == "morning" and closed:
+        mid = holiday                                # 휴장일 아침 — 수급 대신 휴장 · 다음 개장
+    sp = cards.quote(ctx, "sp500")
+    meta = (f"{_md(now)}({WD[now.weekday()]}) · 미국 {_md(sp[4])} 마감" if sp and sp[4] else f"{_md(now)}({WD[now.weekday()]})") \
+        if slot == "morning" else f"{_md(now)}({WD[now.weekday()]}) 15:30 마감" if slot == "close" \
+        else f"{_md(now)}({WD[now.weekday()]}) {now:%H:%M} 기준"
+    spec.update(title=f"{name} 브리핑", meta=meta, tiles=_tiles(slot, ctx, fkey, inv))
+    flow = flow_streak(ctx)[0].removeprefix("외국인 ")
+    facts = [("외국인", flow)] if flow and slot != "us" else []
+    if slot in ("close", "noon", "evening"):
+        sp1 = cards.quote(ctx, "sp500")
+        if sp1:
+            facts.append((f"{sp1[0]}(전일)", f"{sp1[1]} {sp1[2]}".strip()))
+    if holiday:
+        facts.append(("휴장", holiday))
+    if changed:                                    # 합침 사건(G3 · E5)의 유일한 길 — 시간띠 창(09:00~15:30) 밖 안내도 빠지지 않게 늘 행으로
+        facts.insert(0, ("오늘 바뀐 것", f"안내 {len(changed)}건 · " + " · ".join(changed_lines(changed))))
+    links = k.card_links(d, lslot, False, now, focus_key=fkey)
+    ai_rows = held + list(ledger.rows)
+    ai_blocks = k.build_digest_parts(d, slot=lslot)[1]          # 옛 묶음 글 — 행엔 안 싣고 AI 재료로만
     if compose.has_relative_time(title):
         title = base
 
@@ -523,16 +504,9 @@ def build(slot: str, ctx, ledger, settings: dict | None = None) -> dict:
     #  · 원장 행이 AI 재료 · 제목 · 가운데 줄에 들어간 슬롯(fed — 아침 「밤사이 알림」 = 마스터 보류 행 제목, 주간 = 사건 수 · 큰 알림)에서
     #    마스터 것이 섞였으면 마스터의 AI 문장 · 제목 · 가운데 줄을 다시 쓰지 않고 공개 재료로 새로 만든다.
     #  · AI 문장이 없어 원장 행에서 사전 문장을 골랐으면 어느 슬롯이든 공개 행에서 다시 고른다(마스터 보류 행을 골랐을 수 있다).
-    fed = held if slot == "morning" else week if slot == "weekly" else []
-    pub_rows = [r for r in (week if slot == "weekly" else ledger.rows)
-                if not _personal(r) and (slot == "weekly" or not (r.get("sent") or {}).get("held"))]
-    personal_in = (slot == "morning" and bool(held)) or any(_personal(r) for r in fed)
+    pub_rows = [r for r in ledger.rows if not _personal(r) and not (r.get("sent") or {}).get("held")]
+    personal_in = slot == "morning" and bool(held)
     pub_title, pub_mid, pub_ai = title, mid, ai
-    if slot == "weekly" and personal_in:               # 주간 사건 수에 마스터 개인 행이 섞였다
-        pub_title = k._fit(base, [f"알림 {len(pub_rows)}건", big_txt])
-        pub_title = base if compose.has_relative_time(pub_title) else pub_title
-        pub_mid = " · ".join(x for x in (f"{dc.week_period(now)} 알림 {len(pub_rows)}건",
-                                         big_txt and f"가장 큰 움직임 {big_txt}") if x)
     if personal_in or ai_from_rows:
         part = "why" if slot == "morning" else "title"
         pub_ai = next((r[part] for r in pub_rows if r.get(part) and r.get("level") in ("alarm", "alert")
@@ -626,24 +600,25 @@ def channels_done(slot: str, settings: dict | None, members: list[tuple[str, dic
     KAKAO_FRIENDS=0 이라 카톡이 성공하면 늘 memo). 종전 표식 하나는 memo 를 안 세어 폰 알림이 없는 주간이 매주 두 번 갔고,
     push 만 성공해도 저장되어 카톡이 실패한 점심(12/11)을 다시 보내지 않았다(감사 es-alerts-04)."""
     owner_on = enabled(slot, settings)
-    mem_on = slot in BRIEF_PUSH_SLOTS and any(enabled(slot, s) for _, s in members or [])
+    mem_on = any(push_on(slot, s) for _, s in members or [])
     done = set()
     if not owner_on or res.get("kakao") or res.get("memo"):
         done.add("kakao")
-    if slot not in BRIEF_PUSH_SLOTS or ((not owner_on or res.get("push")) and (not mem_on or res.get("members"))):
+    if slot not in BRIEF_PUSH_SLOTS or ((not push_on(slot, settings) or res.get("push")) and (not mem_on or res.get("members"))):
         done.add("push")
     return done
 
 
 def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = False, log=print,
          queue_path: str = deliver.PUSH_QUEUE_PATH, uid: str | None = None,
-         members: list[tuple[str, dict | None]] | None = None, skip=frozenset()) -> dict:
+         members: list[tuple[str, dict | None]] | None = None, skip=frozenset(), on_sent=None) -> dict:
     """카톡 + (아침만) 폰 알림 → {push, kakao, memo}. 꺼진 슬롯 · 휴장일 한국 슬롯은 아무것도 안 보낸다.
     받는 곳 나누기(2026-11-06 P1): 카톡 = 켠 브리핑 시각 전부, 폰 알림 = 아침 브리핑만(BRIEF_PUSH_SLOTS · 기획 D2).
     보낸 뒤 밤사이 보류 행을 「합류」(held=False · joined=True)로 적고 그 원장을 저장한다(드라이런은 쓰지 않음).
     uid = 마스터 uid(푸시 항목에 실음). members = [(멤버 uid, 그 사람 설정)] — 아침 브리핑을 켠 멤버에게 같은 브리핑을
     폰 알림으로만(카톡 · 원장 없음, 브리핑은 시장 자료라 모두 같다). members 를 주면 결과에 members(큐에 넣은 사람 수).
-    skip = 같은 슬롯 앞 깨움이 이미 보낸 채널(CHANNELS) — 두 번째 깨움은 남은 채널만 보낸다(폰 알림을 건너뛰면 멤버 몫도)."""
+    skip = 같은 슬롯 앞 깨움이 이미 보낸 채널(CHANNELS) — 두 번째 깨움은 남은 채널만 보낸다(폰 알림을 건너뛰면 멤버 몫도).
+    on_sent(res) = 발송 직후, 원장을 쓰기 전에 부른다 — 원장 저장이 실패해도 「보냄」 표식은 남는다."""
     res = {"push": 0, "kakao": False, "memo": False}
     if members is not None:
         res["members"] = 0
@@ -651,7 +626,7 @@ def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = F
     if skip:
         log(f"[v2 brief] {slot} 이미 보낸 채널 {', '.join(sorted(skip))} — 건너뜀")
     owner_on = enabled(slot, settings)
-    mem = [u for u, s in members or [] if enabled(slot, s)] if slot in BRIEF_PUSH_SLOTS and "push" not in skip else []
+    mem = [u for u, s in members or [] if push_on(slot, s)] if "push" not in skip else []
     if owner_on and set(CHANNELS) <= skip:
         return res
     if not owner_on:
@@ -675,8 +650,6 @@ def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = F
     item = {"id": f"brief:{slot}:{ctx.now.date().isoformat()}", "title": p_title, "body": p_body,
             "url": deliver.abs_url("#/"), "ts": ctx.now.isoformat(timespec="seconds"),
             "level": "brief", "requireInteraction": False}
-    if owner_on:
-        _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip)
     if mem:                                            # 멤버 — 푸시만, 사람마다 uid 를 단 항목 · 시장 내용만(public_*)
         m_title, m_body = out.get("public_push") or push_text(out.get("public_title") or out["title"],
                                                               out.get("public_lines") or out["lines"], slot)
@@ -684,15 +657,21 @@ def send(slot: str, ctx, ledger, settings: dict | None = None, dry_run: bool = F
         if deliver.enqueue_push([dict(item, **pub, uid=u) for u in mem], queue_path):
             res["members"] = len(mem)
         log(f"[v2 brief] {slot} → 멤버 {res['members']}명 푸시")
+    if owner_on:
+        _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip, on_sent)
+    elif on_sent:
+        on_sent(res)
     return res
 
 
-def _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip=frozenset()) -> None:
+def _send_owner(slot, out, item, ledger, ctx, settings, uid, pairs, res, log, queue_path, skip=frozenset(), on_sent=None) -> None:
     """마스터 몫 — 카톡 · 메모(켠 시각 전부) + 폰 알림(아침만), 원장 BRIEF 행 · 밤사이 합류. skip = 이미 보낸 채널."""
-    if slot in BRIEF_PUSH_SLOTS and "push" not in skip:
+    if push_on(slot, settings) and "push" not in skip:
         res["push"] = 1 if deliver.enqueue_push([dict(item, uid=uid) if uid else item], queue_path) else 0
     if "kakao" not in skip:
         res["memo" if deliver.memo_mode(log) else "kakao"] = _kakao(out, slot, log)
+    if on_sent:
+        on_sent(res)
     went = any(res[k] for k in ("push", "kakao", "memo"))   # 마스터 몫만(멤버 수는 따로)
     key = f"BRIEF:{slot}:{ctx.now.date().isoformat()}"
     if went:                                           # 받은 알림 「시황」 거르기 = 원장(기획서 2장) — 종전엔 안 적어 늘 빈칸이었다

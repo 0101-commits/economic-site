@@ -25,6 +25,7 @@ FMT = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)(?::[^}]*)?\}")
 
 # 틀 변수 예제(넓은 쪽). 사건마다 다른 것은 아래 PER_EVENT 가 덮는다.
 COMMON = {
+    "big_line": "", "big_short": "",
     "peer": "코스닥", "news": "미국 금리 인하 기대", "zx": "2.4", "was": "", "next_event": "11/12 미국 CPI", "next_round": "4,000",
     "next_tier": "5", "lens_line": "메르 렌즈 1,450선", "halt_kind": "사이드카", "stage": 1, "source": "거래소 발표",
     "next_stage": "8", "hl_ko": "신고가", "prev_extreme": "4,321.55", "prev_md": "10/28", "level_value": "4,000",

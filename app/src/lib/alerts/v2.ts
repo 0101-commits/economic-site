@@ -18,7 +18,7 @@ export type FeedLevel = Level | 'brief'
 /** 화면 한 줄. 원장 행 · 현행 발송 이력(alerts_state.json) 둘 다 이 모양으로 바꿔 그린다. */
 export type FeedRow = {
   key: string; level: FeedLevel; title: string; why?: string; next?: string; at: number; timed: boolean; day: string; to?: string; mine: boolean
-  story?: string; rung?: boolean                                  // 이어진 알림 이름표(원장 sent.story) · 폰 알림으로 나갔나
+  story?: string; kakao?: boolean; rung?: boolean                                  // 이어진 알림 이름표(원장 sent.story) · 폰 알림으로 나갔나
 }
 /** 이어진 알림 카드 — 같은 날 같은 시장의 급변 · 사이드카 · 서킷 · 선 돌파(서버 schedule.story_key). rows 는 이른 것부터. */
 export type StoryCard = { kind: 'story'; key: string; label: string; rows: FeedRow[]; at: number; level: FeedLevel; to?: string }
@@ -62,6 +62,7 @@ export function fromLedger(rows: unknown, names: Map<string, string>): FeedRow[]
       why: r.why || undefined, next: r.next || undefined, at, timed: true, day: kstDay(at),
       to: r.url?.startsWith('#/') ? r.url.slice(1) : undefined, mine,
       story: typeof r.sent?.story === 'string' && r.sent.story ? r.sent.story : undefined, rung: !!r.sent?.push && !r.sent?.joined,
+      kakao: !!(r.sent?.kakao || r.sent?.memo),
     })
   }
   return out.sort((a, b) => b.at - a.at)
@@ -86,7 +87,7 @@ export function firedRow(x: unknown, i = 0): LedgerRow | null {
   return {
     key: s('id') || `fired:${i}`, event: s('event') || 'U1', target: '', dir: s('dir') || undefined, level: s('level') || 'alert',
     title: s('title'), why: s('why') || undefined, url: s('url') || undefined, ts: s('ts'), cond: s('cond'),
-    sent: { held: o.held === true, bundled: o.bundled === true },
+    sent: { push: o.held === true ? 0 : 1, held: o.held === true, bundled: o.bundled === true },
   }
 }
 
@@ -114,6 +115,10 @@ export function railFeed(ledger: unknown, firedItems: unknown, member: boolean, 
 /** 한국 시각 HH:mm. */
 export const hhmm = (t: number) => mdHm(new Date(t)).split(' ')[1] ?? ''
 
+/** 폰으로 온 알림인가. 옛 발송 기록(rung 없음)은 모두 보낸 것이다. */
+export const onPhone = (x: FeedRow) => x.rung !== false
+/** 폰은 안 울리고 카톡으로만 간 브리핑(점심 등) — 「기록만」이 아니다. */
+export const kakaoOnly = (x: FeedRow) => !onPhone(x) && !!x.kakao
 export const passes = (x: FeedRow, f: Filter) => f === 'all' || (f === 'mine' ? x.mine : x.level === f)
 
 /** 오늘 · 어제 · 그 전(최근 7일, 새것이 위). today·yesterday = 한국 날짜 'YYYY-MM-DD'. */

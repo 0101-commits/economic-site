@@ -24,13 +24,15 @@ export const PACKAGE_PRESET: Record<Pkg, { cap: number; briefings: Settings['bri
   many: { cap: 15, briefings: brief([...BRIEF_KEYS]) },
 }
 export const SETTINGS_V = 4                      // 판 4(2026-11-20): 브리핑 아침 · 점심 · 마감 세 번 모두 폰 알림
+/** 브리핑을 폰으로도 — 점심은 카톡만(2026-12-23). 서버 model.DEFAULT_SETTINGS.briefPush · Worker PREFS_BRIEF_PUSH 와 짝. */
+export const BRIEF_PUSH: Settings['briefPush'] = { morning: true, noon: false, close: true, weekly: true }
 const OLD_CAPS = [3, 6, 12]                      // 판 2 꾸러미 상한 — 그대로 둔 값은 새 상한으로 옮긴다
 
 export function defaultSettings(): Settings {
   return {
     updown: 'kr', unit: 'man', quiet: { from: '23:00', to: '07:00' },
     package: 'normal', ringChannel: 'push', dailyCap: PACKAGE_PRESET.normal.cap, quietAlarm: true,
-    briefings: { ...PACKAGE_PRESET.normal.briefings },
+    briefings: { ...PACKAGE_PRESET.normal.briefings }, briefPush: { ...BRIEF_PUSH },
     families: Object.fromEntries(FAMILIES.map(f => [f, true])) as Settings['families'],
     rememberKey: false, kakaoFriends: false, kakaoRecipients: [], autoQuiet: true, sv: SETTINGS_V,
   }
@@ -75,6 +77,7 @@ export function normSettings(raw: unknown): Settings {
       : PACKAGE_PRESET[PKGS.includes(s.package) ? (s.package as Pkg) : 'normal'].cap,   // 상한이 없으면 그 꾸러미 상한(서버와 같다)
     quietAlarm: s.quietAlarm === true,
     briefings: brief(BRIEF_KEYS.filter(k => (isObj(s.briefings) && typeof s.briefings[k] === 'boolean' ? s.briefings[k] : d.briefings[k]))),
+    briefPush: Object.fromEntries(Object.entries(BRIEF_PUSH).map(([k, v]) => [k, isObj(s.briefPush) && typeof s.briefPush[k] === 'boolean' ? s.briefPush[k] : v])) as Settings['briefPush'],
     families: Object.fromEntries(FAMILIES.map(f => [f, !(isObj(s.families) && s.families[f] === false)])) as Settings['families'],
     rememberKey: s.rememberKey === true,
     kakaoFriends: s.kakaoFriends === true,

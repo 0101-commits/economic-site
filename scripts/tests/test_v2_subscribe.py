@@ -47,6 +47,12 @@ def test_packages_quiet_and_many():
     assert [x.ring for x in many] == [True, True, True] and many[2].level == "alert"
 
 
+def test_many_does_not_ring_folded_notices():
+    """E1(마감 본문에 있음) · E3(E2 와 한 통)는 「많이」여도 폰이 안 울린다. 주의로 올라온 E1(평일 휴장)은 울린다."""
+    rows = [_row("E1", "calendar", level="notice"), _row("E3", "calendar", level="notice"), _row("E1", "calendar", level="alert")]
+    assert [x.ring for x in subscribe.match(rows, _ctx(), {"settings": {"package": "many"}}, EV)] == [False, False, True]
+
+
 def test_user_override_level_and_off():
     rows = [_row("A1", "kospi")]
     prefs = {"alerts": [{"id": "x1", "event": "A1", "target": "kospi", "level": "alarm"}]}
