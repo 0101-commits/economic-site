@@ -53,7 +53,7 @@ function Holdings() {
   const [edit, setEdit] = useState<Holding | null>(null)
   const [msg, setMsg] = useState('')
   const [snapNote, setSnapNote] = useState('')
-  const { holdRev } = useSyncStatus()
+  const { holdRev, hold } = useSyncStatus()
   // 열 때 한 번 보유를 맞춘다. 받았으면 다시 읽는다(다른 때 받은 것도 holdRev 로 다시 읽는다).
   // 이어서 이름이 비었거나 코드뿐인 줄만 이름을 찾아 채운다(직접 지은 이름은 그대로) — 채웠으면 한 번 올려 이름이 다른 기기로 가게 한다.
   useEffect(() => { void syncHoldings().then(p => { if (p) setPf(readPortfolio()) }).then(() => fixHoldingNames()).then(ok => { if (ok) { setPf(readPortfolio()); holdNamesFixed() } }).catch(() => {}) }, [])
@@ -146,9 +146,10 @@ function Holdings() {
   const npsShare = npsDomesticShare(md?.nps?.allocation)
   const has = pf.items.length > 0
   const t = totals
+  const holdNote = hold.text   // 보유가 잠겨 못 연 상태 — 없는 것이 아니라 「첫 종목」이라 하지 않는다
 
   // 처음 여는 사람: 값 없는 칸을 늘어놓지 않고 첫 등록 안내 하나만. 기록(평가 · 입출금)이 있으면 다 팔았을 뿐이라 원래 화면을 그린다
-  if (!has && !snaps.length && !ledger.length) return (
+  if (!has && !snaps.length && !ledger.length && !holdNote) return (
     <div className="flex flex-col gap-4">
       <h1 className="m-0 text-22 font-bold text-ink-1">내 자산</h1>
       <HoldNotice onPulled={() => setPf(readPortfolio())} />
