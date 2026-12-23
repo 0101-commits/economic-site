@@ -220,6 +220,28 @@ def recent(now: dt.datetime | None = None, lookback_min: int = 60, max_pages: in
     return sorted(found.values(), key=lambda h: h["triggeredAt"])
 
 
+ADMIN = BASE + "/investwarn/adminissue.do"
+
+
+def parse_admin(page):
+    """관리종목 목록 표 → 이름 집합. 행이 하나도 없으면 ReadError(형식이 바뀐 것 — 관리종목이 0건인 날은 없다)."""
+    names = set()
+    for row in re.findall(r'<td class="first">(.*?)</td>', page, re.S):
+        if "alt='관리종목'" in row or 'alt="관리종목"' in row:
+            t = html.unescape(re.sub(r"<[^>]+>", " ", row))
+            names.add(re.sub(r"\s+", " ", t).strip())
+    names.discard("")
+    if not names:
+        raise ReadError("관리종목 목록에 행이 없음")
+    return frozenset(names)
+
+
+def admin_names(timeout=10.0):
+    """지금 관리종목 이름 전부(유가증권 · 코스닥). 공개 목록, 로그인 없음."""
+    return parse_admin(_post(ADMIN, {"method": "searchAdminIssueSub", "currentPageSize": "3000", "pageIndex": "1",
+                                     "orderMode": "1", "orderStat": "D", "searchType": "0", "forward": "adminissue_sub"}, timeout))
+
+
 if __name__ == "__main__":
     import json
     import sys

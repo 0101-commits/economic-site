@@ -33,6 +33,7 @@ import intl_sources
 import direct_sources
 import flash_lifecycle
 import opinet_dubai
+import fsc_market
 import quote_base
 import stat_jp
 import toss_api
@@ -279,11 +280,12 @@ def _krx_trouble(st, key, why):
         log(f"[KRX] 응답 없음 {st['cut']} — 이번 런 남은 KRX 호출 건너뜀")
 
 
-def fetch_krx(endpoint, bas_dd):
+def _krx_api(endpoint, bas_dd):
+    """KRX OpenAPI 한 표의 한 날. 받은 답(휴장의 빈 답 포함)만 런 캐시에 담는다."""
     key = (endpoint, bas_dd)
     if key in _KRX_ROWS:
         return _KRX_ROWS[key]
-    if not KRX_API_KEY or endpoint in _KRX_DENIED:
+    if not KRX_API_KEY or endpoint in _KRX_DENIED or datetime.now(KST).date() > KRX_API_END:
         return None
     st = _krx_fail_state()
     if st["cut"] or key in st["keys"]:
@@ -324,14 +326,184 @@ def fetch_krx(endpoint, bas_dd):
         return None
 
 
+# ── KRX OpenAPI 뒤를 잇는 금융위 시세정보(2026-12, 기획 결정 1) ─────────────────────────────
+# KRX 가 답하지 못하면(종료 · 거부 · 장애) 같은 날을 금융위에 묻는다. 행 모양이 같아 소비처는 원천을 모른다 — 원천 이름은 _kr_src 로.
+KRX_API_END = date_cls(2027, 1, 29)       # KRX OpenAPI 마지막 날(2026-12-14 공지) — 뒤로는 부르지 않는다
+_FSC = {"of": None, "denied": set(), "keys": set(), "streak": 0, "cut": None, "src": set(), "admin": None, "last": {}}
+
+
+def _fsc_state():
+    if _FSC["of"] is not _KRX_ROWS:       # 수명은 런 캐시와 같다(_krx_fail_state 와 같은 규칙)
+        _FSC.update(of=_KRX_ROWS, denied=set(), keys=set(), streak=0, cut=None, src=set(), admin=None, last={})
+    return _FSC
+
+
+def _fsc_get(url, params):
+    return _data_go_kr_get(url, params, timeout=KRX_TIMEOUT)
+
+
+def _fsc_admin_names(st):
+    """관리종목 이름(KIND 공개 목록) — 금융위 주식 표에는 소속부가 없다. 못 읽으면 빈 집합(런에 한 번만 묻는다)."""
+    if st["admin"] is None:
+        import kind_notices
+        try:
+            st["admin"] = kind_notices.admin_names()
+        except Exception as e:
+            log(f"[KIND] 관리종목 목록을 못 읽음({e}) — 이번 런 순위에서 관리종목을 가려내지 못한다")
+            st["admin"] = frozenset()
+    return st["admin"]
+
+
+def _fsc_rows(endpoint, bas_dd):
+    """금융위의 그날 표를 KRX 행 모양으로. 못 받거나 아직 안 올라왔으면 None, 휴장으로 확인된 날은 런 캐시에 빈 답으로 담는다."""
+    st, key = _fsc_state(), (endpoint, bas_dd)
+    table = fsc_market.TABLES.get(endpoint)
+    if not DATA_GO_KR_API_KEY or not table or st["cut"] or table[0] in st["denied"] or key in st["keys"]:
+        return None
+    try:
+        raw = fsc_market.fetch_day(table[0], bas_dd, _fsc_get)
+        st["streak"] = 0
+    except Exception as e:
+        st["keys"].add(key)
+        if getattr(e, "denied", False):
+            st["denied"].add(table[0])
+            log(f"[금융위] {table[0]} 거부({e}) — 공공데이터포털 활용신청 확인 필요, 이번 런 이 표 호출 중단")
+        else:
+            st["streak"] += 1
+            log(f"[금융위] {endpoint} {bas_dd}: {type(e).__name__} {str(e)[:80] if isinstance(e, fsc_market.FscError) else ''}")
+            if st["streak"] >= KRX_TROUBLE_LIMIT:
+                st["cut"] = f"실패 {st['streak']}회 연속"
+        return None
+    rows = fsc_market.to_krx(endpoint, raw)
+    # 한 응답에 두 시장이 같이 온다 — 짝 표도 채워 다시 부르지 않는다
+    for ep, t in fsc_market.TABLES.items():
+        if ep != endpoint and KRX_API_KEY and ep not in _KRX_DENIED and not _krx_fail_state()["cut"]:
+            continue                      # 짝 표는 KRX 가 아직 답할 수 있으면 KRX 에 먼저 묻게 둔다
+        if raw and t[0] == table[0] and (ep, bas_dd) not in _KRX_ROWS:
+            got = rows if ep == endpoint else fsc_market.to_krx(ep, raw)
+            if not got:
+                continue
+            if ep.startswith("/sto/"):
+                admin = _fsc_admin_names(st)
+                for x in got:
+                    if str(x.get("ISU_NM") or "").strip() in admin:
+                        x["SECT_TP_NM"] = "관리종목"
+            _KRX_ROWS[(ep, bas_dd)] = got
+            st["src"].add((ep, bas_dd))
+    if rows:
+        return rows
+    st["keys"].add(key)
+    if not raw:
+        st["keys"].update((ep, bas_dd) for ep, t in fsc_market.TABLES.items() if t[0] == table[0])      # 짝 표도 같은 날은 빈다
+        import market_dates
+        d = datetime.strptime(bas_dd, "%Y%m%d").date()
+        if not market_dates.is_open_day("KR", d) or (datetime.now(KST).date() - d).days > fsc_market.SETTLE_DAYS:
+            for ep, t in fsc_market.TABLES.items():
+                if t[0] == table[0]:
+                    _KRX_ROWS.setdefault((ep, bas_dd), None)      # 휴장 — 52주 되짚기가 그날을 다시 묻지 않게
+    return None
+
+
+def fetch_krx(endpoint, bas_dd):
+    """KRX 일별 표의 한 날 → KRX 칸 이름의 행. KRX OpenAPI 가 먼저, 답이 없으면 금융위 시세정보."""
+    rows = _krx_api(endpoint, bas_dd)
+    if rows or (endpoint, bas_dd) in _KRX_ROWS:
+        return rows
+    return _fsc_rows(endpoint, bas_dd)
+
+
+def _kr_daily_ready():
+    """국내 일별 확정치를 받을 원천이 하나라도 있나."""
+    return bool(KRX_API_KEY or DATA_GO_KR_API_KEY)
+
+
+def _kr_table_dead(endpoint):
+    """이 런에서 두 원천 모두 이 표를 줄 수 없나(KRX 거부 + 금융위 키 없음 · 거부)."""
+    return endpoint in _KRX_DENIED and (not DATA_GO_KR_API_KEY or fsc_market.TABLES[endpoint][0] in _fsc_state()["denied"])
+
+
+def _kr_src(endpoint, day):
+    """그 표 그날 행의 원천 이름(출처 표시)."""
+    hit = (endpoint, str(day or "").replace("-", "")) in _fsc_state()["src"]
+    return fsc_market.SOURCE if hit else "KRX OpenAPI"
+
+
+def _kr_label(*endpoints):
+    """이번 런이 그 표들에서 마지막으로 받은 행의 원천 이름 — 둘이면 이어 적는다(금융위는 출처 표시 조건)."""
+    last = _fsc_state()["last"]
+    return " + ".join(dict.fromkeys(_kr_src(ep, last[ep]) for ep in endpoints if ep in last)) or "KRX OpenAPI"
+
+
+_KR_FLOOR = {}           # 표 → 직전 빌드가 이미 실은 기준일. fetch_krx_latest 는 이보다 옛 날을 주지 않는다
+
+
+def _kr_floor_set(prev, today=None):
+    """직전 빌드의 기준일을 바닥으로 — 금융위는 KRX 보다 하루 늦어, KRX 가 막힌 날 오전에 하루 앞 값이 새 값을 덮을 수 있다.
+
+    바닥에 걸리면 받지 못한 것과 같아 소비처가 직전 값을 보존한다. 오늘보다 뒤인 날짜는 믿지 않는다."""
+    prev, today = prev or {}, (today or datetime.now(KST).date()).isoformat()
+    at = lambda node: str((node or {}).get("as_of") or "")[:10] if isinstance(node, dict) else ""
+    mb, vk = prev.get("marketBreadth") or {}, (prev.get("sentiment") or {}).get("vkospi")
+    from_table = isinstance(vk, dict) and str(vk.get("source") or "").startswith(("KRX OpenAPI", fsc_market.SOURCE))
+    days = {"/sto/stk_bydd_trd": at(mb.get("kospi")), "/sto/ksq_bydd_trd": at(mb.get("kosdaq")),
+            "/idx/kospi_dd_trd": at(prev.get("sectorMoves")), "/idx/drvprod_dd_trd": at(vk) if from_table else "",
+            "/gen/gold_bydd_trd": at((prev.get("commodities") or {}).get("GoldKRW"))}
+    _KR_FLOOR.clear()
+    _KR_FLOOR.update({k: v for k, v in days.items() if re.fullmatch(r"\d{4}-\d\d-\d\d", v) and v <= today})
+
+
+FSC_CHECK_BACK = 3       # 금융위는 다음 영업일 13시 뒤에 올라온다 — 달력 3일 앞부터 거슬러 맞댄다
+
+
+def _fsc_check(prev, now=None):
+    """KRX 와 금융위의 같은 날 표를 맞대 본 기록(하루 한 번, 일일 런) → diagnostics.fscCheck. 화면 값은 바꾸지 않는다.
+
+    KRX 종료 전에 칸 뜻 · 이름이 같은지 확인하는 근거이고, 활용신청이 안 된 표는 여기서 「거부」로 드러난다."""
+    now = now or datetime.now(KST)
+    old = ((prev or {}).get("diagnostics") or {}).get("fscCheck")
+    if not DATA_GO_KR_API_KEY or (isinstance(old, dict) and str(old.get("at") or "")[:10] == now.date().isoformat()
+                                  and not old.get("denied") and not old.get("pending")):
+        return old
+    out, d = {"at": now.isoformat(timespec="seconds"), "tables": {}, "denied": []}, now.date() - timedelta(days=FSC_CHECK_BACK)
+    import market_dates
+    while not market_dates.is_open_day("KR", d):
+        d -= timedelta(days=1)
+    dd, raw = d.strftime("%Y%m%d"), {}
+    out["day"] = d.isoformat()
+    for ep, (path, *_rest) in fsc_market.TABLES.items():
+        if path not in raw:
+            try:
+                raw[path] = fsc_market.fetch_day(path, dd, _fsc_get)
+            except Exception as e:
+                raw[path] = e
+        if isinstance(raw[path], Exception):
+            e = raw[path]
+            out["tables"][ep] = {"error": str(e)[:80] if isinstance(e, fsc_market.FscError) else type(e).__name__}
+            if getattr(e, "denied", False) and path not in out["denied"]:
+                out["denied"].append(path)
+            continue
+        if not raw[path]:
+            out["pending"] = True             # 다음 영업일 13시 전 — 이날은 아직 안 올라왔다. 다음 일일 런이 다시 맞댄다
+            out["tables"][ep] = {"error": "아직 안 올라옴"}
+            continue
+        got, krx = fsc_market.to_krx(ep, raw[path]), _krx_api(ep, dd)
+        out["tables"][ep] = fsc_market.compare(ep, krx, got) if krx else {"krx": None, "fsc": len(got)}
+    log(f"[금융위] 대조 {out['day']}: {json.dumps(out['tables'], ensure_ascii=False)[:600]}")
+    return out
+
+
 def fetch_krx_latest(endpoint, max_lookback=7):
     for offset in range(0, max_lookback):
         dt = datetime.now(KST) - timedelta(days=offset)
         if dt.weekday() >= 5:
             continue
+        day = dt.strftime("%Y-%m-%d")
+        if day < _KR_FLOOR.get(endpoint, ""):
+            break
         rows = fetch_krx(endpoint, dt.strftime("%Y%m%d"))
         if rows:
-            return rows, dt.strftime("%Y-%m-%d")
+            _fsc_state()["last"][endpoint] = day
+            return rows, day
     return None, None
 
 
@@ -339,15 +511,16 @@ def krx_index(endpoint, name_match):
     rows, basd = fetch_krx_latest(endpoint)
     if not rows:
         return None
-    for row in rows:
-        nm = (row.get("IDX_NM") or row.get("IDX_CLSS") or "").strip()
-        if name_match == nm or name_match in nm:
+    name = lambda row: (row.get("IDX_NM") or row.get("IDX_CLSS") or "").strip()
+    exact = [x for x in rows if name(x) == name_match]      # 똑같은 이름이 있으면 그 행만 — 「코스피 200」을 코스피로 읽지 않는다
+    for row in exact or rows:
+        if name_match in name(row):
             price = _parse_num(row.get("CLSPRC_IDX"))
             chg_pct = _parse_num(row.get("FLUC_RT"))
-            if price and price > 0:
+            if price and price > 0 and chg_pct is not None:
                 return {
                     "price": round(price, 2),
-                    "change": round(chg_pct or 0.0, 2),
+                    "change": round(chg_pct, 2),
                     "as_of": basd,
                 }
     log(f"[KRX] {endpoint}: '{name_match}' 매칭 행 없음 (총 {len(rows)}개 행)")
@@ -378,8 +551,9 @@ def krx_commodity(endpoint, isu_match):
         return None
     return {
         "price": round(price, 2),
-        "change": round(chg_pct or 0.0, 2),
+        "change": round(chg_pct, 2) if chg_pct is not None else None,      # 석유는 원천에 등락이 없다 — 0 을 지어내지 않는다
         "as_of": basd,
+        "source": _kr_src(endpoint, basd),
     }
 
 
@@ -402,7 +576,7 @@ def _krx_gold_oil(data, prev, krx_available):
             data["commodities"]["OilKR"] = {
                 "price": oil["price"], "change": oil["change"], "as_of": oil.get("as_of")
             }
-            log(f"[KRX] 휘발유(원/L): {oil['price']} ({oil['change']:+.2f}%)")
+            log(f"[KRX] 휘발유(원/L): {oil['price']} ({oil['change']}%)")
     if gold:
         # as_of = KRX 기준일(전일 확정치) — 버리면 화면 묶음이 장중 '실시간'으로 오판한다(2026-10-01)
         data["commodities"]["GoldKRW"] = {
@@ -410,7 +584,7 @@ def _krx_gold_oil(data, prev, krx_available):
         }
         if gold.get("as_of"):       # 원천 시각 = KRX 금시장 마감(15:30) — 전일 확정치(점검 판 3 6단계, 원천 시각 없는 잎 해소)
             data["commodities"]["GoldKRW"]["srcAt"] = f"{str(gold['as_of'])[:10]}T15:30:00+09:00"
-        log(f"[KRX] Gold(KRW/g): {gold['price']} ({gold['change']:+.2f}%)")
+        log(f"[KRX] Gold(KRW/g): {gold['price']} ({gold['change']}%) — {gold.get('source')}")
         return
     fb = _prev_spot(prev, "commodities", "GoldKRW")
     if fb:
@@ -1201,7 +1375,7 @@ def fetch_lme_inventory():
 
 def fetch_krx_stock_movers(market="kospi", top_n=10):
     """KRX에서 주식 등락률 상위/하위 종목 조회 (상승/하락 Top10)."""
-    if not KRX_API_KEY:
+    if not _kr_daily_ready():
         log("[KRX] API 키 없음 — 주식 이동자 폴백 시도")
         return fetch_naver_stock_movers(market=market, top_n=top_n)
     endpoint = "/sto/stk_bydd_trd"  # KOSPI 일별 매매
@@ -1357,13 +1531,14 @@ def _krx_a19(data, prev):
     '보존'으로 바꾸면 토스에서 새로 받은 코스피 목록까지 보존으로 읽힌다.
     """
     prev = prev or {}
-    breadth = {}
+    breadth, src = {}, "KRX OpenAPI"
     for mk, ep in (("kospi", "/sto/stk_bydd_trd"), ("kosdaq", "/sto/ksq_bydd_trd")):
         rows, basd = fetch_krx_latest(ep)
         parsed = _krx_stock_rows(rows, basd, mk.upper()) if rows else []
         b = _krx_breadth(parsed)
         if b["up"] + b["down"] + b["flat"]:
             breadth[mk] = {**b, "as_of": parsed[0]["as_of"]}
+            src = _kr_src(ep, basd)
         elif parsed:        # 행은 왔는데 거래 있는 종목이 0 — 거래량 칸 이름이 바뀐 것. 0 을 새 값으로 싣지 않는다
             log(f"[KRX] {ep}: 거래 있는 종목 0/{len(parsed)} — 등락 종목 수 미수집 처리")
         if mk == "kosdaq":
@@ -1381,7 +1556,7 @@ def _krx_a19(data, prev):
                 # 판정표가 이 목록을 코스피 목록의 소스 라벨·FAILED 로 읽지 않게 경로별 소스를 단다
                 if _is_valid_mover_list(lst, allow_extreme=True):   # 공식 등락률 — 상한가 과반인 날이 실제로 있다
                     data["stockMovers"][key] = lst
-                    data["sources"][f"stockMovers.{key}"] = "KRX OpenAPI"
+                    data["sources"][f"stockMovers.{key}"] = _kr_src(ep, basd)
                 else:
                     old = (prev.get("stockMovers") or {}).get(key)
                     if _is_valid_mover_list(old, allow_extreme=True):
@@ -1390,7 +1565,7 @@ def _krx_a19(data, prev):
                         data["sources"][f"stockMovers.{key}"] = "이전 빌드 보존 ← KRX OpenAPI"
                         log(f"[KRX] {key}: 이번 런 미수집 — 직전 값 보존")
     pb = prev.get("marketBreadth") or {}
-    mb = {"source": "KRX OpenAPI (일별매매정보, 거래 있는 종목)"}
+    mb = {"source": f"{src} (일별매매정보, 거래 있는 종목)"}
     for mk in ("kospi", "kosdaq"):
         if mk in breadth:
             mb[mk] = breadth[mk]
@@ -1406,7 +1581,7 @@ def _krx_a19(data, prev):
         data.setdefault("diagnostics", {})["sectorMovesUnmatched"] = sorted(set(unknown))[:30]
         log(f"[KRX] 업종 목록에 없는 코스피 지수명 {len(set(unknown))}개: {sorted(set(unknown))[:8]}")
     if sm:
-        data["sectorMoves"] = {**sm, "source": "KRX OpenAPI (코스피 시리즈 일별시세)"}
+        data["sectorMoves"] = {**sm, "source": f"{_kr_src('/idx/kospi_dd_trd', basd)} (코스피 시리즈 일별시세)"}
         log(f"[KRX] 업종 등락 {len(sm['items'])}개 (기준 {sm['as_of']})")
     elif not rows and isinstance(prev.get("sectorMoves"), dict) and prev["sectorMoves"].get("items"):
         # 못 받았을 때만 잇는다. 받았는데 업종 이름이 하나도 안 맞으면(분류 개편) 옛 목록을 잇지 않고
@@ -1561,7 +1736,7 @@ def _krx_rankings(data, prev, daily=False):
     """
     prev_rk = (prev or {}).get("rankingsKr") or {}
     got = {k: {} for k in ("marketCap", "volume", "high52", "low52")}
-    parsed_by, day = {}, None
+    parsed_by, day, src = {}, None, "KRX OpenAPI"
     # 일별매매정보 두 표는 주식만 담는다(ETF 는 /etp/) — type 을 달아 묶음의 이름 기반 ETF 판정(「HK」 접두 등)을 비켜 간다
     trim = lambda rs: [{**{k: r.get(k) for k in _RANK_KEEP}, "type": "STOCK"} for r in rs[:_RANK_N]]
     for mk, ep in KRX_STOCK_EP:
@@ -1569,6 +1744,7 @@ def _krx_rankings(data, prev, daily=False):
         parsed = _krx_stock_rows(rows, basd, mk.upper()) if rows else []
         if parsed:
             parsed_by[mk] = parsed
+            src = _kr_src(ep, basd)
             got["marketCap"][mk] = trim(sorted((r for r in parsed if r.get("mktcap")), key=lambda r: -r["mktcap"]))
             got["volume"][mk] = trim(sorted((r for r in parsed if r["vol"] > 0), key=lambda r: -r["vol"]))
     if parsed_by:
@@ -1580,7 +1756,7 @@ def _krx_rankings(data, prev, daily=False):
             asof = parsed_by[mk][0]["as_of"]          # 시장마다 제 날짜로 적는다(두 표가 다른 날이어도 구멍이 안 난다)
             _hilo_ingest(state, parsed_by[mk], asof)
             state["days"].setdefault(mk, []).append(asof)
-            if daily and ep not in _KRX_DENIED:
+            if daily:                                 # 한 원천이 거부여도 fetch_krx 가 남은 원천에 묻고, 없으면 첫 날에 멈춘다
                 asked += _hilo_backfill(state, mk, ep, asof)
         day = max(p[0]["as_of"] for p in parsed_by.values())
         _hilo_prune(state, day)
@@ -1611,8 +1787,8 @@ def _krx_rankings(data, prev, daily=False):
         fresh = any(mk in lists for mk, _ in KRX_STOCK_EP)
         rk[key] = node if fresh else _mark_preserved(dict(node, preserved=pnode.get("preserved"),
                                                           preservedAt=pnode.get("preservedAt")))
-        data["sources"][f"rankingsKr.{key}"] = (("KRX OpenAPI (일별매매정보, 주간 고저 축적)" if "52" in key
-                                                else "KRX OpenAPI (일별매매정보)") if fresh else "이전 빌드 보존 ← KRX OpenAPI")
+        data["sources"][f"rankingsKr.{key}"] = ((f"{src} (일별매매정보, 주간 고저 축적)" if "52" in key
+                                                else f"{src} (일별매매정보)") if fresh else "이전 빌드 보존 ← KRX OpenAPI")
     if not rk:
         data.pop("rankingsKr", None)
     if parsed_by:
@@ -1934,7 +2110,7 @@ def fetch_naver_stock_movers(market="kospi", top_n=10):
 
 def fetch_krx_etf_movers(top_n=10):
     """KRX ETF 등락률 상위/하위 조회. 실패 또는 모든 등락률 0% 시 Naver Finance 폴백."""
-    if KRX_API_KEY:
+    if _kr_daily_ready():
         rows, basd = fetch_krx_latest("/etp/etf_bydd_trd")   # /eto/ 는 404, /etp/ 가 맞다(2026-09-30 무키 탐침 401)
         if rows:
             parsed = []
@@ -5960,9 +6136,14 @@ def _naver_chart_history(symbol, validator=None, days_back=730):
         return {}
 
 
+def _vkospi_first(rows):
+    """지수 행을 「코스피 200 변동성지수」가 맨 앞에 오게 — 변동성을 이름에 단 전략 지수가 함께 있고, 행 차례는 원천마다 다르다."""
+    return sorted(rows or [], key=lambda r: re.sub(r"\s+", "", str(r.get("IDX_NM") or "")) not in ("코스피200변동성지수", "VKOSPI"))
+
+
 def _vkospi_row_value(rows):
     """KRX 지수 표 행들 → VKOSPI 종가(범위 검사 통과분) 또는 None. fetch_vkospi 의 행 고르기와 같은 규칙."""
-    for row in rows or []:
+    for row in _vkospi_first(rows):
         nm = (row.get("IDX_NM") or "").strip()
         if "변동성" in nm or "VKOSPI" in nm.upper() or "V-KOSPI" in nm.upper():
             val = _parse_num(row.get("CLSPRC_IDX"))
@@ -5980,7 +6161,7 @@ def _vkospi_backfill(hist, today=None, budget=VKOSPI_BACKFILL_PER_RUN, fetch=Non
     최근 1년에 235거래일 이상이면 부르지 않는다(그 뒤엔 휴장일만 남아 헛호출이 된다). 401(이용신청 미승인)이면 바로 멈춘다.
     """
     fetch = fetch or fetch_krx
-    if fetch is fetch_krx and not KRX_API_KEY:
+    if fetch is fetch_krx and not _kr_daily_ready():
         return {}
     today = today or datetime.now(KST).date()
     floor = today - timedelta(days=365)
@@ -5992,7 +6173,7 @@ def _vkospi_backfill(hist, today=None, budget=VKOSPI_BACKFILL_PER_RUN, fetch=Non
         if d.weekday() < 5 and iso not in (hist or {}):
             v = None
             for ep in ("/idx/drvprod_dd_trd", "/idx/kospi_dd_trd"):   # fetch_vkospi 와 같은 차례 — 파생상품지수 표 먼저
-                if ep in _KRX_DENIED:
+                if _kr_table_dead(ep):
                     continue
                 calls += 1
                 rows = fetch(ep, d.strftime("%Y%m%d"))
@@ -6004,46 +6185,12 @@ def _vkospi_backfill(hist, today=None, budget=VKOSPI_BACKFILL_PER_RUN, fetch=Non
             else:
                 miss += 1
             # 두 표 모두 거부(401)거나 평일 8일 연속 못 받으면 멈춘다 — 헛호출로 일일 런을 늘이지 않게
-            if miss >= 8 or all(ep in _KRX_DENIED for ep in ("/idx/drvprod_dd_trd", "/idx/kospi_dd_trd")):
+            if miss >= 8 or all(_kr_table_dead(ep) for ep in ("/idx/drvprod_dd_trd", "/idx/kospi_dd_trd")):
                 break
         d -= timedelta(days=1)
     if calls:
         log(f"[VKOSPI] KRX 과거 채우기 {calls}일 조회 → {len(got)}일 받음")
     return got
-
-
-def _krx_vkospi_history_series(days_back=365):
-    """KRX OpenAPI 의 변동성지수 일별 시세를 여러 날짜로 페치하여 시계열 구축.
-    /idx/kospi_dd_trd 가 basd 별 한 날짜의 모든 인덱스 row 를 반환하므로
-    날짜 범위 모드로 호출 (KRX OpenAPI 는 strtDd/endDd 파라미터 지원).
-    """
-    history = {}
-    if not KRX_API_KEY:
-        return history
-    try:
-        end_dt = datetime.now(KST)
-        start_dt = end_dt - timedelta(days=days_back)
-        url = f"{KRX_BASE}/idx/kospi_dd_trd"
-        headers = {"AUTH_KEY": KRX_API_KEY}
-        params = {
-            "basDd":  end_dt.strftime("%Y%m%d"),  # KRX 는 단일 basDd 만 지원 → 최신만
-        }
-        # KRX 는 단일 basDd 만 받음. 시계열은 _krx_index_series 의 별도 호출.
-        r = requests.get(url, params=params, headers=headers, timeout=15)
-        if r.status_code == 200:
-            j = r.json()
-            for row in (j.get("OutBlock_1") or []):
-                nm = (row.get("IDX_NM") or "").strip()
-                if "변동성" in nm or "VKOSPI" in nm.upper() or "V-KOSPI" in nm.upper():
-                    val = _parse_num(row.get("CLSPRC_IDX"))
-                    basd = row.get("BAS_DD") or end_dt.strftime("%Y%m%d")
-                    if _is_valid_vkospi(val):
-                        iso = f"{basd[:4]}-{basd[4:6]}-{basd[6:8]}"
-                        history[iso] = round(val, 4)
-                    break
-    except Exception as e:
-        log(f"[KRX-VKOSPI-HIST] 오류: {e}")
-    return history
 
 
 def _vkospi_asof(src_date=None):
@@ -6102,10 +6249,10 @@ def fetch_vkospi():
     # 1차: KRX 공식 — VKOSPI 는 '파생상품지수' 계열이라 drvprod 를 먼저 뒤진다.
     # (기존엔 /idx/kospi_dd_trd 만 조회했는데, KOSPI 시리즈 응답에는 변동성지수 row 가
     #  없을 수 있어 키가 등록돼 있어도 못 찾는 구조였다. 두 엔드포인트를 순회한다.)
-    if KRX_API_KEY:
+    if _kr_daily_ready():
         for _ep in ("/idx/drvprod_dd_trd", "/idx/kospi_dd_trd"):
             rows, basd = fetch_krx_latest(_ep)
-            for row in (rows or []):
+            for row in _vkospi_first(rows):
                 nm = (row.get("IDX_NM") or "").strip()
                 if "변동성" in nm or "VKOSPI" in nm.upper() or "V-KOSPI" in nm.upper():
                     val = _parse_num(row.get("CLSPRC_IDX"))
@@ -6114,7 +6261,7 @@ def fetch_vkospi():
                         # fetch_krx_latest 의 basd 는 'YYYY-MM-DD' 라 종전 8자리 판정이 늘 빗나가 오늘 날짜가 찍혔다
                         iso = _krx_asof(rows, basd)
                         log(f"[KSVKOSPI] KRX {_ep}: {nm} = {val} ({chg}%)")
-                        return _attach_history({"value": round(val, 2), "change": round(chg or 0.0, 2), "as_of": iso, "source": "KRX OpenAPI", "symbol": "KSVKOSPI"})
+                        return _attach_history({"value": round(val, 2), "change": round(chg or 0.0, 2), "as_of": iso, "source": _kr_src(_ep, basd), "symbol": "KSVKOSPI"})
                     elif val:
                         log(f"[KSVKOSPI] KRX {_ep} {nm} = {val} → 범위 벗어남, 무시")
     # 2차: 네이버 증권 KSVKOSPI 페이지 스크래핑
@@ -7832,6 +7979,7 @@ def build_data():
     prev = _load_prev_data("data.json")
     if prev:
         log(f"[prev-data] 이전 빌드 로드 OK (lastUpdated={prev.get('lastUpdated','')[:16]})")
+    _kr_floor_set(prev)
     _macro = _macro_lane_plan(prev)
     log(f"[lane] 거시 묶음 이번 런 수집: {sorted(_macro) or '없음'} (FETCH_MACRO={os.environ.get('FETCH_MACRO', '1')})")
     data = {
@@ -7966,10 +8114,10 @@ def build_data():
         data["sources"].setdefault("etfMovers", "토스증권 Open API")
 
     # ── 한국 지수 (KRX 공식) ──────────────────────────────────
-    krx_available = bool(KRX_API_KEY)
+    krx_available = _kr_daily_ready()
     _krx_idx_ok = False          # 라벨은 '키가 있나'가 아니라 'KRX 가 실제로 채웠나'로 정한다
     if krx_available:
-        log("[KRX] API 키 감지 → 한국 지수·원자재는 KRX 공식 데이터 사용")
+        log("[KRX] 일별 확정치 원천 있음 → 한국 지수·원자재는 KRX OpenAPI, 답이 없으면 금융위 시세정보")
         # ⚠ 토스가 이미 채웠으면 덮어쓰지 않는다 — KRX OpenAPI 는 전일 확정치(일봉)라
         #   장중에는 토스 실시간 값보다 낡다.
         #   또 KRX 는 그날 확정치를 다음 날 아침(08시 무렵)에야 낸다 — 그 전엔 fetch_krx_latest 가 하루 앞 날짜를 준다.
@@ -8009,12 +8157,12 @@ def build_data():
             gainers, losers = fetch_krx_stock_movers("kospi", top_n=10)
             if _is_valid_mover_list(gainers) and not data["stockMovers"].get("kospiGainers"):
                 data["stockMovers"]["kospiGainers"] = gainers
-                data["sources"].setdefault("stockMovers", "KRX OpenAPI")
+                data["sources"].setdefault("stockMovers", _kr_label("/sto/stk_bydd_trd"))
             elif gainers and not data["stockMovers"].get("kospiGainers"):
                 log(f"[KRX] 상승종목 {len(gainers)}건 garbage — 폴백 트리거")
             if _is_valid_mover_list(losers) and not data["stockMovers"].get("kospiLosers"):
                 data["stockMovers"]["kospiLosers"] = losers
-                data["sources"].setdefault("stockMovers", "KRX OpenAPI")
+                data["sources"].setdefault("stockMovers", _kr_label("/sto/stk_bydd_trd"))
             elif losers and not data["stockMovers"].get("kospiLosers"):
                 log(f"[KRX] 하락종목 {len(losers)}건 garbage — 폴백 트리거")
 
@@ -8027,7 +8175,7 @@ def build_data():
             if etf_down and not data["etfMovers"].get("etfLosers"):
                 data["etfMovers"]["etfLosers"] = etf_down
             if data["etfMovers"].get("etfGainers") or data["etfMovers"].get("etfLosers"):
-                data["sources"].setdefault("etfMovers", "KRX OpenAPI")
+                data["sources"].setdefault("etfMovers", _kr_label("/etp/etf_bydd_trd"))
     else:
         log("[KRX] API 키 없음 — Naver Finance 폴백 시도")
 
@@ -8339,11 +8487,11 @@ def build_data():
 
     # 출처 라벨 = 실제로 값을 채운 경로. 종전엔 KRX 키 존재만 보고 'KRX OpenAPI' 라 적어,
     # 키가 7일간 전건 401 인데도(2026-09-24 CI 실측) 화면 출처는 KRX 였다.
-    _kr_src = ("토스증권 Open API" if data["sources"].get("indices_kr") else
-               "KRX OpenAPI" if _krx_idx_ok else
+    _idx_src = ("토스증권 Open API" if data["sources"].get("indices_kr") else
+               _kr_label("/idx/kospi_dd_trd", "/idx/kosdaq_dd_trd") if _krx_idx_ok else
                "직전 값(수집 실패)" if (data["indices"].get("KOSPI") or {}).get("stale") else
                "직전 빌드(마지막 거래일 마감 값)" if _kr_kept else "yfinance")
-    data["sources"]["indices"] = f"{_kr_src} (KR) + yfinance (해외)"
+    data["sources"]["indices"] = f"{_idx_src} (KR) + yfinance (해외)"
 
     # ── 원자재: KRX 금·석유 → yfinance ────────────────────────
     _krx_gold_oil(data, prev, krx_available)
@@ -8386,7 +8534,7 @@ def build_data():
     # 출처 라벨 = 이번 런에 실제로 값을 준 원천. 직전 값으로 이은 KRX 금(stale)은 KRX 가 준 값이 아니다.
     _krx_fresh = [k for k in ("GoldKRW", "OilKR") if k in data["commodities"] and not data["commodities"][k].get("stale")]
     data["sources"]["commodities"] = (
-        "KRX OpenAPI (한국 금·석유) + yfinance (국제·농산물·비철금속)" if _krx_fresh else
+        f"{_kr_label('/gen/gold_bydd_trd', '/gen/oil_bydd_trd')} (한국 금·석유) + yfinance (국제·농산물·비철금속)" if _krx_fresh else
         "yfinance (국제·농산물·비철금속) + 한국 금 직전 값(KRX 수집 실패)" if "GoldKRW" in data["commodities"] else
         "yfinance"
     )
@@ -9415,6 +9563,9 @@ def build_data():
         # KRX 는 이용신청이 서비스별이라 호스트 실패 수만으로는 어느 표가 미승인인지 모른다 — 401 엔드포인트를 적는다
         if _KRX_DENIED and isinstance(_ss.get("data-dbg.krx.co.kr"), dict):
             _ss["data-dbg.krx.co.kr"]["denied"] = sorted(_KRX_DENIED)
+        _fc = _fsc_check(prev) if _daily_run else ((prev or {}).get("diagnostics") or {}).get("fscCheck")
+        if _fc:
+            data["diagnostics"]["fscCheck"] = _fc
         # 응답 없음이 이어져 이번 런 남은 KRX 호출을 건너뛰었으면 그 사실도 적는다(실패 수가 적어 보여도 끊긴 런이다)
         if _krx_fail_state()["cut"] and isinstance(_ss.get("data-dbg.krx.co.kr"), dict):
             _ss["data-dbg.krx.co.kr"]["cut"] = _krx_fail_state()["cut"]

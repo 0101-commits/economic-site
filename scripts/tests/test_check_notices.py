@@ -44,3 +44,34 @@ def test_no_gemini_key_uses_keywords(monkeypatch, tmp_path):
     monkeypatch.setattr(cn, "gemini_pick", lambda *a: called.append(1))
     cn.main(dry=True)
     assert not called
+
+
+def test_krx_main_page_titles_and_toss_document_lines():
+    src = {n: (u, h) for n, u, h in cn.NOTICE_SOURCES}
+    page = '<li><a href="/contents/OPP/COMM/notice/OPPCOMM001_S2.cmd?bbsSeq=6">회원제 운영 범위 변경 및 Open API 서비스 종료 안내</a></li>'
+    got = cn.parse_titles(page, "https://openapi.krx.co.kr", hint=src["KRX Open API"][1])
+    assert [x["title"] for x in cn.keyword_filter(got)] == ["회원제 운영 범위 변경 및 Open API 서비스 종료 안내"]
+    assert src["토스증권 Open API"][0].endswith(".md")
+    assert [x["title"] for x in cn.parse_lines("# 호출 한도 변경\n\n| a |\n호출 한도 변경\n", "u")] == ["호출 한도 변경"]
+
+
+def test_blind_source_is_told_once_after_two_weeks_and_forgotten_on_recovery():
+    import datetime as d
+    t0, st = d.datetime(2026, 12, 21, 9, tzinfo=d.timezone.utc), {}
+    assert cn.blind_check(st, {"A": 0, "B": 3, "C": "ERR"}, t0) == []
+    assert cn.blind_check(st, {"A": 0, "B": 3, "C": 5}, t0 + d.timedelta(days=14)) == ["A"]
+    assert cn.blind_check(st, {"A": 0}, t0 + d.timedelta(days=15)) == ["A"]      # 못 보냈으면 다음에 다시
+    st["_blind"]["A"]["told"] = "x"
+    assert cn.blind_check(st, {"A": 0}, t0 + d.timedelta(days=21)) == []
+    cn.blind_check(st, {"A": 2}, t0 + d.timedelta(days=28))
+    assert st["_blind"] == {}
+
+
+def test_changed_address_only_sets_a_baseline(monkeypatch, tmp_path, capsys):
+    import json
+    monkeypatch.setattr(cn, "STATE", str(tmp_path / "s.json"))
+    monkeypatch.setattr(cn, "NOTICE_SOURCES", [("T", "https://t.kr/new", None)])
+    (tmp_path / "s.json").write_text(json.dumps({"T": {"titles": ["x"], "url": "https://t.kr/old"}}), encoding="utf-8")
+    monkeypatch.setattr(cn, "fetch", lambda u: '<a href="/1">주소 변경 안내 드립니다</a>')
+    cn.main(dry=True)
+    assert "새 제목 0건" in capsys.readouterr().out
