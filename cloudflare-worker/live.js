@@ -148,7 +148,7 @@ export function closesSameDay(old, it) {
 export function parseNaverRow(r) {
   if (!r || typeof r !== 'object') return null;
   // 개장 전: 네이버가 어제 종가에 오늘 시각 · 등락 0 을 붙여 준다(항셍 09:23 PREOPEN 실측) — 어제 등락을 0 으로 덮지 않게 버린다
-  if (r.marketStatus === 'PREOPEN' && num(r.fluctuationsRatioRaw ?? r.fluctuationsRatio) === 0) return null;
+  if (NAVER_ASIA[r.reutersCode] && r.marketStatus === 'PREOPEN' && num(r.fluctuationsRatioRaw ?? r.fluctuationsRatio) === 0) return null;
   const delayMin = num(r.stockExchangeType && r.stockExchangeType.delayTime);
   const p = num(r.closePriceRaw ?? r.closePrice);
   const cp = num(r.fluctuationsRatioRaw ?? r.fluctuationsRatio);

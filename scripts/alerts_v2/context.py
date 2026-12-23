@@ -52,6 +52,16 @@ US_TICKER = re.compile(r"[A-Z][A-Z0-9.\-]{0,9}")  # 미국 티커. 사전 · 레
 
 
 RELEASE_LIGHT_MIN = 35       # 발표 뒤 이만큼은 매분 도는 light 런만 발표 결과를 판정한다(Worker 가 30분까지 매분 깨운다)
+DECISION_COUNT_MIN = 3       # 금리 결정 — 나스닥이 발표 직후 몇 분은 결정 전 값을 준다. 1분 간격으로 세면 4회 확인이 4분 만에 찬다
+
+
+def _minutes(a, b) -> float:
+    try:
+        return (dt.datetime.fromisoformat(b) - dt.datetime.fromisoformat(a)).total_seconds() / 60
+    except (TypeError, ValueError):
+        return 1e9
+
+
 RELEASE_FULL_MIN = 38        # 풀 런은 이 뒤부터 — 3분 틈은 light 런의 원장 커밋이 올라갈 시간
 
 
@@ -377,7 +387,16 @@ class Context:
                                       fetch=fetch or (lambda q: consensus.fetch_day(q, timeout=8)))
         except Exception as e:                             # noqa: BLE001 — 발표값을 못 받아도 급변 판정은 돈다
             print(f"[v2] 발표값 직접 조회 실패: {type(e).__name__}")
-        return {key(e): {k: e[k] for k in ("act", "fore", "prev", "actSrc", "actN", "consSrc", "consAt") if e.get(k)} for e in rows}
+        from check_releases import DECISION_NAMES
+        for e, old in zip(rows, prev):
+            if e.get("actN") == 1 or not old.get("actAt"):
+                e["actAt"] = e.get("consAt")
+            elif (e.get("actN") or 0) > (old.get("actN") or 0) and e.get("name") in DECISION_NAMES \
+                    and _minutes(old["actAt"], e.get("consAt")) < DECISION_COUNT_MIN:
+                e["actN"], e["actAt"] = old["actN"], old["actAt"]      # 결정 일정은 매분 물어도 확인 횟수는 3분에 한 번만 센다
+            else:
+                e["actAt"] = e.get("consAt") if e.get("actN") != old.get("actN") else old["actAt"]
+        return {key(e): {k: e[k] for k in ("act", "fore", "prev", "actSrc", "actN", "actAt", "consSrc", "consAt") if e.get(k)} for e in rows}
 
     def apply_live_tiles(self) -> list[str]:
         """발송 직전 보정(send_kakao_digest.apply_live_quotes)이 data 에 심은 카드 오버레이(_liveTiles)를 번들 띠에 옮긴다.

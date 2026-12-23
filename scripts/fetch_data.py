@@ -11428,6 +11428,8 @@ def _apply_naver_kr_indices(d):
             _keep_naver_index(ind, name)
             continue
         if not q.get("live"):
+            if isinstance(ind.get(name), dict):
+                ind[name].pop("src", None)           # 이 값은 네이버 장중 값이 아니다 — 다음 실패 때 이어받지 않게
             continue
         node = ind.get(name) if isinstance(ind.get(name), dict) else {}
         day = str(q.get("asOf") or "")[:10]

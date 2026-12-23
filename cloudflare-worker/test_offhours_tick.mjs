@@ -114,7 +114,7 @@ check('카톡 슬롯 · 변수 없음 → kakao-send 안 보냄', (await fireWit
 check('카톡 슬롯 · KAKAO_DAILY_DISPATCH=1 → kakao-send 보냄', (await fireWith(slotAt + 5 * 60000, { GH_DISPATCH_TOKEN: 't', KAKAO_DAILY_DISPATCH: '1' })).includes('kakao-send'), true);
 
 // 발표 직후 풀 런(P4 → 4a) — 미국 CPI 11/12 22:30 KST(13:30Z) + 같은 분 다른 발표 · 틀린 꼴은 무시. 간격 +1 · +3 · +6 · +12 · +29분.
-check('발표 깨움 간격', RELEASE_WAKE_MIN.join(','), '1,3,6,12,29,180');
+check('발표 깨움 간격', RELEASE_WAKE_MIN.join(','), '1,3,6,12,29,40,180');
 const rel = ['2026-11-12T13:30Z', '2026-11-12T13:30Z', 'bad', 42];
 const ru = (h, m) => releaseWakeTicks(new Date(Date.UTC(2026, 10, 12, h, m)), rel).join(',');
 check('발표 13:30Z → 13:30 은 아직', ru(13, 30), '');
@@ -125,6 +125,7 @@ check('발표 +6분 13:36 → 깨움', ru(13, 36), '2026-11-12T13:36');
 check('발표 +12분 13:42 → 깨움', ru(13, 42), '2026-11-12T13:42');
 check('발표 +29분 13:59 → 깨움', ru(13, 59), '2026-11-12T13:59');
 check('발표 +31분 14:01 → 없음', ru(14, 1), '');
+check('발표 +40분 14:10 → 깨움(풀 런 차례)', ru(14, 10), '2026-11-12T14:10');
 check('목록 없음 → 없음', releaseWakeTicks(new Date(), undefined).join(','), '');
 const ra = (min) => isReleaseAlertsTick(new Date(Date.UTC(2026, 10, 12, 12, 30 + min)), ['2026-11-12T12:30Z', '깨진 값']);
 check('발표 뒤 1~30분만 매분 알림 판정', [0, 1, 30, 31].map(ra).join(','), 'false,true,true,false');

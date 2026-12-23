@@ -98,6 +98,29 @@ def test_release_needs_same_value_in_two_runs():
     assert FC._released_today(c3, EVS["E2"]) == []                       # 풀 런은 light 런 몫을 건드리지 않는다
 
 
+def test_held_decision_counts_by_time_not_by_run():
+    """결정 직후 나스닥이 「실제 = 이전」을 몇 분 줘도 1분 간격 4번으로 확정하지 않는다."""
+    row = [{"country": "United States", "eventName": "Fed Interest Rate Decision", "actual": "4.00%", "consensus": "3.75%", "previous": "4.00%"}]
+    ev = lambda: _ev(name="미국 FOMC 회의", fore="3.75%", prev="4.00%")          # noqa: E731
+    seen, first = {}, None
+    for m in range(1, 20):
+        c = _cal_ctx(m, ev())
+        seen = c.apply_live_calendar(seen, lambda q: row)
+        assert c.calendar[0]["act"]
+        if first is None and FC._released_today(c, EVS["E2"]):
+            first = m
+    assert first == 10
+
+
+def test_run_wires_release_state():
+    """run.py 배선 — light 런이 발표 일정이 있으면 E2 를 할 일에 넣고, 첫 값을 상태 파일에 남긴다."""
+    import inspect
+
+    from alerts_v2 import run
+    src = inspect.getsource(run.main)
+    assert '("E2", "E3")' in src and "_releases" in src and 'args.mode == "light"' in src
+
+
 def test_release_fetch_failure_keeps_file_value():
     def boom(q):
         raise OSError("down")
