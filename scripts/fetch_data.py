@@ -19,6 +19,7 @@ import os
 import re
 import html as _html_mod   # 「html」 은 이 파일 곳곳에서 지역 변수 이름이다
 import sys
+import threading as _threading
 import time as _time
 import requests as _requests
 import yfinance as yf
@@ -40,6 +41,7 @@ import quote_base
 import stat_jp
 import toss_api
 import twelvedata
+from ahead import Ahead
 
 KST = timezone(timedelta(hours=9))
 
@@ -87,6 +89,7 @@ class _HostBreaker:
         # 호스트별 이번 런 기록 → diagnostics.sourceStatus. 어느 원천이 며칠째 전부 실패하는지
         # 로그를 뒤지지 않고 data.json 만으로 보이게 한다(EXIM 이전·FRED 400 이 몇 달 묻혀 있었다).
         self.stats = {}
+        self.lock = _threading.RLock()                # 묶음을 동시에 받는다(ahead) — 세는 자리만 잠그고 통신은 잠그지 않는다
 
     def __getattr__(self, name):                      # exceptions, Session 등은 원본 그대로
         return getattr(_requests, name)
@@ -94,38 +97,44 @@ class _HostBreaker:
     def _call(self, fn, url, *a, **kw):
         from urllib.parse import urlsplit
         host = urlsplit(str(url)).hostname or ""
-        st = self._stat(host)
-        if host in self.dead:
-            st["fails"] += 1
-            st["lastError"] = "breaker: 이번 런 차단(연결 실패 연속)"
+        with self.lock:
+            st = self._stat(host)
+            dead = host in self.dead
+            if dead:
+                st["fails"] += 1
+                st["lastError"] = "breaker: 이번 런 차단(연결 실패 연속)"
+        if dead:
             raise _requests.exceptions.ConnectionError(f"[breaker] {host} — 이번 런 차단(연결 실패 연속)")
         try:
             r = fn(url, *a, **kw)
         except Exception as e:
-            st["fails"] += 1
-            st["lastError"] = _scrub_err(e)
-            if isinstance(e, _requests.exceptions.Timeout):
-                # 차단은 시간초과(연결 · 읽기)만 센다 — 부를 때마다 상한까지 기다리는 상태. RemoteDisconnected·reset 은
-                # R-ONE·EXIM 이 평소에도 내고 재시도로 살아나는 오류라 세면 멀쩡한 호스트를 끊는다.
-                n = self.fails[host] = self.fails.get(host, 0) + 1
-                if n >= self.CONNECT_LIMIT and host not in self.dead:
-                    self.dead.add(host)
-                    log(f"[breaker] {host} 시간초과 {n}회 연속 — 이번 런 남은 호출 건너뜀")
+            with self.lock:
+                st["fails"] += 1
+                st["lastError"] = _scrub_err(e)
+                if isinstance(e, _requests.exceptions.Timeout):
+                    # 차단은 시간초과(연결 · 읽기)만 센다 — 부를 때마다 상한까지 기다리는 상태. RemoteDisconnected·reset 은
+                    # R-ONE·EXIM 이 평소에도 내고 재시도로 살아나는 오류라 세면 멀쩡한 호스트를 끊는다.
+                    n = self.fails[host] = self.fails.get(host, 0) + 1
+                    if n >= self.CONNECT_LIMIT and host not in self.dead:
+                        self.dead.add(host)
+                        log(f"[breaker] {host} 시간초과 {n}회 연속 — 이번 런 남은 호출 건너뜀")
             raise
-        self.fails[host] = 0
         # 응답 객체는 그대로 돌려주지만 4xx·5xx 는 실패로 센다 — KRX 401·FRED 400 은 예외 없이
         # 응답으로 오므로, 예외만 세면 '매 런 전부 거부'가 성공처럼 보인다.
         code = getattr(r, "status_code", 200)
         bad = f"HTTP {code}" if code >= 400 else _content_error(host, r)
-        if bad:
-            st["fails"] += 1
-            st["lastError"] = bad
-        else:
-            st["lastOkAt"] = datetime.now(KST).isoformat(timespec="seconds")
+        with self.lock:
+            self.fails[host] = 0
+            if bad:
+                st["fails"] += 1
+                st["lastError"] = bad
+            else:
+                st["lastOkAt"] = datetime.now(KST).isoformat(timespec="seconds")
         return r
 
     def status_snapshot(self):
-        return {h: dict(st) for h, st in self.stats.items()}
+        with self.lock:
+            return {h: dict(st) for h, st in self.stats.items()}
 
     def _stat(self, host):
         """호스트 한 칸을 열고 이번 호출을 센다."""
@@ -137,13 +146,14 @@ class _HostBreaker:
     def note(self, host, ok, err=None, again=False):
         """이 모듈의 requests.* 를 거치지 않는 호출(yfinance · urllib)을 자료원 집계에 센다(2026-12-04 점검 2단계).
         again=True = 이미 센 호출이 뒤늦게 실패(본문 읽기) — 호출 수는 늘리지 않는다."""
-        st = self.stats.get(host) if again else None
-        st = st or self._stat(host)
-        if ok:
-            st["lastOkAt"] = datetime.now(KST).isoformat(timespec="seconds")
-        else:
-            st["fails"] += 1
-            st["lastError"] = _scrub_err(err) if err else "빈 응답"
+        with self.lock:
+            st = self.stats.get(host) if again else None
+            st = st or self._stat(host)
+            if ok:
+                st["lastOkAt"] = datetime.now(KST).isoformat(timespec="seconds")
+            else:
+                st["fails"] += 1
+                st["lastError"] = _scrub_err(err) if err else "빈 응답"
 
     def get(self, url, *a, **kw):
         return self._call(_requests.get, url, *a, **kw)
@@ -2347,15 +2357,17 @@ def fetch_fred_series(series_id, limit=1, units=None):
 
 
 _FRED_LAST = [0.0]
+_FRED_LOCK = _threading.Lock()
 FRED_MIN_GAP_S = 0.55   # FRED 한도 = 키당 분당 120회 → 0.5초 간격이 상한. 근원 물가 · 일간 국제 계열을 더한 뒤 429 가 났다
 
 
 def _fred_pace():
     """직전 FRED 요청과 FRED_MIN_GAP_S 이상 띄운다(응답이 빨라 연달아 쏠 때만 실제로 기다린다)."""
-    wait = _FRED_LAST[0] + FRED_MIN_GAP_S - _time.monotonic()
-    if wait > 0:
-        _time.sleep(wait)
-    _FRED_LAST[0] = _time.monotonic()
+    with _FRED_LOCK:                                  # 동시에 부르는 묶음도 한 줄로 세운다(한도는 키 하나에 걸린다)
+        wait = _FRED_LAST[0] + FRED_MIN_GAP_S - _time.monotonic()
+        if wait > 0:
+            _time.sleep(wait)
+        _FRED_LAST[0] = _time.monotonic()
 
 
 def fetch_fred_latest(series_id):
@@ -8059,6 +8071,14 @@ def build_data():
         "history": {},
         "sentiment": {},  # 시장 분위기 추가 지표 (VKOSPI 등)
     }
+    # 다른 구간에 기대지 않는 묶음은 지금 시작해 두고, 값은 아래 종전 자리에서 꺼내 쓴다(실측 2026-12-23: 부동산원만 98초)
+    ahead = Ahead(log)
+    ahead.start("rone", [fetch_realestate_kr] if "rone" in _macro and REALESTATE_API_KEY else [], 240)
+    ahead.start("fred", [fetch_fred_economic_indicators, *([fetch_fred_realestate_us] if "fredre" in _macro else []),
+                         fetch_fred_yield_curve_us, *([fetch_fred_intl_indicators] if "intl" in _macro else [])]
+                if FRED_API_KEY else [], 240)
+    ahead.start("metal", [fetch_freight_indices, fetch_lme_inventory], 90)
+    ahead.start("news", [fetch_news_all_feeds], 240)
 
     # ── 환율 ────────────────────────────────────────────────
     spot = fetch_fx_spot()
@@ -8426,7 +8446,7 @@ def build_data():
     # ── 해상 운임지수(운송): SCFI/CCFI/BDI 등 — 네이버 시장지표 best-effort ──
     # 실패 시 직전 빌드의 freight 를 보존(있으면) → 일시 실패에도 마지막 값 유지.
     try:
-        fr = fetch_freight_indices()
+        fr = ahead.take(fetch_freight_indices)
         if fr and fr.get("items"):
             data["freight"] = fr
             data["sources"]["freight"] = fr.get("source", "Naver 시장지표")
@@ -8444,7 +8464,7 @@ def build_data():
     # 종전에는 수집기가 없어 하드코딩 스냅샷 고정이었다(2026-08 감사). freight 와 동일한
     # 직전 빌드 보존 패턴.
     try:
-        lme = fetch_lme_inventory()
+        lme = ahead.take(fetch_lme_inventory)
         if lme and lme.get("data"):
             data["lmeInventory"] = lme
             data["sources"]["lmeInventory"] = lme.get("source", "westmetall.com (LME)")
@@ -8603,7 +8623,7 @@ def build_data():
     # ── FRED 경제 지표 (미국) ─────────────────────────────────
     if FRED_API_KEY:
         log("[FRED] 미국 경제 지표 수집 시작")
-        fred_data = fetch_fred_economic_indicators()
+        fred_data = ahead.take(fetch_fred_economic_indicators)
         data["economicIndicators"]["us"] = fred_data
         data["sources"]["economicIndicators_us"] = "FRED API (stlouisfed.org)"
         # DXY (ICE Dollar Index, 1973=100) — yfinance 로 별도 페치
@@ -8664,19 +8684,19 @@ def build_data():
             log(f"[yf-VIX] 오류: {e}")
         # 미국 부동산 지표
         log("[FRED] 미국 부동산 지표 수집 시작")
-        re_us_data = fetch_fred_realestate_us() if "fredre" in _macro else {}
+        re_us_data = ahead.take(fetch_fred_realestate_us) if "fredre" in _macro else {}
         _accumulate_history(re_us_data, (((prev or {}).get("realestate") or {}).get("us") or {}), FRED_SHORT_WINDOW)
         data["realestate"]["us"] = re_us_data
         data["sources"]["realestate_us"] = "FRED API (stlouisfed.org)"
         # 미국 국채 수익률 곡선 (10년물 외 1M~30Y)
         log("[FRED] 미국 국채 수익률 곡선 수집 시작")
-        yc_data = fetch_fred_yield_curve_us()
+        yc_data = ahead.take(fetch_fred_yield_curve_us)
         if yc_data:
             data["yieldCurve"].update(yc_data)
             data["sources"]["yieldCurve_us"] = "FRED API (DGS1MO~DGS30)"
         # 국제 경제 지표 (일본/유로존/중국/독일/영국 OECD/IMF 시리즈)
         log("[FRED] 국제 경제 지표 수집 시작")
-        intl_data = fetch_fred_intl_indicators() if "intl" in _macro else {}
+        intl_data = ahead.take(fetch_fred_intl_indicators) if "intl" in _macro else {}
         for cc, ind in intl_data.items():
             data["economicIndicators"].setdefault(cc, {}).update(ind)
         if intl_data:
@@ -8958,7 +8978,7 @@ def build_data():
     elif REALESTATE_API_KEY:
         log("[R-ONE] 한국 부동산 지표 수집 시작")
         re_diag["rone_tried"] = True
-        re_data = fetch_realestate_kr() or {}
+        re_data = ahead.take(fetch_realestate_kr) or {}
         if re_data.get("apt_price_idx_kr") or re_data.get("jns_price_idx_kr"):
             data["sources"]["realestate_kr"] = "R-ONE API (reb.or.kr)"
             re_diag["rone_ok"] = True
@@ -9341,7 +9361,7 @@ def build_data():
     # data.json 에 저장. 프론트엔드는 이를 우선 사용하고, 실패 시 클라이언트 페치로 폴백.
     try:
         log("[News] Google News RSS 카테고리별 기사 수집 시작")
-        news_data = fetch_news_all_feeds()
+        news_data = ahead.take(fetch_news_all_feeds)
         if news_data:
             data["news"] = news_data
             data["sources"]["news"] = "Google News RSS + Bing News + Naver (서버측 페치)"
@@ -9622,6 +9642,8 @@ def build_data():
             data["sources"][f"{_blk}.{_k}"] = "토스증권 Open API"
     # 토스 연결상태 — sources 대입이 전부 끝난 마지막에 계산해야 supplied 가 정확하다.
     data.setdefault("diagnostics", {})["toss"] = toss_connection_status(data.get("sources"))
+    if ahead.late:
+        data["diagnostics"]["lateGroups"] = ahead.late        # 마감을 넘겨 직전 값을 이은 수집 함수
     if requests.dead:
         data["diagnostics"]["deadHosts"] = sorted(requests.dead)
     try:
