@@ -32,5 +32,7 @@ git checkout -q -f main 2>/dev/null
 git fetch -q origin main && git reset -q --hard origin/main || echo "[warn] origin 동기화 실패 - 로컬 기준으로 계속"
 python3 scripts/fetch_toss_snapshot.py --push
 RC=$?
+# 바깥 감시 — 알림 주소(DISCORD_WEBHOOK_SYSTEM)가 없으면 아무것도 안 한다. 실패 · 지연이 수집 결과를 바꾸지 않는다.
+timeout 90 python3 scripts/outside_watch.py || echo "[warn] 바깥 감시 실패"
 echo "[$(date '+%F %T %Z')] exit $RC"
 exit $RC
