@@ -21,8 +21,8 @@ export default function NewsTab() {
   const [n, setN] = useViewParam<string>('n', 'top', ok ? groups.map(g => g.key) : undefined)
   const items = !ok ? [] : n === 'watch' ? watchArticles(ok, watch.ids) : n.startsWith('k:') ? keywordArticles(ok, n.slice(2)) : allArticles(ok)
   const empty = n === 'watch'
-    ? (watch.ids.length ? '오늘은 관심 종목 이름이 든 기사가 없어요' : '관심에 담은 종목이 없어요')
-    : '오늘 모은 기사가 없어요'
+    ? (watch.ids.length ? '오늘은 관심 종목 이름이 든 기사가 없습니다' : '관심에 담은 종목이 없습니다')
+    : '오늘 모은 기사가 없습니다'
   const head = <span className="inline-flex items-center gap-2">뉴스 {ok && <AsOfBadge asOf={ok.asOf} />}</span>
   // PC: 목록 8칸 + 오른쪽 4칸 묶음 고르기(세로 목록, 같은 높이). 폰은 위 칩 한 줄.
   return (

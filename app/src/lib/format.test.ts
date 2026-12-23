@@ -1,7 +1,7 @@
 // 자가검사: npm test --prefix app  (node --test, 추가 도구 없음)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtShares, fmtNumber, fmtChange, changeDir, changeFromPct, scaled, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, staleHours, fmtPct, dayLabel, mdHm, marketCtx, marketLines, shortDate, heatStep, slicePeriods, monthsBack, range52, safeHref, oldestAsOf, type Market, type Pt } from './format.ts'
+import { fmtShares, fmtNumber, fmtChange, changeDir, changeFromPct, scaled, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, staleHours, fmtPct, dayLabel, mdHm, marketCtx, marketLines, shortDate, heatStep, slicePeriods, monthsBack, range52, safeHref, oldestAsOf, type Market, type Pt , signText } from './format.ts'
 
 // 계약 C1 의 장 상태 — 10/14(수) 국내 정규장 · 미국은 그날 밤 22:30 개장(서머타임: 마감 05:00)
 const MK: Market = {
@@ -321,4 +321,9 @@ test('staleHours: 장 열림(live · stale)인데 원천 시각이 2시간 넘�
   assert.equal(staleHours({ state: 'live', asOf: '2026-12-04T09:00:00+09:00' }, now), 6)       // srcAt 이 없으면 시각 있는 asOf
   assert.equal(staleHours({ state: 'stale', asOf: '2026-10' }, now), null)                     // 월간 지표 — 「1998시간 전 값」이 나가던 것
   assert.equal(staleHours(undefined, now), null)
+})
+
+test('signText: 요약 글의 ▲▼ 를 화면 부호로', () => {
+  assert.equal(signText('코스피 5,223 ▲0.97% 상승, 코스닥 ▼ 0.5%'), '코스피 5,223 +0.97% 상승, 코스닥 -0.5%')
+  assert.equal(signText('▲ 오른 종목'), '▲ 오른 종목')
 })

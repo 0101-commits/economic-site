@@ -104,7 +104,7 @@ export function TodayCard({ home, className = '' }: { home: HomeBundle; classNam
                   ))}
                 </ul>
               )
-              : <p className="m-0 text-13 text-ink-3">{RSI_HI} 이상 · {RSI_LO} 이하인 종목이 없어요.</p>}
+              : <p className="m-0 text-13 text-ink-3">{RSI_HI} 이상 · {RSI_LO} 이하인 종목이 없습니다.</p>}
           <p className="m-0 text-12 text-ink-3">거래대금 상위 {Math.min(10, top.length)} · 관심 종목 {Math.max(0, pick.length - Math.min(10, top.length))}개, 1년 일봉 RSI(14)</p>
         </section>
       </div>

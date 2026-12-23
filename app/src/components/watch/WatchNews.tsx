@@ -9,7 +9,7 @@ import { NewsFeed } from '../news/NewsFeed'
 export function WatchNews({ news, ids, rows, n }: { news: NewsBundle | null; ids: string[]; rows: Map<string, StockRow>; n: number }) {
   if (!news) return <p className="m-0 text-13 text-ink-3">불러오는 중</p>
   const items = watchArticles(news, ids)
-  if (!items.length) return <p className="m-0 py-2 text-13 text-ink-3">오늘은 관심 종목 이름이 든 기사가 없어요</p>
+  if (!items.length) return <p className="m-0 py-2 text-13 text-ink-3">오늘은 관심 종목 이름이 든 기사가 없습니다</p>
   const names: Record<string, string> = {}
   for (const id of items.flatMap(x => x.tags ?? [])) {
     const r = rows.get(id)

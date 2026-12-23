@@ -114,7 +114,7 @@ export default function Discover() {
               ? <RankTable label={`${RANKS.find(o => o.key === rank)!.label} 순위`} cols={cols} rows={rows} rowKey={r => r.code} onPick={r => nav(`/i/${r.code}`)}
                   lead={r => star(r.code, r.name)}
                   note={r => reasonOf(reasons, r.code, today)?.line ?? fact(r)} />
-              : <p className="m-0 text-13 text-ink-3">{dom || rank === 'amount' ? '순위 자료가 없어요.' : '불러오는 중'}</p>}
+              : <p className="m-0 text-13 text-ink-3">{dom || rank === 'amount' ? '순위 자료가 없습니다.' : '불러오는 중'}</p>}
           </div>
         </Panel>
 
@@ -166,26 +166,26 @@ export default function Discover() {
       <BottomSheet open={cond != null} onClose={close} title={CONDS.find(c => c.key === cond)?.title ?? '조건으로 찾기'}>
         <p className="m-0 mb-3 text-13 text-ink-3">{CONDS.find(c => c.key === cond)?.note}</p>
         <div className="overflow-y-auto max-h-[60dvh]">
-          {cond === 'both' && <Rows empty="오늘 외국인과 기관이 함께 산 종목이 없어요." items={both.map(x => ({
+          {cond === 'both' && <Rows empty="오늘 외국인과 기관이 함께 산 종목이 없습니다." items={both.map(x => ({
             code: x.code, name: x.name, star: star(x.code, x.name),
             right: <span className="num text-13 text-ink-2">외국인 +{fmtShares(x.foreign)} · 기관 +{fmtShares(x.inst)}</span>,
           }))} onPick={close} />}
-          {cond === 'high' && <Rows empty="52주 신고가 종목이 없어요." items={highs.map(x => ({
+          {cond === 'high' && <Rows empty="52주 신고가 종목이 없습니다." items={highs.map(x => ({
             code: x.code, name: x.short || x.name, star: star(x.code, x.name),
             right: <span className="flex flex-col items-end"><span className="num text-15 text-ink-1">{fmtNumber(x.price)}</span>{pctCell(x.chgPct)}</span>,
           }))} onPick={close} />}
           {cond === 'vol' && (many.done < many.total
             ? <p className="m-0 text-13 text-ink-3">계산 중 {many.done}/{many.total}</p>
-            : <Rows empty={`거래량이 평소 ${VOL_X}배 넘는 종목이 없어요.`} items={volHits.map(({ s, x }) => ({
+            : <Rows empty={`거래량이 평소 ${VOL_X}배 넘는 종목이 없습니다.`} items={volHits.map(({ s, x }) => ({
               code: s.code, name: s.short || s.name, star: star(s.code, s.name),
               right: <span className="flex flex-col items-end"><span className="num text-15 text-ink-1">평소의 {fmtNumber(x, 1)}배</span>{pctCell(s.chgPct)}</span>,
             }))} onPick={close} />)}
           {cond === 'corp' && (krWatch.size
-            ? <Rows empty="최근 7일 공시가 난 관심 종목이 없어요." items={corp.map(e => ({
+            ? <Rows empty="최근 7일 공시가 난 관심 종목이 없습니다." items={corp.map(e => ({
               code: e.code!, name: e.name || e.code!, key: `${e.code}-${e.date}-${e.rcpNo ?? e.title}`, star: star(e.code!, e.name || e.code!),
               right: <span className="flex flex-col items-end"><span className="text-13 text-ink-1">{e.title}</span><span className="num text-12 text-ink-3">{shortDate(e.date)}</span></span>,
             }))} onPick={close} />
-            : <p className="m-0 text-13 text-ink-3">관심 종목이 없어요. 국내 종목을 관심에 담으면 실적과 배당 공시를 여기서 모아 봐요.</p>)}
+            : <p className="m-0 text-13 text-ink-3">관심 종목이 없습니다. 국내 종목을 관심에 담으면 실적과 배당 공시를 여기서 모아 봐요.</p>)}
         </div>
       </BottomSheet>
     </div>

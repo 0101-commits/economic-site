@@ -673,7 +673,7 @@ def wide_card_png(spec: dict) -> bytes:
 # ---------- 주간 그림(토 09:00, 2026-12-12 기획 판 2 「ecom 주간 브리핑 개편 기획」 3안 무광 3D 요일 블록) ----------
 # 색은 앱 디자인 판 3 토큰(app/src/styles/tokens.css 밝은 화면) 그대로 — 카톡에서 누르면 가는 앱과 같은 색(결정 D7).
 # 값을 바꾸면 tokens.css 와 같이 바꾼다(test_v2_brief_weekly 가 대조한다). 일간 넓은 그림은 아직 discord_card 색이다(D6 = 12/19 확인 뒤).
-APP = {"card": "#FFFFFF", "fill": "#F6F8FA", "ink-1": "#1E1E23", "ink-2": "#404048", "ink-3": "#767678",
+APP = {"card": "#FFFFFF", "fill": "#F6F8FA", "ink-1": "#1E1E23", "ink-2": "#404048", "ink-3": "#69696C",
        "faint": "#BCBDBF", "line": "#EDEFF2", "seg": "#E8ECEF", "accent": "#006F3A", "flat": "#B0B4B9",
        "up": "#F73631", "up-fill": "#ED3738", "down": "#007EFF", "down-fill": "#097DF3"}
 # 주간 = 세로로 긴 보고서(2026-12-23 결정, 목업 2). 800×1067 = 3:4, 그림은 2배. 글자 하한 30(표 · 줄은 33 · 32).

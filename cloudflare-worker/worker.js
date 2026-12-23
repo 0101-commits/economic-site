@@ -596,11 +596,10 @@ async function handleAiSummary(request, env, ctx) {
   const geminiKey = env && (env.GEMINI_API_KEY || env.GOOGLE_API_KEY || env.GEMINI_KEY);
   if (geminiKey) {
     const gModels = [];
-    if (typeof payload.geminiModel === 'string' && payload.geminiModel) gModels.push(payload.geminiModel);
     // 2.5 Pro 는 무료 등급 한도가 매우 작아 429(quota exceeded)가 상시 발생 → 제외하고,
     // '고성능 최신 + 무료 한도 넉넉'한 gemini-2.5-flash 를 1순위로. (실측: 2.5-flash 200 OK)
     // 모델명이 버전업으로 사라져도 견디도록 '-latest' 별칭을 폴백에 섞는다(없으면 404 → 다음 후보 자동 시도).
-    // payload.geminiModel 로 강제 지정도 여전히 가능.
+    // 요청 본문의 모델 이름은 받지 않는다(2026-12-23) — 비싼 모델을 골라 부를 수 있었다. 바꾸려면 이 목록을 고친다.
     gModels.push('gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-1.5-flash');
     for (const gm of gModels) {
       try {
@@ -639,7 +638,6 @@ async function handleAiSummary(request, env, ctx) {
   // 모델 가용성이 계정/리전마다 달라 여러 모델을 순차 시도한다.
   if (env && env.AI) {
     const models = [];
-    if (typeof payload.cfModel === 'string' && payload.cfModel) models.push(payload.cfModel);
     models.push(
       '@cf/meta/llama-3.1-8b-instruct',
       '@cf/meta/llama-3-8b-instruct',
@@ -666,7 +664,7 @@ async function handleAiSummary(request, env, ctx) {
   // ── 3) Anthropic Claude (선택) — ANTHROPIC_API_KEY 시크릿이 설정된 경우만 ──
   const apiKey = env && env.ANTHROPIC_API_KEY;
   if (apiKey) {
-    const model = (typeof payload.model === 'string' && payload.model) || 'claude-haiku-4-5-20251001';
+    const model = 'claude-haiku-4-5-20251001';
     try {
       const resp = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',

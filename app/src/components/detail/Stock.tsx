@@ -248,7 +248,7 @@ export default function StockDetail({ id }: { id: string }) {
         mer === 'fail' ? <p className="m-0 text-13 text-ink-3">메르 글을 받지 못했어요.</p>
           : mer === 'want' ? <p className="m-0 text-13 text-ink-3">메르 글 찾는 중</p>
             : <button type="button" className={BTN2} onClick={() => setMer('want')}>메르 글 찾기</button>
-      ) : !mentions.length ? <p className="m-0 text-13 text-ink-3">최근 메르 글에 이 종목 이야기가 없어요.</p> : (
+      ) : !mentions.length ? <p className="m-0 text-13 text-ink-3">최근 메르 글에 이 종목 이야기가 없습니다.</p> : (
       <ul className="m-0 p-0 list-none">
         {mentions.map(m => (
           <li key={`${m.title}-${m.date}`} className="py-1.5 border-b border-line last:border-b-0">
@@ -269,7 +269,7 @@ export default function StockDetail({ id }: { id: string }) {
   const newsEl = (limit: number, flush?: boolean) => (
     <Panel flush={flush} title="뉴스">
       {newsAll.length ? <NewsFeed items={newsAll.slice(0, limit)} names={news?.names} name={`${name} 뉴스`} more={false} />
-        : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없어요' : '뉴스를 불러오는 중이에요'}</p>}
+        : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없습니다' : '뉴스를 불러오는 중이에요'}</p>}
     </Panel>
   )
 
@@ -296,13 +296,13 @@ export default function StockDetail({ id }: { id: string }) {
         </Panel>}
         <Panel title="뉴스">
           {newsAll.length ? <NewsFeed items={newsAll.slice(0, 3)} names={news?.names} name={`${name} 뉴스`} more={false} />
-            : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없어요' : '뉴스를 불러오는 중이에요'}</p>}
+            : <p className="m-0 text-13 text-ink-3">{news ? '오늘은 이 종목 이름이 든 기사가 없습니다' : '뉴스를 불러오는 중이에요'}</p>}
           {newsAll.length > 3 && more('news', '뉴스 더 보기')}
         </Panel>
         {related}
       </>
     ) : sub === 'news' ? newsEl(30, true)
-      : sub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : nothing('이 종목은 모아 둔 공시가 아직 없어요'))
+      : sub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : nothing('이 종목은 모아 둔 공시가 아직 없습니다'))
         : sub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} state={info.flowState} flush />
           : merEl(true)
     const up = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
@@ -347,7 +347,7 @@ export default function StockDetail({ id }: { id: string }) {
   const pcNothing = (text: string) => <Panel title="안내" flush><p className="m-0 text-13 text-ink-3">{text}</p></Panel>
   const pcBody = pcSub === 'chart' ? <StockChartPanel id={id} name={name} kr={kr} decimals={decimals} chart={chart} pc />
     : pcSub === 'news' ? newsEl(30, true)
-      : pcSub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : pcNothing('이 종목은 모아 둔 공시가 아직 없어요'))
+      : pcSub === 'disc' ? (eventsAll ? eventsEl(undefined, true) : pcNothing('이 종목은 모아 둔 공시가 아직 없습니다'))
         : pcSub === 'flow' ? <StockFlows code={id} kr={kr} flow={info.flow} columns={info.columns} state={info.flowState} flush />
           : merEl(true)
   const pcUp = dir === 'up' ? 'text-up' : dir === 'down' ? 'text-down' : 'text-ink-2'
