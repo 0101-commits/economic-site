@@ -145,13 +145,15 @@ export const useRail = () => useSyncExternalStore(onRail, () => rail)
 const WIDE_MQ = '(min-width: 90rem)'   // 1440px — App 의 min-[90rem]: 과 같은 값
 const onWide = (f: () => void) => { const m = matchMedia(WIDE_MQ); m.addEventListener('change', f); return () => m.removeEventListener('change', f) }
 const isWide = () => matchMedia(WIDE_MQ).matches
+/** 패널을 본문 옆에 펼쳐 두는 화면 = 종목 · 지표 상세(여러 종목을 넘겨 보며 견줄 때). 다른 화면은 아이콘 줄만 두고 누르면 덮어서 연다. */
+export const railPinned = (pathname: string) => pathname.startsWith('/i/')
 
 /** dots = 레일 칸 점의 뜻(알림 = 안 읽은 알림, 설정 = 자료 실패) — 있으면 점을 찍고 이름 뒤에 쉼표로 붙인다. */
 export default function Rail({ dots = {} }: { dots?: { alerts?: string; settings?: string } }) {
   const { open, tab } = useRail()
-  const wide = useSyncExternalStore(onWide, isWide)
-  const [peek, setPeek] = useState(false)   // 1440 미만의 덮개
   const { pathname } = useLocation()
+  const wide = useSyncExternalStore(onWide, isWide) && railPinned(pathname)   // 본문 옆에 펼칠 수 있는가
+  const [peek, setPeek] = useState(false)   // 그 밖의 화면 · 1440 미만의 덮개
   useEffect(() => { setPeek(false) }, [pathname, wide])
   useEffect(() => {
     if (!peek) return
@@ -160,7 +162,7 @@ export default function Rail({ dots = {} }: { dots?: { alerts?: string; settings
     return () => window.removeEventListener('keydown', onKey)
   }, [peek])
   const shown = wide ? open : peek   // 패널이 지금 보이는가
-  // 칸: 1440 이상이면 그 탭으로 펼치고(지금 탭을 다시 누르면 접는다), 아래면 덮개를 연다(같은 탭을 다시 누르면 닫는다)
+  // 칸: 1440 이상의 상세 화면이면 그 탭으로 펼치고(지금 탭을 다시 누르면 접는다), 아래면 덮개를 연다(같은 탭을 다시 누르면 닫는다)
   const choose = (t: string) => {
     if (wide) { setRail(open && tab === t ? { open: false } : { open: true, tab: t }); return }
     setPeek(!(peek && tab === t))

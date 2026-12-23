@@ -13,7 +13,7 @@ import { useWatch } from '../lib/watch'
 import { AiBox, AsOfBadge, Card, CARD_LINE, DataTime } from '../components/ui'
 import { Panel, RankTable, StripCard, type Col } from '../components/panels'
 import { MoodGrid } from '../components/home/parts'
-import { RankMini, TodayCard } from '../components/market/Today'
+import { TodayCard } from '../components/market/Today'
 import type { DomesticBundle } from '../components/market/Domestic'
 import type { FxRatesBundle } from '../components/market/FxRates'
 import { ChangeText, type BodyProps, type MarketBundle } from '../components/market/parts'
@@ -171,13 +171,9 @@ function MarketPc() {
                 <IndTable title="금리" rows={rateRows.slice(0, 4)} more="/market?a=fxrate&v=rates" />
               </div>
             )}
-            {cur === 'quote' && home && (
-              <div className="grid grid-cols-1 min-[1100px]:grid-cols-2 gap-4 items-stretch">
-                <RankMini b={ok as unknown as DomesticBundle} />
-                <TodayCard home={home} />
-              </div>
-            )}
-            {(!isMain || deep) && <Body key={a} b={ok as never} selId={selId} setS={setS} />}
+            {cur === 'quote'
+              ? <Domestic key={a} b={ok as unknown as DomesticBundle} selId={selId} setS={setS} today={home ? cls => <TodayCard home={home} className={cls} /> : undefined} />
+              : (!isMain || deep) && <Body key={a} b={ok as never} selId={selId} setS={setS} />}
           </>
         )}
 

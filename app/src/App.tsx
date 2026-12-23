@@ -24,7 +24,7 @@ import { MovedBanner } from './components/MovedBanner'
 import { Boundary, Pill } from './components/ui'
 import { SearchOverlay } from './components/personal/SearchOverlay'
 import { SEARCH_EVENT } from './lib/search'
-import Rail, { useRail } from './components/Rail'
+import Rail, { railPinned, useRail } from './components/Rail'
 import { applyUpdown, readPrefs, tidyAlerts } from './lib/personal/store'
 import { loadRootJson } from './lib/personal/data'
 import { hasUnseen, markSeen, readSeen } from './lib/alertsSeen'
@@ -129,7 +129,7 @@ function Shell() {
   const gate = gateRedirect({ path: pathname, query, hash: hasKey, paused: me?.status === 'paused', lost: keyWasLost() })
   if (gate) return <Navigate to={gate} replace />
   return (
-    <div className={`min-h-dvh ${welcome ? '' : 'pc:pr-(--w-rail)'} ${rail.open && !welcome ? 'min-[90rem]:pr-[calc(var(--w-rail)+300px)]' : ''}`}>
+    <div className={`min-h-dvh ${welcome ? '' : 'pc:pr-(--w-rail)'} ${rail.open && railPinned(pathname) ? 'min-[90rem]:pr-[calc(var(--w-rail)+300px)]' : ''}`}>
       {/* 폰 머리: 앱 바 + (시장 화면이면) 위 탭 바. 화면 위에 붙어 있다 */}
       {!welcome && (
         <header className="pc:hidden sticky top-0 z-20 bg-card">
