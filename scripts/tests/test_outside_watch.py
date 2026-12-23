@@ -56,3 +56,10 @@ def test_server_reaches_the_watch_and_python_stays_old_friendly():
     for name in ("outside_watch", "judge_trace", "market_dates", "nyse_calendar", "notify_discord", "app_url"):
         with open(os.path.join(ROOT, "scripts", name + ".py"), encoding="utf-8") as f:
             ast.parse(f.read(), feature_version=(3, 10))
+
+
+def test_one_broken_check_does_not_stop_the_rest(monkeypatch):
+    def boom(now):
+        raise TypeError("x")
+    monkeypatch.setattr(O, "CHECKS", {"a": (boom, "a"), "b": (lambda now: (True, "멈춤"), "b")})
+    assert list(O.run(NOW, {}, lambda m: True)) == ["b"]

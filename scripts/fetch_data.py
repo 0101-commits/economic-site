@@ -34,6 +34,7 @@ import net_count
 import direct_sources
 import flash_lifecycle
 import opinet_dubai
+import release_schedule
 import fsc_market
 import quote_base
 import stat_jp
@@ -164,7 +165,7 @@ class _HostBreaker:
 requests = _HostBreaker()
 # 하위 모듈의 호출도 같은 창구로 센다 — requests 를 쓰는 모듈은 창구를 갈아 끼우고, urllib 를 쓰는 모듈은 net_count 로 알린다.
 net_count.set_sink(requests.note)
-stat_jp.requests = twelvedata.requests = requests
+stat_jp.requests = twelvedata.requests = release_schedule.requests = requests
 
 # KIS 토큰 영속 캐시 — GitHub Actions cache 액션이 보관해서 24시간 재사용
 KIS_TOKEN_FILE = os.environ.get("KIS_TOKEN_FILE", ".kis_token_cache.json")
@@ -9501,7 +9502,7 @@ def build_data():
         log(f"[history-acc] 오류 (무시): {e}")
 
     # ── 8단계: 장중 시장 폭 · 속보→확정 교체 기록 · 수정치 · 한 카드 두 기간 표식 ──
-    flash_lifecycle.apply_all(data, prev, now=now, log=log, alts=_alts)
+    flash_lifecycle.apply_all(data, prev, now=now, get=requests.get, log=log, alts=_alts)
 
     # ── 단종/초장기 지연 PMI 정리 (preserve 부활 차단) ─────────────────
     # fetch_pmi_indicators 가 단종 시리즈(일본/중국 CLI 등, 400일+ 지연)를 폐기해도,

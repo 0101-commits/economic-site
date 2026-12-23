@@ -30,7 +30,7 @@ def test_urllib_modules_go_through_the_window(name):
 
 
 def test_requests_modules_share_the_breaker():
-    assert F.stat_jp.requests is F.requests and F.twelvedata.requests is F.requests
+    assert F.stat_jp.requests is F.requests and F.twelvedata.requests is F.requests is F.release_schedule.requests
 
 
 def test_urllib_calls_are_counted(monkeypatch):

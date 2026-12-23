@@ -209,7 +209,7 @@ jobs:
         with:
           name: judge-trace
           path: judge_trace.txt
-          retention-days: 3
+          retention-days: 14
       - name: 판정 중단 지점 알림
         if: always() && (steps.judge_v2.outcome == 'failure' || steps.judge_old.outcome == 'failure')
         run: echo "::error::판정 단계가 끝나지 않았다(실패 또는 3분 초과). 멈춘 곳은 판정 단계 로그의 호출 위치를 본다. light=${{ steps.judge_v2.outcome }} check_alerts=${{ steps.judge_old.outcome }}"

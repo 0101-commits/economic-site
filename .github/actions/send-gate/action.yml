@@ -1,7 +1,7 @@
 # 발송 관문 — 시험(Run tests)이 통과한 코드만 알림을 내보낸다. 수집 · 저장 단계는 이 관문을 보지 않는다.
 #   ok=1  = 이번 런에서 시험이 통과했거나, 같은 코드가 이미 통과한 기록(통과 마커)이 있다.
 #   ok=0  = 그 밖 전부(실패 · 건너뜀 · 알 수 없음). 발송 단계는 ok=1 일 때만 돈다.
-# 시험이 실패하면 #시스템 채널에 경고를 한 번만 보낸다(같은 코드 상태 = 같은 캐시 키). 경고는 curl 로만 보낸다 —
+# 시험이 실패하면 #시스템 채널에 경고를 하루 한 번 보낸다(같은 날 · 같은 코드 상태 = 같은 캐시 키). 경고는 curl 로만 보낸다 —
 # 저장소 파이썬이 깨진 상황이라 그것에 기대지 않는다.
 name: send-gate
 description: 시험 결과로 발송을 여닫는다
@@ -36,13 +36,19 @@ runs:
         echo "ok=$ok" >> "$GITHUB_OUTPUT"
         [ "$ok" = 1 ] || echo "::warning::시험이 통과하지 않아 이번 런은 알림을 보내지 않는다(수집 · 저장은 계속)"
 
+    - name: day
+      id: day
+      if: inputs.tests == 'failure'
+      shell: bash
+      run: echo "kst=$(TZ=Asia/Seoul date +%F)" >> "$GITHUB_OUTPUT"
+
     - name: restore warned marker
       id: warned
       if: inputs.tests == 'failure'
       uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: .pytest_warned
-        key: pytest-warned-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}
+        key: pytest-warned-${{ steps.day.outputs.kst }}-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}
 
     - name: warn once
       id: warn
@@ -64,4 +70,4 @@ runs:
       uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: .pytest_warned
-        key: pytest-warned-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}
+        key: pytest-warned-${{ steps.day.outputs.kst }}-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}

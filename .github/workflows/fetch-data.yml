@@ -479,6 +479,7 @@ jobs:
         env:
           KO_FONT_PATH: ~/kofonts
           ALERTS_V2: ${{ steps.send.outputs.ok == '1' && vars.ALERTS_V2 || '0' }}
+          ALERTS_HOLD: ${{ steps.send.outputs.ok != '1' && '1' || '0' }}     # 관문이 닫히면 이력만 쌓고 원장은 그대로
           V2_MODE: ${{ (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily') && 'daily' || 'full' }}
           KAKAO_REST_API_KEY: ${{ steps.send.outputs.ok == '1' && secrets.KAKAO_REST_API_KEY || '' }}
           KAKAO_REFRESH_TOKEN: ${{ steps.send.outputs.ok == '1' && secrets.KAKAO_REFRESH_TOKEN || '' }}

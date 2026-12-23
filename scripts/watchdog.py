@@ -472,6 +472,14 @@ def check_toss_gap(now, prev):
     return [("토스 수집", f"장중인데 {_kst(made)} 뒤로 새 스냅샷이 없다")]
 
 
+def _expiry_time(raw):
+    """만료 머리글 → 시각. 「… UTC」 와 「… +0900」 두 꼴로 온다."""
+    raw = raw.strip()
+    if raw.endswith(" UTC"):
+        raw = raw[:-4] + " +0000"
+    return datetime.datetime.strptime(raw, "%Y-%m-%d %H:%M:%S %z")
+
+
 def _token_expiry():
     """GitHub 토큰의 만료 시각 — 응답 머리글에 실려 오는 경우만 안다(없으면 None, 날짜를 지어내지 않는다)."""
     token = os.environ.get("GH_SECRETS_PAT", "").strip()
@@ -482,7 +490,7 @@ def _token_expiry():
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             raw = r.headers.get("github-authentication-token-expiration")
-        return datetime.datetime.strptime(raw, "%Y-%m-%d %H:%M:%S %Z").replace(tzinfo=datetime.timezone.utc) if raw else None
+        return _expiry_time(raw) if raw else None
     except urllib.error.HTTPError as e:
         print(f"[watchdog] 토큰 만료 조회 실패 — HTTP {e.code}")
         return None

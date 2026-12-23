@@ -74,7 +74,11 @@ CHECKS = {"site": (check_site, "사이트 자료"), "wake": (check_wake, "깨움
 def run(now, state, send):
     """점검마다 이상이 시작될 때 · 풀릴 때 한 번 보낸다. 보내기에 성공했을 때만 상태를 바꾼다 → 새 상태."""
     for key, (check, label) in CHECKS.items():
-        bad, text = check(now)
+        try:
+            bad, text = check(now)
+        except Exception as e:                       # noqa: BLE001 — 점검 하나가 탈 나도 나머지와 상태 저장은 잇는다
+            print(f"[outside-watch] {key} 점검 실패: {type(e).__name__}")
+            continue
         if bad and key not in state:
             if send(f"바깥 감시: {text}"):
                 state[key] = now.isoformat(timespec="seconds")

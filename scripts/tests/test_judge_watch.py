@@ -87,3 +87,8 @@ def test_alert_job_leaves_a_trace_and_has_a_time_limit():
     for p in ("scripts/check_alerts.py", "scripts/alerts_v2/run.py"):
         with open(os.path.join(ROOT, p), encoding="utf-8") as f:
             assert "faulthandler.dump_traceback_later(170)" in f.read()
+
+
+def test_expiry_header_in_both_forms():
+    utc = dt.datetime(2027, 1, 2, 3, 0, tzinfo=dt.timezone.utc)
+    assert W._expiry_time("2027-01-02 03:00:00 UTC") == utc == W._expiry_time("2027-01-02 12:00:00 +0900")
