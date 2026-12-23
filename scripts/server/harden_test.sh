@@ -15,7 +15,7 @@ cd "$(dirname "$0")/../.." || exit 1
 echo x >written || exit 3
 [ "$(/etc/economic-site/git-cred.sh get | tail -1)" = "password=fake" ] || exit 4
 git status --short >/dev/null || exit 5
-curl -fsS -m 20 -o /dev/null https://api.github.com/zen || exit 6
+curl -fsS -m 20 -o /dev/null https://github.com/robots.txt || exit 6
 W=no; echo x >>/etc/economic-site/toss.env 2>/dev/null && W=yes
 A=no; sudo -n true 2>/dev/null && A=yes
 O=no; ls /home/runner >/dev/null 2>&1 && O=yes
@@ -33,7 +33,7 @@ last() { sudo grep '^who=' "$LOG" | tail -1; }
 user() { systemctl show -p User --value toss-snapshot.service; }
 
 touch "$R/fail-me"; if bash "$S/harden_toss_collector.sh"; then bad "실패해야 하는데 통과"; fi
-[ "$(user)" = "$USER" ] && systemctl is-active -q toss-snapshot.timer && ok "새 계정에서 실패하면 스스로 되돌린다" || bad "되돌리기"
+[ "$(user)" = "$USER" ] && systemctl is-active -q toss-snapshot.timer && ok "새 계정에서 실패하면 스스로 되돌린다" || bad "되돌리기(계정 $(user), 타이머 $(systemctl is-active toss-snapshot.timer || true))"
 sudo systemctl start toss-snapshot.service && [[ "$(last)" = "who=$USER "* ]] && ok "되돌린 뒤 옛 계정으로 돈다" || bad "되돌린 뒤 실행"
 rm "$R/fail-me"
 bash "$S/harden_toss_collector.sh"
