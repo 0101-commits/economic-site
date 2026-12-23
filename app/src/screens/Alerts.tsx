@@ -27,7 +27,7 @@ import { getKeyHash, scopeText, useSyncStatus, type SyncStatus } from '../lib/pe
 import { useMe } from '../lib/personal/account'
 import { pushSubscribed } from '../lib/push'
 import { CAP_MSG } from '../components/personal/BellSheet'
-import { adjustOf, ALERT_CAP, eventsFor, familyCount, FILTERS, fromLedger, groupDays, hhmm, levelChoices, listEvents, memberView, passes, savedNote, statsLine, storyCards, yearCounts, type Dict, type DictEvent, type FeedRow, type Filter, type StoryCard } from '../lib/alerts/v2'
+import { adjustOf, ALERT_CAP, eventsFor, familyCount, FILTERS, fromLedger, groupDays, hhmm, levelChoices, listEvents, memberView, onPhone, passes, savedNote, statsLine, storyCards, yearCounts, type Dict, type DictEvent, type FeedRow, type Filter, type StoryCard } from '../lib/alerts/v2'
 import { loadDaily } from '../lib/alerts/daily'
 import { convertLegacy, type Imported } from '../lib/alerts/legacy'
 import dictJson from '../lib/alerts/dict.json'
@@ -131,7 +131,8 @@ export default function Alerts() {
   const [demoted, setDemoted] = useState(0)
   const pc = useIsPc()
   const sync = useSyncStatus()
-  const [pushOn, setPushOn] = useState(false)
+  const [push, setPushOn] = useState<boolean | null>(null)   // null = 아직 모름(꺼짐 안내를 먼저 띄우지 않는다)
+  const pushOn = !!push
   const [msg, setMsg] = useState('')
   const [reg, setReg] = useState<RegRow[]>([])
   const [stats, setStats] = useState<unknown>(null)   // events/stats.json — 지난 4주에 지금 규칙을 대 본 하루 통수(stats.py)
@@ -194,12 +195,12 @@ export default function Alerts() {
         {!pc && <SegBar label="알림 보기" kind="seg" options={TABS} value={tab === 'chan' ? 'cond' : tab} onChange={setTab} />}
       </div>
       <p className="m-0 mt-1 text-14 text-ink-3">
-        오늘 폰 알림 <span className="num">{todays.filter(x => x.level !== 'notice' && x.level !== 'brief').length}</span>, 안내 <span className="num">{todays.filter(x => x.level === 'notice').length}</span>
+        오늘 폰 알림 <span className="num">{todays.filter(onPhone).length}</span>, 기록만 <span className="num">{todays.length - todays.filter(onPhone).length}</span>
       </p>
     </>
   )
 
-  const inbox = <Inbox feed={feed} ledger={ledger} state={state} today={today} yesterday={yesterday} duo={pc} />
+  const inbox = <Inbox feed={feed} ledger={ledger} state={state} today={today} yesterday={yesterday} duo={pc} pushOn={push !== false} member={member} />
   const events = (
     <EventsTab prefs={prefs} save={save} sync={sync} pushOn={pushOn} ledger={statusRows} known={mv ? Array.isArray(firedItems) : Array.isArray(ledger) || !!state} fired={fired} hk={hk} setHk={setHk}
       names={names} rows={reg} labelOf={labelOf} cur={id => curOf(md, id)} stats={stats} duo={pc}
@@ -229,13 +230,13 @@ export default function Alerts() {
 // ── 받은 알림 ─────────────────────────────────────────
 
 /** duo = PC 두 칸(왼쪽 칸 하나에 요약 → 기록을 세로로) */
-function Inbox({ feed, ledger, state, today, yesterday, duo }: { feed: FeedRow[]; ledger: unknown; state: unknown; today: string; yesterday: string; duo?: boolean }) {
+function Inbox({ feed, ledger, state, today, yesterday, duo, pushOn, member }: { feed: FeedRow[]; ledger: unknown; state: unknown; today: string; yesterday: string; duo?: boolean; pushOn: boolean; member: boolean }) {
   const [f, setF] = useState<Filter>('all')
   const g = groupDays(feed, today, yesterday)
   const any = feed.some(x => passes(x, f))
   const td = feed.filter(x => x.day === today), yd = feed.filter(x => x.day === yesterday)
-  const rang = (xs: FeedRow[]) => xs.filter(x => x.level !== 'notice' && x.level !== 'brief').length
-  const sum: [string, number][] = [['오늘 폰 알림', rang(td)], ['오늘 안내', td.filter(x => x.level === 'notice').length], ['어제 폰 알림', rang(yd)], ['지난 7일 전체', feed.length]]
+  const rang = (xs: FeedRow[]) => xs.filter(onPhone).length
+  const sum: [string, number][] = [['오늘 폰 알림', rang(td)], ['오늘 기록만', td.length - rang(td)], ['어제 폰 알림', rang(yd)], ['지난 7일 전체', feed.length]]
   // PC: 목록 8칸 + 오른쪽 4칸 요약(같은 높이) — 한 칸 목록이 1300px 폭으로 늘어져 오른쪽이 비지 않게. 폰은 목록만.
   // duo(PC 두 칸): 설정이 옆 칸에 함께 보이므로 요약을 기록 위에 두고 「설정 탭에서」 안내는 뺀다.
   const sumList = (
@@ -250,6 +251,8 @@ function Inbox({ feed, ledger, state, today, yesterday, duo }: { feed: FeedRow[]
     <Panel className={duo ? '' : 'pc:col-span-8'} title="지난 7일" source={ledger ? '알림 기록 · 생길 때마다 갱신' : '옛 발송 기록'}>
       {ledger === null && <p className="m-0 mb-2 text-13 text-ink-3">알림 기록이 아직 없습니다. 옛 발송 기록을 대신 보여 줍니다.</p>}
       {ledger === null && state === null && <p className="m-0 mb-2 text-13 text-warn">알림 기록도 불러오지 못했습니다.</p>}
+      {!pushOn && <p className="m-0 mb-3 text-14 text-ink-2">이 기기는 폰 알림이 꺼져 있습니다. <Link to="/settings" className="text-ink-1">설정 › 내 계정</Link>에서 켭니다.</p>}
+      {member && <p className="m-0 mb-3 text-13 text-ink-3">「기록만」 표시는 공용 기록 기준이라 내 설정과 다를 수 있습니다.</p>}
       <div className="mb-3"><SegBar label="알림 거르기" options={FILTER_OPTS} value={f} onChange={setF} /></div>
       {ledger === undefined ? <p className="m-0 text-13 text-ink-3">불러오는 중</p> : !any ? (f === 'all' ? (
         // 빈 상태(판 2 과제 10) — 무엇을 하면 알림이 오는지 한 걸음: 관심 종목 → 종목 화면 「알림 설정」
@@ -277,24 +280,26 @@ function Inbox({ feed, ledger, state, today, yesterday, duo }: { feed: FeedRow[]
   )
 }
 
-/** 하루 묶음: 머리(날짜 · 울림 N · 안내 M) + 줄. 안내는 「안내 N건 더」 뒤로 접는다(안내만 거를 때는 펼친 채). */
+/** 하루 묶음: 머리(날짜 · 폰 알림 N · 기록만 M) + 줄. 폰으로 온 것만 먼저, 나머지는 「기록만 N건 더」 뒤로 접는다(「전체」일 때만). 이어진 알림은 한 단계라도 폰으로 왔으면 통째로 보인다. */
 function DayGroup({ head, items, f, showDay }: { head: string; items: FeedRow[]; f: Filter; showDay?: boolean }) {
   const [open, setOpen] = useState(false)
   const shown = items.filter(x => passes(x, f))
   if (!shown.length) return null
-  const fold = f !== 'notice'
-  const main = fold ? shown.filter(x => x.level !== 'notice') : shown
-  const notes = fold ? shown.filter(x => x.level === 'notice') : []
-  const rang = items.filter(x => x.level !== 'notice').length
+  const told = new Set(shown.filter(x => onPhone(x) && x.story).map(x => x.story))
+  const fold = f === 'all'
+  const first = (x: FeedRow) => onPhone(x) || (!!x.story && told.has(x.story))
+  const main = fold ? shown.filter(first) : shown
+  const notes = fold ? shown.filter(x => !first(x)) : []
+  const rang = items.filter(onPhone).length
   return (
     <section>
       <h3 className="m-0 mb-1 text-14 font-bold text-ink-2">
-        {head}{!showDay && <span className="font-normal text-ink-3"> · 폰 알림 <span className="num">{rang}</span> · 안내 <span className="num">{items.length - rang}</span></span>}
+        {head}{!showDay && <span className="font-normal text-ink-3"> · 폰 알림 <span className="num">{rang}</span> · 기록만 <span className="num">{items.length - rang}</span></span>}
       </h3>
       <FeedList items={open ? [...main, ...notes].sort((a, b) => b.at - a.at) : main} showDay={showDay} />
       {notes.length > 0 && (
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="mt-1 h-8 px-0 bg-transparent border-0 text-13 text-ink-2 hover:text-ink-1 cursor-pointer">
-          {open ? '안내 접기' : `안내 ${notes.length}건 더`}
+          {open ? '기록만 접기' : `기록만 ${notes.length}건 더`}
         </button>
       )}
     </section>
@@ -318,6 +323,7 @@ function FeedList({ items, showDay }: { items: FeedRow[]; showDay?: boolean }) {
               <span className="block text-16 font-medium leading-[22px] text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>
               <span className="mt-0.5 flex items-start gap-2">
                 <LevelPill level={x.level} />
+                {!onPhone(x) && <span className="shrink-0 text-13 text-ink-3">기록만</span>}
                 {sub && <span className="min-w-0 flex-1 text-13 text-ink-3 line-clamp-2 [overflow-wrap:anywhere]">{sub}</span>}
               </span>
             </span>
@@ -712,7 +718,7 @@ function Channels({ prefs, setS, member, duo }: { prefs: Prefs; setS: (k: Partia
             <Field label="직접" className="w-20"><input type="number" min={1} max={50} className={INPUT} value={s.dailyCap}
               onChange={e => { const n = Math.round(Number(e.target.value)); if (n >= 1 && n <= 50) setS({ dailyCap: n }) }} /></Field>
           </div>
-          <p className="mt-2 mb-0 text-13 text-ink-3">{LV.alarm}과 브리핑은 세지 않습니다. 넘으면 남은 알림을 한 통으로 묶습니다.</p>
+          <p className="mt-2 mb-0 text-13 text-ink-3">{LV.alarm}와 브리핑은 세지 않습니다. 넘으면 남은 알림을 한 통으로 묶습니다.</p>
         </Panel>
         <Panel title="조용한 시간">
           <Switch wide on={!!quiet} onChange={on => setQuiet(on ? { from: '23:00', to: '07:00' } : null)}
@@ -726,24 +732,33 @@ function Channels({ prefs, setS, member, duo }: { prefs: Prefs; setS: (k: Partia
           <div className="mt-3"><Switch wide on={s.quietAlarm} onChange={v => setS({ quietAlarm: v })} label={<span className="text-14 text-ink-1">{LV.alarm}는 조용한 시간에도 받기</span>} /></div>
           <p className="mt-2 mb-0 text-13 text-ink-3">한국 시각 기준입니다. 이 시간에 생긴 알림은 아침 07:30 브리핑에 넣습니다.</p>
         </Panel>
-        {member ? (
-          <Panel title="브리핑">
-            <ul className="m-0 p-0 list-none flex flex-col gap-2">
-              {BRIEFS.slice(0, 3).map(b => (
-                <li key={b.key}><Switch on={s.briefings[b.key]} onChange={v => setS({ briefings: { ...s.briefings, [b.key]: v } })} label={`${b.label} 브리핑 받기`} /></li>
-              ))}
-            </ul>
-          </Panel>
-        ) : (
-          <Panel title="카톡 브리핑">
-            <ul className="m-0 p-0 list-none flex flex-col gap-2">
-              {BRIEFS.map(b => (
-                <li key={b.key}><Switch on={s.briefings[b.key]} onChange={v => setS({ briefings: { ...s.briefings, [b.key]: v } })} label={b.label} /></li>
-              ))}
-            </ul>
-            <p className="mt-2 mb-0 text-13 text-ink-3">아침, 점심, 마감 브리핑은 폰 알림으로도 갑니다.</p>
-          </Panel>
-        )}
+        <Panel title="브리핑">
+          <table className="w-full border-collapse text-15">
+            <thead><tr className="text-13 text-ink-3">
+              <th scope="col" className="pb-2 text-left font-normal">시각</th>
+              {!member && <th scope="col" className="pb-2 w-16 text-center font-normal">카톡</th>}
+              <th scope="col" className="pb-2 w-16 text-center font-normal">폰 알림</th>
+            </tr></thead>
+            <tbody>
+              {BRIEFS.filter(b => !member || b.key in s.briefPush).map(({ key, label }) => {
+                const pk = key in s.briefPush ? (key as keyof Settings['briefPush']) : null
+                const on = s.briefings[key]
+                // 멤버는 카톡이 없어 폰 칸 하나가 두 값을 함께 켠다. 마스터는 카톡을 끄면 그 브리핑이 통째로 꺼진다(서버 briefing.push_on 과 같다).
+                const setPush = (v: boolean) => pk && setS({ briefPush: { ...s.briefPush, [pk]: v }, ...(member && v ? { briefings: { ...s.briefings, [key]: true } } : {}) })
+                return (
+                  <tr key={key} className="border-t border-line">
+                    <th scope="row" className="py-2 text-left font-medium text-ink-1">{label}</th>
+                    {!member && <td className="py-2 text-center"><Switch on={on} onChange={v => setS({ briefings: { ...s.briefings, [key]: v } })} label={<span className="sr-only">{label} 카톡</span>} /></td>}
+                    <td className="py-2 text-center">{pk
+                      ? <Switch on={on && s.briefPush[pk]} disabled={!member && !on} onChange={setPush} label={<span className="sr-only">{label} 폰 알림</span>} />
+                      : <span className="text-13 text-ink-3">없음</span>}</td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+          {!member && <p className="mt-2 mb-0 text-13 text-ink-3">카톡을 끄면 그 시각의 폰 알림도 오지 않습니다.</p>}
+        </Panel>
       </div>
     </>
   )

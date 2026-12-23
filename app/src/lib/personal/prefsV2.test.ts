@@ -65,7 +65,7 @@ test('upgradePrefs 6 · 문서 한 벌이 서버 upgrade_prefs 출력과 같다(
   assert.equal(p.v, 2)
   assert.deepEqual(p.alerts, server)
   const { kakaoBundleAt: _b, kakaoQuota: _q, ...srv } = {
-    briefings: { close: true, evening: false, morning: true, noon: true, us: false, weekly: true }, dailyCap: 10,
+    briefings: { close: true, evening: false, morning: true, noon: true, us: false, weekly: true }, briefPush: { morning: true, noon: false, close: true, weekly: true }, dailyCap: 10,
     families: { A: true, B: true, C: true, D: true, E: true, F: true, G: true, H: true }, kakaoBundleAt: 18, kakaoQuota: 20,
     package: 'normal', quiet: { from: '23:00', to: '07:00' }, quietAlarm: true, ringChannel: 'push', unit: 'won', updown: 'us', sv: 4,
   }
@@ -112,4 +112,10 @@ test('설정 판 4 옮기기(2026-11-20 브리핑 세 번) — 서버 subscribe.
   assert.deepEqual(Object.entries(q.briefings).filter(([, v]) => v).map(([k]) => k), ['morning'])   // 조용히는 그대로
   const v4 = normSettings({ package: 'normal', sv: 4, briefings: { morning: true, close: true, noon: false, evening: false, us: false, weekly: true } })
   assert.equal(v4.briefings.noon, false)                                                          // 판 4 문서 = 사용자가 끈 점심 그대로
+})
+
+test('브리핑 폰 칸 — 점심만 기본 끔, 저장값은 잇고 모르는 값은 기본', () => {
+  assert.deepEqual(defaultSettings().briefPush, { morning: true, noon: false, close: true, weekly: true })
+  const s = normSettings({ package: 'normal', sv: 4, briefPush: { noon: true, close: false, weekly: 'x' } })
+  assert.deepEqual(s.briefPush, { morning: true, noon: true, close: false, weekly: true })
 })

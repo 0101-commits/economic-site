@@ -86,7 +86,7 @@ export function firedRow(x: unknown, i = 0): LedgerRow | null {
   return {
     key: s('id') || `fired:${i}`, event: s('event') || 'U1', target: '', dir: s('dir') || undefined, level: s('level') || 'alert',
     title: s('title'), why: s('why') || undefined, url: s('url') || undefined, ts: s('ts'), cond: s('cond'),
-    sent: { held: o.held === true, bundled: o.bundled === true },
+    sent: { push: o.held === true ? 0 : 1, held: o.held === true, bundled: o.bundled === true },
   }
 }
 
@@ -114,6 +114,8 @@ export function railFeed(ledger: unknown, firedItems: unknown, member: boolean, 
 /** 한국 시각 HH:mm. */
 export const hhmm = (t: number) => mdHm(new Date(t)).split(' ')[1] ?? ''
 
+/** 폰으로 온 알림인가. 옛 발송 기록(rung 없음)은 모두 보낸 것이다. */
+export const onPhone = (x: FeedRow) => x.rung !== false
 export const passes = (x: FeedRow, f: Filter) => f === 'all' || (f === 'mine' ? x.mine : x.level === f)
 
 /** 오늘 · 어제 · 그 전(최근 7일, 새것이 위). today·yesterday = 한국 날짜 'YYYY-MM-DD'. */
