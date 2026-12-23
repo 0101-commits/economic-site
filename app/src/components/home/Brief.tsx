@@ -54,7 +54,7 @@ export default function Brief({ brief, children, foldAsk }: { brief?: BriefData 
 
   return (
     <section aria-labelledby="home-brief" className="flex flex-col gap-2">
-      <AiBox label={<span id="home-brief">AI 요약</span>} time={head || undefined} onClick={first ? () => setOpen(o => !o) : undefined}>
+      <AiBox label={<span id="home-brief">AI 요약</span>} time={head || undefined} onClick={first ? () => setOpen(o => !o) : undefined} expanded={first ? open : undefined}>
         {first ? emphasize(first) : 'AI 요약이 아직 없습니다.'}
       </AiBox>
       {first && open && (

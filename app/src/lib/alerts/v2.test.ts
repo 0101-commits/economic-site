@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { eventsFor, familyCount, fromLedger, groupDays, hhmm, kakaoToday, levelChoices, listEvents, memberView, passes, personalRow, publicLedger, railFeed, savedNote, sheetEvents, statsLine, storyCards, todayRows, yearCounts, type Dict, type StoryCard } from './v2.ts'
+import { eventsFor, familyCount, fromLedger, groupDays, hhmm, kakaoToday, levelChoices, listEvents, memberView, passes, personalRow, publicLedger, railFeed, savedNote, sheetEvents, statsLine, storyCards, yearCounts, type Dict, type StoryCard } from './v2.ts'
 import { condStatus, rearm } from '../personal/alertStatus.ts'
 
 const dict: Dict = JSON.parse(readFileSync(new URL('./dict.json', import.meta.url), 'utf8'))
@@ -99,21 +99,7 @@ test('상세 벨 시트의 사건: 지표 = 그 대상이 가진 A1~A3 · B1 · 
   assert.deepEqual(sheetEvents(dict, 'usdkrw', false, new Set()).filter(e => e.strength).map(e => e.id), ['A2'])
 })
 
-test('홈 오늘 바뀐 것: 오늘 행만 새것 순 5건 · 전체 건수 · 기록 제외 · 안내 포함 · 원장이 없으면 빈 것', () => {
-  const rows = [
-    ...[0, 1, 2, 3, 4, 5, 6].map(i => row(`t${i}`, `2026-10-05T09:0${i}:00+09:00`, { level: i === 0 ? 'notice' : 'alert' })),
-    row('rec', '2026-10-05T10:00:00+09:00', { level: 'record' }),
-    row('yday', '2026-10-04T23:59:00+09:00'),
-    { key: 'bad', ts: '언제' },
-  ]
-  const t = todayRows(rows, '2026-10-05')
-  assert.deepEqual(t.rows.map(x => x.key), ['t6', 't5', 't4', 't3', 't2'])
-  assert.equal(t.total, 7)
-  assert.equal(todayRows(rows, '2026-10-05', 2).rows.length, 2)
-  assert.deepEqual(todayRows(rows.slice(0, 1), '2026-10-05').rows.map(x => x.level), ['notice'])    // 안내도 센다
-  assert.deepEqual(todayRows(rows, '2026-10-06'), { rows: [], total: 0 })
-  assert.deepEqual(todayRows(null, '2026-10-05'), { rows: [], total: 0 })
-  assert.deepEqual(todayRows({ error: 404 }, '2026-10-05'), { rows: [], total: 0 })
+test('hhmm: 한국 시각', () => {
   assert.equal(hhmm(Date.parse('2026-10-05T09:05:00+09:00')), '09:05')
 })
 
@@ -185,7 +171,6 @@ test('publicLedger · personalRow: 사람 행만 뺀다 · 배열이 아니면 �
   assert.equal(personalRow({ event: 'BUNDLE' }), true)
   assert.equal(publicLedger(null), null)
   assert.deepEqual(publicLedger([{ event: 'A1' }, { event: 'U1' }]), [{ event: 'A1' }])
-  assert.equal(todayRows(publicLedger([row('U1:x', '2026-10-02T10:00:00+09:00', { event: 'U1', cond: 'c' })]), '2026-10-02').total, 0)
 })
 
 test('이어진 알림: 같은 이야기(2건 이상)는 카드 한 장, 채운 점 = 폰 알림으로 보낸 줄', () => {

@@ -8,7 +8,7 @@ import { BOTTOM_TABS, bottomTabOf, marketHref, type BottomKey } from '../../lib/
 const ICON: Record<BottomKey, LucideIcon> = { home: House, watch: Star, market: ChartLine, alerts: Bell, my: Wallet }
 
 export function BottomNav({ dots = {} }: { dots?: Partial<Record<BottomKey, string>> }) {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const cur = bottomTabOf(pathname)
   return (
     <nav aria-label="아래 메뉴"
@@ -20,7 +20,7 @@ export function BottomNav({ dots = {} }: { dots?: Partial<Record<BottomKey, stri
           const dot = dots[t.key]
           return (
             <li key={t.key} className="min-w-0">
-              <Link to={t.key === 'market' ? marketHref() : t.to} aria-current={on ? 'page' : undefined} aria-label={dot ? `${t.label}, ${dot}` : undefined}
+              <Link to={t.key === 'market' ? marketHref(pathname, search) : t.to} aria-current={on ? 'page' : undefined} aria-label={dot ? `${t.label}, ${dot}` : undefined}
                 className={`relative h-full flex flex-col items-center justify-center gap-[3px] no-underline ${on ? 'text-ink-1 font-bold' : 'text-ink-2 font-medium'}`}>
                 <Icon size={24} strokeWidth={on ? 2 : 1.7} aria-hidden />
                 <span className="text-11 leading-none">{t.label}</span>

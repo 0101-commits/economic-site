@@ -19,7 +19,7 @@ import Brief from '../components/home/Brief'
 import { AskBar, EmptyNote, MoreLink, ValueRows } from '../components/home/parts'
 import RankList from '../components/market/Rank'
 import { SchedCells, WideLink } from '../components/market/SchedTab'
-import { useItems } from '../components/Rail'
+import { useItemSet } from '../components/Rail'
 import { byMove, nextSched, ownClause } from '../components/home/model'
 import { isStockId, reasonOf } from '../lib/detail'
 import { kstDay } from '../lib/personal/calc'
@@ -29,7 +29,6 @@ import { getKeyHash, lastReqAt, noteReq, useSyncStatus } from '../lib/personal/s
 
 const HOME_WATCH = 5   // 폰 홈 내 종목 줄 상한 — 나머지는 관심 탭(/watch)
 const HOME_WATCH_PC = 8   // PC 오른쪽 칸 관심 줄 상한(p01) — 나머지는 「전체」(/watch)
-const SORT_MAX = 30   // 움직임 순을 매길 때 값을 받는 관심 상한
 const PC_STRIP = ['kospi', 'kosdaq', 'usdkrw', 'sp500', 'nasdaq']   // PC 지수 카드 5(p01)
 const MINE = [{ key: 'watch', label: '관심' }, { key: 'recent', label: '최근 본' }] as const
 type Mine = typeof MINE[number]['key']
@@ -54,13 +53,14 @@ export default function Home() {
   const [mine, setMine] = useState<Mine>('watch')
   const pc = useIsPc()
   const recent = useMemo(() => (mine === 'recent' ? readRecent().map(r => decodeURIComponent(r.to.replace(/^\/i\//, ''))) : []), [mine])
-  // 관심은 움직임 큰 순(전체 개편 결정 3) — 순서를 매기려면 담은 것의 값이 다 있어야 해 줄 수보다 넉넉히 받는다. 최근 본은 본 순서 그대로.
-  const askIds = (mine === 'watch' ? watch.ids : recent).slice(0, SORT_MAX)
-  const items = useItems(askIds, undefined, true)
-  // 순서는 값이 처음 왔을 때와 묶음을 새로 받을 때만 매긴다 — 실시간 값마다 줄이 자리를 바꾸면 누르려던 종목이 달라진다
+  // 관심은 움직임 큰 순(전체 개편 결정 3)이라 담은 것 모두의 값을 받는다. 최근 본은 본 순서 그대로라 보일 만큼만.
+  // 순서는 값을 새로 받았을 때만 매긴다 — 실시간 값마다 줄이 자리를 바꾸면 누르려던 종목이 달라진다. 다른 목록의 값으로는 매기지 않는다.
+  const rowMax = pc ? HOME_WATCH_PC : HOME_WATCH
+  const askIds = [...new Set(mine === 'watch' ? watch.ids : recent.slice(0, rowMax))]
   const askKey = askIds.join(',')
-  const order = useMemo(() => (mine === 'watch' ? byMove(askIds, id => items.get(id)?.changePct) : askIds), [mine, askKey, items.size, rev])
-  const mineIds = order.slice(0, pc ? HOME_WATCH_PC : HOME_WATCH)
+  const { items, got, gotKey } = useItemSet(askIds, undefined, true)
+  const order = useMemo(() => (mine === 'watch' && gotKey === askKey ? byMove(askIds, id => items.get(id)?.changePct) : askIds), [mine, askKey, got, gotKey])
+  const mineIds = order.slice(0, rowMax)
   // PC 큰 차트: 고른 지수 · 기간(순간 고르기)
   const [pick, setPick] = useState('kospi')
   const [per, setPer] = useState<PeriodKey>('3m')

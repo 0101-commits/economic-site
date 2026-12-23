@@ -479,7 +479,7 @@ export function KeyValueGrid({ rows, label, cols = 2 }: { rows: { key?: string; 
  * AI 상자(m01 「AI 요약」, m05 「왜 움직였나」, m03 「오늘 시황 한 장」): 채움 바탕 r12 · 안 여백 16.
  * 이름 13/700 + 시각 12 ink-3, 본문 15/700, 누를 곳(to · onClick)이 있으면 오른쪽 ›.
  */
-export function AiBox({ label, time, children, to, onClick }: { label: ReactNode; time?: ReactNode; children: ReactNode; to?: string; onClick?: () => void }) {
+export function AiBox({ label, time, children, to, onClick, expanded }: { /** 누르면 아래가 펴지는 단추일 때 펴짐 상태 */ expanded?: boolean; label: ReactNode; time?: ReactNode; children: ReactNode; to?: string; onClick?: () => void }) {
   const body = (
     <>
       <span className="min-w-0 flex-1">
@@ -491,6 +491,6 @@ export function AiBox({ label, time, children, to, onClick }: { label: ReactNode
   )
   const cls = 'w-full flex items-center gap-2.5 p-4 rounded-inner bg-fill text-left no-underline'
   if (to) return <Link to={to} className={cls}>{body}</Link>
-  if (onClick) return <button type="button" onClick={onClick} className={`${cls} border-0 cursor-pointer`}>{body}</button>
+  if (onClick) return <button type="button" onClick={onClick} aria-expanded={expanded} className={`${cls} border-0 cursor-pointer`}>{body}</button>
   return <div className={cls}>{body}</div>
 }

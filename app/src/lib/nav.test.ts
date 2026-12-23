@@ -59,13 +59,15 @@ test('marketHref: 마지막에 본 시장 탭으로, 상세는 적지 않고 저
   const m = new Map<string, string>()
   Object.defineProperty(g, 'localStorage', { configurable: true, value: { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { m.set(k, v) } } })
   try {
-    assert.equal(marketHref(), '/market')
+    assert.equal(marketHref('/', ''), '/market')
     rememberMarketTab('/market', '?a=commod')
-    assert.equal(marketHref(), '/market?a=fxrate')
+    assert.equal(marketHref('/', ''), '/market?a=fxrate')
+    assert.equal(marketHref('/market', '?a=global'), '/market?a=global')   // 저장보다 지금 탭이 먼저
+    assert.equal(marketHref('/i/AAPL', ''), '/market?a=fxrate')
     rememberMarketTab('/i/AAPL', ''); rememberMarketTab('/my', '')
-    assert.equal(marketHref(), '/market?a=fxrate')
+    assert.equal(marketHref('/', ''), '/market?a=fxrate')
     Object.defineProperty(g, 'localStorage', { configurable: true, get() { throw new Error('막힘') } })
     rememberMarketTab('/lens', '')
-    assert.equal(marketHref(), '/market')
+    assert.equal(marketHref('/', ''), '/market')
   } finally { if (old) Object.defineProperty(globalThis, 'localStorage', old); else delete g.localStorage }
 })

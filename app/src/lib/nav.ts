@@ -76,7 +76,10 @@ export function rememberMarketTab(path: string, query: string): void {
   const k = path.startsWith('/i/') ? null : topTabOf(path, query)
   if (k) try { localStorage.setItem(LAST, k) } catch { /* 저장소가 막히면 늘 국내로 */ }
 }
-export function marketHref(): string {
+/** path · query = 지금 주소. 시장 탭 위에 있으면 그 탭(저장은 그린 뒤라 한 박자 늦다), 아니면 이 기기에 적힌 마지막 탭. */
+export function marketHref(path: string, query: string): string {
+  const here = path.startsWith('/i/') ? null : topTabOf(path, query)
+  if (here) return TOP_TABS.find(t => t.key === here)!.to
   let k: string | null = null
   try { k = localStorage.getItem(LAST) } catch { /* 위와 같다 */ }
   return (TOP_TABS.find(t => t.key === k) ?? TOP_TABS[0]).to

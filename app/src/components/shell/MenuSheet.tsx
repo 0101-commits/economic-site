@@ -20,7 +20,7 @@ export function MenuSheet({ open, onClose, dot }: { open: boolean; onClose: () =
         <h3 id="menu-theme" className="m-0 mb-2.5 text-15 font-bold text-ink-1">화면 모드</h3>
         <SegBar kind="seg" label="화면 모드" options={THEMES} value={theme} onChange={applyTheme} />
       </section>
-      <Link to="/settings" onClick={onClose} className="flex items-center gap-2 min-h-[52px] border-t border-line text-16 font-medium text-ink-1 no-underline">
+      <Link to="/settings" onClick={onClose} aria-label={dot ? `설정, ${dot}` : undefined} className="flex items-center gap-2 min-h-[52px] border-t border-line text-16 font-medium text-ink-1 no-underline">
         설정{dot && <span className="text-13 font-normal text-warn">{dot}</span>}
         <ChevronRight size={18} aria-hidden className="ml-auto shrink-0 text-ink-3" />
       </Link>

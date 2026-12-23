@@ -31,12 +31,12 @@ function ThemeButton() {
 
 /** 주 메뉴 5(폰 아래 탭과 같은 표). */
 function MainMenu() {
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const cur = bottomTabOf(pathname)
   return (
     <nav aria-label="주 메뉴" className="h-full shrink-0 flex gap-[26px]">
       {BOTTOM_TABS.map(t => (
-        <Link key={t.key} to={t.key === 'market' ? marketHref() : t.to} aria-current={t.key === cur ? 'page' : undefined}
+        <Link key={t.key} to={t.key === 'market' ? marketHref(pathname, search) : t.to} aria-current={t.key === cur ? 'page' : undefined}
           className={`relative shrink-0 inline-flex items-center no-underline whitespace-nowrap text-18 tracking-[-0.5px] ${t.key === cur ? 'font-semibold text-ink-1' : 'font-medium text-ink-2 hover:text-ink-1'}`}>
           {t.label}
           {t.key === cur && <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-ink-1" />}

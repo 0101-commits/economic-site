@@ -78,12 +78,12 @@ export function briefRuns(file: unknown, cur: { asOf?: string | null; day?: stri
   return { runs, cur: runs.findIndex(r => r.at === at) }
 }
 
-/** 다음 일정: 지금부터 hours 시간 안에 있는 것(시각이 없으면 그날 끝까지 남은 것으로 본다). 하나도 없으면 가장 가까운 하나. */
+/** 다음 일정: 지금부터 hours 시간 안에 있는 것(시각이 없으면 그날 하루 — 그날이 hours 안에 시작하면 넣는다). 하나도 없으면 가장 가까운 하나. */
 export function nextSched<T extends { date: string; time?: string | null }>(rows: readonly T[] | undefined, now: number, hours = 24, max = 3): { rows: T[]; soon: boolean } {
   const all = (rows ?? []).map(e => ({ e, at: Date.parse(`${e.date.slice(0, 10)}T${/^\d{2}:\d{2}$/.test(e.time ?? '') ? e.time : '23:59'}:00+09:00`) }))
     .filter(x => x.at >= now).sort((a, b) => a.at - b.at)
   const day = new Date(now + 9 * 3_600_000 + hours * 3_600_000).toISOString().slice(0, 10)
-  const soon = all.filter(x => x.at <= now + hours * 3_600_000 || (!x.e.time && x.e.date.slice(0, 10) < day))
+  const soon = all.filter(x => x.at <= now + hours * 3_600_000 || (!x.e.time && x.e.date.slice(0, 10) <= day))
   return { rows: (soon.length ? soon.slice(0, max) : all.slice(0, 1)).map(x => x.e), soon: soon.length > 0 }
 }
 

@@ -37,9 +37,14 @@ const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as con
  * withLive = 근실시간 값(lib/live.ts)을 얹는다 — 관심 · 최근 본 칸만 켠다(그 국내 종목 코드를 /live 로 묻는다). 검색 · 뉴스 칩은 끈다.
  */
 export function useItems(ids: string[], names?: Record<string, string>, withLive = false): Map<string, StripItem> {
+  return useItemSet(ids, names, withLive).items
+}
+
+/** useItems + 받은 묶음 표시: got = 값을 새로 받을 때만 바뀌는 객체(실시간 값으로는 안 바뀐다) · gotKey = 그 값이 어느 목록의 것인지(쉼표로 이은 id). */
+export function useItemSet(ids: string[], names?: Record<string, string>, withLive = false) {
   const rev = useBundleRev()
   const key = [...new Set(ids)].join(',')
-  const [got, setGot] = useState(() => new Map<string, StripItem>())
+  const [{ got, gotKey }, setGot] = useState(() => ({ got: new Map<string, StripItem>(), gotKey: '' }))
   useEffect(() => {
     if (!key) return
     let live = true
@@ -67,12 +72,13 @@ export function useItems(ids: string[], names?: Record<string, string>, withLive
         const row = rows.get(id), nm = row?.short || row?.name || names?.[id] || listed?.get(id)
         if (q?.has(id) || nm) out.set(id, quoteItem(id, nm, q?.get(id), home?.market))
       }
-      if (live) setGot(out)
+      if (live) setGot({ got: out, gotKey: key })
     }, 250)
     return () => { live = false; clearTimeout(t) }
   }, [key, rev])
   const lv = useLive(key.split(','), withLive && key.split(',').some(isLiveKey))
-  return useMemo(() => (withLive ? overlayMap(got, lv.items, lv.at) : got), [got, lv, withLive])
+  const items = useMemo(() => (withLive ? overlayMap(got, lv.items, lv.at) : got), [got, lv, withLive])
+  return { items, got, gotKey }
 }
 
 /**

@@ -1,17 +1,15 @@
-// 홈에서 나눈 조각(판 2 과제 2 — 홈 줄이기). 홈 · 관심 · 발견 · 시장이 같은 것을 쓴다.
-// 값 줄(ValueRows) · 묻기 알약(AskBar) · 분위기 5칸(MoodGrid) · 렌즈 오늘(LensToday) · 오늘 바뀐 것(ChangedList) · 다가오는 일정(SchedList).
+// 홈에서 나눈 조각(판 2 과제 2 — 홈 줄이기). 홈 · 관심 · 시장이 같은 것을 쓴다.
+// 값 줄(ValueRows) · 묻기 알약(AskBar) · 분위기 5칸(MoodGrid) · 다가오는 일정(SchedList).
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, Info } from 'lucide-react'
-import type { HomeLens, MoodItem, Sched, StripItem, Trigger } from '../../lib/bundle'
+import type { MoodItem, Sched, StripItem } from '../../lib/bundle'
 import { changeDir, fmtChange, fmtNumber, fmtPct, scaled, shortDate, staleHours } from '../../lib/format'
 import { isStockId } from '../../lib/detail'
 import { readRow } from '../../lib/read'
 import { CalcTag } from '../market/read'
-import { hhmm, type FeedRow } from '../../lib/alerts/v2'
 import { AsOfBadge, initialOf, Pill } from '../ui'
 import { More, WatchStar } from '../panels'
-import { LevelPill } from '../personal/bits'
 import { GlossSheet } from '../detail/Gloss'
 import { glossOf } from '../../lib/glossary'
 
@@ -156,19 +154,6 @@ function MoodCell({ m, onInfo }: { m: MoodItem; onInfo?: () => void }) {
           <span className={`num text-13 ${DIR_TEXT[changeDir(m.change, d)]}`}>{fmtChange(m.change, null, d)}</span>
         </span>
       </Link>
-    </li>
-  )
-}
-
-/** 렌즈 트리거 한 줄: 알약(돌파 x · 주시 n) + 이름 + 지금 값 + 기준과 거리. */
-function TriggerRow({ tone, t }: { tone: 'x' | 'n'; t: Trigger }) {
-  const u = t.unit === '%' || t.unit === '엔' ? t.unit : ''
-  return (
-    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 text-13">
-      <Pill tone={tone}>{t.stateLabel ?? (tone === 'x' ? '돌파' : '주시')}</Pill>
-      <span className="text-ink-1">{t.label}</span>
-      <span className="num font-bold text-ink-1">{`${fmtNumber(t.value, 2)}${u}`}</span>
-      <span className="text-13 text-ink-3">기준 <span className="num">{`${fmtNumber(t.level, 2)}${u}`}</span>{t.distancePct != null && <> · <span className="num">{fmtPct(t.distancePct)}</span></>}</span>
     </li>
   )
 }
