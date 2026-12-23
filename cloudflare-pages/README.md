@@ -31,7 +31,7 @@ POST /accounts/{account_id}/pages/projects
 ## 배포
 
 ```
-npx wrangler pages deploy cloudflare-pages --project-name ecom-terminal --branch main
+(cd cloudflare-pages && npx wrangler pages deploy --branch main)
 ```
 
 실패하면 `--force` 를 붙여 다시 한다.
