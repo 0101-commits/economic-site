@@ -334,8 +334,8 @@ function pfBriefRender() {
   pfFundaLoad().then(function (fd) {
     if (_pfActiveTab !== 'brief' || !fd || !fd.us) return;
     var ul = el.querySelector('ul'); if (!ul) return;
-    var today = new Date().toISOString().slice(0, 10);
-    var lim = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
+    var today = kstToday();
+    var lim = kstToday(8);
     Object.keys(fd.us).forEach(function (sym) {
       var ed = fd.us[sym].earningsDate;
       if (!ed || ed < today || ed > lim) return;
@@ -355,8 +355,8 @@ function pfBriefRender() {
 }
 function _pfBriefCalendarHtml(d, agg) {
   var evs = ((d.economicCalendar || {}).events || []);
-  var today = new Date().toISOString().slice(0, 10);
-  var lim = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
+  var today = kstToday();
+  var lim = kstToday(8);
   var hasUS = agg.usdEval > 0 || (pfState && pfState.items.some(function (i) { return i.market === 'US'; }));
   var hasKR = agg.krEval > 0 || (pfState && pfState.items.some(function (i) { return i.market === 'KR'; }));
   var rows = evs.filter(function (e) {
@@ -760,7 +760,7 @@ function pfRiskRender() {
   }).join('');
   var ledCard = _pfCard('배당·입출금 원장 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">이 브라우저에만 저장 · 총 ' + ledger.length + '건</span>',
     '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px;">' +
-    '<input id="pfLedDate" type="date" value="' + new Date().toISOString().slice(0, 10) + '" style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-xs);padding:4px 6px;font-size:var(--font-size-xs);" aria-label="기록 날짜">' +
+    '<input id="pfLedDate" type="date" value="' + kstToday() + '" style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-xs);padding:4px 6px;font-size:var(--font-size-xs);" aria-label="기록 날짜">' +
     '<select id="pfLedKind" style="background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-xs);padding:4px 6px;font-size:var(--font-size-xs);" aria-label="기록 종류"><option value="div">배당</option><option value="dep">입금</option><option value="wd">출금</option></select>' +
     '<input id="pfLedAmt" type="number" min="0" step="any" placeholder="금액(원)" style="width:110px;background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-xs);padding:4px 6px;font-size:var(--font-size-xs);" aria-label="금액">' +
     '<input id="pfLedMemo" placeholder="메모(선택)" style="width:110px;background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-xs);padding:4px 6px;font-size:var(--font-size-xs);" aria-label="메모">' +

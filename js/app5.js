@@ -80,7 +80,9 @@ window.runDiagnostics = async function () {
       var notes = [];
       if (dg.pykrxAvailable === false) notes.push('거래소 자료 사용 불가. 국내 시세를 다른 자료로 대체');
       if (dg.krxLoginAvailable === false) notes.push('KRX 로그인 미설정. 투자자별 매매동향이 제한될 수 있음');
-      if (dg.realestate_kr && dg.realestate_kr.rone_ok === false) notes.push('부동산 통계: 데이터 갱신 실패. 잠시 뒤 새로고침해 주세요');
+      /* 시도했다가 실패한 런만 — 매시 런은 월간 묶음을 일부러 건너뛰어 rone_tried 가 false 다(거시 화면 reMissingHint 와 같은 판정) */
+      var _re = dg.realestate_kr;
+      if (_re && _re.rone_tried && !_re.rone_ok) notes.push('부동산 통계: 데이터 갱신 실패. 잠시 뒤 새로고침해 주세요');
       rows.push(_row(notes.length ? 'warn' : 'ok', '수집 파이프라인',
         notes.length ? _esc(notes.join(' · ')) : '주요 수집 출처 정상 (KRX·부동산·청약 OK)'));
     } else {

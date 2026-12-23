@@ -1,9 +1,11 @@
 // 관심 표 보기(판 2 과제 3 표식 3) — 현재가 · 등락률 · 거래대금 · 52주 위치 · 시가총액. 열 머리를 누르면 그 열로 정렬(다시 누르면 반대), 종목 열은 가로 스크롤에도 붙어 있다.
 // 값은 묶음에 있는 종목 · 지표만 — 없으면 칸을 비운다(기획 규칙). 52주 위치 · 시가총액은 국내 시장 보기(시가총액 · 52주 신고가 · 신저가 목록)에 든 종목만 있다.
+// 거시 지표는 지표 카드와 같은 읽는 값(readRow)을 현재가 칸에 쓰고 등락률은 비운다 — 원지수 · 원 등락률은 카드와 다른 숫자다(2026-12 감사).
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { StripItem } from '../../lib/bundle'
 import { changeDir, fmtNumber, fmtPct, scaled } from '../../lib/format'
+import { readRow } from '../../lib/read'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 /** 종목별 덧값(국내 시장 보기에서) — 거래대금 · 시가총액 · 52주 고가 · 저가. */
@@ -24,9 +26,10 @@ export function pos52(price: number | null | undefined, high?: number | null, lo
 export function WatchTable({ ids, items, extra }: { ids: string[]; items: Map<string, StripItem>; extra: Map<string, Extra> }) {
   const [sort, setSort] = useState<{ col: Col; desc: boolean } | null>(null)
   const row = (id: string) => {
-    const it = items.get(id), x = extra.get(id)
+    const rr = readRow(items.get(id)), x = extra.get(id)
+    const it = rr ? rr.item : items.get(id)
     const price = it ? scaled(it.value, it.scale) : null
-    return { id, it, name: it?.short || it?.label || id, price, pct: it?.changePct ?? null, amount: x?.amount ?? null, pos: pos52(price, x?.high, x?.low), cap: x?.cap ?? null }
+    return { id, it, rr, name: it?.short || it?.label || id, price, pct: rr ? null : it?.changePct ?? null, amount: x?.amount ?? null, pos: rr ? null : pos52(price, x?.high, x?.low), cap: x?.cap ?? null }
   }
   type R = ReturnType<typeof row>
   let rows = ids.map(row)
@@ -62,7 +65,9 @@ export function WatchTable({ ids, items, extra }: { ids: string[]; items: Map<st
               <th scope="row" className="sticky left-0 z-[1] bg-card px-1 text-left font-bold text-15 text-ink-1 max-w-[9rem] truncate">
                 <Link to={`/i/${encodeURIComponent(r.id)}`} className="no-underline text-inherit">{r.name}</Link>
               </th>
-              <td className="px-1 text-right num text-ink-1 whitespace-nowrap">{r.price != null ? fmtNumber(r.price, r.it!.decimals) : ''}</td>
+              <td className="px-1 text-right num text-ink-1 whitespace-nowrap" title={r.rr?.line}>
+                {r.rr ? <>{r.rr.value}<span className="ml-1 text-ink-3">{r.rr.read.main.short}</span></> : r.price != null ? fmtNumber(r.price, r.it!.decimals) : ''}
+              </td>
               <td className={`px-1 text-right num whitespace-nowrap ${r.pct != null ? DIR_TEXT[changeDir(r.pct, 2)] : ''}`}>{r.pct != null ? fmtPct(r.pct) : ''}</td>
               <td className="px-1 text-right num text-ink-2 whitespace-nowrap">{won(r.amount) ?? ''}</td>
               <td className="px-1 text-right whitespace-nowrap">

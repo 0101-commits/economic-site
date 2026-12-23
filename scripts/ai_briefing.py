@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 
 import requests
 
-from check_releases import release_due      # 발표 시각 판정 한 곳(알림 · 수집기 백필과 같은 함수)
+from check_releases import act_ready, release_due   # 발표 시각 · 실제 값 판정 한 곳(알림 · 수집기 백필과 같은 함수)
 
 KST = timezone(timedelta(hours=9))
 DATA_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data.json")
@@ -93,14 +93,11 @@ def build_snapshot(d):
     # 날짜 · 요일 · 기준일을 함께 준다 — 없을 때 모델이 「내일 발표되는 미국 CPI」(실제 모레 10/14)라고 쓰고,
     # 금요일 S&P 등락을 오늘 것처럼 적었다(2026-10-12 점검).
     now = datetime.now(KST)
-    hist = (d.get("history") or {}).get("indices") or {}
 
     def with_day(key):
-        q, h = idx.get(key), hist.get(key)
-        # 날짜는 현재가 칸(원천 시각)에서 — 이력 끝 칸은 다른 날일 수 있다. 원천 시각이 없을 때만 이력 끝 칸.
-        last = _market_day(key, (q or {}).get("srcAt")) if isinstance(q, dict) else None
-        if not last:
-            last = h[-1].get("date") if isinstance(h, list) and h and isinstance(h[-1], dict) else None
+        q = idx.get(key)
+        # 기준일은 그 값의 날짜만(_value_day) — 없으면 비운다.
+        last = _value_day(key, q) if isinstance(q, dict) else None
         return dict(q, 기준일=_md_dow(last)) if isinstance(q, dict) and _md_dow(last) else q
 
     snap = {
@@ -237,6 +234,21 @@ def _market_day(key, src_at):
         except Exception:  # noqa: BLE001 — tzdata 없는 환경: 뉴욕 표준시(−5h)로 근사
             return t.astimezone(timezone(timedelta(hours=-5))).date().isoformat()
     return t.astimezone(KST).date().isoformat()
+
+
+def _value_day(key, q):
+    """현재가 칸의 날짜(YYYY-MM-DD) — 잎의 기준일(as_of) 먼저, 없으면 원천 시각(srcAt)의 그 시장 날짜. 둘 다 없으면 None.
+
+    이력 끝 칸으로 메우지 않는다: 2026-12-12 07:07 런은 KRX 가 준 12-10 값(+1.71%, 날짜 칸 없음)에 이력 끝 12-11 을 붙여
+    「12/11(금) 상승 마감」이라고 썼다(실제 −5.36%). 값의 날짜를 모르면 날짜를 쓰지 않는다."""
+    q = q if isinstance(q, dict) else {}
+    as_of = str(q.get("as_of") or "")[:10]
+    if as_of:
+        try:
+            return datetime.strptime(as_of, "%Y-%m-%d").date().isoformat()
+        except ValueError:
+            pass
+    return _market_day(key, q.get("srcAt")) if q.get("srcAt") else None
 
 
 def _md_dow(iso):
@@ -546,15 +558,14 @@ def build_sources(d, snap, now=None):
 
     upd = _parse_dt(d.get("lastUpdated"))
     upd_at = _when(upd, now) if upd else None
-    hist = (d.get("history") or {}).get("indices") or {}
     idx = d.get("indices") or {}
     for key, name in (("KOSPI", "코스피"), ("KOSDAQ", "코스닥"), ("SP500", "S&P500"), ("NASDAQ", "나스닥")):
-        q, h = idx.get(key) or {}, hist.get(key)
+        q = idx.get(key) or {}
         if not _isnum(q.get("price")):
             continue
-        last = _market_day(key, q.get("srcAt")) or (h[-1].get("date") if isinstance(h, list) and h and isinstance(h[-1], dict) else None)
+        last = _value_day(key, q)                    # 값의 날짜만 — 모르면 시점을 적지 않는다(이력 끝 칸으로 메우지 않는다)
         add("지표", f"{name} {_num(q['price'])}" + (f" {_arrow(q['change'])}" if _isnum(q.get("change")) else ""),
-            key, at=_md_dow(last) if last and last != today else upd_at)
+            key, at=(_md_dow(last) if last != today else upd_at) if last else None)
     for key, name, q, pre, post in (("USDKRW", "원·달러", (d.get("fx") or {}).get("USDKRW") or {}, "", "원"),
                                     ("WTI", "WTI", (d.get("commodities") or {}).get("WTI") or {}, "$", ""),
                                     ("Gold", "금", (d.get("commodities") or {}).get("Gold") or {}, "$", "")):
@@ -630,7 +641,7 @@ def build_sources(d, snap, now=None):
     for e in [e for e in _calendar_window(d, now) if (e.get("stars") or 0) >= 2][:BRIEF_SCHED]:
         due = release_due(e, now)
         label = " · ".join(x for x in (e.get("name"), " ".join(x for x in (_md_dow(e.get("iso")), _event_hm(e)) if x),
-                                       "★" * int(e.get("stars") or 0), f"발표 {e['act']}" if due and e.get("act") else None) if x)
+                                       "★" * int(e.get("stars") or 0), f"발표 {e['act']}" if due and act_ready(e) else None) if x)
         src = {"kind": "일정", "label": label, "_iso": str(e.get("iso"))[:10]}
         if (e.get("stars") or 0) >= 3 and not due:
             src["_up"] = _up_label(e)

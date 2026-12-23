@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bigMoney, fundaBasis, fundaRow, invMetrics } from './fundamentals.ts'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { bigMoney, fundaBasis, fundaEmpty, fundaRow, invMetrics } from './fundamentals.ts'
 
 const ss = { name: '삼성전자', year: 2025, eps: 9041.36, bps: 87264.07, shares: 5e9, dps: 1446, roe: 10.4, opMargin: 13.1, debtRatio: 29.9 }
 
@@ -36,4 +38,19 @@ test('찾기 · 기준 글 · 큰 돈', () => {
   assert.equal(fundaBasis(ss, true), '2025년 사업보고서 · OpenDART, PER · PBR · 배당수익률은 지금 가격으로 계산')
   assert.equal(fundaBasis(undefined, true), null)
   assert.equal(bigMoney(8.25e11, '원'), '8,250억원')
+})
+
+test('투자 지표가 없을 때 한 줄: 미국 종목은 「아직 모으지 않아요」, 국내는 상위 종목부터 모은다고 적는다', () => {
+  assert.equal(fundaEmpty(true, true), '투자 지표를 불러오는 중이에요')
+  assert.equal(fundaEmpty(true, false), '투자 지표를 불러오는 중이에요')
+  assert.equal(fundaEmpty(false, true), '아직 투자 지표를 모으지 않은 종목이에요. 시가총액, 거래대금 상위 종목부터 모아요.')
+  // 수집기는 미국 종목을 시가총액 · 거래대금 순으로 모으지 않는다 — 곧 채워질 것처럼 말하지 않는다
+  assert.equal(fundaEmpty(false, false), '미국 종목은 아직 투자 지표를 모으지 않아요.')
+  assert.ok(!fundaEmpty(false, false).includes('상위 종목부터'))
+})
+
+test('종목 화면은 빈 투자 지표 줄을 fundaEmpty 하나로 적는다(시장과 무관한 글을 다시 박지 않는다)', () => {
+  const src = readFileSync(fileURLToPath(new URL('../components/detail/Stock.tsx', import.meta.url)), 'utf8')
+  assert.ok(!src.includes('상위 종목부터 모아요'), 'Stock.tsx 에 안내 글이 직접 적혀 있다')
+  assert.ok((src.match(/fundaEmpty\(/g) ?? []).length >= 2, '폰 · PC 두 자리 모두 fundaEmpty 를 써야 한다')
 })

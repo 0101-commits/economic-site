@@ -65,15 +65,38 @@ jobs:
           echo "date=$(TZ=Asia/Seoul date +%Y%m%d)"  >> "$GITHUB_OUTPUT"
           echo "[gate] event=${{ github.event_name }} slot=$slot proceed=$proceed"
 
-      # 중복 발송 방지 — 같은 날 같은 슬롯은 한 번(cron 과 repository_dispatch 가 겹쳐도). run.py 가 실제로 한 채널이라도
-      # 보냈을 때만 .brief_sent_marker 를 만들고, 이 캐시가 잡 끝에 그것을 저장한다. 수동 실행은 마커를 보지 않는다.
-      - name: 중복 발송 방지 마커 복원
+      # 중복 발송 방지 — 같은 날 같은 슬롯은 채널마다 한 번(cron 과 repository_dispatch 가 겹쳐도). 표식은 채널마다 하나
+      # (폰 알림 .brief_sent_push · 카톡 .brief_sent_kakao — run.BRIEF_MARKERS): run.py 가 그 채널을 보냈거나(카톡은 「나와의 채팅」
+      # 성공 포함) 보낼 것이 없을 때만 만들고, 각 캐시가 잡 끝에 저장한다. 둘 다 있으면 건너뛰고, 하나만 있으면 남은 채널만
+      # 보낸다(BRIEF_DONE). 종전 표식 하나는 memo 를 안 세어 주간이 매주 두 통 갔고, 폰 알림만 성공해도 저장되어 실패한 카톡을
+      # 다시 보내지 않았다(2026-12-11 점심). 수동 실행은 표식을 보지 않는다.
+      - name: 중복 발송 방지 표식 복원 — 폰 알림
         if: steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch'
-        id: marker
+        id: mpush
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: .brief_sent_marker
-          key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}
+          path: .brief_sent_push
+          key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-push
+      - name: 중복 발송 방지 표식 복원 — 카톡
+        if: steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch'
+        id: mkakao
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: .brief_sent_kakao
+          key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-kakao
+      - name: 남은 채널
+        if: steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch'
+        id: marker
+        env:
+          HIT_PUSH: ${{ steps.mpush.outputs.cache-hit }}
+          HIT_KAKAO: ${{ steps.mkakao.outputs.cache-hit }}
+        run: |
+          done=""
+          [ "$HIT_PUSH" = "true" ] && done="push"
+          [ "$HIT_KAKAO" = "true" ] && done="${done:+$done,}kakao"
+          echo "done=$done" >> "$GITHUB_OUTPUT"
+          if [ "$done" = "push,kakao" ]; then echo "cache-hit=true" >> "$GITHUB_OUTPUT"; fi
+          echo "[marker] 이미 보낸 채널: ${done:-없음}"
 
       - name: Checkout
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
@@ -141,6 +164,7 @@ jobs:
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true'
         env:
           SLOT: ${{ steps.gate.outputs.slot }}
+          BRIEF_DONE: ${{ steps.marker.outputs.done }}
           KO_FONT_PATH: ~/kofonts
           ALERTS_V2: ${{ vars.ALERTS_V2 || '0' }}
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}

@@ -570,6 +570,10 @@ def _rich():
         rk[k] = {"as_of": RK_ASOF, "kospi": [row(i, "KOSPI") for i in range(20)],
                  "kosdaq": [row(i, "KOSDAQ") for i in range(20)]}
     rk["high52"]["count"] = {"kospi": 37, "kosdaq": 51}
+    # 출처 라벨도 고정 — 저장소 data.json 이 KRX 장애로 「이전 빌드 보존」 라벨을 달고 있으면 판정표가 이 칸을 보존(kept)으로
+    # 읽어 시험이 자료 상태에 따라 갈렸다(2026-12-12)
+    for k in ("marketCap", "volume", "high52", "low52"):
+        d.setdefault("sources", {})[f"rankingsKr.{k}"] = "KRX OpenAPI (일별매매정보)"
     today = NOW.date().isoformat()
     d["corpEvents"] = {"asOf": today, "from": "2026-07-04", "source": "OpenDART", "targets": 30, "corpMap": {},
                        "items": [{"code": "005930", "name": "삼성전자", "kind": "earnings", "date": today,

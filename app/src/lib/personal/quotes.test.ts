@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { batchQuotes, chartBasis, chartUrl, holdingQuotes, indexSymbol, parseBatch, parseChart, parseSeries, quoteItem, rowItem, yahooSymbols } from './quotes.ts'
 import type { Holding, Quote } from './calc.ts'
+import { asOfLabel, marketCtx, staleHours, STALE_TITLE, type Market } from '../format.ts'
 
 const H = (symbol: string, market: 'KR' | 'US', extra: Partial<Holding> = {}): Holding => ({ id: symbol, symbol, market, qty: 1, avg: 1, ...extra })
 
@@ -209,6 +210,35 @@ test('batchQuotes: 같은 순간 여러 곳이 부르면 받는 중인 코드는
     assert.equal(a.get('300001')!.price, 10)
     assert.equal(b.get('300002')!.price, 20)
   } finally { s.restore() }
+})
+
+test('quoteItem: 그 종목의 장이 닫혀 있으면(묶음 market · market.us) 마지막 종가 — 「N시간 전 값」을 붙이지 않는다', () => {
+  // 2026-12-12(토) 15:00 KST — 국내 휴장 · 미국 마감. 관심 화면에서 AAPL · NVDA 가 「9시간 전 값」 회색이던 것(2026-12-12 점검)
+  const sat: Market = { state: 'holiday', session: '2026-12-11', closeAt: null, us: { state: 'closed', session: '2026-12-11', closeAt: '2026-12-15T06:00:00+09:00' } }
+  const now = new Date('2026-12-12T15:00:00+09:00')
+  const us = quoteItem('AAPL', '애플', { price: 278.5, prev: 280.1, pct: -0.57, at: '2026-12-11T21:00:00Z' }, sat)   // 금 16:00 ET
+  assert.equal(us.state, 'prev')
+  assert.equal(us.asOf, '2026-12-11')                                   // 미국 거래일 — 종목 상세 「12/11 마감」과 같은 날
+  assert.equal(us.liveUntil, undefined)
+  assert.equal(staleHours(us, now), null)
+  assert.equal(asOfLabel('prev', us.asOf!, now, null, marketCtx(sat)), '12/11 마감')
+  const kr = quoteItem('005930', '삼성전자', { price: 175900, prev: 178000, pct: -1.18, at: '2026-12-11T06:30:00Z' }, sat)   // 금 15:30 KST
+  assert.equal(kr.state, 'prev')
+  assert.equal(kr.asOf, '2026-12-11')
+  assert.equal(staleHours(kr, now), null)
+  // 평일 밤 — 국내는 마감, 미국은 정규장: 국내 종목만 종가, 미국 종목은 그대로 실시간
+  const eve: Market = { state: 'closed', session: '2026-12-11', us: { state: 'open', session: '2026-12-11' } }
+  assert.equal(quoteItem('005930', '삼성전자', { price: 175900, prev: 178000, pct: -1.18, at: '2026-12-11T06:30:00Z' }, eve).state, 'prev')
+  const live = quoteItem('NVDA', '엔비디아', { price: 180, prev: 178, pct: 1.12, at: '2026-12-11T15:00:00Z' }, eve)
+  assert.equal(live.state, 'live')
+  assert.equal(live.liveUntil, '2026-12-11T15:15:00.000Z')
+  // 묶음 장 상태를 모르면 종전대로(체결 시각 15분 실시간)
+  assert.equal(quoteItem('AAPL', '애플', { price: 1, prev: 1, pct: 0, at: '2026-12-11T21:00:00Z' }).state, 'live')
+})
+
+test('멈춘 시세 설명은 장이 열려 있다고 말하지 않는다 — stale 은 휴장 · 마감 뒤에도 뜬다', () => {
+  assert.ok(!STALE_TITLE.includes('장이 열려'), STALE_TITLE)
+  assert.ok(STALE_TITLE.length > 0)
 })
 
 test('quoteItem · rowItem: 띠 칸 모양 — 체결 시각이 있으면 15분 실시간, 묶음 행은 등락률만', () => {

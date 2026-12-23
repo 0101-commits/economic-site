@@ -204,3 +204,27 @@ def test_ref_of_release_early_month_and_uk_lag():
     assert rv.ref_of_release("2026-12-01", "M", 1, "Japan", "jp_cpi") == "2026-11"            # 집합 밖 지표는 그대로
     assert rv.RULES["economicIndicators.uk.unemployment_uk"]["lag"] == 2
     assert rv.ref_of_release("2026-11-18", "M", 2, "United Kingdom", "uk_unemp") == "2026-09"
+
+
+def test_partial_month_exports_are_not_compared():
+    """한국 수출 12월 1~10일 잠정치(누계)는 한 달 값이 아니다 — 지난해 12월 한 달과 견주면 −45.8%(2026-12-11 실측).
+    월 중간 잠정치는 전년비 · 전월비를 내지 않고 「월 중간 잠정치」 칸에 금액만 적는다. 큰 숫자는 마지막 한 달."""
+    rule = rv.RULES["economicIndicators.kr.exports_kr"]
+    leaf = {"value": 37667937000, "period": "2026-12-01", "kind": "1~10일 잠정", "final_period": "2026-10-01",
+            "history": _monthly(2024, 1, [50e9 + i * 1e9 for i in range(34)])}          # 2024-01 ~ 2026-10
+    off = {"kr_exports_yoy": [{"q": "2026-12-01", "a": 100.2, "c": 96.8, "p": 93.9}]}
+    rd = rv.build_read(leaf, rule, off, {})
+    assert rd["ref"] == "2026-11" and rd["main"]["value"] == 100.2 and rd["main"]["src"] == "official"
+    assert "kind" not in rd                                  # 12월 잠정 꼬리표를 11월 공식값에 달지 않는다
+    assert all(p[0] <= "2026-11" for p in rd["series"])
+    part = next(c for c in rd["subs"] if c["short"] == "월 중간 잠정치")
+    assert (part["word"], part["value"], part["unit"], part["ref"]) == ("월 중간 잠정치(1~10일)", 376.7, "억 달러", "2026-12")
+    assert part["sign"] is False and part["src"] != "calc"
+    # 공식값이 없으면 마지막 한 달(10월)로 계산한다 — 잠정치로 계산하지 않는다
+    rd = rv.build_read(leaf, rule, {}, {})
+    assert rd["ref"] == "2026-10" and rd["main"]["src"] == "calc" and rd["main"]["value"] == rv.rnd((83e9 / 71e9 - 1) * 100, 1)
+    # 한 달 전체 잠정(1~말일)은 이력에도 들어가 그대로 견주고, 꼬리표도 그 달 값에 단다
+    full = dict(leaf, kind="잠정", period="2026-11-01", value=90e9, history=dict(leaf["history"], **{"2026-11-01": 90e9}))
+    rd = rv.build_read(full, rule, off, {})
+    assert rd["ref"] == "2026-11" and rd.get("kind") == "잠정"
+    assert not any(c["short"] == "월 중간 잠정치" for c in rd["subs"])

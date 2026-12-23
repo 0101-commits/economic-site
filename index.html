@@ -1494,8 +1494,13 @@
 
   /* 시장 상태 배지 — 장중이면 초록 점, 장마감·휴장이면 회색. 색은 상태를 말하고
      등락 색(적/청)과 섞이지 않는다. 글자는 항상 텍스트 토큰을 쓴다. */
-  /* 새 화면 링크(머리줄) — 390 에서는 머리줄이 꽉 차 숨긴다(가로 넘침 M7). 모바일은 설정 화면의 「이전 화면으로」가 반대 길이다 */
-  @media (max-width: 480px) { .econ-newui { display: none; } }
+  /* 새 화면 링크(머리줄) — 390 에서는 머리줄이 꽉 차 숨긴다(가로 넘침 M7). 그 폭에서는 더보기 서랍의 「새 화면」 항목이 같은 길이다 */
+  .econ-sidenav .econ-newui-drawer { display: none; }
+  @media (max-width: 480px) { .econ-newui { display: none; } .econ-sidenav .econ-newui-drawer { display: flex; } }
+  /* 옛 주소(github.io) 안내 띠 — econMovedInfo(js/app1.js)가 그 주소일 때만 편다. 고정 배너가 아니라 본문 첫 줄이라 머리줄 높이 계산과 무관하다 */
+  .econ-moved { margin: 0 0 var(--gap-w, 16px); }
+  .econ-moved[hidden] { display: none; }   /* recipe 의 display:flex 가 [hidden] 을 이긴다 */
+  .econ-moved a { color: inherit; font-weight: var(--font-weight-bold); }
   .econ-mkt { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
               font-size: var(--font-size-xs); color: var(--c-txt-dim);
               border: 1px solid var(--c-border); border-radius: var(--r-xs);
@@ -2491,8 +2496,10 @@ main a { color: var(--c-primary); }
   .page-toc { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .page-toc > * { flex: 0 0 auto; }
   .page-toc-h { font-size: var(--font-size-base); }
-  #macroCountryTabs, #macroTopicTabs, #investorTopTabs { flex-wrap: nowrap !important; overflow-x: auto; }
-  #macroCountryTabs > *, #macroTopicTabs > *, #investorTopTabs > * { flex: 0 0 auto; }
+  /* 시장 지표 탭 줄(#marketMainTabs)도 — 위 `main div[style*="display:flex"]{flex-wrap:wrap}` 에 걸려
+     「네이버 시장지표 →」 링크가 둘째 줄로 내려가 머리가 83px 이었다(2026-12-12 실측, R3 원자재 390). */
+  #macroCountryTabs, #macroTopicTabs, #investorTopTabs, #marketMainTabs { flex-wrap: nowrap !important; overflow-x: auto; }
+  #macroCountryTabs > *, #macroTopicTabs > *, #investorTopTabs > *, #marketMainTabs > * { flex: 0 0 auto; }
   /* 화면 머리 = 목차 + 탭 한 줄(6차 §4.9). 거시는 '보기 방식' 탭과 나라 탭이 한 줄에서 두 줄로
      감겨 머리가 160px 이었다 — 둘을 한 줄 가로 스크롤로. */
   .macro-head-row { flex-wrap: nowrap !important; overflow-x: auto; gap: 8px !important; }
@@ -2686,6 +2693,13 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
           <span class="seed-side-navigation-menu-item__label">투자 현황</span>
         </a>
       </div>
+      <!-- 새 화면 — 머리줄 「새 화면」 링크가 숨는 ≤480 에서만 보인다(.econ-newui-drawer). 바닥 줄이 아니라 목록 끝이라 서랍 높이를 먹지 않는다 -->
+      <div class="seed-side-navigation__group econ-newui-drawer">
+        <a class="seed-side-navigation-menu-item__root" href="./" title="새 화면(사이트 첫 주소)으로">
+          <span class="seed-side-navigation-menu-item__prefixIcon mat" aria-hidden="true">swap_horiz</span>
+          <span class="seed-side-navigation-menu-item__label">새 화면</span>
+        </a>
+      </div>
     </div>
     <!-- 푸터 — 설정·테마·지연 배지·새로고침 (접힘에서도 아이콘으로 남는다) -->
     <div class="seed-side-navigation__footer econ-sidenav__footer">
@@ -2703,7 +2717,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
       </button>
       <!-- 지연 배지는 사이트 규칙(!important 3건)이 아직 살아 있어 recipe 로 바꾸면
            덮인다 — astryx 레이어를 지우는 P4 에서 seed-badge 로 옮긴다 -->
-      <div id="globalDelayChip" class="seed-badge__root seed-badge__root--size_medium seed-badge__root--tone_warning-variant_weak" title="이 화면의 시세는 최대 15분 늦게 반영됩니다.&#10;무료 시세 출처를 쓰므로 현재가가 최대 15분까지 지연될 수 있습니다.&#10;(카카오톡 종목 알림은 장중 1분마다 확인해 보통 1~2분 안에 보냅니다)"><span class="dot"></span>시세 최대 15분 지연</div>
+      <div id="globalDelayChip" class="seed-badge__root seed-badge__root--size_medium seed-badge__root--tone_warning-variant_weak" title="이 화면의 시세는 최대 15분 늦게 반영됩니다.&#10;무료 시세 출처를 쓰므로 현재가가 최대 15분까지 지연될 수 있습니다."><span class="dot"></span>시세 최대 15분 지연</div>
     </div>
   </nav>
 
@@ -2833,6 +2847,10 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
 
   <!-- 메인 콘텐츠 -->
   <main id="mainContent" tabindex="-1" style="flex:1;overflow-x:auto;min-width:0;">
+    <!-- 옛 주소 안내 — 옛 주소(github.io, ECON_OLD_HOST)로 들어왔을 때만 econMovedBand() 가 편다(새 화면 MovedBanner 와 같은 규칙) -->
+    <div id="econMovedBand" class="econ-moved seed-page-banner__root seed-page-banner__root--tone_informative-variant_weak" role="status" hidden>
+      <div class="seed-page-banner__content"><span class="seed-page-banner__description">주소가 ecom-terminal.pages.dev로 바뀌었습니다. 이 기기에만 있던 기록은 설정의 백업으로 옮겨 갑니다. <a id="econMovedLink" href="https://ecom-terminal.pages.dev/">새 주소로</a></span></div>
+    </div>
 
     <!-- ====== 페이지 1: 대시보드 홈 ====== -->
     <div class="page active" id="page-dashboard">
@@ -3203,10 +3221,10 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
 
     <!-- ====== 페이지 2: 시장 지표 ====== -->
     <!-- ============================================================
-         투자 현황 — 지정 종목 트래킹 + 가상 포트폴리오 + 카카오 알림 설정
+         투자 현황 — 지정 종목 트래킹 + 가상 포트폴리오
          (시세는 클라이언트가 네이버/야후를 전용 Worker 프록시로 직접 조회.
-          상세 차트는 TradingView Lightweight Charts. 알림은 GitHub Actions 가
-          alerts_config.json 을 평가해 카카오톡 발송 — scripts/check_alerts.py)
+          상세 차트는 TradingView Lightweight Charts. 종목 알림 칸은 걷어냈다 —
+          알림 조건은 새 화면 알림 › 설정이 정한다, 결정 2)
          ============================================================ -->
     <div class="page" id="page-portfolio">
       <h2 class="sr-only">투자 현황</h2>
@@ -3338,23 +3356,10 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         <div id="pfBenchNote" style="display:none;font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;">내 포트폴리오 = (평가 금액 ÷ 매입 금액 − 1), 벤치마크 = 첫 저장일 종가 대비 등락률. 입금이나 매수로 매입 금액이 변하면 단순 비교에 왜곡이 있을 수 있습니다.</div>
       </div>
 
-      <!-- 카카오 알림 요약/동기화 -->
-      <div class="widget" style="margin-bottom:16px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:10px;">
-          <h3 class="widget-title" style="margin-bottom:0;">카카오톡 알림 조건</h3>
-          <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
-            <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfSyncAlerts()" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">☁ 서버에 저장</span></button>
-            <a href="?p=settings" class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="showPage('settings', menuItemFor('settings'));return false;" title="동기화 키·서버 불러오기·테스트 발송·전역 토글은 설정 페이지에서 관리" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">⚙ 알림 설정 관리 →</span></a>
-            <span id="pfSyncStatus" style="font-size:var(--font-size-sm);color:var(--c-txt-muted);"></span>
-          </div>
-        </div>
-        <div id="pfAlertSummary" style="font-size:var(--font-size-sm);color:var(--c-txt-dim);">설정된 알림이 없습니다. 종목 행의 버튼으로 추가하세요.</div>
-        <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:8px;line-height:1.6;">
-          알림은 장중 <b>1분마다</b> 서버가 조건을 확인해 카카오톡으로 보냅니다(조건이 맞은 뒤 보통 1~2분 안에 도착). <b>발송되려면 반드시 「☁ 서버에 저장」을 눌러야 합니다.</b>
-          재발송 제한: 알림별로 <b>하루에 한 번</b> 또는 <b>1시간에 한 번</b> 중 선택. 알림 메시지에는 무료 시세라 늦을 수 있다는 안내가 함께 표시됩니다.
-          알림 조건(종목·조건값)은 공개 저장소의 <code style="background:var(--c-surface);padding:1px 4px;border-radius:var(--r-xs);">alerts_config.json</code>에 저장됩니다(평단가·수량은 전송되지 않음).
-        </div>
-      </div>
+      <!-- 종목 알림 안내 — 옛 화면의 카카오톡 종목 알림(조건 · 재발송 주기 · 테스트 발송 · 발송 이력)은 걷어냈다(2026-12 결정 2).
+           알림 v2 이후 종목 알림은 새 화면 알림 › 설정에서 정하고 폰 알림으로 오며, 카카오톡은 브리핑만 보낸다.
+           옛 칸이 남아 「1분마다 카카오톡으로 보냅니다」라고 안내했지만 그 발송 단계는 이미 꺼져 있었다. -->
+      <p class="note-line econ-alert-moved" style="margin:0 0 16px;color:var(--c-txt-dim);">종목 알림은 새 화면 <b>알림 › 설정</b>에서 정합니다. <a href="./#/alerts?v=cond" style="color:var(--c-primary);">새 화면 알림 설정 열기</a></p>
 
       <!-- 메르 위험 패널 (app6.js pfRiskRender 가 채움) -->
       <div id="pfRiskPanel" style="margin-bottom:16px;"></div>
@@ -3398,52 +3403,6 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         </div>
       </div>
 
-      <!-- 알림 설정 모달 -->
-      <div id="pfAlertModal" style="display:none;position:fixed;inset:0;z-index:310;background:rgba(0,0,0,0.6);backdrop-filter:blur(3px);" onclick="if(event.target===this)pfCloseAlerts()">
-        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(640px,94vw);max-height:90vh;overflow-y:auto;background:var(--c-bg);border:1px solid var(--c-border);border-radius:var(--r-sm);padding:16px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
-            <span style="font-size:var(--font-size-base);font-weight:var(--font-weight-bold);color:var(--c-txt);"><span id="pfAlertModalName">-</span> 카카오톡 알림</span>
-            <button class="u-touch" aria-label="닫기" onclick="pfCloseAlerts()" style="background:transparent;border:none;color:var(--c-txt-dim);font-size:var(--font-size-xl);cursor:pointer;line-height:1;">✕</button>
-          </div>
-          <div id="pfAlertList" style="margin-bottom:12px;"></div>
-          <div style="background:var(--c-card);border:1px solid var(--c-border);border-radius:var(--r-sm);padding:10px;">
-            <div style="font-size:var(--font-size-sm);color:var(--c-primary);margin-bottom:8px;font-weight:var(--font-weight-semibold);">새 알림 추가</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-              <span class="seed-select-trigger__root seed-select-trigger__root--size_medium econ-select"><select aria-label="알림 조건 유형 선택" id="pfAlertType" onchange="pfAlertTypeChanged()">
-                <option value="price_above">가격이 ~ 이상 (목표가 도달)</option>
-                <option value="price_below">가격이 ~ 이하</option>
-                <option value="pct_change">등락률 도달 (전일 종가 대비 %)</option>
-                <option value="z_move">이례적 움직임 (평소 대비 N배)</option>
-                <option value="high52">52주 신고가 도달</option>
-                <option value="low52">52주 신저가 도달</option>
-                <option value="vol_surge">거래량 폭등 (전일 대비 %)</option>
-                <option value="golden_cross">이동평균 골든크로스</option>
-                <option value="dead_cross">이동평균 데드크로스</option>
-              </select></span>
-              <input id="pfAlertValue" type="number" step="any" placeholder="값" style="width:120px;" class="econ-input">
-              <span class="seed-select-trigger__root seed-select-trigger__root--size_medium econ-select"><select id="pfAlertMaPair" style="display:none;">
-                <option value="5/20">MA5 / MA20 (단기)</option>
-                <option value="20/60" selected>MA20 / MA60 (중기)</option>
-              </select></span>
-              <span class="seed-select-trigger__root seed-select-trigger__root--size_medium econ-select"><select id="pfAlertLimit" title="재발송 제한. 같은 조건의 알림을 다시 보내는 간격">
-                <option value="daily">하루에 한 번</option>
-                <option value="cool60">1시간에 한 번</option>
-              </select></span>
-              <!-- [재알림 옵션] 가격 지정 알림 전용(가격 유형 선택 시에만 표시) — 체크하면 기준선을
-                   넘은 채 머무는 동안에도 위 주기(하루 1회/1시간)로 반복 알림. 미체크(기본)는 돌파 시 1회. -->
-              <label id="pfAlertRefireWrap" title="조건이 계속 맞을 때 선택한 주기로 다시 알립니다 (기본: 처음 넘을 때 1회)" style="display:none;align-items:center;gap:4px;font-size:var(--font-size-sm);color:var(--c-txt);cursor:pointer;">
-                <input type="checkbox" id="pfAlertRefire" style="accent-color:var(--c-accent);"> 지속 재알림
-              </label>
-              <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfAddAlert()" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">＋ 추가</span></button>
-            </div>
-            <div id="pfAlertHint" style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:6px;">현재가가 입력한 가격 이상이 되면 발송됩니다.</div>
-          </div>
-          <div style="font-size:var(--font-size-xs);color:var(--c-txt-muted);margin-top:10px;line-height:1.6;">
-            변경 후 「☁ 서버에 저장」을 눌러야 실제 발송에 반영됩니다. 등락률은 음수 입력 시 하락 알림(예: -3 → 3% 하락 시).
-            거래량 폭등 기본값 300 = 전일 거래량의 300%(3배) 이상. ⓘ 알림은 장중 매분 평가·발송됩니다(무료 시세 특성상 지연 가능).
-          </div>
-        </div>
-      </div>
     </div>
 
     <!-- 주식시장 — '시장 지표'의 주식시장 탭을 별도 메뉴/페이지로 분리 (사용자 요청).
@@ -3458,7 +3417,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         <button class="tab-btn seed-tabs__trigger seed-tabs__trigger--size_medium seed-tabs__trigger--triggerLayout_hug" onclick="setMarketTab('rate',this)" data-ssr role="tab" aria-selected="false">금리</button>
         <button class="tab-btn seed-tabs__trigger seed-tabs__trigger--size_medium seed-tabs__trigger--triggerLayout_hug" onclick="setMarketTab('bond',this)" data-ssr role="tab" aria-selected="false">채권</button>
         <button class="tab-btn seed-tabs__trigger seed-tabs__trigger--size_medium seed-tabs__trigger--triggerLayout_hug" onclick="setMarketTab('commodity',this)" data-ssr role="tab" aria-selected="false">원자재</button>
-        <a id="naverMarketLink" href="https://finance.naver.com/marketindex/exchangeList.naver" target="_blank" rel="noopener noreferrer" title="현재 탭과 관련된 네이버 금융 시장지표 페이지 열기" style="margin-left:auto;align-self:center;font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;border:1px solid var(--c-accent-container);padding:4px 10px;border-radius:var(--r-sm);white-space:nowrap;">네이버 시장지표 →</a>
+        <a id="naverMarketLink" href="https://stock.naver.com/market/marketindex/exchangeRate/exchange" target="_blank" rel="noopener noreferrer" title="현재 탭과 관련된 네이버 금융 시장지표 페이지 열기" style="margin-left:auto;align-self:center;font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;border:1px solid var(--c-accent-container);padding:4px 10px;border-radius:var(--r-sm);white-space:nowrap;">네이버 시장지표 →</a>
       </div>
 
       <!-- 외환 탭 -->
@@ -3747,7 +3706,7 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
         <div class="widget">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;flex-wrap:wrap;gap:6px;">
             <h3 class="widget-title" style="margin-bottom:0;">투자자별 순매매 동향 <span style="font-size:var(--font-size-xs);color:var(--c-txt-muted);font-weight:var(--font-weight-normal);">코스피 기준 · 단위: 억원</span></h3>
-            <a href="https://finance.naver.com/sise/investorDealTrendDay.naver?sosok=01" target="_blank" rel="noopener noreferrer" style="font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;border:1px solid var(--c-accent-container);padding:3px 8px;border-radius:var(--r-xs);">네이버 →</a>
+            <a href="https://m.stock.naver.com/domestic/index/KOSPI/total" target="_blank" rel="noopener noreferrer" style="font-size:var(--font-size-sm);color:var(--c-primary);text-decoration:none;border:1px solid var(--c-accent-container);padding:3px 8px;border-radius:var(--r-xs);">네이버 →</a>
           </div>
           <!-- 단위 / 기간 선택 -->
           <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
@@ -5045,45 +5004,19 @@ table td, table th, .up-txt, .down-txt, [id^="kpi-"] { word-break: normal; }
     <div class="page" id="page-settings">
       <h2 class="sr-only">설정</h2>
 
-      <!-- 위젯 1: 알림 규칙 관리 -->
+      <!-- 위젯 1: 알림 · 동기화 키 — 옛 카카오톡 종목 알림 칸(전체 사용 · 재발송 주기 · 테스트 발송 · 발송 이력)은
+           걷어냈다(2026-12 결정 2). 그 발송 단계는 알림 v2 전환(ALERTS_V2=1) 뒤 꺼져 있었는데 칸이 남아
+           「1~2분 내 카카오톡」을 안내했고, 이력의 「새로고침」은 IIFE 안 함수를 불러 ReferenceError 를 냈다.
+           동기화 키는 관심 종목 서버 저장(투자 현황)이 쓰므로 남긴다. -->
       <div class="widget" style="margin-bottom:14px;">
-        <h3 class="widget-title">알림 규칙 관리</h3>
-        <div class="set-row">
-          <div>
-            <div class="set-label">카카오톡 알림 전체 사용</div>
-            <div class="set-desc">끄면 서버가 모든 종목 알림의 확인과 발송을 중단합니다. 「테스트 발송」은 항상 동작하며, OFF 상태임을 메시지에 표기합니다.</div>
-          </div>
-          <label class="seed-switch__root seed-switch__root--size_24 set-switch"><input type="checkbox" id="setNotifEnabled" onchange="settingsToggleNotif(this.checked); econSyncSwitch(this)"><span class="seed-switchmark__root seed-switchmark__root--size_24 seed-switchmark__root--tone_brand set-slider"><span class="seed-switchmark__thumb seed-switchmark__thumb--size_24 seed-switchmark__thumb--tone_brand"></span></span></label>
-        </div>
-        <div class="set-row">
-          <div>
-            <div class="set-label">기본 재발송 제한 주기</div>
-            <div class="set-desc">개별 알림에 주기를 지정하지 않은 경우 적용되는 기본값입니다.</div>
-          </div>
-          <select id="setNotifLimit" class="set-select" onchange="settingsSetDefaultLimit(this.value)">
-            <option value="daily">하루에 한 번</option>
-            <option value="cool60">1시간에 한 번</option>
-          </select>
-        </div>
+        <h3 class="widget-title">알림</h3>
+        <p class="note-line econ-alert-moved" style="margin:0;color:var(--c-txt-dim);">알림 조건 · 받는 곳 · 조용한 시간은 새 화면 <b>알림 › 설정</b>에서 정합니다. 카카오톡으로는 브리핑만 갑니다. <a href="./#/alerts?v=cond" style="color:var(--c-primary);">새 화면 알림 설정 열기</a></p>
         <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;margin-top:10px;">
           <button id="pfSyncKeyBtn" class="seed-action-button seed-action-button--variant_neutralOutline seed-action-button--size_small seed-action-button--size_small-layout_withText" onclick="pfSetSyncKey()" title="동기화 키(처음 받은 키 또는 내가 바꾼 암호) 넣기">동기화 키</button>
           <button class="seed-action-button seed-action-button--variant_neutralOutline seed-action-button--size_small seed-action-button--size_small-layout_withText" onclick="pfChangeSyncKey()" title="새 화면 설정 › 기기 연결에서 바꿉니다">키 바꾸기</button>
-          <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfPullAlerts()" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">⬇ 서버에서 불러오기</span></button>
-          <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfSyncAlerts()" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">☁ 서버에 저장</span></button>
-          <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="pfTestAlerts()" title="저장된 알림 조건을 즉시 한 번 확인해 보내 보고 설정이 맞는지 바로 검증" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">테스트 발송</span></button>
           <span id="settingsSyncStatus" style="font-size:var(--font-size-sm);color:var(--c-txt-muted);"></span>
         </div>
-        <div id="settingsAlertSummary" style="font-size:var(--font-size-sm);color:var(--c-txt-dim);margin-top:10px;">—</div>
-        <!-- 최근 발동 이력 — 서버가 커밋하는 alerts_state.json(같은 origin)을 조인해 표시.
-             카카오 푸시가 무음일 때 '발동됐는데 못 받은 것'과 '애초에 발동 안 된 것'을 구분하는 창구. -->
-        <div style="margin-top:12px;padding-top:10px;border-top:1px solid var(--c-border);">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <div class="set-label" style="font-size:var(--font-size-sm);">📜 최근 알림 발송 이력</div>
-            <button class="tab-btn seed-chip__root seed-chip__root--variant_outlineWeak seed-chip__root--size_small seed-chip__root--size_small-layout_withText" onclick="loadAlertHistory(true)" title="발송 이력 새로고침" aria-pressed="false"><span class="seed-chip__label seed-chip__label--size_small seed-chip__label--variant_outlineWeak">새로고침</span></button>
-          </div>
-          <div id="alertHistoryList" style="font-size:var(--font-size-sm);color:var(--c-txt-dim);margin-top:6px;line-height:1.8;">—</div>
-        </div>
-        <div class="set-desc" style="margin-top:8px;">개별 종목 알림의 추가·삭제는 「투자 현황」 화면 종목 행의 버튼에서 합니다. <b>전체 알림 켜기/끄기나 기본 주기를 바꾼 뒤에도 「☁ 서버에 저장」을 눌러야 서버에 반영됩니다.</b></div>
+        <div class="set-desc" style="margin-top:8px;">동기화 키는 「투자 현황」의 관심 종목 서버 저장 · 불러오기에 씁니다.</div>
       </div>
 
       <!-- 위젯 2: 차트 공통 규칙 -->

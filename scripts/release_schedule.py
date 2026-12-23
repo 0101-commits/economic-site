@@ -28,6 +28,9 @@ UA = {"User-Agent": "Mozilla/5.0 (compatible; econ-dashboard/1.0)"}
 
 # 주기별 「다음 기간 끝 → 공표」 통상 지연(일) — 추정용
 LAG_DAYS = {"daily": 1, "weekly": 5, "monthly": 15, "quarterly": 50, "annual": 180}
+# 잎별 공표 지연(일)이 주기 통상값과 크게 다른 곳 — ONS 실업률(3개월 이동 평균)은 끝 달 뒤 약 6~7주에 나온다.
+# 통상 15일로 셈하면 12월 중순에 나올 10월 끝 값을 11-15 로 적어, 「다음 발표」가 이미 지난 날로 보였다.
+PATH_LAG_DAYS = {"economicIndicators.uk.unemployment_uk": 46}
 # FRED 발표 시각(뉴욕 현지) — 기본 08:30, 아닌 것만 적는다(릴리스 id)
 FRED_RELEASE_TIME = {18: (16, 15), 20: (16, 30)}      # H.15 금리 · H.8
 # 잎 → ONS 발표 제목 키워드(영국 발표는 런던 07:00)
@@ -113,8 +116,8 @@ def fomc_schedule():
     return out
 
 
-def estimate(asof, cadence):
-    """주기 추정 — 다음 기간 끝 + 통상 지연, 한국 09:00 기준(UTC aware). 모르면 None."""
+def estimate(asof, cadence, path=None):
+    """주기 추정 — 다음 기간 끝 + 통상 지연(잎별 지연이 있으면 그것), 한국 09:00 기준(UTC aware). 모르면 None."""
     if not asof or cadence not in LAG_DAYS:
         return None
     n = {"monthly": 1, "quarterly": 3, "annual": 12}.get(cadence)
@@ -125,7 +128,7 @@ def estimate(asof, cadence):
         end = dt.date(y, m, 1) - dt.timedelta(days=1)
     else:
         end = asof + dt.timedelta(days=7 if cadence == "weekly" else 1)
-    d = end + dt.timedelta(days=LAG_DAYS[cadence])
+    d = end + dt.timedelta(days=PATH_LAG_DAYS.get(path, LAG_DAYS[cadence]))
     return dt.datetime(d.year, d.month, d.day, 9, 0, tzinfo=KST).astimezone(UTC)
 
 
@@ -154,7 +157,7 @@ def leaf_table(data, now=None, fred_key=None, use_network=True):
             conf = "scheduled" if at else "estimated"
         if at is None:
             asof = data_sla._extract_asof(leaf)
-            at = estimate(asof, data_sla.infer_cadence(leaf, data_sla._raw_asof(leaf)))
+            at = estimate(asof, data_sla.infer_cadence(leaf, data_sla._raw_asof(leaf)), path)
         if at is not None:
             out[path] = {"next": at.astimezone(UTC).strftime("%Y-%m-%dT%H:%MZ"), "confidence": conf}
     return out

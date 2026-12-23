@@ -29,6 +29,9 @@ _OPEN = {
     "CN": (zoneinfo.ZoneInfo("Asia/Shanghai"), 9, 30),
     "HK": (zoneinfo.ZoneInfo("Asia/Hong_Kong"), 9, 30),
 }
+# 시장 → 정규장 마감(현지 시, 분). 일본은 2024-11-05 부터 15:30(종전 15:00). 홍콩은 16:00 뒤 종가 결정 단일가(~16:10)가 있지만
+# 마감 판정은 정규장 끝 16:00 으로 잰다 — 이 시각 뒤 값이면 그 장의 마지막 값이다(build_bundles 신선도 판정).
+_CLOSE = {"KR": (15, 30), "US": (16, 0), "JP": (15, 30), "CN": (15, 0), "HK": (16, 0)}
 INDEX_MARKET = {"KOSPI": "KR", "KOSDAQ": "KR", "SP500": "US", "NASDAQ": "US", "SOX": "US",
                 "Nikkei": "JP", "Shanghai": "CN", "HSI": "HK"}
 _KR_HOLIDAYS = None
@@ -51,9 +54,12 @@ def kr_holidays():
 # 표에 없는 해는 평일 규칙으로 떨어진다(로그 경고 1줄). 날짜를 기억으로 더하지 말 것 — 공지가 나오면 그 URL 에서 옮긴다.
 # JP — JPX(도쿄증권거래소) Market Holidays, 2026-02-06 갱신. 토 · 일 휴장일은 뺐다.
 #   https://www.jpx.co.jp/english/corporate/about-jpx/calendar/index.html
-# CN — 상하이증권거래소 「关于上海证券交易所2026年部分节假日休市安排的通知」(2025-12-22, 조정 근무일 없음). 2027 은 아직 공표 전이라 없다
-#   (보통 12월 하순에 나온다 — 공표되면 https://www.sse.com.cn/disclosure/dealinstruc/closed/list/ 에서 옮길 것).
+# CN — 상하이증권거래소 「关于上海证券交易所2026年部分节假日休市安排的通知」(2025-12-22, 조정 근무일 없음).
 #   https://www.sse.com.cn/disclosure/announcement/general/c/c_20251222_10802507.shtml
+#   2027 = 국무원 판공청 「关于2027年部分节假日安排的通知」(국판발명전〔2026〕10호, 2026-11-05)의 쉬는 날 중 평일. 거래소는 이 통지의
+#   쉬는 날에 휴장하고 주말 조정 근무일엔 열지 않는다(2026 거래소 표 = 2026 국무원 통지의 평일과 같다). 거래소 2027 통지는 보통
+#   12월 하순에 나온다 — 나오면 https://www.sse.com.cn/disclosure/dealinstruc/closed/list/ 에서 대조할 것.
+#   https://www.gov.cn/zhengce/content/202611/content_7085101.htm
 # HK — 홍콩증권거래소 통지 CT/075/2025(2026), CT/077/26(2027, 2026-06-01). 반일장은 휴장이 아니라 뺐다.
 #   https://www.hkex.com.hk/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2025/SEHK_CT_075_2025?sc_lang=en
 #   https://www.hkex.com.hk/Services/Circulars-and-Notices/Participant-and-Members-Circulars/SEHK/2026/SEHK_CT_077_2026Jun01162846?sc_lang=en
@@ -74,6 +80,9 @@ _ASIA_HOLIDAYS = {
         2026: _days("2026-01-01", "2026-01-02", "2026-02-16", "2026-02-17", "2026-02-18", "2026-02-19", "2026-02-20",
                     "2026-02-23", "2026-04-06", "2026-05-01", "2026-05-04", "2026-05-05", "2026-06-19", "2026-09-25",
                     "2026-10-01", "2026-10-02", "2026-10-05", "2026-10-06", "2026-10-07"),
+        2027: _days("2027-01-01", "2027-02-05", "2027-02-08", "2027-02-09", "2027-02-10", "2027-02-11", "2027-02-12",
+                    "2027-04-05", "2027-05-03", "2027-05-04", "2027-05-05", "2027-06-09", "2027-09-15", "2027-10-01",
+                    "2027-10-04", "2027-10-05", "2027-10-06", "2027-10-07"),
     },
     "HK": {
         2026: _days("2026-01-01", "2026-02-17", "2026-02-18", "2026-02-19", "2026-04-03", "2026-04-06", "2026-04-07",
@@ -138,6 +147,27 @@ def session_date(market, t):
     while d.weekday() >= 5:
         d -= _ONE
     return d.isoformat()
+
+
+def local_today(market, t):
+    """t 시점 그 시장 현지 날짜(date)."""
+    return t.astimezone(_OPEN[market][0]).date()
+
+
+def session_close(market, t):
+    """t 시점 「마지막으로 열린 장」의 정규장 마감 시각(aware). 장중이면 오늘 마감 시각(아직 오지 않은 시각)이다."""
+    tz = _OPEN[market][0]
+    d = dt.date.fromisoformat(session_date(market, t))
+    h, m = _CLOSE[market]
+    return dt.datetime(d.year, d.month, d.day, h, m, tzinfo=tz)
+
+
+def step_open_day(market, d, step):
+    """d 에서 step(+1 · −1)일씩 움직여 처음 만나는 그 시장 거래일(d 자신은 빼고)."""
+    d += dt.timedelta(days=step)
+    while not _open_day(market, d):
+        d += dt.timedelta(days=step)
+    return d
 
 
 def prunes_future(market):

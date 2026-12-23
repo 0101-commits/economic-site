@@ -42,6 +42,7 @@ import zoneinfo
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_indicators as bi  # noqa: E402
 import data_sla  # noqa: E402
+import market_dates as md  # noqa: E402
 import news_tags  # noqa: E402
 import nyse_calendar  # noqa: E402
 import read_values as rv  # noqa: E402
@@ -65,11 +66,12 @@ STATES = ("live", "prev", "stale", "kept", "missing")
 STATE_LABEL = {"live": "실시간", "prev": "직전 종가", "stale": "지연", "kept": "직전 값", "missing": "자료 없음"}
 
 # 시세 칸이 어느 장을 따르나(없는 id = globex).
-#   kr     코스피·코스닥 — 한국 정규장 09:00~15:30, 휴장은 marketCalendarKr
-#   us     미국 지수 — 뉴욕 09:30~16:00, 휴장은 nyse_calendar, 서머타임은 zoneinfo
+#   kr     코스피·코스닥 — 한국 정규장 09:00~15:30, 휴장은 marketCalendarKr(오늘 것이 아니면 market_dates 휴장일 목록)
+#   us     미국 지수 — 뉴욕 09:30~16:00, 휴장은 nyse_calendar, 서머타임은 zoneinfo. 마감(16:00 ET) 뒤 값은 수집 시각으로 잰다
 #   globex 환율·선물 원자재 — 뉴욕 일 18:00 ~ 금 17:00(매일 17~18시 휴식)
 #   daily  KRX 금 — 전일 확정치 일봉이라 실시간일 수 없다. 기준일 = 소스 as_of
-#   asia   닛케이·상하이·항셍 — 거래소 달력이 없어 실시간이라 하지 않는다(10/1 상하이 국경절 휴장)
+#   asia   닛케이·상하이·항셍 — 실시간이라 하지 않는다. 휴장일 · 마지막 장 · 마감 시각은 현지 거래소 표(market_dates)로 잰다
+#          (종전엔 한국 휴장만 봐 평일 저녁 현지 마감 4시간 뒤 · 현지 공휴일마다 「지연」이 됐다, 2026-12-11 점검)
 # ponytail: globex 는 미국 공휴일 단축 거래를 모른다 — 그날은 '실시간'이 과하게 나올 수 있다.
 MARKET_OF = {"kospi": "kr", "kosdaq": "kr", "sp500": "us", "nasdaq": "us", "sox": "us",
              "nikkei": "asia", "shanghai": "asia", "hsi": "asia", "goldkrw": "daily"}
@@ -210,6 +212,12 @@ STOCK_TOKENS = [("코스닥", "코닥"), ("선물", ""), ("레버리지", "레�
 # 평균 전세가는 천원 단위 → 1e5 로 나눠 억원.
 SCALE_BY_ID = {"jpykrw": (0.01, 2, None), "avg_jeonse_price_kr": (1e5, 2, "억원")}
 
+# 자릿수 — 금리 · 스프레드 · 국채는 0.25%p · 0.01%p 단위가 뜻이라 2자리다. 거시 자산군 기본(1자리)이면 기준금리 3.25 가 「3.3」,
+# 변화 0.25 가 「+0.3」, 장단기 금리차 0.14 가 「0.1」로 보였다(감사 es-app-05). 지표 레지스트리(js/app0.js · build_indicators)는
+# 옛 화면 표기라 건드리지 않고 묶음 표기만 덮는다 — 레지스트리 묶음(registry.json) 행도 이 값을 따른다(아래 「묶음이 정한 표기」).
+DECIMALS_BY_ID = {i: 2 for i in ("base_rate_kr", "ff_target", "ff_rate", "base_rate_eu", "base_rate_jp", "base_rate_uk",
+                                 "t10y2y_us", "hy_spread", "bond10y_jp", "mortgage_rate_kr")}
+
 
 def macro_scales():
     """{dataPath: 나누는 수} — macroIndicators 의 fmt 가 v/1e8·v/1000 꼴로 나누는 행만."""
@@ -348,21 +356,34 @@ def _round(x, nd):
 
 # ── 장 상태 ────────────────────────────────────────────────────────────────
 def kr_market(now, cal):
-    """한국 정규장 상태 — marketCalendarKr 가 오늘 날짜를 갖고 있을 때만 휴장을 믿는다."""
-    today = now.date().isoformat()
-    t = (cal or {}).get("today") or {}
+    """한국 정규장 상태 — marketCalendarKr(토스, KRX 달력)가 오늘 날짜를 갖고 있으면 그것을 믿는다(calendarKnown).
+
+    토스 수집기는 평일에만 달력을 새로 쓴다 — 주말과 평일 아침 첫 수집 전엔 today 가 지난 날이다. 그때 세션 · 다음 개장을
+    비워 두면 「마감 뒤 확인 값은 수집 시각으로 잰다」 보정이 빠져 코스피 · 코스닥이 「19시간 전 값」(stale)이 됐다
+    (2026-12-12 토 · 12-11 07:35 실측). 그래서 ① 남은 달력이 오늘을 덮으면(달력 today < 오늘 < nextBusinessDay) 그 사이는
+    휴장으로 확정하고 그 달력의 날짜를 쓰고, ② 그 밖은 휴장일 목록(market_dates = worker.js KR_HOLIDAYS)으로 거래일을 센다."""
+    now = now.astimezone(KST)
+    today_d = now.date()
+    today = today_d.isoformat()
+    cal = cal or {}
+    t = cal.get("today") or {}
     known = t.get("date") == today
-    open_day = bool(t.get("open")) if known else now.weekday() < 5
+    prev_d = (cal.get("previousBusinessDay") or {}).get("date")
+    next_d = (cal.get("nextBusinessDay") or {}).get("date")
+    if known:
+        open_day = bool(t.get("open"))
+    elif t.get("date") and next_d and t["date"] < today < next_d:
+        open_day = False                                    # 지난 달력의 오늘 ~ 다음 영업일 사이 = 휴장(KRX 달력)
+        prev_d = t["date"] if t.get("open") else prev_d
+    else:
+        open_day = md.is_open_day("KR", today_d)
+        prev_d = next_d = None
+    prev_d = prev_d or md.step_open_day("KR", today_d, -1).isoformat()
+    next_d = next_d or md.step_open_day("KR", today_d, 1).isoformat()
     hm = now.hour * 60 + now.minute
     state = "holiday" if not open_day else "open" if 9 * 60 <= hm < 15 * 60 + 30 else "closed"
-    if open_day and hm < 9 * 60:
-        nxt = today
-    else:
-        nxt = ((cal or {}).get("nextBusinessDay") or {}).get("date") if known else None
-    if open_day and hm >= 9 * 60:
-        session = today
-    else:
-        session = ((cal or {}).get("previousBusinessDay") or {}).get("date") if known else None
+    nxt = today if open_day and hm < 9 * 60 else next_d
+    session = today if open_day and hm >= 9 * 60 else prev_d
     return {"state": state, "label": {"open": "정규장", "closed": "장마감", "holiday": "휴장"}[state],
             "today": today, "session": session, "nextOpen": (nxt + "T09:00:00+09:00") if nxt else None,
             "calendarKnown": known,
@@ -422,6 +443,9 @@ def globex_market(now):
     return not weekend and h != 17, weekend, d.isoformat()
 
 
+ASIA_MARKET = {"nikkei": "JP", "shanghai": "CN", "hsi": "HK"}   # asia 칸 → market_dates 시장 코드
+
+
 class Clock:
     def __init__(self, now, cal):
         self.now = now
@@ -440,7 +464,21 @@ class Clock:
             return (kind,) + self.us
         if kind == "globex":
             return (kind,) + self.globex
+        mk = ASIA_MARKET.get(ind_id)
+        if mk:                                               # 현지 거래소 휴장일 · 주말(세션 날짜는 칸 이력이 말한다)
+            return kind, False, not md.is_open_day(mk, md.local_today(mk, self.now)), None
         return kind, False, self.kr["state"] == "holiday" or self.now.weekday() >= 5, None
+
+    def last_close(self, ind_id):
+        """마지막으로 열린 장의 정규장 마감 시각(aware) — 이 시각 뒤에 확인된 값은 그 장의 마지막 값이다. 모르면 None.
+        kr = 세션 날짜 15:30 KST, us = 뉴욕 마지막 장 16:00 ET, asia = 현지 거래소 표의 마지막 장 · 마감 시각
+        (아직 장중이면 오늘 마감 = 미래). globex · daily 는 None(24시간 거래 · 일봉 기준일로 잰다)."""
+        kind = MARKET_OF.get(ind_id, "globex")
+        if kind == "kr":
+            s = self.kr["session"]
+            return dt.datetime.fromisoformat(s + "T15:30:00+09:00") if s else None
+        mk = "US" if kind == "us" else ASIA_MARKET.get(ind_id) if kind == "asia" else None
+        return md.session_close(mk, self.now) if mk else None
 
 
 def freshness(age_min, is_open, off_day, kept=False):
@@ -526,7 +564,7 @@ class Quotes:
         out["short"], out["shortM"] = self.shorts[ind_id]
         if row.get("unit"):
             out["unit"] = row["unit"]
-        out["decimals"] = row.get("decimals", 2)
+        out["decimals"] = DECIMALS_BY_ID.get(ind_id, row.get("decimals", 2))
         nd = max(out["decimals"], 2)          # 등락은 2자리 이상 — 공포탐욕(0자리) 30.8→30.7 이 -0.0 이 되지 않게
         sc = self.scales.get(row.get("data"))
         if ind_id in SCALE_BY_ID:
@@ -569,9 +607,11 @@ class Quotes:
                 t = self._spot_time(ind_id, value, leaf)
                 basis = t
                 # 장이 닫혔고 값이 그 세션 마감 뒤에 확인된 것이면 나이는 수집 시각으로 잰다 — 토스 스냅샷은
-                # 값이 그대로면 시각을 올리지 않아 저녁·주말 내내 '지연'으로 오판했다(검토 2026-10-01).
-                if (kind == "kr" and not is_open and t and self.updated and session
-                        and t >= dt.datetime.fromisoformat(session + "T15:30:00+09:00")):
+                # 값이 그대로면 시각을 올리지 않아 저녁·주말 내내 '지연'으로 오판했다(검토 2026-10-01). 아시아 지수도
+                # 현지 마감 뒤 값이면 같다(평일 저녁마다 닛케이 · 상하이 · 항셍이 「지연」이던 것, 2026-12-11). 미국 지수도
+                # 뉴욕 마감 뒤 값이면 같다(한국 낮 내내 S&P 500 · 나스닥이 「12/10 기준」 주의색이던 것, 2026-12-11 21:07 번들).
+                close_at = self.clock.last_close(ind_id) if kind in ("kr", "asia", "us") else None
+                if not is_open and t and self.updated and close_at and t >= close_at:
                     basis = max(t, self.updated)
                 age = max(0.0, (self.clock.now - basis).total_seconds() / 60) if (basis and value is not None) else None
                 state = freshness(age, is_open, off_day, kept)
@@ -649,6 +689,9 @@ class Quotes:
                 # 소스 등락률과 우리 등락이 서로 다른 말을 하면 둘 다 믿지 않는다(지어내지 않기)
                 if abs((value / prev - 1) * 100 - pct) > 0.1:
                     change = pct = None
+            if rv.partial_span(leaf):
+                # 월 중간 잠정치(관세청 수출 1~10일 누계)는 한 달 값이 아니다 — 지난 한 달과 견주면 −67%(2026-12-11 실측)
+                change = pct = None
             # 호·건·명 단위(미분양·착공·인허가·준공·거래량·실업수당) = 정수 — 소수 자리를 쓰지 않는다
             desc = leaf.get("desc") or ""
             if (leaf.get("unit") in COUNT_UNITS or row.get("unit") in COUNT_UNITS

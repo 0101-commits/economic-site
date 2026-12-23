@@ -53,6 +53,15 @@ test('기간 칩: 끝 날짜에서 거꾸로 자르고, 수익률 기준은 자�
   assert.equal(spanCut('2026-12-03', '3m'), '2026-09-03')
   assert.equal(spanCut('2026-12-03', '1y'), '2025-12-03')
   assert.equal(spanCut('2026-12-03', '5y'), '2021-12-03')
+  // 말일: 달을 뺀 뒤 그 달에 같은 날이 없으면 그 달 말일 — 다음 달로 넘어가 봉 2~3개를 잃지 않는다(05-31 → 02-31 → 03-03 이던 것)
+  assert.equal(spanCut('2026-05-31', '3m'), '2026-02-28')
+  assert.equal(spanCut('2028-05-31', '3m'), '2028-02-29')   // 윤년 2월
+  assert.equal(spanCut('2026-07-31', '3m'), '2026-04-30')
+  assert.equal(spanCut('2026-12-31', '3m'), '2026-09-30')
+  assert.equal(spanCut('2026-03-31', '3m'), '2025-12-31')   // 같은 날이 있으면 그대로
+  assert.equal(spanCut('2028-02-29', '1y'), '2027-02-28')
+  assert.equal(spanCut('2028-02-29', '5y'), '2023-02-28')
+  assert.equal(spanCut('2026-03-03', '1w'), '2026-02-24')   // 1주는 날짜 빼기 그대로
   const pts: [string, number][] = [['2026-11-25', 100], ['2026-11-26', 80], ['2026-11-27', 90], ['2026-12-03', 120]]
   assert.equal(Math.round(returnSince(pts, '2026-11-26')! * 1e6) / 1e6, 50)                     // 기준 80(자르는 날 값)
   assert.equal(Math.round(returnSince(pts, '2026-11-24')! * 1e6) / 1e6, 20)                     // 자료가 하루 늦게 시작 — 첫 값 100 을 기준으로

@@ -163,7 +163,11 @@ def test_backfill_uses_only_the_reference_month_for_korean_cpi(monkeypatch):
     assert ev2["act"] == ""                                                        # 8월분을 9월 실적으로 찍지 않는다
 
 
-def test_backfill_policy_decision_needs_an_observation_of_the_decision_month(monkeypatch):
+def test_backfill_never_fills_policy_decisions_from_history(monkeypatch):
+    """결정 일정은 지표 이력으로 채우지 않는다 — 공식 원천(나스닥 · 한국은행 일별)이 채울 때까지 빈칸(2026-12-12).
+    종전 규칙(결정 당월 관측이 있으면 채움)은 결정 전 금리를 통과시켰다: 12/10 04:06 FOMC 행 act 4.00%(DFEDTARU 12/9) →
+    「미국 FOMC 회의 4.00% · 예상 밑돎」 경보(실제 4.25% = 예상). 같은 길로 ECB 12/17 = 2.50%(예상 2.75%) · BOJ 12/18 = 1.23%
+    (콜금리 월평균, 예상 1.50%)가 채워질 참이었다."""
     monkeypatch.setattr(fd, "datetime", type("D", (), {"now": staticmethod(lambda tz=None: datetime(2026, 10, 23, tzinfo=KST))}))
     name = "한국은행 금통위 (통화정책방향)"
     data = {"economicIndicators": {"kr": {"base_rate_kr": {"history": {"202608": 3.0, "202609": 3.0}}}}}
@@ -173,8 +177,68 @@ def test_backfill_policy_decision_needs_an_observation_of_the_decision_month(mon
     data["economicIndicators"]["kr"]["base_rate_kr"]["history"]["202610"] = 2.75
     ev = _ev(name, "2026-10-22")
     fd.backfill_calendar_actuals([ev], data)
-    assert ev["act"] == "2.75%" and ev["prev"] == "3.00%"
-    assert ev["fore"] == "" and ev["beat"] is None                                 # 직전 값을 예측으로 복사하지 않는다
+    assert ev["act"] == "" and ev["beat"] is None                                  # 결정 달 관측이 있어도 이력으로는 안 채운다
+
+
+def _at_now(monkeypatch, now):
+    monkeypatch.setattr(fd, "datetime", type("D", (), {"now": staticmethod(lambda tz=None: now)}))
+
+
+def test_backfill_fomc_ecb_boj_stay_empty_until_official_value(monkeypatch):
+    """12/10 FOMC 재현 + 다음 주 ECB · BOJ — 발표 시각이 지나도 이력의 결정 전 금리를 실제 값으로 쓰지 않는다."""
+    daily = lambda last, n=10: {(date(2026, 12, 9) - timedelta(days=i)).isoformat(): last for i in range(n)}   # noqa: E731
+    data = {"economicIndicators": {
+        "us": {"ff_target": {"history": daily(4.0)}},                              # 04:06 시점 DFEDTARU = 12/9 4.00(결정 전)
+        "eu": {"base_rate_eu": {"history": dict(daily(2.5), **{"2026-12-17": 2.5})}},   # 예금금리는 결정 다음 주에 바뀐다
+        "jp": {"base_rate_jp": {"history": {"2026-11-01": 1.228, "2026-12-01": 1.228}}}}}   # 콜금리 월평균
+    fomc = _ev("미국 FOMC 회의", "2026-12-10", dt="12.10 04:00", fore="4.25%", prev="4.00%")
+    _at_now(monkeypatch, datetime(2026, 12, 10, 4, 6, tzinfo=KST))
+    fd.backfill_calendar_actuals([fomc], data)
+    assert fomc["act"] == "" and fomc["beat"] is None
+    data["economicIndicators"]["us"]["ff_target"]["history"]["2026-12-10"] = 4.0   # 같은 날 관측이어도 결정 전 값일 수 있다
+    fd.backfill_calendar_actuals([fomc], data)
+    assert fomc["act"] == ""
+    ecb = _ev("ECB 통화정책 결정", "2026-12-17", dt="12.17 22:15", fore="2.75%", prev="2.50%")
+    _at_now(monkeypatch, datetime(2026, 12, 17, 22, 20, tzinfo=KST))
+    fd.backfill_calendar_actuals([ecb], data)
+    boj = _ev("일본은행(BOJ) 금융정책결정회합", "2026-12-18", dt="12.18 12:00", fore="1.50%", prev="1.25%", timeApprox=True)
+    _at_now(monkeypatch, datetime(2026, 12, 18, 13, 0, tzinfo=KST))
+    fd.backfill_calendar_actuals([boj], data)
+    assert (ecb["act"], boj["act"]) == ("", "")
+
+
+def test_backfill_carry_keeps_only_official_decision_values(monkeypatch):
+    """14일 창 밖 회차 잇기 — 결정 일정은 공식 원천(actSrc)이 채운 값만 잇는다(옛 런이 이력으로 채운 값은 되살리지 않는다)."""
+    _at_now(monkeypatch, datetime(2026, 12, 12, 9, 0, tzinfo=KST))
+    name = "미국 FOMC 회의"
+    prev = [_ev(name, "2026-10-29", act="4.00%", prev="4.25%"),
+            _ev(name, "2026-09-17", act="4.25%", prev="4.50%", actSrc="나스닥 경제 일정")]
+    evs = [_ev(name, "2026-10-29"), _ev(name, "2026-09-17")]
+    fd.backfill_calendar_actuals(evs, {"economicIndicators": {}}, prev)
+    assert [e["act"] for e in evs] == ["", "4.25%"]
+
+
+def test_recheck_beats_after_official_value_overwrites_act():
+    """나스닥이 act 를 덮으면 beat 도 다시 센다 — 12/10 FOMC 는 act 4.25% = 예상 4.25% 인데 beat −1 이 남아 있었다."""
+    evs = [_ev("미국 FOMC 회의", "2026-12-10", act="4.25%", fore="4.25%", beat=-1, actSrc="나스닥 경제 일정"),
+           _ev("미국 CPI (전월비)", "2026-12-10", act="+0.4%", fore="+0.2%", beat=None, actSrc="나스닥 경제 일정"),
+           _ev("미국 비농업고용(NFP)", "2026-12-05", act="+120K", fore="+118K", beat=1, actSrc="나스닥 경제 일정"),
+           _ev("미국 PPI", "2026-12-10", act="+0.3%", fore="+0.1%", beat=None)]          # 이력으로 채운 행은 백필이 센 그대로
+    assert fd.recheck_calendar_beats(evs) == 3
+    assert [e["beat"] for e in evs] == [0, -1, 0, None]
+
+
+def test_releases_collect_waits_for_official_decision_value():
+    """옛 경로(check_releases.collect)도 결정 일정은 공식 원천 값만 판정한다."""
+    ev = {"iso": "2026-12-10", "dt": "12.10 04:00", "name": "미국 FOMC 회의", "stars": 3, "act": "4.00%", "fore": "4.25%"}
+    data = {"economicCalendar": {"events": [ev]}}
+    now = datetime(2026, 12, 10, 4, 6, tzinfo=KST)
+    assert cr.act_ready(ev) is False and cr.collect(data, now=now) == []
+    ev["actSrc"] = "나스닥 경제 일정"
+    assert cr.act_ready(ev) is True and [e["name"] for e, _ in cr.collect(data, now=now)] == ["미국 FOMC 회의"]
+    assert cr.act_ready({"name": "미국 CPI (전월비)", "act": "+0.3%"}) is True             # 결정 일정이 아니면 그대로
+    assert cr.act_ready({"name": "미국 FOMC 회의", "act": "", "actSrc": "나스닥 경제 일정"}) is False
+    assert cr.DECISION_NAMES is fd.CAL_DECISION_NAMES                               # 이름 목록은 한 곳
 
 
 def test_backfill_never_copies_prev_into_fore(monkeypatch):
@@ -231,7 +295,8 @@ def test_briefing_snapshot_carries_today_and_real_dates(monkeypatch):
         def now(cls, tz=None):
             return datetime(2026, 10, 12, 11, 7, tzinfo=KST)
     monkeypatch.setattr(ab, "datetime", D)
-    d = {"indices": {"KOSPI": {"price": 6479.88, "change": -2.82}, "SP500": {"price": 7811.54, "change": 0.59}},
+    d = {"indices": {"KOSPI": {"price": 6479.88, "change": -2.82, "as_of": "2026-10-12"},
+                     "SP500": {"price": 7811.54, "change": 0.59, "srcAt": "2026-10-10T05:00:00+09:00"}},   # 뉴욕 10/9(금) 16:00
          "history": {"indices": {"KOSPI": [{"date": "2026-10-12", "close": 6479.88}],
                                  "SP500": [{"date": "2026-10-08", "close": 7765.36}, {"date": "2026-10-09", "close": 7811.54}]}},
          "economicCalendar": {"events": [

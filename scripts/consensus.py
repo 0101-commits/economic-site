@@ -11,7 +11,8 @@ ForexFactory 주간 묶음은 이번 주만 있고 한국이 없다. Investing.c
 나스닥 자료의 함정:
   · 조회일(date=) = 미국 동부 발표일 + 1일. 시각 칸(`gmt`)도 실제로는 미국 동부 시각이다
     (한국 CPI 08:00 KST 가 전날 「19:00」 으로 온다).
-  · 같은 이름이 두 줄이다 — 「CPI」 아래 전월 대비와 전년 대비. 직전 값이 작은 쪽이 전월(전기) 대비다.
+  · 같은 이름이 두 줄이다 — 「CPI」 아래 전월 대비와 전년 대비. 지난 회차 발표값과 이어지는 쪽으로 가른다
+    (split_pair — 「직전 값이 작은 쪽 = 전월」 규칙은 유로 GDP · 한국 광공업생산에서 뒤집혔다).
   · 앞으로의 컨센서스는 발표 며칠 전에야 채워진다 — 일일 런마다 다시 받는다.
   · 빈 칸은 "" · " " · "&nbsp;" 로 온다.
 """
@@ -28,7 +29,7 @@ _UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.
 SOURCE = "나스닥 경제 일정"
 
 # 일정 이름 → (나스닥 나라, 나스닥 지표 이름(소문자), 고르기, 표기)
-#   고르기: "short" = 같은 이름 두 줄 중 직전 값이 작은 쪽(전월 · 전기 대비) · "long" = 큰 쪽(전년 대비)
+#   고르기: "short" = 같은 이름 두 줄 중 전월 · 전기 대비 · "long" = 전년 대비(split_pair 가 가른다)
 #           "level" = % 가 아닌 줄(주택착공 1.221M) · None = 한 줄뿐
 #   표기는 fetch_data._fmt_indicator 와 같은 꼴 — 캘린더의 기존 값과 나란히 놓인다.
 CONSENSUS_MAP = {
@@ -128,9 +129,86 @@ def _single_is(row, how, memory):
     return abs(v - same) <= 0.15 and abs(v - other) > 0.3
 
 
+# ── 같은 이름 두 줄 가르기 ─────────────────────────────────────────────────────
+# 예전 규칙은 「직전 값 절댓값이 작은 쪽 = 전월(전기)비」 하나였다. 두 값 크기가 비슷하거나 변동이 큰 달엔 틀린다 —
+# 유로존 GDP 12-08(전기비 0.4 · 직전 0.7 / 전년비 1.3 · 직전 0.5)을 뒤집어 전기비 1.3% 로 적었고, 한국 광공업생산은
+# 2026-03~11 아홉 회차 중 다섯을 뒤집었다(11-30 전월비 −3.6 · 전년비 +16.1 → 전월비 +16.1). 이제 지난 회차 발표값과
+# 이어지는 쪽으로 가른다(_by_memory). 새 기간이면 이번 줄의 「이전」이 지난 회차 그 기준 발표값과, 같은 기간을 다시
+# 발표하면(속보 → 잠정 → 확정) 이번 「실제」가 지난 회차 발표값과 이어진다. 두 해석이 다 안 맞으면 고르지 않는다.
+# 지난 회차가 없거나 오래됐을 때만 크기로 가른다(_by_size, 컨센서스 → 직전 값 → 발표값 차례로 뚜렷할 때만).
+_LINK_DAYS = 45           # 월간 짝: 이 안의 지난 회차만 「바로 앞 회차」로 본다(두 회차 전과 견주면 우연히 맞는다)
+_LINK_DAYS_Q = 100        # 분기 짝(GDP): 지난 분기 확정치 → 이번 분기 속보가 50~97일
+_FIT = 0.6                # 연속성 허용 폭(두 줄 거리 합, %p) = 0.6 + 기억 값 크기 합의 10% — 수정 발표(−2.2 → −1.7)를 받는다
+_FIT_REL = 0.1
+_MARGIN = 0.3             # 맞는 해석이 다른 해석보다 이만큼, 그리고 두 배 넘게 가까워야 가른다
+
+
+def _link_days(nm):
+    return _LINK_DAYS_Q if "gdp" in str(nm).lower() else _LINK_DAYS
+
+
+def _gap(q0, q1):
+    try:
+        return (date_from(q1) - date_from(q0)).days
+    except (TypeError, ValueError):
+        return None
+
+
+def _cont(x, y, mem):
+    """x 를 전월(전기)비, y 를 전년비로 볼 때 지난 회차와의 거리 — 새 기간(이번 「이전」 ≈ 지난 발표값)과
+    같은 기간 다시 발표(이번 「실제」 ≈ 지난 발표값) 중 가까운 쪽. 견줄 값이 없으면 None."""
+    out = []
+    for k in ("previous", "actual"):
+        xv, yv = _num(x.get(k))[0], _num(y.get(k))[0]
+        if xv is not None and yv is not None:
+            out.append(abs(xv - mem["short"]) + abs(yv - mem["long"]))
+    return min(out) if out else None
+
+
+def _by_memory(a, b, mem):
+    """지난 회차와 이어지는 쪽으로 가른다 → (전월비 줄, 전년비 줄) · "none"(두 해석 다 안 맞음 — 고르지 않는다) ·
+    None(둘 다 비슷하게 맞음 — 기억으로는 가를 수 없다)."""
+    d1, d2 = _cont(a, b, mem), _cont(b, a, mem)
+    if d1 is None or d2 is None:
+        return None
+    best, other = min(d1, d2), max(d1, d2)
+    if best > _FIT + _FIT_REL * (abs(mem["short"]) + abs(mem["long"])):
+        return "none"
+    if other - best < _MARGIN or other < 2 * best:
+        return None
+    return (a, b) if d1 < d2 else (b, a)
+
+
+def _by_size(a, b):
+    """기억 없이 크기로 가른다 — 작은 쪽이 전월(전기)비. 컨센서스 → 직전 값 → 발표값 차례로, 한쪽이 뚜렷이
+    (1.5배 + 0.05) 작을 때만. 모두 비슷하면 None(지어내지 않는다)."""
+    for k in ("consensus", "previous", "actual"):
+        x, y = _num(a.get(k))[0], _num(b.get(k))[0]
+        if x is None or y is None:
+            continue
+        x, y = abs(x), abs(y)
+        if max(x, y) >= min(x, y) * 1.5 + 0.05:
+            return (a, b) if x < y else (b, a)
+    return None
+
+
+def split_pair(a, b, memory=None):
+    """같은 이름 두 줄 → (전월(전기)비 줄, 전년비 줄) 또는 None. memory 가 바로 앞 회차(fresh)면 연속성으로,
+    연속성이 둘 다 맞으면(가를 수 없음) 크기로, 둘 다 안 맞으면 None."""
+    m = memory or {}
+    if m.get("fresh") and m.get("short") is not None and m.get("long") is not None:
+        r = _by_memory(a, b, m)
+        if r == "none":
+            return None
+        if r:
+            return r
+    return _by_size(a, b)
+
+
 def pick_row(rows, country, name, how, memory=None):
     """하루 묶음에서 그 지표 줄을 고른다. 고를 수 없으면 None(지어내지 않는다).
-    memory = {"short": 지난 전월(전기)비 발표값, "long": 지난 전년비 발표값} — 한 줄만 온 날 판별에 쓴다(_single_is)."""
+    memory = memory_for() — {"short": 지난 전월(전기)비 발표값, "long": 지난 전년비 발표값, "fresh": 둘 다 바로 앞 회차인지}.
+    한 줄만 온 날의 판별(_single_is)과 두 줄 가르기(split_pair)에 쓴다."""
     cand = [r for r in rows if r.get("country") == country and str(r.get("eventName", "")).strip().lower() == name]
     if how == "level":
         cand = [r for r in cand if _num(r.get("actual") or r.get("previous"))[1] != "%"]
@@ -141,15 +219,10 @@ def pick_row(rows, country, name, how, memory=None):
         return cand[0] if _single_is(cand[0], how, memory) else None
     if len(cand) != 2:     # 전월 · 전년 두 줄이 다 와야 가를 수 있다
         return None
-    def size(r):
-        v = _num(r.get("previous"))[0]
-        if v is None:
-            v = _num(r.get("actual"))[0]
-        return abs(v) if v is not None else 0.0
-    a, b = sorted(cand, key=size)
-    if abs(size(a) - size(b)) < 0.05:   # 직전 값 크기가 비슷하면 어느 쪽이 전월인지 모른다 — 지어내지 않는다
+    pair = split_pair(cand[0], cand[1], memory)
+    if pair is None:
         return None
-    return a if how == "short" else b
+    return pair[0] if how == "short" else pair[1]
 
 
 def fetch_day(q, timeout=15):
@@ -161,7 +234,8 @@ def fetch_day(q, timeout=15):
 
 
 def _fetch_days(qs, fetch, pause, st, budget_s=None):
-    """조회일 목록을 받는다. 새 날짜부터 · 막힘(403 · 429)이면 그 자리에서 멈추고 나머지 실패는 그 날짜만 건너뛴다.
+    """조회일 목록을 받는다. 새 날짜부터 · 막힘(403 · 429)이면 그 자리에서 멈추고 나머지 실패는 그 날짜만 건너뛴다
+    (건너뛴 날은 st["failedDays"] 에 적는다 — _retry_close 가 다시 묻기 목록에 올린다. 빈 묶음으로 답한 날은 실패가 아니다).
     budget_s 가 있으면 그 초를 넘기는 순간 멈춘다(나스닥이 요청당 2~7초로 느려지는 때가 있다 — 2026-10-30 저녁 실측)."""
     days = {}
     t0 = time.monotonic()
@@ -178,6 +252,7 @@ def _fetch_days(qs, fetch, pause, st, budget_s=None):
             if getattr(e, "code", None) in (403, 429) or re.search(r"\b(403|429)\b", str(e)):
                 st["blocked"] = True
                 break
+            st.setdefault("failedDays", []).append(q)   # 예외(네트워크 · 5xx)로 못 받은 날 — 다시 묻기 목록 후보
             continue
         if pause:
             time.sleep(pause)
@@ -193,6 +268,9 @@ def apply_consensus(events, prev_events=None, full=False, now=None, fetch=fetch_
     반환: 진단 dict (요청 수 · 실패 · 채운 행 수).
     """
     now = now or datetime.now(KST)
+    # 두 줄 가르기의 기억 — 직전 기록을 다시 가른 사본(기록 자체는 update_history 가 고친다)
+    hist = {k: [dict(x) for x in v] for k, v in (hist or {}).items() if isinstance(v, list)}
+    relabel(hist)
     carry = {(e.get("iso"), e.get("name")): e for e in prev_events or [] if e.get("consSrc")}
     lo, hi = now - timedelta(days=_FULL_BACK), now + timedelta(days=_FULL_AHEAD)
     want = {}
@@ -264,6 +342,82 @@ _STATS_DAYS = 370         # 평소 폭은 최근 1년으로 잰다
 _BACKFILL_PER_RUN = 120   # 일일 런 한 번에 거꾸로 훑는 날 수(3번이면 1년)
 _BACKFILL_BUDGET_S = 300  # 거꾸로 훑기는 런마다 이 초 안에서만 — 느린 날 일일 런이 늘어지지 않게
 _UNIT = {"pct1": "%", "pct2": "%", "kd": "K", "raw1k": "", "bn": "B"}
+# 다시 묻기 목록(retry = {조회일: 물은 횟수}) — 거꾸로 채우기 표식(scannedTo)은 예외로 실패한 날도 지나가므로, 그 날을 여기
+# 적어 두었다가 다음 일일 런에서 다시 묻는다(2026-12 감사: 미국 CPI 4월분 2026-05-13 이 공식값 기록에서 빠져 있었다).
+# 받은 날 · 상한에 닿은 날은 _RETRY_MAX 로 두고 더 묻지 않는다(목록에 남겨야 짝 기록과의 차이로 다시 올라오지 않는다).
+_RETRY_MAX = 3            # 한 조회일을 묻는 상한(처음 실패 포함) — 영구 실패 날짜가 매일 예산을 먹지 않게
+_RETRY_PER_RUN = 30       # 일일 런 한 번에 다시 묻는 날 수
+_RETRY_BUDGET_S = 60
+
+
+def _retry_book(prev, floor):
+    """직전 기록의 다시 묻기 목록 — 1년 창 밖은 버린다."""
+    r = prev.get("retry")
+    if not isinstance(r, dict):
+        return {}
+    return {q: min(int(n), _RETRY_MAX) for q, n in r.items()
+            if isinstance(q, str) and q >= floor and isinstance(n, (int, float)) and n >= 0}
+
+
+def _peer_seed(book, series, table, peer, peer_table, floor, scanned_to, today, st):
+    """짝 기록(공식값 ↔ 지난 회차)에는 있는데 이 기록에 없는 조회일을 목록에 올린다 — 이 고침 전에 이미 생긴 구멍을 메운다.
+    거꾸로 채우기가 아직 닿지 않은 날(scannedTo 앞쪽)은 그 채우기가 묻는다."""
+    if not isinstance(peer, dict) or not scanned_to:
+        return
+    inv = {}
+    for k, v in peer_table.items():
+        inv.setdefault(v[:3], []).append(k)
+    gap = set()
+    for name, v in table.items():
+        own = {x.get("q") for x in series.get(name) or []}
+        for pk in inv.get(v[:3], []):
+            for x in peer.get(pk) or []:
+                q = x.get("q") if isinstance(x, dict) else None
+                if (isinstance(q, str) and x.get("a") is not None and max(floor, scanned_to) <= q <= today
+                        and q not in own):
+                    gap.add(q)
+    st["peerGap"] = len(gap)
+    for q in gap:
+        book.setdefault(q, 0)
+
+
+def _retry_run(book, got, fetch, pause, st, full):
+    """일일 런이면 목록에서 아직 못 받은 날을 새 날부터 다시 묻는다(이번 런에 이미 받았거나 방금 실패한 날은 빼고)."""
+    if not full or st.get("blocked"):
+        return
+    failed_now = set(st.get("failedDays") or [])
+    due = sorted((q for q, n in book.items() if n < _RETRY_MAX and q not in got and q not in failed_now),
+                 reverse=True)[:_RETRY_PER_RUN]
+    if not due:
+        return
+    before = len(st.get("failedDays") or [])
+    res = _fetch_days(due, fetch, pause, st, budget_s=_RETRY_BUDGET_S)
+    if st.pop("budgetHit", None):
+        st["retryBudgetHit"] = True        # 거꾸로 채우기 표식 계산(budgetHit)과 섞이지 않게 따로 적는다
+    got.update(res)
+    st["retried"] += len(res) + len(st.get("failedDays") or []) - before
+    st["refilled"] += len(res)
+
+
+def _retry_close(book, got, st, scanned_to, floor):
+    """런 끝 — 받은 날은 끝(_RETRY_MAX), 또 실패한 날은 횟수 + 1, 표식이 지나간 새 실패는 목록에 올린다. 창 밖은 버린다."""
+    for q in list(book):
+        if q < floor:
+            del book[q]
+        elif q in got:
+            book[q] = _RETRY_MAX
+    for q in st.pop("failedDays", None) or []:
+        if q < floor:
+            continue
+        if q in book:
+            if book[q] < _RETRY_MAX:
+                book[q] += 1
+                if book[q] >= _RETRY_MAX:
+                    st["gaveUp"] += 1
+        elif scanned_to and q >= scanned_to:
+            book[q] = 1
+    st["retryPending"] = sum(1 for n in book.values() if n < _RETRY_MAX)
+    return dict(sorted(book.items()))
 
 
 def _val(n, how):
@@ -285,22 +439,105 @@ def _pairs(table):
     return out
 
 
-def _last_a(lst, q):
-    """기록에서 조회일 q 보다 앞선 가장 늦은 발표값."""
+def _last(lst, q):
+    """기록에서 조회일 q 보다 앞선 가장 늦은 회차."""
     best = None
     for x in lst or []:
         if x.get("a") is not None and str(x.get("q", "")) < q and (best is None or x["q"] > best["q"]):
             best = x
+    return best
+
+
+def _last_a(lst, q):
+    """기록에서 조회일 q 보다 앞선 가장 늦은 발표값."""
+    best = _last(lst, q)
     return best["a"] if best else None
 
 
 def memory_for(series, table, key, q):
-    """그 열쇠의 한 줄 판별용 기억 — 짝(전월 · 전년)의 조회일 q 앞 발표값."""
+    """그 열쇠의 판별용 기억 — 짝(전월 · 전년)의 조회일 q 앞 발표값 + fresh(둘 다 바로 앞 회차 — 월간 45일 · 분기 100일 안).
+    한 줄만 온 날의 판별(_single_is)은 오래된 기억도 쓰고, 두 줄 가르기(split_pair)는 fresh 일 때만 연속성을 본다."""
     country, nm, how, _fmt = table[key]
     if how not in ("short", "long"):
         return None
     pair = _pairs(table).get((country, nm)) or {}
-    return {h: _last_a(series.get(k), q) for h, k in pair.items()}
+    last = {h: _last(series.get(k), q) for h, k in pair.items()}
+    mem = {h: (x["a"] if x else None) for h, x in last.items()}
+    gaps = [_gap(x["q"], q) for x in last.values() if x]
+    mem["fresh"] = (len(gaps) == 2 and len(last) == 2 and all(g is not None and 0 < g <= _link_days(nm) for g in gaps))
+    return mem
+
+
+def _as_row(rec):
+    """기록 한 회차({q, a, c, p}) → 나스닥 줄 모양(가르기 함수가 읽는 꼴)."""
+    s = lambda v: "" if v is None else repr(float(v))
+    return {"actual": s(rec.get("a")), "consensus": s(rec.get("c")), "previous": s(rec.get("p"))}
+
+
+def relabel(series, table=None):
+    """저장된 짝 기록(같은 이름 두 줄)을 다시 가른다 — 예전 크기 규칙으로 뒤바뀐 회차를 다음 런이 바로잡는다.
+
+    1) 두 기록이 다 있는 회차를 오름차순으로 사슬로 잇는다: 바로 앞 회차(fresh)와 연속성(_by_memory)이 한쪽으로
+       뚜렷하면 같은 사슬, 아니면 새 사슬. 사슬 안에서는 각 회차의 두 줄이 어느 갈래(A · B)를 잇는지가 정해진다.
+    2) 사슬마다 어느 갈래가 전월(전기)비인지 회차별 크기 판정(_by_size)의 다수결로 정한다(같은 줄을 두 조회일에
+       받은 회차는 한 번만 센다). 동수면 그 사슬은 건드리지 않는다.
+    한 회차의 크기 판정은 틀릴 수 있어도 사슬 전체의 다수결은 맞는다 — 2026-12 실측: 한국 광공업생산 2026-03~11 사슬
+    8:2(예전 이름표는 6:6 으로 반반이었다), 한국 GDP 사슬 7:0(2025-12-03 한 회차만 뒤바뀌어 있었다).
+    반환 = 바꾼 회차 수. series 를 그 자리에서 고친다(같은 자료로 두 번 돌려도 그대로)."""
+    table = table or CONSENSUS_MAP
+    fixed = 0
+    for (country, nm), pk in _pairs(table).items():
+        sk, lk = pk.get("short"), pk.get("long")
+        if not sk or not lk:
+            continue
+        S = {x["q"]: x for x in series.get(sk) or [] if x.get("q") and x.get("a") is not None}
+        L = {x["q"]: x for x in series.get(lk) or [] if x.get("q") and x.get("a") is not None}
+        for ch in _chains(S, L, nm):
+            vote, seen = 0, None
+            for _q, ra, rb in ch:
+                key = tuple(r.get(f) for r in (ra, rb) for f in ("a", "c", "p"))
+                if key == seen:
+                    continue                  # 같은 줄을 이틀 조회일에 받은 회차(09-29 · 09-30)는 한 번만 센다
+                seen = key
+                xa, xb = _as_row(ra), _as_row(rb)
+                s = _by_size(xa, xb)
+                if s is not None:
+                    vote += 1 if s[0] is xa else -1
+            if vote == 0:
+                continue
+            for q, ra, rb in ch:
+                want_s, want_l = (ra, rb) if vote > 0 else (rb, ra)
+                if want_s is S[q]:
+                    continue
+                vs, vl = dict(want_s), dict(want_l)
+                S[q].clear()
+                S[q].update(vs)
+                L[q].clear()
+                L[q].update(vl)
+                fixed += 1
+    return fixed
+
+
+def _chains(S, L, nm):
+    """두 기록이 다 있는 회차를 사슬로 잇는다 → [[(q, 갈래 A 기록, 갈래 B 기록), …], …]. 첫 회차는 지금 이름표대로
+    (A = 전월비 기록), 다음 회차는 바로 앞 회차와 연속성이 뚜렷한 쪽으로 A · B 를 맞춘다. 못 이으면 새 사슬."""
+    chains, cur = [], []
+    for q in sorted(set(S) & set(L)):
+        x, y = S[q], L[q]
+        if cur:
+            pq, pa, pb = cur[-1]
+            g = _gap(pq, q)
+            rx, ry = _as_row(x), _as_row(y)
+            r = (_by_memory(rx, ry, {"short": pa["a"], "long": pb["a"]})
+                 if g is not None and 0 < g <= _link_days(nm) else None)
+            if isinstance(r, tuple):
+                cur.append((q, x, y) if r[0] is rx else (q, y, x))
+                continue
+            chains.append(cur)
+        cur = [(q, x, y)]
+    if cur:
+        chains.append(cur)
+    return chains
 
 
 def harvest(days, series, table=None):
@@ -344,18 +581,24 @@ def history_stats(series, today, table=None):
     return out
 
 
-def update_history(prev_hist, days, full=False, now=None, fetch=fetch_day, pause=0.4):
-    """직전 기록 + 이번 런이 받은 묶음 (+ 일일 런이면 거꾸로 훑기) → (새 기록, 진단)."""
+def update_history(prev_hist, days, full=False, now=None, fetch=fetch_day, pause=0.4, peer=None):
+    """직전 기록 + 이번 런이 받은 묶음 (+ 일일 런이면 다시 묻기 · 거꾸로 훑기) → (새 기록, 진단).
+    peer = 공식값 기록(officialHistory.series) — 거기만 있는 조회일을 다시 묻기 목록에 올린다."""
     now = now or datetime.now(KST)
     today = now.date()
     prev_hist = prev_hist if isinstance(prev_hist, dict) else {}
     series = {k: [dict(x) for x in v] for k, v in (prev_hist.get("series") or {}).items()
               if k in CONSENSUS_MAP and isinstance(v, list)}
-    st = {"requests": 0, "failed": 0, "added": 0}
-    st["added"] += harvest(days, series)
+    st = {"requests": 0, "failed": 0, "added": 0, "retried": 0, "refilled": 0, "gaveUp": 0}
+    st["relabeled"] = relabel(series)          # 예전 크기 규칙으로 뒤바뀐 회차를 먼저 바로잡아 기억(memory)이 맞게
     floor = (today - timedelta(days=_HIST_DAYS)).isoformat()
     scanned_to = prev_hist.get("scannedTo")
-    if full and (not scanned_to or scanned_to > floor):
+    book = _retry_book(prev_hist, floor)
+    _peer_seed(book, series, CONSENSUS_MAP, peer, OFFICIAL_MAP, floor, scanned_to, today.isoformat(), st)
+    days = dict(days)
+    _retry_run(book, days, fetch, pause, st, full)
+    st["added"] += harvest(days, series)
+    if full and not st.get("blocked") and (not scanned_to or scanned_to > floor):
         start = date_from(scanned_to) - timedelta(days=1) if scanned_to else today
         qs = []
         d = start
@@ -368,9 +611,12 @@ def update_history(prev_hist, days, full=False, now=None, fetch=fetch_day, pause
         if got:
             # 막혀서 중간에 멈췄으면 실제로 받은 가장 오랜 날까지만 훑은 것으로 친다(빈 구멍이 남지 않게)
             scanned_to = min(got) if (st.get("blocked") or st.get("budgetHit")) else min(qs)
+        days.update(got)
+    st["relabeled"] += relabel(series)
     for k in series:
         series[k] = sorted((x for x in series[k] if x.get("q", "") >= floor), key=lambda x: x["q"])
     hist = {"series": series, "stats": history_stats(series, today), "scannedTo": scanned_to,
+            "retry": _retry_close(book, days, st, scanned_to, floor),
             "source": SOURCE, "updatedAt": now.isoformat(timespec="minutes")}
     st["scannedTo"] = scanned_to
     st["series"] = sum(1 for v in series.values() if v)
@@ -430,20 +676,25 @@ _BACKFILL_HOURLY = 20     # 1년을 다 채우기 전엔 매시 풀 런도 이�
 _BACKFILL_HOURLY_S = 60
 
 
-def update_official(prev_off, days, full=False, now=None, fetch=fetch_day, pause=0.4):
-    """직전 공식값 기록 + 이번 런이 받은 묶음 (+ 일일 런: 최근 10일 다시 훑기 · 1년 거꾸로 채우기) → (새 기록, 진단)."""
+def update_official(prev_off, days, full=False, now=None, fetch=fetch_day, pause=0.4, peer=None):
+    """직전 공식값 기록 + 이번 런이 받은 묶음 (+ 일일 런: 최근 10일 다시 훑기 · 다시 묻기 · 1년 거꾸로 채우기)
+    → (새 기록, 진단). peer = 지난 회차 기록(consensusHistory.series) — 거기만 있는 조회일을 다시 묻기 목록에 올린다."""
     now = now or datetime.now(KST)
     today = now.date()
     prev_off = prev_off if isinstance(prev_off, dict) else {}
     series = {k: [dict(x) for x in v] for k, v in (prev_off.get("series") or {}).items()
               if k in OFFICIAL_MAP and isinstance(v, list)}
-    st = {"requests": 0, "failed": 0, "added": 0}
+    st = {"requests": 0, "failed": 0, "added": 0, "retried": 0, "refilled": 0, "gaveUp": 0}
+    st["relabeled"] = relabel(series, OFFICIAL_MAP)   # 예전 크기 규칙으로 뒤바뀐 회차(유로 GDP 12-08 · 한국 광공업생산)
     got = dict(days)
     floor = (today - timedelta(days=_HIST_DAYS)).isoformat()
     scanned_to = prev_off.get("scannedTo")
+    book = _retry_book(prev_off, floor)
+    _peer_seed(book, series, OFFICIAL_MAP, peer, CONSENSUS_MAP, floor, scanned_to, today.isoformat(), st)
     if full:
         recent = [(today - timedelta(days=i)).isoformat() for i in range(_RECENT_SCAN + 1)]
         got.update(_fetch_days([q for q in recent if q not in got], fetch, pause, st))
+    _retry_run(book, got, fetch, pause, st, full)
     if not st.get("blocked") and (not scanned_to or scanned_to > floor):
         # 1년 채우기 — 일일 런은 120일(300초), 매시 풀 런은 20일(60초). 다 채우면 이 가지는 돌지 않는다
         per, budget = (_BACKFILL_PER_RUN, _BACKFILL_BUDGET_S) if full else (_BACKFILL_HOURLY, _BACKFILL_HOURLY_S)
@@ -459,9 +710,11 @@ def update_official(prev_off, days, full=False, now=None, fetch=fetch_day, pause
             if back:
                 scanned_to = min(back) if (st.get("blocked") or st.get("budgetHit")) else min(qs)
     st["added"] += harvest(got, series, OFFICIAL_MAP)
+    st["relabeled"] += relabel(series, OFFICIAL_MAP)
     for k in series:
         series[k] = sorted((x for x in series[k] if x.get("q", "") >= floor), key=lambda x: x["q"])
     off = {"series": series, "stats": history_stats(series, today, OFFICIAL_MAP), "scannedTo": scanned_to,
+           "retry": _retry_close(book, got, st, scanned_to, floor),
            "source": SOURCE, "updatedAt": now.isoformat(timespec="minutes")}
     st["scannedTo"] = scanned_to
     st["series"] = sum(1 for v in series.values() if v)

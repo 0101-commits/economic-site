@@ -576,7 +576,8 @@ def test_brief_marker_when_only_members_received(monkeypatch, tmp_path):
         (OWNER, "owner", _prefs(briefings={"morning": False})), (MEMBER, "member", _prefs())])
     calls = []
 
-    def fake_send(slot, ctx, ledger, settings=None, dry_run=False, log=print, queue_path=None, uid=None, members=None):
+    def fake_send(slot, ctx, ledger, settings=None, dry_run=False, log=print, queue_path=None, uid=None, members=None,
+                  **kw):
         calls.append((settings, uid, members))
         return {"push": 0, "kakao": False, "memo": False, "members": len(members or [])}
     monkeypatch.setattr(briefing, "send", fake_send)
@@ -584,7 +585,86 @@ def test_brief_marker_when_only_members_received(monkeypatch, tmp_path):
     settings, uid, members = calls[0]
     assert uid == OWNER and settings["briefings"]["morning"] is False
     assert [m[0] for m in members] == [MEMBER]
-    assert os.path.exists(tmp_path / run.BRIEF_SENT_MARKER)                  # 마스터 꺼짐 + 멤버가 받음 = 마커
+    for ch in ("push", "kakao"):                                              # 마스터 꺼짐 + 멤버가 받음 = 두 채널 다 끝
+        assert os.path.exists(tmp_path / run.BRIEF_MARKERS[ch]), ch
+
+
+def _brief_run(monkeypatch, tmp_path, slot, now, owner_settings, send_res, done=""):
+    """run._brief 한 번 — briefing.send 를 가짜로 두고 넘긴 skip 과 남은 표식 파일을 돌려준다."""
+    import send_kakao_digest as kakao
+    from alerts_v2 import briefing
+    monkeypatch.setenv("ALERTS_V2", "1")
+    monkeypatch.delenv("GITHUB_EVENT_NAME", raising=False)
+    monkeypatch.setenv("BRIEF_DONE", done)
+    monkeypatch.chdir(tmp_path)
+    for f in run.BRIEF_MARKERS.values():
+        if os.path.exists(tmp_path / f):
+            os.remove(tmp_path / f)
+    monkeypatch.setattr(ledger_mod, "EVENTS_DIR", str(tmp_path / "events"))
+    monkeypatch.setattr(run.Context, "load", lambda now=None: SimpleNamespace(now=now, data={}))
+    monkeypatch.setattr(briefing, "roll_calendar", lambda *a, **k: None)
+    monkeypatch.setattr(kakao, "apply_live_quotes", lambda d: None)
+    monkeypatch.setattr(kakao, "load_mri", lambda d: None)
+    monkeypatch.setattr(subscribe, "load_all_prefs", lambda log=print: [
+        (OWNER, "owner", _prefs(**owner_settings)), (MEMBER, "member", _prefs(briefings={"morning": False, "noon": False}))])
+    seen = {}
+
+    def fake_send(slot, ctx, ledger, settings=None, dry_run=False, log=print, queue_path=None, uid=None, members=None,
+                  skip=frozenset()):
+        seen["skip"] = set(skip)
+        return dict(send_res)
+    monkeypatch.setattr(briefing, "send", fake_send)
+    assert run._brief(slot, now, dry_run=False) == 0
+    return seen["skip"], {ch for ch, f in run.BRIEF_MARKERS.items() if os.path.exists(tmp_path / f)}
+
+
+def test_brief_memo_counts_as_kakao_so_weekly_marks_done(monkeypatch, tmp_path):
+    """주간 카톡이 매주 2통 갔다 — 운영 수신이 「나와의 채팅」이라 성공이 늘 memo=True 인데 표식이 memo 를 안 세어
+    두 번째 깨움(:01 dispatch)도 다시 보냈다(감사 es-alerts-04). memo 성공 = 카톡 성공, 폰 알림이 없는 슬롯은 push 도 끝."""
+    now = dt.datetime(2026, 12, 12, 9, 0, tzinfo=KST)
+    skip, marks = _brief_run(monkeypatch, tmp_path, "weekly", now, {}, {"push": 0, "kakao": False, "memo": True, "members": 0})
+    assert skip == set() and marks == {"push", "kakao"}
+
+
+def test_brief_kakao_retried_when_only_push_went(monkeypatch, tmp_path):
+    """12/11 점심 — 카톡 준비 실패(timed out) · push 1 로 표식이 저장되어 두 번째 깨움이 건너뛰었다(카톡 유실).
+    이제 표식이 채널마다 하나 — push 만 끝나고, 두 번째 깨움은 카톡만 보낸다(멤버 · 마스터 폰 알림은 다시 넣지 않는다)."""
+    now = dt.datetime(2026, 12, 11, 12, 0, tzinfo=KST)
+    skip, marks = _brief_run(monkeypatch, tmp_path, "noon", now, {}, {"push": 1, "kakao": False, "memo": False, "members": 0})
+    assert skip == set() and marks == {"push"}
+    skip, marks = _brief_run(monkeypatch, tmp_path, "noon", now, {}, {"push": 0, "kakao": False, "memo": True, "members": 0},
+                             done="push")
+    assert skip == {"push"} and marks == {"kakao"}                         # push 표식은 이미 캐시에 있다(다시 안 만듦)
+
+
+def test_brief_send_skips_done_channels(monkeypatch, tmp_path):
+    """briefing.send(skip={"push"}) — 카톡만 보내고 마스터 · 멤버 폰 알림 큐는 건드리지 않는다. 원장 BRIEF 행은 하나, 카톡 성공을 더한다."""
+    from alerts_v2 import briefing
+    monkeypatch.setattr(briefing, "build", lambda *a, **k: {"title": "12/11(목) 점심", "lines": ["한 줄", "둘째", ""],
+                                                             "items": [], "card_png": None, "caption": "한 줄",
+                                                             "links": {}})
+    monkeypatch.setattr(briefing.dc, "kr_closed", lambda *a, **k: False)
+    monkeypatch.setattr(deliver, "memo_mode", lambda log=print: True)
+    kak = []
+    monkeypatch.setattr(briefing, "_kakao", lambda *a, **k: kak.append(a[1]) or len(kak) > 1)   # 첫 번째 카톡은 실패
+    ctx = SimpleNamespace(now=dt.datetime(2026, 12, 11, 12, 0, tzinfo=KST), data={})
+    q = tmp_path / "q.json"
+    led = Ledger(day=ctx.now.date(), root=str(tmp_path / "events"))
+    res = briefing.send("noon", ctx, led, None, log=lambda *a: None, queue_path=str(q), uid=OWNER, members=[(MEMBER, None)])
+    assert res == {"push": 1, "kakao": False, "memo": False, "members": 1}
+    assert briefing.channels_done("noon", None, [(MEMBER, None)], res) == {"push"}
+    first = json.loads(q.read_text(encoding="utf-8"))
+    led = Ledger(day=ctx.now.date(), root=str(tmp_path / "events"))
+    res = briefing.send("noon", ctx, led, None, log=lambda *a: None, queue_path=str(q), uid=OWNER,
+                        members=[(MEMBER, None)], skip={"push"})
+    assert res == {"push": 0, "kakao": False, "memo": True, "members": 0} and kak == ["noon", "noon"]
+    assert json.loads(q.read_text(encoding="utf-8")) == first                # 폰 알림 다시 안 넣음(멤버 포함)
+    assert briefing.channels_done("noon", None, [(MEMBER, None)], res) == {"kakao"}
+    rows = [r for r in Ledger(day=ctx.now.date(), root=str(tmp_path / "events")).rows if r["event"] == "BRIEF"]
+    assert len(rows) == 1 and rows[0]["sent"]["push"] == 1 and rows[0]["sent"]["memo"] is True
+    assert briefing.channels_done("weekly", None, [], {"push": 0, "kakao": False, "memo": True}) == {"push", "kakao"}
+    assert briefing.channels_done("noon", {"briefings": {"noon": False}}, [], {"push": 0, "kakao": False,
+                                                                              "memo": False}) == {"push", "kakao"}
 
 
 def test_member_rung_counts_only_alert_and_bundle_once():
@@ -597,3 +677,16 @@ def test_member_rung_counts_only_alert_and_bundle_once():
     assert run._rung(alarm) == 0
     assert run._rung(alert) == 1
     assert run._rung(bundle) == 1
+
+
+def test_briefing_workflow_caches_one_marker_per_channel():
+    """briefing.yml 은 run.BRIEF_MARKERS 파일마다 캐시 하나를 두고, 이미 보낸 채널을 BRIEF_DONE 으로 넘긴다."""
+    import yaml
+    wf = os.path.join(os.path.dirname(__file__), "..", "..", ".github", "workflows", "briefing.yml")
+    steps = yaml.safe_load(open(wf, encoding="utf-8"))["jobs"]["brief"]["steps"]
+    cached = {s["with"]["path"]: s["with"]["key"] for s in steps
+              if str(s.get("uses", "")).startswith("actions/cache@") and s.get("id") in ("mpush", "mkakao")}
+    assert {cached.get(f, "").rsplit("-", 1)[-1] for f in run.BRIEF_MARKERS.values()} == set(run.BRIEF_MARKERS)
+    brief = next(s for s in steps if "run.py --mode brief" in str(s.get("run")))
+    assert brief["env"]["BRIEF_DONE"] == "${{ steps.marker.outputs.done }}"
+    assert "steps.marker.outputs.cache-hit != 'true'" in brief["if"]       # 두 채널 다 끝났을 때만 통째로 건너뜀
