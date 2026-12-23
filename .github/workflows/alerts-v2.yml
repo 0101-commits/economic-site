@@ -80,24 +80,38 @@ jobs:
           key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}-nolive
 
       - name: Run tests
+        id: tests
+        continue-on-error: true   # 실패해도 수집 · 저장은 잇는다. 발송은 아래 「Send gate」 가 막는다
         if: steps.tests-ok.outputs.cache-hit != 'true'
         env:
           KO_FONT_PATH: ~/kofonts
         run: |
           pip install pytest PyYAML "yfinance==1.9.0"
-          python -m pytest scripts/tests -q -x -m "not live_data"
+          rc=0
+          python -m pytest scripts/tests -q -x -m "not live_data" || rc=$?
           git status --short
           git checkout -- .
-          touch .pytest_ok
+          [ "$rc" -eq 0 ] && touch .pytest_ok
+          exit $rc
 
       - name: Save test pass marker
-        if: steps.tests-ok.outputs.cache-hit != 'true'
+        if: steps.tests-ok.outputs.cache-hit != 'true' && steps.tests.outcome == 'success'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .pytest_ok
           key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}-nolive
 
+      # 🚦 발송 관문 — 알림을 내보내는 단계는 모두 이 출력(ok)을 본다. 검사: test_workflows_have_pytest.py.
+      - name: Send gate
+        id: send
+        uses: ./.github/actions/send-gate
+        with:
+          tests: ${{ steps.tests.outcome }}
+          marker: ${{ steps.tests-ok.outputs.cache-hit }}
+          webhook: ${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
+
       - name: Alerts v2 — 사건 추출 · 발송
+        if: steps.send.outputs.ok == '1'
         env:
           KO_FONT_PATH: ~/kofonts
           ALERTS_V2: ${{ vars.ALERTS_V2 || '0' }}
@@ -122,7 +136,7 @@ jobs:
 
       # 웹 푸시 — run.py 가 쌓은 scripts/push_queue.json 을 보낸다(stock-alerts.yml 과 같은 단계).
       - name: Send web push
-        if: always()
+        if: always() && steps.send.outputs.ok == '1'
         continue-on-error: true
         env:
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}

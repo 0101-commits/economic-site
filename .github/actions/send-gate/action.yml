@@ -1,0 +1,67 @@
+# 발송 관문 — 시험(Run tests)이 통과한 코드만 알림을 내보낸다. 수집 · 저장 단계는 이 관문을 보지 않는다.
+#   ok=1  = 이번 런에서 시험이 통과했거나, 같은 코드가 이미 통과한 기록(통과 마커)이 있다.
+#   ok=0  = 그 밖 전부(실패 · 건너뜀 · 알 수 없음). 발송 단계는 ok=1 일 때만 돈다.
+# 시험이 실패하면 #시스템 채널에 경고를 한 번만 보낸다(같은 코드 상태 = 같은 캐시 키). 경고는 curl 로만 보낸다 —
+# 저장소 파이썬이 깨진 상황이라 그것에 기대지 않는다.
+name: send-gate
+description: 시험 결과로 발송을 여닫는다
+inputs:
+  tests:
+    description: steps.tests.outcome
+    required: false
+    default: ''
+  marker:
+    description: steps.tests-ok.outputs.cache-hit
+    required: false
+    default: ''
+  webhook:
+    description: '#시스템 웹훅(없으면 경고 생략)'
+    required: false
+    default: ''
+outputs:
+  ok:
+    description: 발송해도 되면 1
+    value: ${{ steps.decide.outputs.ok }}
+runs:
+  using: composite
+  steps:
+    - name: decide
+      id: decide
+      shell: bash
+      env:
+        TESTS: ${{ inputs.tests }}
+        MARKER: ${{ inputs.marker }}
+      run: |
+        if [ "$TESTS" = "success" ] || [ "$MARKER" = "true" ]; then ok=1; else ok=0; fi
+        echo "ok=$ok" >> "$GITHUB_OUTPUT"
+        [ "$ok" = 1 ] || echo "::warning::시험이 통과하지 않아 이번 런은 알림을 보내지 않는다(수집 · 저장은 계속)"
+
+    - name: restore warned marker
+      id: warned
+      if: inputs.tests == 'failure'
+      uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: .pytest_warned
+        key: pytest-warned-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}
+
+    - name: warn once
+      id: warn
+      if: inputs.tests == 'failure' && steps.warned.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        WEBHOOK: ${{ inputs.webhook }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        [ -n "$WEBHOOK" ] || exit 0
+        body=$(printf '{"username":"econ-terminal","content":"⚙️ 시험 실패, 알림 발송을 멈췄다(수집과 저장은 계속)\\n워크플로: %s\\n런: %s"}' "$GITHUB_WORKFLOW" "$RUN_URL")
+        if curl -fsS -m 20 -H 'Content-Type: application/json' -d "$body" "$WEBHOOK" >/dev/null; then
+          echo "$RUN_URL" > .pytest_warned
+          echo "sent=1" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: save warned marker
+      if: inputs.tests == 'failure' && steps.warn.outputs.sent == '1'
+      uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+      with:
+        path: .pytest_warned
+        key: pytest-warned-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}

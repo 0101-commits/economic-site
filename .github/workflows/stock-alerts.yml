@@ -105,27 +105,41 @@ jobs:
           key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}-nolive
 
       - name: Run tests
+        id: tests
+        continue-on-error: true   # 실패해도 수집 · 저장은 잇는다. 발송은 아래 「Send gate」 가 막는다
         if: steps.tests-ok.outputs.cache-hit != 'true'
         env:
           KO_FONT_PATH: ~/kofonts
         run: |
           pip install pytest PyYAML "yfinance==1.9.0"
-          python -m pytest scripts/tests -q -x -m "not live_data"
+          rc=0
+          python -m pytest scripts/tests -q -x -m "not live_data" || rc=$?
           git status --short
           git checkout -- .
-          touch .pytest_ok
+          [ "$rc" -eq 0 ] && touch .pytest_ok
+          exit $rc
 
       - name: Save test pass marker
-        if: steps.tests-ok.outputs.cache-hit != 'true'
+        if: steps.tests-ok.outputs.cache-hit != 'true' && steps.tests.outcome == 'success'
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .pytest_ok
           key: pytest-ok-${{ hashFiles('scripts/**/*.py', 'scripts/alerts_v2/events.yml', 'app/src/App.tsx', 'app/src/screens/**', 'app/src/components/**') }}-nolive
 
+      # 🚦 발송 관문 — 알림을 내보내는 단계는 모두 이 출력(ok)을 본다. 검사: test_workflows_have_pytest.py.
+      - name: Send gate
+        id: send
+        uses: ./.github/actions/send-gate
+        with:
+          tests: ${{ steps.tests.outcome }}
+          marker: ${{ steps.tests-ok.outputs.cache-hit }}
+          webhook: ${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
+
       # 🔔 알림 v2(사건 사전 · 원장, 계약서 docs/superpowers/plans/2026-10-05-alerts-v2.md) — 경량 추출:
       #    A1~A3 급변 · A5 서킷 · B2 마디 · U1 · U2. 원장(events/)은 늘 쓰고, 발송은 저장소 변수 ALERTS_V2=1 일 때만.
       #    ALERTS_V2=1 이면 아래 현행 발송 단계 3개(종목 조건 · 서킷 · 급변)는 건너뛴다(전환 순서 docs/ALERTS_V2.md).
       - name: Alerts v2 — light (사건 추출 · 발송)
+        if: steps.send.outputs.ok == '1'
         continue-on-error: true
         env:
           KO_FONT_PATH: ~/kofonts
@@ -146,7 +160,7 @@ jobs:
         run: python scripts/alerts_v2/run.py --mode light
 
       - name: Check alerts & send KakaoTalk
-        if: vars.ALERTS_V2 != '1'
+        if: vars.ALERTS_V2 != '1' && steps.send.outputs.ok == '1'
         env:
           # 토스 자격증명은 CI 에 주지 않는다 — 허용 IP 밖이라 발급이 매번 403(2026-09-28 제거).
           # 토스 값은 PC 스냅샷(toss_snapshot.json) 경유, 라이브 지수는 Yahoo.
@@ -184,7 +198,7 @@ jobs:
       #   alerts_state.json(_prefs)에 확정한다(안 간 것은 다음 런에 다시 쌓인다). 아래 커밋 스텝이 그 결과를 올린다.
       #   pywebpush 2.5.0 에서 키 형식·암호화·서명을 실측했다.
       - name: Send web push
-        if: always()
+        if: always() && steps.send.outputs.ok == '1'
         continue-on-error: true
         env:
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}
@@ -204,7 +218,7 @@ jobs:
       #   게이트(평일 09:00–15:30 KST, 1·2단계는 14:50 까지)와 결합해 장외 오발동은 없다.
       #   continue-on-error: 시세/카카오 장애가 종목 알림 이력 커밋(다음 스텝)을 막지 않게.
       - name: Check market halts & send KakaoTalk (라이브 감지)
-        if: vars.ALERTS_V2 != '1'
+        if: vars.ALERTS_V2 != '1' && steps.send.outputs.ok == '1'
         continue-on-error: true
         env:
           HALTS_LIVE: '1'
@@ -234,7 +248,7 @@ jobs:
       #   alerts_state.json "_swings" 키 — 아래 커밋 스텝이 그대로 보존·커밋한다.
       #   continue-on-error: 시세/카카오 장애가 이력 커밋을 막지 않게(다른 감지 스텝과 동일).
       - name: Check market swings & send KakaoTalk (급변 속보)
-        if: vars.ALERTS_V2 != '1'
+        if: vars.ALERTS_V2 != '1' && steps.send.outputs.ok == '1'
         continue-on-error: true
         env:
           # 토스 자격증명은 CI 에 주지 않는다 — 허용 IP 밖이라 발급이 매번 403(2026-09-28 제거).
