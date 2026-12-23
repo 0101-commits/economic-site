@@ -12,12 +12,15 @@ js/app1.js · js/app2.js(옛 화면). 사본은 scripts/tests/fixtures/quote_bas
            18시 전에는 앞 일봉이 기준이다(장이 끝난 곡물은 chartPreviousClose 가 그날 정산가로 바뀌어 있다).
   fx       환율(=X). 거래일 = 런던 날짜(일봉 경계).
   krw      원화 환율. 기준 = 앞 평일 15:30(KST) 값 — 30분봉으로 찾는다.
-  crypto   24시간 자산. 기준 = 바로 전날(UTC) 일봉. 하루라도 비면 None.
+  crypto   24시간 자산. 기준 = 바로 전날(UTC) 끝 값 — 30분봉의 마지막 봉으로 찾는다. 일봉은 자정 직후 전날 칸이 빈칸으로 오고
+           (2026-12-23 00:05Z), 그때 chartPreviousClose 는 이틀 앞 값이다.
 """
 from datetime import date, datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
 FUT_ROLL_HOUR = 18            # 미 동부 — CME · ICE 선물의 새 거래일 시작
+_GRAINS = ("ZW", "ZC", "ZS", "ZL", "ZM", "KE")      # 시카고 곡물 — 저녁 거래는 20시부터
+_SOFTS = ("KC", "SB", "CC", "CT", "OJ")             # 뉴욕 커피 · 설탕 · 코코아 · 면화 — 저녁 거래가 없다
 KRW_CLOSE_MIN = 15 * 60 + 30  # 원화 기준 시각(KST)
 KRW_BAR_MIN = 30
 
@@ -50,19 +53,22 @@ def _prev_weekday(d):
     return d
 
 
-def needs_day_range(kind, now_local):
-    """선물의 새 거래일 저녁인가 — 참이면 1일 조회(chartPreviousClose = 직전 정산가)가 필요하다."""
-    return kind == "futures" and now_local.hour >= FUT_ROLL_HOUR
+def needs_day_range(symbol, now_local):
+    """그 선물의 새 거래일 저녁인가 — 참이면 1일 조회(chartPreviousClose = 직전 정산가)가 필요하다."""
+    root = str(symbol or "").upper()[:-2]
+    if kind_of(symbol) != "futures" or root in _SOFTS:
+        return False
+    return now_local.hour >= (20 if root in _GRAINS else FUT_ROLL_HOUR)
 
 
 def chart_query(symbol, now=None):
     """기호 → (range, interval). 요청은 늘 하나다. quotebase.js chartQuery 와 같다."""
     from zoneinfo import ZoneInfo
     kind = kind_of(symbol)
-    if kind == "krw":
+    if kind in ("krw", "crypto"):
         return "5d", "30m"
     ny = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo("America/New_York"))
-    return ("1d" if needs_day_range(kind, ny) else "5d"), "1d"
+    return ("1d" if needs_day_range(symbol, ny) else "5d"), "1d"
 
 
 def day_bars(stamps, closes, offset):
@@ -87,13 +93,11 @@ def pick(kind, traded, bars, day_prev=None):
         base = _pos(day_prev)
         settled = day if day.weekday() < 5 else _prev_weekday(day)      # 일요일 저녁 = 금요일 정산가
         return (base, settled) if base else (None, None)
-    before = [(d, c) for d, c in bars if d < day and (kind == "crypto" or d.weekday() < 5)]
+    before = [(d, c) for d, c in bars if d < day and d.weekday() < 5]
     if not before:
         return None, None
     d, c = before[-1]
     if c is None:                                    # 직전 거래일 봉이 비었다 — 더 앞 봉을 쓰면 이틀치 등락이 된다
-        return None, None
-    if kind == "crypto" and d != day - timedelta(days=1):
         return None, None
     return c, d
 
@@ -115,6 +119,17 @@ def pick_krw(traded, stamps, closes):
     return (base, want) if base else (None, None)
 
 
+def pick_crypto(traded, stamps, closes):
+    """24시간 자산의 (기준가, 기준일) — 전날(UTC)의 마지막 봉. 30분봉이면 23시 뒤에 시작한 봉이라야 한다."""
+    if traded is None:
+        return None, None
+    want = traded.astimezone(timezone.utc).date() - timedelta(days=1)
+    bars = [(datetime.fromtimestamp(t, timezone.utc), _pos(c)) for t, c in zip(stamps or [], closes or [])]
+    day = [(at, c) for at, c in bars if at.date() == want]
+    good = [(at, c) for at, c in day if c is not None and (len(day) == 1 or at.hour >= 23)]
+    return (good[-1][1], want) if good else (None, None)
+
+
 def change_pct(price, base):
     price, base = _pos(price), _pos(base)
     return (price / base - 1) * 100 if price and base else None
@@ -133,6 +148,8 @@ def from_chart(symbol, chart, day_range=False):
     closes = (((res.get("indicators") or {}).get("quote") or [{}])[0] or {}).get("close") or []
     if kind == "krw":
         base, day = pick_krw(traded, stamps, closes)
+    elif kind == "crypto":
+        base, day = pick_crypto(traded, stamps, closes)
     else:
         base, day = pick(kind, traded, day_bars(stamps, closes, off), meta.get("chartPreviousClose") if day_range else None)
     return {"price": price, "change": change_pct(price, base), "base": base,

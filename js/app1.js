@@ -14349,12 +14349,14 @@ function kindOf(sym) {
   return s.endsWith('=F') ? 'futures' : s.endsWith('KRW=X') ? 'krw' : s.endsWith('=X') ? 'fx' : s.endsWith('-USD') ? 'crypto' : 'session';
 }
 
+const GRAINS = ['ZW', 'ZC', 'ZS', 'ZL', 'ZM', 'KE'], SOFTS = ['KC', 'SB', 'CC', 'CT', 'OJ'];
+const rollHour = sym => { const r = String(sym).toUpperCase().slice(0, -2); return SOFTS.includes(r) ? 99 : GRAINS.includes(r) ? 20 : FUT_ROLL_HOUR; };
 const nyHour = now => Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hourCycle: 'h23' }).format(now));
-/** 기호 → 조회 범위(요청은 늘 하나). 선물은 미 동부 18시부터 자정까지만 1일 조회여야 직전 정산가를 준다. */
+/** 기호 → 조회 범위(요청은 늘 하나). 선물은 미 동부 18시(곡물 20시)부터 자정까지만 1일 조회여야 직전 정산가를 준다. */
 function chartQuery(sym, now) {
   const k = kindOf(sym);
-  if (k === 'krw') return { range: '5d', interval: '30m' };
-  return { range: k === 'futures' && nyHour(now) >= FUT_ROLL_HOUR ? '1d' : '5d', interval: '1d' };
+  if (k === 'krw' || k === 'crypto') return { range: '5d', interval: '30m' };
+  return { range: k === 'futures' && nyHour(now) >= rollHour(sym) ? '1d' : '5d', interval: '1d' };
 }
 const chartUrl = (sym, now) => {
   const q = chartQuery(sym, now);
@@ -14378,6 +14380,11 @@ function pickBase(sym, res, dayRange) {
     });
     return base ? { base, baseDate: want } : NONE;
   }
+  if (kind === 'crypto') {
+    const want = shift(dayOf(rt * 1000), -1), bars = ts.map((t, i) => [new Date(t * 1000), pos(closes[i])]).filter(b => dayOf(b[0]) === want);
+    const good = bars.filter(b => b[1] != null && (bars.length === 1 || b[0].getUTCHours() >= 23));
+    return good.length ? { base: good[good.length - 1][1], baseDate: want } : NONE;
+  }
   const local = rt * 1000 + off, day = dayOf(local);
   if (kind === 'futures' && new Date(local).getUTCHours() >= FUT_ROLL_HOUR) {
     const base = dayRange ? pos(m.chartPreviousClose) : null;
@@ -14386,10 +14393,10 @@ function pickBase(sym, res, dayRange) {
   const bars = new Map();
   ts.forEach((t, i) => {
     const d = dayOf(t * 1000 + off), c = pos(closes[i]);
-    if (d < day && (kind === 'crypto' || !weekend(d))) bars.set(d, c ?? bars.get(d) ?? null);
+    if (d < day && !weekend(d)) bars.set(d, c ?? bars.get(d) ?? null);
   });
   const last = [...bars.keys()].sort().pop();
-  if (!last || bars.get(last) == null || (kind === 'crypto' && last !== shift(day, -1))) return NONE;
+  if (!last || bars.get(last) == null) return NONE;
   return { base: bars.get(last), baseDate: last };
 }
 return { chartQuery, chartUrl, pickBase };

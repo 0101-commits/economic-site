@@ -118,10 +118,10 @@ def _yahoo_btc(timeout: float = 6.0) -> dict | None:
     """Yahoo chart 메타 — 비트코인 지금 값 · 소스 시각. 네트워크 실패는 None."""
     import requests
     import quote_base
-    r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=5d&interval=1d",
+    r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=5d&interval=30m",
                      headers={"User-Agent": "Mozilla/5.0 (economic-site-bot)"}, timeout=timeout)
     r.raise_for_status()
-    q = quote_base.from_chart("BTC-USD", r.json())           # 전일 = 바로 전날(UTC) 일봉 — 화면 · 허브와 같은 규칙
+    q = quote_base.from_chart("BTC-USD", r.json())           # 전일 = 바로 전날(UTC) 끝 값 — 화면 · 허브와 같은 규칙
     return {"price": q["price"], "prev": q["base"], "at": q["at"]} if q else None
 
 
@@ -275,7 +275,7 @@ class Context:
             bars[-1]["close"] = q["price"]
         elif not bars or str(bars[-1].get("date")) < day:
             bars.append({"date": day, "close": q["price"]})
-        prev = bars[-2]["close"] if len(bars) >= 2 else q.get("prev")
+        prev = q.get("prev") or (bars[-2]["close"] if len(bars) >= 2 else None)   # 일봉은 자정 직후 전날 칸이 빠져 이틀 앞 봉이 잡힌다
         s = dict(self.strip("btc") or {"id": "btc"})
         s.update(value=q["price"], changePct=round((q["price"] / prev - 1) * 100, 2) if prev else None, state="live",
                  asOf=at.astimezone(KST).isoformat(timespec="seconds"), srcAt=at.astimezone(KST).isoformat(timespec="seconds"))

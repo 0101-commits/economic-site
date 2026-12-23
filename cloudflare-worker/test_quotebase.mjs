@@ -19,5 +19,8 @@ assert.equal(chartQuery('CL=F', at('2026-12-22T23:30:00Z')).range, '1d');   // �
 assert.equal(chartQuery('CL=F', at('2026-12-22T22:30:00Z')).range, '5d');   // 17:30
 assert.equal(chartQuery('CL=F', at('2026-07-22T22:30:00Z')).range, '1d');   // 서머타임 18:30
 assert.equal(chartQuery('KRW=X', 0).interval, '30m');
+assert.equal(chartQuery('BTC-USD', 0).interval, '30m');
+assert.equal(chartQuery('ZW=F', at('2026-12-22T23:30:00Z')).range, '5d');   // 곡물 저녁 거래는 20시부터
+assert.equal(chartQuery('ZW=F', at('2026-12-23T01:30:00Z')).range, '1d');
 assert.equal(chartQuery('^VIX', at('2026-12-22T23:30:00Z')).range, '5d');
 console.log(`OK 기준가 공용 사례 ${cases.length}건`);

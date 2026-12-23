@@ -6961,7 +6961,12 @@ def _yf_base(symbol, ticker, hist, src_at, prev, prev_day, day):
     원화 환율은 30분봉의 앞 평일 15:30 값. 시각을 모르면 그 시간대인지 가릴 수 없으므로 두 자산은 비운다."""
     kind = quote_base.kind_of(symbol)
     if kind == "crypto":
-        return (prev, prev_day) if prev_day == day - timedelta(days=1) else (None, None)
+        if prev_day == day - timedelta(days=1):
+            return prev, prev_day
+        if not src_at:
+            return None, None
+        half = ticker.history(period="5d", interval="30m", auto_adjust=False)      # 자정(UTC) 직후 전날 일봉이 비어 온다
+        return quote_base.pick_crypto(datetime.fromisoformat(src_at), [t.timestamp() for t in half.index], list(half["Close"]))
     if kind not in ("futures", "krw"):
         return prev, prev_day
     if not src_at:
@@ -6971,7 +6976,7 @@ def _yf_base(symbol, ticker, hist, src_at, prev, prev_day, day):
         half = ticker.history(period="5d", interval="30m", auto_adjust=False)
         return quote_base.pick_krw(traded, [t.timestamp() for t in half.index], list(half["Close"]))
     traded = traded.astimezone(hist.index.tz)
-    if not quote_base.needs_day_range(kind, traded):
+    if not quote_base.needs_day_range(symbol, traded):
         return prev, prev_day
     ticker.history(period="1d", interval="1d", auto_adjust=False)
     return quote_base.pick(kind, traded, [], ticker.history_metadata.get("chartPreviousClose"))
