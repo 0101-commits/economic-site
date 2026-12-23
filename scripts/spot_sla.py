@@ -32,7 +32,7 @@ except Exception:                                    # noqa: BLE001
 WARN_FAST_MIN, WARN_HOURLY_MIN, ERROR_MIN = 15, 90, 180
 # 5분 수집 대상(fetch_data._LIGHT_*) — 나머지는 매시 수집
 FAST = {"indices.KOSPI", "indices.KOSDAQ", "indices.SP500", "indices.NASDAQ",
-        "fx.USDKRW", "fx.EURUSD", "fx.USDJPY",
+        "fx.USDKRW", "fx.USDJPY",
         "commodities.WTI", "commodities.Gold", "commodities.Silver", "commodities.Copper",
         "commodities.NatGas", "commodities.Wheat", "commodities.Corn", "commodities.Soybean"}
 
@@ -53,6 +53,28 @@ MARKETS = {
     "commodities.Rice": _GRAINS,
 }
 # 시각 없이 날짜만 있거나(GoldKRW · 두바이유) 원천 시각을 아직 안 싣는 칸(환율 3종) — 판정하지 않고 unknown 으로 드러낸다.
+
+
+# 하루에 한 번 나오는 값은 분 단위 잣대로 재면 날마다 늦음이 된다.
+# 유로/달러: 값은 하루 한 번 갱신되는 환율표(open.er-api)의 것이고 시각도 그 갱신 시각이다 — 하루 + 여유 2시간.
+DAILY_MIN = {"fx.EURUSD": 26 * 60}
+# 국내 금: 거래일 D 의 종가는 다음 영업일에 공개된다(늦은 쪽 원천 = 금융위 시세정보, 13시 이후) — 14시 전에는 전전 거래일까지 정상.
+GOLD_PUBLISHED_HOUR = 14
+
+
+def _kr_open(d):
+    return market_dates.is_open_day("KR", d) if market_dates else d.weekday() < 5
+
+
+def _gold_due(now):
+    """지금 적어도 있어야 하는 국내 금 종가의 거래일."""
+    local = now.astimezone(KST)
+    # 쉬는 날에는 새 공개가 없지만 직전 거래일 종가의 공개일은 그다음 영업일이므로 전전 거래일까지 정상이다.
+    d, need = local.date(), 1 if local.hour >= GOLD_PUBLISHED_HOUR and _kr_open(local.date()) else 2
+    while need:
+        d -= dt.timedelta(days=1)
+        need -= _kr_open(d)
+    return d
 
 
 def _market_for(path):
@@ -125,16 +147,28 @@ def judge_spot(path, leaf, now, cal_kr=None):
     if src_at is None:
         item.update(state="unknown", reason="원천 시각 없음", asOf=leaf.get("as_of") or None)
         return item
-    start = window_start(path, now, cal_kr)
     item["asOf"] = src_at.astimezone(KST).date().isoformat()
+    if path == "commodities.GoldKRW":                 # 날짜로 판정(장이 열렸는지와 무관)
+        due = _gold_due(now)
+        item.update(judged=True)
+        if src_at.astimezone(KST).date() >= due:
+            item["state"] = "ok"
+        else:
+            item.update(state="stale", severity="warn", reason=f"{due.isoformat()} 종가가 아직 없음")
+        return item
+    start = window_start(path, now, cal_kr)
     if start is None:                                 # 닫힌 장 — 판정하지 않는다
         item.update(state="ok", judged=False)
         return item
     age = (now - src_at).total_seconds() / 60
     eff = max(0.0, min(age, (now - start).total_seconds() / 60))   # 연 뒤 지난 시간까지만 센다
-    limit = WARN_FAST_MIN if path in FAST else WARN_HOURLY_MIN
+    limit, error_at = DAILY_MIN.get(path), ERROR_MIN
+    if limit:
+        eff, error_at = age, 2 * limit                # 하루 값은 장이 연 뒤가 아니라 값의 나이로 센다
+    else:
+        limit = WARN_FAST_MIN if path in FAST else WARN_HOURLY_MIN
     item.update(judged=True, ageMin=round(age), slaMin=limit)
-    if eff > ERROR_MIN:
+    if eff > error_at:
         item.update(state="stale", severity="error")
     elif eff > limit:
         item.update(state="stale", severity="warn")
