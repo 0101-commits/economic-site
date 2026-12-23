@@ -190,6 +190,9 @@ console.log('새 경로 — /me · /admin/* · CI 복수 읽기 · /fired');
   const rk = await ownerCall('POST', '/admin/users/' + nuid + '/rekey');
   check('rekey 새 key · 옛 키 401', [/^ECOM-/.test(rk.j.key), (await call('GET', '/me', { hash: nh })).status], [true, 401]);
   check('rekey 는 그 사람 폰 알림 구독(push:<uid>)을 지움', kv.has('push:' + nuid), false);
+  const meR = await ownerCall('GET', '/me'), ownUid = (meR.j.user || meR.j).uid;
+  const ownRk = await ownerCall('POST', '/admin/users/' + ownUid + '/rekey');
+  check('마스터 자신은 rekey 403 · 옛 키 그대로', [!!ownUid, ownRk.status, ownRk.j.key === undefined, (await ownerCall('GET', '/me')).status], [true, 403, true, 200]);
   kv.set('ukey:' + nh, nuid); _clearUserCache();   // 옛 ukey: 지우기가 실패해 남았다고 치고
   check('남은 옛 ukey: 로 읽기 → 401', [(await call('GET', '/me', { hash: nh })).status, (await call('GET', '/prefs', { hash: nh })).status, (await call('GET', '/fired', { hash: nh })).status], [401, 401, 401]);
   kv.delete('ukey:' + nh); _clearUserCache();
