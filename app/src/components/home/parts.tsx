@@ -50,8 +50,8 @@ export function ValueRows({ ids, items, watched, onWatch, note, rank, sub }: {
   note?: (id: string) => string | null | undefined
   /** 줄 앞 순위 숫자(1부터) */
   rank?: boolean
-  /** 둘째 줄을 바꾼다(없으면 종목 코드 + 기준 시각) */
-  sub?: (id: string) => ReactNode
+  /** 둘째 줄을 바꾼다(없거나 null 이면 종목 코드 + 기준 시각) */
+  sub?: (id: string) => ReactNode | null
 }) {
   return (
     <ul className="m-0 p-0 list-none">
@@ -63,7 +63,7 @@ export function ValueRows({ ids, items, watched, onWatch, note, rank, sub }: {
         const stale = staleHours(it) != null   // 멈춘 시세 — 값 회색 · 등락 색 끔(결정 1)
         const dir = stale ? 'flat' : it?.changePct != null ? changeDir(it.changePct, 2) : changeDir(chg, it?.decimals ?? 2)
         const nt = note?.(id)
-        const second = sub ? sub(id) : (
+        const second = sub?.(id) ?? (
           <>
             {isStockId(id) && <span className="num">{id}</span>}
             {it?.asOf && <AsOfBadge asOf={it.asOf} state={it.state} liveUntil={it.liveUntil} srcAt={it.srcAt} live={it.liveBadge} size={13} />}
@@ -160,38 +160,6 @@ function MoodCell({ m, onInfo }: { m: MoodItem; onInfo?: () => void }) {
   )
 }
 
-/** 렌즈 오늘: 위험 점수 · 30일 변화 · 움직이는 사슬 수 → 돌파 · 주시 줄 → 지금 사슬. */
-export function LensToday({ lens }: { lens: HomeLens }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="text-13 text-ink-2">위험 점수</span>
-        <span className="num text-22 font-bold text-ink-1">{fmtNumber(lens.score)}</span>
-        {lens.delta30d != null && <span className={`num text-13 ${DIR_TEXT[changeDir(lens.delta30d, 1)]}`}>30일 {fmtChange(lens.delta30d, null, 1)}</span>}
-        {lens.hotChains != null && <span className="text-13 text-ink-3">움직이는 사슬 {lens.hotChains}개</span>}
-      </div>
-      <ul className="m-0 p-0 list-none flex flex-col gap-2">
-        {[...lens.breach.map(t => ['x', t] as const), ...lens.watch.map(t => ['n', t] as const)].map(([tone, t]) => <TriggerRow key={`${tone}-${t.id}`} tone={tone} t={t} />)}
-        {lens.chain && (
-          <li className="flex flex-wrap items-center gap-x-2 gap-y-1 text-13">
-            <Pill tone="o">사슬</Pill>
-            <span className="font-bold text-ink-1">{lens.chain.label}</span>
-            <span className="inline-flex flex-wrap items-center gap-x-1 text-13 text-ink-2">
-              {lens.chain.steps.map((st, i) => (
-                <span key={i} className="inline-flex items-center gap-x-1">
-                  {i > 0 && <ChevronRight size={12} aria-hidden className="text-ink-3" />}
-                  <span className={st.id === lens.chain!.hotStep ? 'font-bold text-ink-1' : undefined}>{st.label}</span>
-                </span>
-              ))}
-            </span>
-            {lens.chain.n != null && <span className="text-12 text-ink-3">글 {lens.chain.n}편{lens.chain.lastDate ? ` · 최근 ${shortDate(lens.chain.lastDate)}` : ''}</span>}
-          </li>
-        )}
-      </ul>
-    </div>
-  )
-}
-
 /** 렌즈 트리거 한 줄: 알약(돌파 x · 주시 n) + 이름 + 지금 값 + 기준과 거리. */
 function TriggerRow({ tone, t }: { tone: 'x' | 'n'; t: Trigger }) {
   const u = t.unit === '%' || t.unit === '엔' ? t.unit : ''
@@ -202,23 +170,6 @@ function TriggerRow({ tone, t }: { tone: 'x' | 'n'; t: Trigger }) {
       <span className="num font-bold text-ink-1">{`${fmtNumber(t.value, 2)}${u}`}</span>
       <span className="text-13 text-ink-3">기준 <span className="num">{`${fmtNumber(t.level, 2)}${u}`}</span>{t.distancePct != null && <> · <span className="num">{fmtPct(t.distancePct)}</span></>}</span>
     </li>
-  )
-}
-
-/** 오늘 바뀐 것(알림 원장 오늘 행): 시각 | 제목 | 단계. */
-export function ChangedList({ rows }: { rows: FeedRow[] }) {
-  return (
-    <ul className="m-0 p-0 list-none">
-      {rows.map(x => (
-        <li key={x.key} className="border-b border-line last:border-b-0">
-          <Link to={x.to ?? '/alerts'} className="flex items-start gap-3 py-2 no-underline">
-            <span className="w-10 shrink-0 num text-13 text-ink-3">{hhmm(x.at)}</span>
-            <span className="min-w-0 flex-1 text-15 text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>
-            <LevelPill level={x.level} />
-          </Link>
-        </li>
-      ))}
-    </ul>
   )
 }
 

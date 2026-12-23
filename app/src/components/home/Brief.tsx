@@ -20,7 +20,8 @@ export function emphasize(text: string): ReactNode {
 type BriefData = NonNullable<HomeBundle['brief']> & { day?: string; items?: unknown; sources?: unknown; dropped?: unknown; check?: unknown }
 const NAV = 'inline-flex items-center gap-0.5 h-8 px-1.5 rounded-btn border-0 bg-transparent cursor-pointer text-13 font-normal text-ink-2 hover:text-ink-1'
 
-export default function Brief({ brief, children }: { brief?: BriefData | null; children?: ReactNode }) {
+/** foldAsk = 질문 칸을 접어 두고 요약을 눌렀을 때만 편다(폰 홈 — 답과 입력은 지우지 않게 숨기기만 한다). */
+export default function Brief({ brief, children, foldAsk }: { brief?: BriefData | null; children?: ReactNode; foldAsk?: boolean }) {
   const today = kstDay()
   const day = brief?.day ?? (brief?.asOf ? kstDay(Date.parse(brief.asOf)) : '')
   const fresh = briefItems(brief)
@@ -91,7 +92,7 @@ export default function Brief({ brief, children }: { brief?: BriefData | null; c
           <p className="m-0 text-12 text-ink-3">AI 요약은 참고용이며 숫자는 근거 값이 기준입니다</p>
         </div>
       )}
-      {children}
+      <div className="empty:hidden" hidden={!!foldAsk && !!first && !open}>{children}</div>
     </section>
   )
 }

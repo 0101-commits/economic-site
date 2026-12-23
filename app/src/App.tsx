@@ -133,7 +133,7 @@ function Shell() {
       {/* 폰 머리: 앱 바 + (시장 화면이면) 위 탭 바. 화면 위에 붙어 있다 */}
       {!welcome && (
         <header className="pc:hidden sticky top-0 z-20 bg-card">
-          <AppBar menuOpen={menu} onMenu={() => setMenu(true)} />
+          <AppBar menuOpen={menu} onMenu={() => setMenu(true)} dot={gearDot} />
           {showTopTabs(pathname) && <TopTabBar />}
         </header>
       )}
@@ -194,8 +194,8 @@ function Shell() {
       {!welcome && home && <PcTicker items={home.strip} />}
       {!welcome && <SearchOverlay open={search} onClose={() => setSearch(false)} />}
       {!welcome && <Rail dots={{ alerts: alertDot, settings: gearDot }} />}
-      {!welcome && <BottomNav dots={{ alerts: alertDot, settings: gearDot }} />}
-      {!welcome && <MenuSheet open={menu} onClose={() => setMenu(false)} />}
+      {!welcome && <BottomNav dots={{ alerts: alertDot }} />}
+      {!welcome && <MenuSheet open={menu} onClose={() => setMenu(false)} dot={gearDot} />}
     </div>
   )
 }

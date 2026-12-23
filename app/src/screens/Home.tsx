@@ -1,8 +1,8 @@
-// 홈 = 마켓(네이버 판 m01 · m02). 맨 위 한 구역(작은 지수 카드 띠 · AI 상자 · 묻기 알약) → 내 종목(칩 + 목록 셀) → 오늘의 일정 → 거래대금 상위(칩 + 순위 목록 셀).
+// 홈. 폰 = 작은 지수 카드 띠 → 내 종목(움직임 큰 순 · 이유 한 줄) → AI 요약(누르면 질문 칸) → 다음 일정(24시간) → 거래대금 상위로 가는 줄.
 // 「홈」 머리 · 장 상태 알약 · 내 자산 줄 카드 · 「오늘 시장」 카드는 없앴다 — 장 상태는 지수 카드 아래 시각 · 「실시간」 점이 말한다. 내 자산은 칩으로 /my 로(PIN 그대로).
 // 금액(내 자산)은 여기서 절대 읽지 않는다 — PIN 뒤(/my)로 가는 칩만. 관심은 이 기기의 id 목록뿐(lib/watch.ts).
 // 첫 화면: 이 기기에 둔 마지막 홈 묶음(24시간 안, lib/bundle.ts readHomeCache)을 먼저 그리고 새 묶음이 오면 바꿔 낀다.
-// PC(네이버 판 p01): 왼쪽 큰 칸(지수 카드 5 · 고른 지수 선 차트 · 투자자 매매 → AI 요약 · 묻기 → 거래대금 상위 표) + 오른쪽 칸(관심 · 일정 · 내 자산 들어가기).
+// PC(네이버 판 p01): 왼쪽 큰 칸(지수 카드 5 · 고른 지수 선 차트 · 투자자 매매 → AI 요약 · 묻기 → 거래대금 상위 표) + 오른쪽 칸(관심 · 다음 일정 · 내 자산 들어가기).
 // PC 큰 차트는 홈 묶음만 쓴다: 코스피 = kospiChart(1주 · 3달 · 1년), 나머지 지수 = 띠의 최근 7거래일(1주). 고른 지수 · 기간은 순간 고르기라 주소에 싣지 않는다.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -16,21 +16,20 @@ import { StripCard } from '../components/panels'
 import { LineChart } from '../components/charts'
 import { DIR_TEXT, periodsOf } from '../components/market/parts'
 import Brief from '../components/home/Brief'
-import { AskBar, ChangedList, EmptyNote, MoreLink, ValueRows } from '../components/home/parts'
+import { AskBar, EmptyNote, MoreLink, ValueRows } from '../components/home/parts'
 import RankList from '../components/market/Rank'
 import { SchedCells, WideLink } from '../components/market/SchedTab'
 import { useItems } from '../components/Rail'
-import { publicLedger, todayRows } from '../lib/alerts/v2'
-import { useMe } from '../lib/personal/account'
+import { byMove, nextSched, ownClause } from '../components/home/model'
+import { isStockId, reasonOf } from '../lib/detail'
 import { kstDay } from '../lib/personal/calc'
-import { loadRootJson } from '../lib/personal/data'
 import { readRecent } from '../lib/personal/store'
 import { aiAsk, aiErrText } from '../lib/personal/remote'
 import { getKeyHash, lastReqAt, noteReq, useSyncStatus } from '../lib/personal/sync'
 
 const HOME_WATCH = 5   // 폰 홈 내 종목 줄 상한 — 나머지는 관심 탭(/watch)
 const HOME_WATCH_PC = 8   // PC 오른쪽 칸 관심 줄 상한(p01) — 나머지는 「전체」(/watch)
-const HOME_SCHED = 3   // 오늘의 일정 줄 — 나머지는 「일정 전체 보기」
+const SORT_MAX = 30   // 움직임 순을 매길 때 값을 받는 관심 상한
 const PC_STRIP = ['kospi', 'kosdaq', 'usdkrw', 'sp500', 'nasdaq']   // PC 지수 카드 5(p01)
 const MINE = [{ key: 'watch', label: '관심' }, { key: 'recent', label: '최근 본' }] as const
 type Mine = typeof MINE[number]['key']
@@ -49,20 +48,19 @@ export default function Home() {
     const again = had.current
     loadHome(!again).then(h => { had.current = true; setHome(h); setErr(false); setWait('') }, () => { if (!again) { if (cache) setWait('fail'); else setErr(true) } })
   }, [rev])
-  // 알림 원장(events/latest.json) — 일정 구역의 「오늘 바뀐 것」. 아직 없으면(배포 전) 일정만.
-  const [ledger, setLedger] = useState<unknown>(null)
-  useEffect(() => { loadRootJson<unknown>('events/latest.json').then(setLedger, () => {}) }, [])
-  // 멤버에겐 공개 원장의 사용자 조건 · 묶음 행(마스터 것)을 빼고 시장 사건만(lib/alerts/v2.ts publicLedger)
-  const member = useMe()?.role === 'member'
-  const changed = useMemo(() => todayRows(member ? publicLedger(ledger) : ledger, kstDay()), [ledger, member])
   const watch = useWatch()
   const { linked } = useSyncStatus()
   // 내 종목: 관심 · 최근 본 중 하나(칩). 값은 지표 = 지표 사전 · 묶음, 종목 = 묶음 행 → /quotes(오른쪽 패널 · 검색 · 관심 탭과 같은 길)
   const [mine, setMine] = useState<Mine>('watch')
   const pc = useIsPc()
   const recent = useMemo(() => (mine === 'recent' ? readRecent().map(r => decodeURIComponent(r.to.replace(/^\/i\//, ''))) : []), [mine])
-  const mineIds = (mine === 'watch' ? watch.ids : recent).slice(0, pc ? HOME_WATCH_PC : HOME_WATCH)
-  const items = useItems(mineIds, undefined, true)
+  // 관심은 움직임 큰 순(전체 개편 결정 3) — 순서를 매기려면 담은 것의 값이 다 있어야 해 줄 수보다 넉넉히 받는다. 최근 본은 본 순서 그대로.
+  const askIds = (mine === 'watch' ? watch.ids : recent).slice(0, SORT_MAX)
+  const items = useItems(askIds, undefined, true)
+  // 순서는 값이 처음 왔을 때와 묶음을 새로 받을 때만 매긴다 — 실시간 값마다 줄이 자리를 바꾸면 누르려던 종목이 달라진다
+  const askKey = askIds.join(',')
+  const order = useMemo(() => (mine === 'watch' ? byMove(askIds, id => items.get(id)?.changePct) : askIds), [mine, askKey, items.size, rev])
+  const mineIds = order.slice(0, pc ? HOME_WATCH_PC : HOME_WATCH)
   // PC 큰 차트: 고른 지수 · 기간(순간 고르기)
   const [pick, setPick] = useState('kospi')
   const [per, setPer] = useState<PeriodKey>('3m')
@@ -70,6 +68,14 @@ export default function Home() {
   if (err) return <p className="m-0 text-15 text-ink-2">자료를 불러오지 못했습니다.</p>
   if (!home) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
   const brief = home.brief
+  // 오늘 모은 이유가 있는 종목만 둘째 줄에 이유 한 줄(없으면 코드 · 기준 시각 그대로)
+  const today = kstDay(), reasons = (home as { reasons?: unknown }).reasons
+  const whySub = (id: string) => {
+    const why = isStockId(id) ? ownClause(reasonOf(reasons, id, today)?.line, items.get(id)?.label) : null
+    return why ? <span className="min-w-0 line-clamp-1 [overflow-wrap:anywhere]">{why}</span> : null
+  }
+  const sched = nextSched(home.schedule, Date.now())
+  const schedTitle = <>다음 일정{sched.soon && <span className="ml-1.5 text-13 font-normal text-ink-3">24시간</span>}</>
   const topAt = home.topAmount?.asOf ? mdHm(home.topAmount.asOf).split(' ')[1] : ''
 
   if (pc) {
@@ -133,17 +139,11 @@ export default function Home() {
         {/* 오른쪽 칸: 관심 · 일정 · 내 자산 들어가기(PIN 은 /my 가 묻는다) */}
         <aside className="min-w-0 flex flex-col gap-4">
           <Card className={CARD_LINE} title={<>관심{!!watch.ids.length && <span className="ml-1.5 num text-15 font-normal text-ink-3">{watch.ids.length}</span>}</>} more={{ to: '/watch', label: '전체' }}>
-            {mineIds.length ? <ValueRows ids={mineIds} items={items} />
-              : <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표와 종목의 별을 누르면 여기에 모입니다</EmptyNote>}
+            {mineIds.length ? <ValueRows ids={mineIds} items={items} sub={whySub} />
+              : <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">종목 찾기</MoreLink>}>지표와 종목의 별을 누르면 여기에 모입니다</EmptyNote>}
           </Card>
-          <Card className={CARD_LINE} title="일정" more={{ to: '/market?t=cal', label: '달력' }}>
-            {changed.rows.length > 0 && (
-              <section aria-label="오늘 바뀐 것" className="mb-3">
-                <h3 className="m-0 mb-1 text-14 font-bold text-ink-2">오늘 바뀐 것 <span className="num font-normal text-ink-3">{changed.total}</span></h3>
-                <ChangedList rows={changed.rows} />
-              </section>
-            )}
-            {home.schedule?.length ? <SchedCells rows={home.schedule.slice(0, HOME_SCHED)} /> : <p className="m-0 text-13 text-ink-3">다가오는 일정이 없습니다.</p>}
+          <Card className={CARD_LINE} title={schedTitle} more={{ to: '/market?t=cal', label: '달력' }}>
+            {sched.rows.length ? <SchedCells rows={sched.rows} /> : <p className="m-0 text-13 text-ink-3">다가오는 일정이 없습니다.</p>}
           </Card>
           <Link to="/my" className="flex items-center gap-3 p-4 rounded-inner bg-card border border-ink-1/8 no-underline text-ink-1 hover:bg-fill">
             <Wallet size={20} aria-hidden className="shrink-0" />
@@ -172,7 +172,6 @@ export default function Home() {
                 </div>
               ))}
             </div>
-            <Brief brief={brief}>{linked && <AskBox home={home} />}</Brief>
           </div>
         </Card>
 
@@ -186,28 +185,21 @@ export default function Home() {
             ))}
             <Link to="/my" className={`${CHIP} ${CHIP_OFF} inline-flex items-center gap-1 no-underline`}><Wallet size={16} aria-hidden />내 자산</Link>
           </div>
-          {mineIds.length ? <ValueRows ids={mineIds} items={items} />
+          {mineIds.length ? <ValueRows ids={mineIds} items={items} sub={whySub} />
             : mine === 'watch'
-              ? <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">발견에서 찾아보기</MoreLink>}>지표와 종목의 별을 누르면 여기에 모입니다</EmptyNote>
+              ? <EmptyNote title="아직 담은 종목이 없습니다" action={<MoreLink to="/discover">종목 찾기</MoreLink>}>지표와 종목의 별을 누르면 여기에 모입니다</EmptyNote>
               : <EmptyNote title="최근 본 종목이 없습니다">종목이나 지표를 열면 여기에 남습니다</EmptyNote>}
         </Card>
 
-        {/* 오늘의 일정 — 오늘 바뀐 것(알림 원장) · 다가오는 일정 */}
-        <Card className="pc:col-span-8 pc:col-start-1" title="오늘의 일정">
-          {changed.rows.length > 0 && (
-            <section aria-label="오늘 바뀐 것" className="mb-3">
-              <h3 className="m-0 mb-1 text-14 font-bold text-ink-2">오늘 바뀐 것 <span className="num font-normal text-ink-3">{changed.total}</span></h3>
-              <ChangedList rows={changed.rows} />
-            </section>
-          )}
-          {home.schedule?.length ? <SchedCells rows={home.schedule.slice(0, HOME_SCHED)} /> : <p className="m-0 text-13 text-ink-3">다가오는 일정이 없습니다.</p>}
+        {/* AI 요약 — 누르면 나머지 문장 · 근거 · 질문 칸 */}
+        <Card className="pc:col-span-8 pc:col-start-1"><Brief brief={brief} foldAsk>{linked && <AskBox home={home} />}</Brief></Card>
+
+        {/* 다음 일정 — 앞으로 24시간. 지난 알림은 알림 화면이 맡는다 */}
+        <Card className="pc:col-span-8 pc:col-start-1" title={schedTitle}>
+          {sched.rows.length ? <SchedCells rows={sched.rows} /> : <p className="m-0 text-13 text-ink-3">다가오는 일정이 없습니다.</p>}
           <WideLink to="/market?t=cal">일정 전체 보기</WideLink>
         </Card>
-
-        {/* 거래대금 상위 — 칩 + 순위 목록 셀 + 더보기 */}
-        <Card className="pc:col-span-8 pc:col-start-1" title="거래대금 상위" more={{ to: '/market', label: topAt ? `${topAt} 기준` : '시장 보기' }}>
-          <RankList amount={home.topAmount?.items} />
-        </Card>
+        <Card className="pc:col-span-8 pc:col-start-1"><WideLink to="/market">거래대금 상위 보기</WideLink></Card>
       </div>
     </div>
   )

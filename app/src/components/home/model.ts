@@ -77,3 +77,26 @@ export function briefRuns(file: unknown, cur: { asOf?: string | null; day?: stri
   const runs = [...others, { ...rest, at }].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
   return { runs, cur: runs.findIndex(r => r.at === at) }
 }
+
+/** 다음 일정: 지금부터 hours 시간 안에 있는 것(시각이 없으면 그날 끝까지 남은 것으로 본다). 하나도 없으면 가장 가까운 하나. */
+export function nextSched<T extends { date: string; time?: string | null }>(rows: readonly T[] | undefined, now: number, hours = 24, max = 3): { rows: T[]; soon: boolean } {
+  const all = (rows ?? []).map(e => ({ e, at: Date.parse(`${e.date.slice(0, 10)}T${/^\d{2}:\d{2}$/.test(e.time ?? '') ? e.time : '23:59'}:00+09:00`) }))
+    .filter(x => x.at >= now).sort((a, b) => a.at - b.at)
+  const day = new Date(now + 9 * 3_600_000 + hours * 3_600_000).toISOString().slice(0, 10)
+  const soon = all.filter(x => x.at <= now + hours * 3_600_000 || (!x.e.time && x.e.date.slice(0, 10) < day))
+  return { rows: (soon.length ? soon.slice(0, max) : all.slice(0, 1)).map(x => x.e), soon: soon.length > 0 }
+}
+
+/** 움직임 큰 순: 등락률의 크기로, 값이 없는 것은 뒤로. 같으면 담은 순서 그대로. */
+export function byMove(ids: readonly string[], pct: (id: string) => number | null | undefined): string[] {
+  const size = (id: string) => { const v = pct(id); return v == null || !Number.isFinite(v) ? -1 : Math.abs(v) }
+  return ids.map((id, i) => ({ id, i, s: size(id) })).sort((a, b) => b.s - a.s || a.i - b.i).map(x => x.id)
+}
+
+/** 이유 한 줄에서 그 종목이 나오는 마디부터(쉼표로 가른다). 한 줄로 잘릴 때 앞 마디의 다른 종목 이야기만 남지 않게. 이름이 없으면 그대로. */
+export function ownClause(line: string | null | undefined, name: string | null | undefined): string | null {
+  if (!line) return null
+  const at = name ? line.indexOf(name) : -1
+  const comma = at > 0 ? line.lastIndexOf(', ', at) : -1
+  return comma < 0 ? line : line.slice(comma + 2)
+}

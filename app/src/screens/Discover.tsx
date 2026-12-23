@@ -5,7 +5,7 @@
 // 「거래량이 평소 2배」는 카드를 열 때만 거래대금 상위 20 의 1년 일봉을 받아 계산한다(lib/personal/seriesMany).
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ChevronRight, GitBranch, Route as RouteIcon, Waves, type LucideIcon } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { loadBundle, loadHome, useBundleRev, type HomeBundle } from '../lib/bundle'
 import { changeDir, fmtNumber, fmtPct, fmtShares, shortDate } from '../lib/format'
 import { isKrStock, reasonOf } from '../lib/detail'
@@ -18,17 +18,15 @@ import { bothBought, isLevInv, recentCorp, volRatio, type CorpEv } from '../lib/
 import { BottomSheet, Card, SegBar } from '../components/ui'
 import { Switch } from '../components/personal/bits'
 import { Panel, RankTable, WatchStar, type Col } from '../components/panels'
-import { LensToday, MoreLink } from '../components/home/parts'
+import PcSideMenu from '../components/shell/PcSideMenu'
+import { SubTabs } from '../components/market/Phone'
+import { KR_MENU } from '../lib/nav'
+import { useIsPc } from '../lib/useIsPc'
 import { movers, type DomesticBundle, type Mover } from '../components/market/Domestic'
 import type { FlowsBundle } from '../components/market/Flows'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 
-const LENS_WAYS: { to: string; label: string; note: string; icon: LucideIcon }[] = [
-  { to: '/lens', label: '만약에', note: '한 지표가 움직이면 어디로 번지나', icon: GitBranch },
-  { to: '/lens?m=chain', label: '사슬', note: '글이 짚은 연결 경로 10개', icon: RouteIcon },
-  { to: '/lens?m=flow', label: '흐름', note: '달마다 시장을 이끈 요인', icon: Waves },
-]
 const RANKS = [{ key: 'up', label: '상승' }, { key: 'down', label: '하락' }, { key: 'amount', label: '거래대금' }] as const
 type Rank = typeof RANKS[number]['key']
 type Cond = 'both' | 'high' | 'vol' | 'corp'
@@ -47,6 +45,7 @@ export default function Discover() {
   useEffect(() => { loadBundle<FlowsBundle>('market-flows').then(setFlows, () => {}) }, [rev])
   const watch = useWatch()
   const nav = useNavigate()
+  const pc = useIsPc()
   const [rank, setRank] = useViewParam<Rank>('v', 'up', RANKS.map(o => o.key))
   const [hideLev, setHideLev] = useHideLev()
   const [cond, setCond] = useState<Cond | null>(null)
@@ -61,7 +60,6 @@ export default function Discover() {
   if (!home) return <p className="m-0 text-15 text-ink-3">불러오는 중</p>
   const reasons = (home as HomeBundle & { reasons?: unknown }).reasons
   const today = kstDay()
-  const lens = home.lens
   const lev = <R extends { name: string }>(rows: R[]) => (hideLev ? rows.filter(x => !isLevInv(x.name)) : rows)
 
   // 순위 목록 — 상승 · 하락은 코스피 · 코스닥을 합친 등락률 순(시장 › 국내 「전체」와 같은 목록)
@@ -101,8 +99,11 @@ export default function Discover() {
   const close = () => setCond(null)
 
   return (
-    <div className="flex flex-col gap-4">
-      <header><h1 className="m-0 text-22 font-bold text-ink-1">발견</h1></header>
+    <div className="pc:grid pc:grid-cols-[minmax(112px,172px)_minmax(0,1fr)] pc:gap-6 items-start">
+    {pc && <PcSideMenu label="국내 보기" items={KR_MENU} value="find" />}
+    <div className="min-w-0 flex flex-col gap-4 max-pc:gap-0">
+      {!pc && <SubTabs label="국내 보기" options={KR_MENU} value="find" onChange={k => nav(KR_MENU.find(o => o.key === k)!.to)} />}
+      <header className="max-pc:sr-only"><h1 className="m-0 text-22 font-bold text-ink-1">종목 찾기</h1></header>
 
       <div className="grid grid-cols-1 pc:grid-cols-12 gap-4 items-stretch">
         {/* 왜 많이 움직였을까요 — 순위마다 이유 한 줄 */}
@@ -136,30 +137,7 @@ export default function Discover() {
               ))}
             </ul>
           </Card>
-
-          {/* 렌즈 오늘 */}
-          <Panel className="pc:flex-1" title="렌즈 오늘" source={lens?.asOf ? `${shortDate(lens.asOf)} 기준` : undefined} tools={<MoreLink to="/lens">렌즈로</MoreLink>}>
-            {lens ? <LensToday lens={lens} /> : <p className="m-0 text-13 text-ink-3">렌즈 자료가 없습니다.</p>}
-          </Panel>
         </div>
-
-        {/* 렌즈 세 보기 — PC 는 전체 폭 한 줄에 셋 */}
-        <Card className="pc:col-span-12" title="렌즈로 더 보기">
-          <ul className="m-0 p-0 list-none grid grid-cols-1 pc:grid-cols-3 gap-2 max-pc:pb-4">
-            {LENS_WAYS.map(({ to, label, note, icon: Icon }) => (
-              <li key={to}>
-                <Link to={to} className="fill-box flex items-center gap-3 p-3 no-underline">
-                  <span className="size-9 shrink-0 inline-flex items-center justify-center rounded-full bg-card text-ink-2"><Icon size={18} aria-hidden /></span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-15 font-bold text-ink-1">{label}</span>
-                    <span className="block text-13 text-ink-3">{note}</span>
-                  </span>
-                  <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-3" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
       </div>
 
       {/* 조건 카드 시트 — 관심 탭과 같은 줄(별 · 이름 · 값), 이름을 누르면 종목 화면 */}
@@ -188,6 +166,7 @@ export default function Discover() {
             : <p className="m-0 text-13 text-ink-3">관심 종목이 없습니다. 국내 종목을 관심에 담으면 실적과 배당 공시를 여기서 모아 봐요.</p>)}
         </div>
       </BottomSheet>
+    </div>
     </div>
   )
 }

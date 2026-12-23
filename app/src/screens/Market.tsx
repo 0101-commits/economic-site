@@ -6,6 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { loadBundle, loadHome, shownUnit, useBundleRev, type HomeBundle, type StripItem } from '../lib/bundle'
 import { fmtNumber, scaled } from '../lib/format'
 import { useViewParam } from '../lib/useViewParam'
+import { KR_MENU } from '../lib/nav'
 import { useIsPc } from '../lib/useIsPc'
 import MarketPhone from '../components/market/Phone'
 import { useWatch } from '../lib/watch'
@@ -47,7 +48,6 @@ export default function Market() {
 
 
 // PC 왼쪽 메뉴(p03) — 위 탭 하나(국내 · 해외 · 지표)의 하위 보기. 주소는 명세 2-5 표 그대로.
-const KR_MENU: SideItem[] = [{ key: 'quote', label: '시세', to: '/market' }, { key: 'flow', label: '수급', to: '/market?a=flow' }]
 const GLOBAL_MENU: SideItem[] = [{ key: 'global', label: '해외', to: '/market?a=global' }]
 const IND_MENU: SideItem[] = [
   { key: 'main', label: '지표 홈', to: '/market?a=fxrate&v=main' }, { key: 'fx', label: '환율', to: '/market?a=fxrate&v=fx' },

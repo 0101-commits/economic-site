@@ -4,7 +4,7 @@
 // 이 파일은 폰(<980) 전용 — PC 는 Market.tsx 의 MarketPc(S3 가 다시 짠다). 옛 자산군 본문(Domestic · Global · …)은 그대로 재사용하고,
 // 폰에서 새 목록 셀로 옮기지 못한 칸(업종, 시장 폭, 수익률 곡선 …)은 「더 보기」 상자 안에 그대로 둔다.
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { loadBundle, loadHome, useBundleRev, type HomeBundle, type StripItem } from '../../lib/bundle'
 import { changeDir, fmtNumber, mdHm } from '../../lib/format'
 import { briefFacts } from '../../lib/signals'
@@ -37,7 +37,7 @@ const BODY: Record<Asset, ComponentType<BodyProps<never>>> = {
 }
 
 // 하위 탭
-const KR_TABS = [{ key: 'quote', label: '시세' }, { key: 'flow', label: '수급' }] as const
+const KR_TABS = [{ key: 'quote', label: '시세' }, { key: 'flow', label: '수급' }, { key: 'find', label: '종목 찾기' }] as const
 const IND_TABS = [
   { key: 'main', label: '주요' }, { key: 'fx', label: '환율' }, { key: 'rates', label: '금리' },
   { key: 'commod', label: '원자재' }, { key: 'macro', label: '거시' }, { key: 'realestate', label: '부동산' },
@@ -97,6 +97,7 @@ function IndicatorList({ rows, name }: { rows: StripItem[]; name: string }) {
 export default function MarketPhone() {
   const [params, setParams] = useSearchParams()
   const [t] = useViewParam<'all' | 'news' | 'cal'>('t', 'all', ['all', 'news', 'cal'])
+  const nav = useNavigate()
   const [a] = useViewParam<Asset>('a', 'kr', ASSETS)
   // v · m 은 옛 본문(FxRates · Domestic …)이 허용 목록과 함께 읽는다 — 여기선 값만 본다(주소 게이트 test_v2_urls 가 자산군별 허용 값을 그 본문에서 읽게)
   const v = params.get('v') ?? ''
@@ -124,7 +125,7 @@ export default function MarketPhone() {
     set(p)
     return p
   }, { replace: true })
-  const pickKr = (k: KrTab) => go(p => { if (k === 'flow') p.set('a', 'flow'); else p.delete('a') })
+  const pickKr = (k: KrTab) => k === 'find' ? nav('/discover') : go(p => { if (k === 'flow') p.set('a', 'flow'); else p.delete('a') })
   const pickInd = (k: IndTab) => go(p => {
     if (k === 'main' || k === 'fx' || k === 'rates') { p.set('a', 'fxrate'); p.set('v', k) } else p.set('a', k)
   })
@@ -274,7 +275,7 @@ export default function MarketPhone() {
 }
 
 /** 밑줄 하위 탭 줄 — 구역 위 흰 바탕(좌우 여백 20 = main 이 주는 것). 첫 구역과 한 덩이처럼 보이게 아래 여백을 줄인다. */
-function SubTabs<K extends string>({ options, value, onChange, label }: { options: readonly { key: K; label: string }[]; value: K; onChange: (k: K) => void; label: string }) {
+export function SubTabs<K extends string>({ options, value, onChange, label }: { options: readonly { key: K; label: string }[]; value: K; onChange: (k: K) => void; label: string }) {
   return <div className="-mt-4 mb-4 bg-bg"><TopTabs label={label} options={options} value={value} onChange={onChange} /></div>
 }
 

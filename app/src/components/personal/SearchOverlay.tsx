@@ -36,6 +36,7 @@ const SCREENS: Fixed[] = [
     .map(([k, l, keys]): Fixed => ({ kind: '화면', label: `시장 · ${l}`, to: `/market?a=${k}`, keys: `시장 ${l} ${keys}` })),
   ...([['whatif', '만약에', '시나리오 whatif what-if'], ['chain', '사슬', '연결 고리'], ['flow', '흐름', '흐름']] as const)
     .map(([k, l, keys]): Fixed => ({ kind: '화면', label: `렌즈 · ${l}`, to: `/lens?m=${k}`, keys: `렌즈 메르 위험 ${l} ${keys}` })),
+  { kind: '화면', label: '종목 찾기', to: '/discover', keys: '종목 찾기 발견 조건 신고가 거래량 순위' },
   { kind: '화면', label: '내 자산', to: '/my', keys: '내 자산 보유 포트폴리오 평가액 손익' },
   { kind: '화면', label: '알림', to: '/alerts', keys: '알림 조건 알림 기록 푸시' },
 ]
