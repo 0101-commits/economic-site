@@ -127,6 +127,20 @@ def test_light_run_stores_change_of_last_two_daily_bars(monkeypatch, fake_yahoo)
     assert d["indices"]["KOSPI"]["as_of"] == "2026-12-11"
 
 
+def test_light_run_keeps_same_contract_from_second_source(monkeypatch, fake_yahoo):
+    """경량 런도 월물이 어긋난 원자재는 둘째 원천 값을 쓴다 — 풀 런이 바로잡은 값을 5분마다 되덮지 않게."""
+    prev = _prev_data()
+    monkeypatch.setattr(fd, "_load_prev_data", lambda *a, **k: prev)
+    monkeypatch.setattr(fd, "_light_toss", lambda data: 0)
+    y = fd.fetch_yf("CL=F")
+    good = {"price": round(y["base"] * 1.05, 2), "change": round(y["change"] + 5, 2), "base": y["base"],
+            "srcAt": "2026-12-11T23:00:00+09:00", "source": "CNBC"}
+    monkeypatch.setattr(fd, "_cnbc_second", lambda: {"WTI": good})
+    d, _ = fd.build_light_data()
+    assert (d["commodities"]["WTI"]["change"], d["commodities"]["WTI"]["source"]) == (good["change"], "CNBC")
+    assert "source" not in d["commodities"]["Gold"]
+
+
 # 2026-12-11 실측 Yahoo 환율 일봉(런던 날짜). 원·달러만 토요일(12-12) 봉이 있다 — 다리마다 마지막 두 봉의 세션이 다르다.
 FX_DEC11 = {
     "USDKRW=X": (("2026-12-11", "2026-12-12"), (1325.91, 1323.7)),     # −0.17%

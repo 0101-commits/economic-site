@@ -8644,11 +8644,7 @@ def build_data():
         "Sugar":    "SB=F",    # 설탕 11호 (¢/lb)
         "Cocoa":    "CC=F",    # 코코아 ($/MT)
     }
-    try:
-        second = cnbc_quotes.fetch(requests.get)
-    except Exception as e:                              # 둘째 원천 — 없어도 Yahoo 로 그대로 간다
-        log(f"[CNBC] 원자재 오류: {type(e).__name__}")
-        second = {}
+    second = _cnbc_second()
     for name, sym in intl_com.items():
         q, why = cnbc_quotes.pick(fetch_yf(sym), second.get(name))
         if why:
@@ -11530,6 +11526,15 @@ def _hub_quote(sym, items, now=None):
             "srcAt": at.astimezone(KST).isoformat(timespec="seconds")}
 
 
+def _cnbc_second():
+    """원자재 둘째 원천(풀 · 경량 런 공용). 없어도 Yahoo 로 그대로 간다."""
+    try:
+        return cnbc_quotes.fetch(requests.get)
+    except Exception as e:                              # noqa: BLE001
+        log(f"[CNBC] 원자재 오류: {type(e).__name__}")
+        return {}
+
+
 def build_light_data():
     """직전 data.json 위에 라이브 시세만 갱신 → (data, 갱신 건수). prev 없으면 (None, 0).
 
@@ -11542,12 +11547,15 @@ def build_light_data():
     data = prev
     updated, hub, from_hub = [0], _hub_items(), []
 
-    def _apply(node, field, sym, price_too=True):
+    def _apply(node, field, sym, price_too=True, second=None):
         q = _hub_quote(sym, hub)
         if q and node.get("srcAt") and not _src_goes_back(node, q["srcAt"]):     # 지금 값보다 옛것이거나 견줄 시각이 없으면 Yahoo 로
             from_hub.append(sym)
         else:
             q = fetch_yf(sym)
+        q, why = cnbc_quotes.pick(q, second)
+        if why:
+            log(f"[CNBC] {sym}: {q['price']} ({q['change']:+.2f}%) — {why}")
         if not q or not q.get("price"):
             return
         if price_too and sym not in _YF_ASOF and _src_goes_back(node, q.get("srcAt")):   # 코스피 · 코스닥 시각은 원천이 섞여(토스 수집 시각 · 네이버 체결 시각) 비교 안 함
@@ -11574,6 +11582,10 @@ def build_light_data():
             node["as_of"] = q["as_of"]
         node.pop("stale", None)          # 새 시세가 들어왔다 — 풀 런이 남긴 '직전 값 보존' 표식 해제
         node.pop("staleSince", None)
+        if q.get("source"):
+            node["source"] = q["source"]
+        elif node.get("source") == cnbc_quotes.SOURCE:
+            node.pop("source")           # Yahoo 로 돌아왔다
         updated[0] += 1
 
     for key, sym in _LIGHT_INDICES:
@@ -11583,8 +11595,9 @@ def build_light_data():
         _apply(data.setdefault("fx", {}).setdefault(key, {}), "rate", sym, price_too=(key != "EURUSD"))
     # 교차 환율(EURKRW/JPYKRW) 재계산 — build_data 와 동일 규칙(값 · 원천 시각 일관성 유지)
     _fx_cross(data.get("fx") or {}, fetch_yf("EURKRW=X"), fetch_yf("JPYKRW=X"))
+    second = _cnbc_second()              # 풀 런이 바로잡은 월물을 5분마다 Yahoo 값으로 되덮지 않게
     for key, sym in _LIGHT_COMMODITIES:
-        _apply(data.setdefault("commodities", {}).setdefault(key, {}), "price", sym)
+        _apply(data.setdefault("commodities", {}).setdefault(key, {}), "price", sym, second=second.get(key))
     quotes = updated[0]
     log(f"[light-hub] 허브 값 {len(from_hub)}개: {', '.join(from_hub) or '없음'} · 나머지는 Yahoo")
     try:

@@ -26,7 +26,7 @@ def test_parse_values_and_time():
 def test_parse_drops_unusable():
     assert c.parse(_doc(_q("@RR.1", "19.77", "19.785", "2026-12-22"),                       # 날짜뿐
                         _q("@W.1", "548.5", "547.5", "2026-12-20T08:10:47.000-0500"),       # 묵음
-                        _q("@S.1", "UNCH", "1266.5"), _q("@C.1", "443", "0"), _q("@XX.1", "1", "1")), NOW) == {}
+                        _q("@S.1", "UNCH", "1266.5"), _q("@C.1", "443", "0"), _q("@CC.1", "NaN", "5752"), _q("@KC.1", "287", "inf"), _q("@XX.1", "1", "1")), NOW) == {}
     assert c.parse(None, NOW) == {} and c.parse({"FormattedQuoteResult": {}}, NOW) == {}
 
 

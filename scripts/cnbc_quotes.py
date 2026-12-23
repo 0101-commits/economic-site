@@ -3,6 +3,7 @@
 Yahoo 연속 선물(NG=F 등)은 월물이 바뀌는 무렵 지금 값은 다음 월물, 전일 종가는 앞 월물이라 등락률이 크게 틀어진다
 (2026-12-23 천연가스: Yahoo -11.4%, 같은 월물끼리 -0.7%). CNBC 는 한 월물의 값과 전일 종가를 함께 준다.
 """
+import math
 from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
@@ -19,9 +20,10 @@ ROLL_GAP = 1.5          # 그런데도 등락률이 이만큼(%p) 넘게 다르�
 
 def _num(v):
     try:
-        return float(str(v).replace(",", "").replace("%", "").strip())
+        x = float(str(v).replace(",", "").replace("%", "").strip())
     except ValueError:
         return None
+    return x if math.isfinite(x) else None      # 「NaN」「inf」 글자도 float 가 받는다 — 크기 비교를 모두 빠져나가므로 여기서 버린다
 
 
 def parse(doc, now=None):
