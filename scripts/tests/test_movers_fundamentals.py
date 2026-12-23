@@ -95,7 +95,7 @@ def test_dead_naver_mobile_movers_path_removed():
 
 
 def test_dead_fallback_hosts_only_on_daily_run(monkeypatch):
-    """중계 Worker · allorigins 는 풀·경량 런에서 부르지 않는다(7일 내내 매 런 연속 실패, 2026-12-03). 일일 런만 시도한다."""
+    """중계 Worker 는 풀·경량 런에서 부르지 않는다(7일 내내 매 런 연속 실패, 2026-12-03). 일일 런만 시도한다."""
     seen = []
 
     class _R:
@@ -108,4 +108,4 @@ def test_dead_fallback_hosts_only_on_daily_run(monkeypatch):
     seen.clear()
     monkeypatch.setenv("AV_FETCH_FULL", "1")
     fd._get_via_proxies("https://example.test/x")
-    assert len(seen) == 3 and "workers.dev" in seen[1] and "allorigins" in seen[2]
+    assert len(seen) == 2 and "workers.dev" in seen[1]      # 공개 중계(allorigins)는 없앴다 — 남의 서버가 값을 바꿔 줄 수 있다
