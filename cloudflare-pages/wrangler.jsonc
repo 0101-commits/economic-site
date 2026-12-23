@@ -1,0 +1,8 @@
+{
+  // ecom-terminal.pages.dev 앞단 설정. 배포: cd cloudflare-pages && npx wrangler pages deploy --branch main
+  "name": "ecom-terminal",
+  "compatibility_date": "2026-10-27",
+  "pages_build_output_dir": "./",
+  // 저장소가 실패하거나 느릴 때 내줄 사본(scripts/r2_copy.py 가 올린다)
+  "r2_buckets": [{ "binding": "DATA_COPY", "bucket_name": "economic-site-data" }]
+}

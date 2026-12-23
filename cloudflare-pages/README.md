@@ -14,7 +14,8 @@
 
 **R2 사본(선택).** ①·②가 실패하거나 2.5초 안에 답이 없으면 R2 버킷 `economic-site-data` 의 사본을 내준다
 (`x-ecom-src: r2 (…)`). 수집 런이 커밋한 뒤 `scripts/r2_copy.py` 가 올린다. 켜는 법: 버킷을 만들고, 이 Pages 프로젝트에
-R2 바인딩 `DATA_COPY` 를 달고, 저장소 비밀 `R2_ACCOUNT_ID`·`R2_ACCESS_KEY_ID`·`R2_SECRET_ACCESS_KEY` 를 넣는다.
+R2 바인딩 `DATA_COPY` 를 달고(`cloudflare-pages/wrangler.jsonc` 에 있다 — 이 폴더에서 `npx wrangler pages deploy --branch main` 으로
+배포한다. 저장소 맨 위에서 폴더 이름으로 배포하면 바인딩이 빠진다), 저장소 비밀 `R2_ACCOUNT_ID`·`R2_ACCESS_KEY_ID`·`R2_SECRET_ACCESS_KEY` 를 넣는다.
 
 시험: `node cloudflare-pages/test_proxy.mjs`
 
@@ -30,7 +31,7 @@ POST /accounts/{account_id}/pages/projects
 ## 배포
 
 ```
-npx wrangler pages deploy cloudflare-pages --project-name ecom-terminal --branch main
+(cd cloudflare-pages && npx wrangler pages deploy --branch main)
 ```
 
 실패하면 `--force` 를 붙여 다시 한다.
