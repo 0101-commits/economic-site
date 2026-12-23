@@ -904,12 +904,12 @@ async function _readAlertsConfig(env) {
   return { found: true, cfg: JSON.parse(await rr.text()) };
 }
 
-// 옛 화면 알림 조건(종목 · 기준값)은 비공개 KV 에만 둔다. 없거나 못 읽으면 null.
+// 옛 화면 알림 조건(종목 · 기준값)은 비공개 KV 에만 둔다. 없으면 null, 못 읽으면 undefined(이때 파일의 옛 값으로 KV 를 덮지 않는다).
 async function _oldAlerts(env) {
   try {
     const v = env.ECON_PORTFOLIO ? await env.ECON_PORTFOLIO.get(OLD_ALERTS_KV_KEY, 'json') : null;
     return Array.isArray(v) ? v : null;
-  } catch (_) { return null; }
+  } catch (_) { return undefined; }
 }
 
 function _b64Json(o) {
@@ -951,7 +951,7 @@ async function handlePortfolioGet(request, env, ctx) {
   if (!_isOwnerLike(user) || !found || !cfg) return jsonResponse({ ok: true, alerts: [], settings: null, tracking: null, encHoldings, updatedAt: null });
   const inFile = Array.isArray(cfg.alerts) ? cfg.alerts : [];
   const priv = await _oldAlerts(env);
-  if (inFile.length && env.ECON_PORTFOLIO) {
+  if (inFile.length && env.ECON_PORTFOLIO && priv !== undefined) {
     // 옮기기 — 첫 읽기는 KV 에 넣기만, 다음 읽기에서 KV 값이 읽히면 그때 파일을 비운다(넣은 것을 확인하기 전에는 지우지 않는다)
     const job = priv ? _clearFileAlerts(env) : env.ECON_PORTFOLIO.put(OLD_ALERTS_KV_KEY, JSON.stringify(inFile)).catch(() => {});
     if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
@@ -1187,6 +1187,7 @@ async function handlePortfolioPost(request, env, ctx) {
   }
   if (!alertsGiven) {
     alerts = await _oldAlerts(env);
+    if (alerts === undefined && inFile.length) return jsonResponse({ error: 'kv_read_failed' }, 502);   // 파일을 비우면 조건을 잃을 수 있다
     if (!alerts && inFile.length) {                             // 아직 안 옮겼다 — 파일을 비우기 전에 KV 에 먼저 넣는다
       if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503);
       try { await env.ECON_PORTFOLIO.put(OLD_ALERTS_KV_KEY, JSON.stringify(inFile)); alerts = inFile; }

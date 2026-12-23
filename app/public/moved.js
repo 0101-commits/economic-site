@@ -34,7 +34,7 @@
   }
 
   var mine = ls ? keys(ls, /^(portfolioV1|pfSnapshotsV1|pfLedgerV1|econ_watch_v1|econWatchGroups_v1|econPrefsV1|econ_scenarios_v1|econ_fav_v1|econ_notes|econ_study_v1)/).filter(filled) : [];
-  if (CLOSED) mine = ls ? keys(ls, /^econ_(notes|study_v1)/).filter(function (k) { return !/^(|\[\]|\{\}|null)$/.test(ls.getItem(k) || ''); }) : [];
+  if (CLOSED) mine = mine.filter(function (k) { return /^econ_(notes|study_v1)/.test(k); });
   if (OLD) wipe(SECRET);
 
   // 나머지 화면은 부르지 않는다
@@ -97,7 +97,7 @@
       e.preventDefault();
       if (pin && !(await pinOk(pin, $('pin').value))) return;
       var data = {};
-      keys(ls, OURS).forEach(function (k) { if (!/^(econLock|cfProxyBase$)/.test(k) && !SECRET.test(k)) data[k] = ls.getItem(k); });
+      keys(ls, OURS).forEach(function (k) { if (!/^(econLock|econPush|cfProxyBase$)/.test(k) && !SECRET.test(k)) data[k] = ls.getItem(k); });
       var f = new File([JSON.stringify({ schema: 'econ-terminal-backup', version: 1, exportedAt: new Date().toISOString(), origin: location.origin, data: data }, null, 2)], 'econ-terminal-backup.json', { type: 'application/json' });
       // 아이폰 홈 화면 앱은 내려받기가 안 될 수 있어 공유 창(파일에 저장)으로 준다
       if (navigator.standalone && navigator.canShare && navigator.canShare({ files: [f] })) {

@@ -91,6 +91,14 @@ check('KV 에 못 넣으면 파일을 비우지 않음', [r.status, puts.length]
 g = await get();
 check('KV 가 막혀도 읽기는 파일로', [g.alerts.length, puts.length], [1, 2]);
 KV.put = goodPut;
+const goodGet = KV.get;
+kv.set('portfolio:alerts', '[]');
+KV.get = async (k, t) => { if (k === 'portfolio:alerts') throw new Error('kv'); return goodGet.call(KV, k, t); };
+g = await get();
+r = await post({ settings: { enabled: true } });
+check('KV 를 못 읽으면 옛 값으로 덮지도 파일을 비우지도 않음', [g.alerts.length, kv.get('portfolio:alerts'), r.status, puts.length], [1, '[]', 502, 2]);
+KV.get = goodGet;
+kv.delete('portfolio:alerts');
 
 console.log('④ 보유 덮어쓰기 → 날짜별 이전 판(그날 첫 판만)');
 const realNow = Date.now;
