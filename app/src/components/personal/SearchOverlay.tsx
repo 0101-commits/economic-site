@@ -201,7 +201,7 @@ export function SearchOverlay({ open, onClose }: { open: boolean; onClose: () =>
               )}
             </>
           ) : (
-            <p className="m-0 text-13 text-ink-3">{posts || !wantPosts ? '찾은 것이 없어요. 종목 · 지표 이름이나 코드(예: 삼성전자, 005930, 금, 달러)로 찾아보세요.' : '찾는 중'}</p>
+            <p className="m-0 text-13 text-ink-3">{posts || !wantPosts ? '찾은 것이 없습니다. 종목 · 지표 이름이나 코드(예: 삼성전자, 005930, 금, 달러)로 찾아보세요.' : '찾는 중'}</p>
           )
         ) : (
           <>

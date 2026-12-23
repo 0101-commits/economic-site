@@ -286,6 +286,9 @@ export function fmtPct(pct: number | null | undefined, decimals = 2): string {
 
 const KST_DAYNAME = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short' })
 
+/** 요약 글의 등락 기호를 화면 표기로: 「▲0.97%」 → 「+0.97%」, 「▼ 1.2%」 → 「-1.2%」. 카톡 · 디스코드 글은 기호를 그대로 쓴다. */
+export const signText = (s: string): string => s.replace(/([▲▼])\s?(?=\d)/g, (_, a) => (a === '▲' ? '+' : '-'))
+
 /** 머리 날짜: 「10월 1일 (목)」. */
 export function dayLabel(asOf: string | number | Date): string {
   const t = parseAsOf(asOf)

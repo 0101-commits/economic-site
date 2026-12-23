@@ -34,10 +34,10 @@ export default function StockFlows({ code, kr, flow, columns, state, flush }: { 
 
   const rows = useMemo(() => mergeFlows(base, Array.isArray(got) ? got : []), [base, got])
   if (!kr || !rows.length) {
-    const text = !kr ? '해외 종목은 투자자별 매매 자료가 없어요'
+    const text = !kr ? '해외 종목은 투자자별 매매 자료가 없습니다'
       : got === null ? '투자자별 매매 자료를 불러오는 중이에요'
         : got === 'fail' ? '투자자별 매매 자료를 지금 받지 못했어요. 잠시 뒤 다시 열어 주세요.'
-          : '이 종목은 투자자별 매매 자료가 없어요'
+          : '이 종목은 투자자별 매매 자료가 없습니다'
     return <Panel title="안내" flush={flush}><p className="m-0 text-13 text-ink-3">{text}</p></Panel>
   }
 

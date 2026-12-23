@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { ROOT, type HomeBundle } from '../../lib/bundle'
-import { mdHm, shortDate } from '../../lib/format'
+import { mdHm, shortDate, signText } from '../../lib/format'
 import { kstDay } from '../../lib/personal/calc'
 import { AiBox } from '../ui'
 import { briefItems, briefRuns, briefSources, checkLine } from './model'
@@ -13,7 +13,7 @@ import { briefItems, briefRuns, briefSources, checkLine } from './model'
 /** 오늘 한 줄 · AI 요약: 숫자 낱말(+1.80% · 4,910억)만 굵게 검정. 묶음에 핵심어 표시가 아직 없어서다. */
 const KEY_RE = /([+\-]?\d[\d,.]*(?:%p|%|bp|억|조|원|달러|엔)?)/
 export function emphasize(text: string): ReactNode {
-  return text.split(KEY_RE).map((t, i) => (i % 2 ? <b key={i} className="num font-bold text-ink-1">{t}</b> : t))
+  return signText(text).split(KEY_RE).map((t, i) => (i % 2 ? <b key={i} className="num font-bold text-ink-1">{t}</b> : t))
 }
 
 /** 묶음 brief + 근거 칸(C3 — 아직 없는 묶음도 있다). */

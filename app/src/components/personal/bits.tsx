@@ -27,7 +27,7 @@ export function Switch({ on, onChange, label, disabled, wide }: { on: boolean; o
     <label className={`${wide ? 'flex w-full flex-row-reverse justify-between gap-3' : 'inline-flex gap-2'} items-center text-13 ${disabled ? 'text-ink-3' : 'text-ink-1 cursor-pointer'}`}>
       <input type="checkbox" role="switch" checked={on} disabled={disabled} onChange={e => onChange?.(e.target.checked)} className="peer sr-only" />
       {/* 네이버 짜임: 48×28, 켬 = 초록 바탕 + 흰 「ON」, 끔 = 회색 바탕 + 「OFF」, 손잡이 22. 글자는 장식(상태는 role=switch 가 말한다) */}
-      <span aria-hidden className={`relative inline-flex items-center w-12 h-7 shrink-0 rounded-full transition-colors text-10 font-bold tracking-[-0.2px] text-on-fill peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${on ? 'bg-accent justify-start pl-[6px]' : 'bg-ink-1/15 justify-end pr-[4px]'} ${disabled ? 'opacity-50' : ''}`}>
+      <span aria-hidden className={`relative inline-flex items-center w-12 h-7 shrink-0 rounded-full transition-colors text-10 font-bold tracking-[-0.2px] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${on ? 'bg-accent text-on-fill justify-start pl-[6px]' : 'bg-ink-1/15 text-ink-1 justify-end pr-[4px]'} ${disabled ? 'opacity-50' : ''}`}>
         {on ? 'ON' : 'OFF'}
         <span className={`absolute top-[3px] size-[22px] rounded-full bg-on-fill transition-[left] ${on ? 'left-[23px]' : 'left-[3px]'}`} />
       </span>

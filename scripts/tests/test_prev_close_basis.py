@@ -356,6 +356,7 @@ def test_brief_date_is_value_as_of(monkeypatch):
     ("^GSPC", ("2026-12-24", "2026-12-28"), "2026-12-24"),      # 성탄절 휴장은 빠진 날이 아니다
 ])
 def test_missing_session_bar_is_not_skipped_over(monkeypatch, sym, days, want):
+    monkeypatch.setattr(fd, "_naver_change", lambda *a: None)
     monkeypatch.setattr(fd, "_yf_src_at", lambda t, now=None: None)
     monkeypatch.setitem(BARS, sym, ("Asia/Tokyo" if sym == "^N225" else "America/New_York", 100.0, 110.0, 90.0))
     monkeypatch.setattr(fd.yf, "Ticker", lambda s: FakeTicker(sym, days=days, closes=[100.0, 110.0]))
@@ -368,9 +369,32 @@ def test_asia_index_keeps_fresh_price_when_prev_bar_is_blank(monkeypatch):
     monkeypatch.setattr(fd, "_yf_src_at", lambda t, now=None: "2026-12-22T15:00:00+09:00")
     monkeypatch.setattr(fd.yf, "Ticker", lambda s: FakeTicker(s, days=("2026-12-18", "2026-12-22"), closes=[100.0, 110.0]))
     monkeypatch.setitem(BARS, "^N225", ("Asia/Tokyo", 100.0, 110.0, 90.0))
+    monkeypatch.setattr(fd, "_naver_change", lambda *a: None)
     assert fd.fetch_yf("^N225") == {"price": 110.0, "change": None, "srcAt": "2026-12-22T15:00:00+09:00"}
     monkeypatch.setitem(BARS, "^GSPC", ("America/New_York", 100.0, 110.0, 90.0))
     assert fd.fetch_yf("^GSPC") is None
+
+
+@pytest.mark.parametrize("sym,tz,day_at,close,diff,pct,want", [
+    ("^GSPC", "America/New_York", "2026-12-23T11:00:00-05:00", "110.0", "5.0", "4.76", (4.76, 105.0)),
+    ("^N225", "Asia/Tokyo", "2026-12-23T11:00:00+09:00", "110.0", "5.0", "4.76", (4.76, 105.0)),
+    ("^GSPC", "America/New_York", "2026-12-22T16:00:00-05:00", "110.0", "5.0", "4.76", None),       # 네이버가 하루 전 값
+    ("^GSPC", "America/New_York", "2026-12-23T11:00:00-05:00", "112.0", "5.0", "4.67", None),       # 값이 0.5% 넘게 다름
+    ("^GSPC", "America/New_York", "2026-12-23T11:00:00-05:00", "110.0", "-5.0", "4.76", None),      # 부호가 어긋남
+])
+def test_blank_prev_bar_takes_naver_change(monkeypatch, sym, tz, day_at, close, diff, pct, want):
+    class R:
+        def json(self):
+            return {"closePrice": close, "compareToPreviousClosePrice": diff, "fluctuationsRatio": pct, "localTradedAt": day_at}
+    monkeypatch.setattr(fd, "_yf_src_at", lambda t, now=None: "2026-12-23T16:00:00+00:00" if tz.startswith("America") else "2026-12-23T11:00:00+09:00")
+    monkeypatch.setattr(fd.requests, "get", lambda *a, **k: R())
+    monkeypatch.setitem(BARS, sym, (tz, 100.0, 110.0, 90.0))
+    monkeypatch.setattr(fd.yf, "Ticker", lambda s: FakeTicker(s, days=("2026-12-21", "2026-12-23"), closes=[100.0, 110.0]))
+    got = fd.fetch_yf(sym)
+    if want:
+        assert (got["change"], got["base"], got["baseDate"]) == (*want, "2026-12-22")
+    else:
+        assert got is None
 
 
 def test_krw_base_steps_over_fx_holiday():

@@ -176,7 +176,7 @@ export default function Watch() {
             <p className="m-0 py-6 text-13 text-ink-3 text-center">상세를 연 지표 · 종목이 여기에 남아요(이 기기에만).</p>
           ) : (
             <>
-              <EmptyNote title="아직 담은 종목이 없어요"
+              <EmptyNote title="아직 담은 종목이 없습니다"
                 action={<button type="button" onClick={() => (group ? setSheet('pick') : openSearch())}
                   className="h-11 px-5 rounded-btn border-0 bg-accent text-on-accent text-15 font-bold cursor-pointer">종목 추가</button>}>
                 {group ? `관심 종목 가운데 「${group.name}」에 넣을 것을 고르거나 새로 찾아 담아요` : '지표와 종목 옆 별을 누르면 여기에 모여요'}
@@ -230,7 +230,7 @@ export default function Watch() {
               )
             })}
           </ul>
-        ) : <p className="m-0 text-13 text-ink-3">관심 종목이 아직 없어요.</p>)}
+        ) : <p className="m-0 text-13 text-ink-3">관심 종목이 아직 없습니다.</p>)}
         <button type="button" onClick={() => { close(); openSearch() }} className="mt-3 h-10 w-full rounded-btn border-0 bg-ink-1/6 text-13 text-ink-1 cursor-pointer">새 종목 찾아 담기</button>
       </BottomSheet>
 
@@ -299,7 +299,7 @@ function NameForm({ groups, submit, onSubmit, init = '', old }: { groups: string
 
 function EditGroups({ names, onRename, onRemove }: { names: string[]; onRename: (old: string, name: string) => void; onRemove: (name: string) => void }) {
   const [editing, setEditing] = useState<string | null>(null)
-  if (!names.length) return <p className="m-0 text-13 text-ink-3">내 그룹이 아직 없어요. 그룹 줄 끝의 「+」로 만들어요(최대 {GROUP_MAX}개).</p>
+  if (!names.length) return <p className="m-0 text-13 text-ink-3">내 그룹이 아직 없습니다. 그룹 줄 끝의 「+」로 만들어요(최대 {GROUP_MAX}개).</p>
   return (
     <>
       <h3 className="m-0 mb-1 text-15 font-bold text-ink-1">내 그룹 <span className="num text-ink-3">{names.length}/{GROUP_MAX}</span></h3>

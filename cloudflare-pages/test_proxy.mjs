@@ -17,6 +17,7 @@ let r = await get('/');
 ok(seen.url === 'https://0101-commits.github.io/economic-site/', 'GET / -> 원본 루트');
 ok(r.status === 200 && (await r.text()) === 'hi', '본문 그대로');
 ok(r.headers.get('x-robots-tag') === 'noindex', 'X-Robots-Tag: noindex');
+ok(r.headers.get('content-security-policy') === "frame-ancestors 'self'" && r.headers.get('x-content-type-options') === 'nosniff', '보안 머리글');
 
 await get('/js/app1.min.js?v=1');
 ok(seen.url === 'https://0101-commits.github.io/economic-site/js/app1.min.js?v=1', '경로·쿼리 유지');

@@ -7217,6 +7217,30 @@ def _yf_base(symbol, ticker, hist, src_at, prev, prev_day, day):
     return quote_base.pick(kind, traded, [], ticker.history_metadata.get("chartPreviousClose"))
 
 
+_NAVER_BASE_TOL_PCT = 0.5     # 두 원천의 값이 이보다 벌어지면 다른 시각 · 다른 날의 값으로 본다
+
+
+def _naver_change(symbol, price, day):
+    """직전 거래일 일봉이 비어 등락을 셈할 수 없는 지수 — 네이버 세계 증시의 전일 대비로 (기준가, 등락률). 못 쓰면 None.
+    거래일이 같고 값이 가까울 때만 받는다. 기준가 = 네이버 종가 − 전일 대비(기획 12-23 결정 5)."""
+    code = _NAVER_WORLD.get(symbol)
+    if not code:
+        return None
+    try:
+        d = requests.get(f"https://api.stock.naver.com/index/{code}/basic", headers={"User-Agent": "Mozilla/5.0"}, timeout=10).json()
+        num = lambda k: float(str(d[k]).replace(",", ""))      # noqa: E731
+        close, diff, pct = num("closePrice"), num("compareToPreviousClosePrice"), num("fluctuationsRatio")
+        base = close - diff
+        same_day = datetime.fromisoformat(d["localTradedAt"]).date() == day
+        if (not same_day or base <= 0 or abs(close / float(price) - 1) * 100 > _NAVER_BASE_TOL_PCT
+                or abs((close / base - 1) * 100 - pct) > 0.02):
+            return None
+        return base, round((float(price) / base - 1) * 100, 2)
+    except Exception as e:                                       # noqa: BLE001 — 보조 원천이 실패해도 종전 길로 간다
+        log(f"[naver-world] {code} 전일 대비: {type(e).__name__}")
+        return None
+
+
 def fetch_yf(symbol):
     """Yahoo 현재가 → {price, change(전일 종가 대비 %), base, baseDate, srcAt?, as_of?(국내 지수만)}. 못 받으면 None.
 
@@ -7237,6 +7261,12 @@ def fetch_yf(symbol):
         requests.note("query1.finance.yahoo.com", True)
         prev, prev_day = _yf_base(symbol, ticker, hist, src_at, prev, bars[-2][0], day)
         if not prev:
+            nv = _naver_change(symbol, price, day) if src_at else None
+            if nv:
+                import market_dates
+                log(f"[yfinance] {symbol} 직전 거래일 일봉이 비어 네이버 전일 대비를 씀({nv[1]:+.2f}%)")
+                return {"price": round(float(price), 2), "change": nv[1], "base": round(nv[0], 4),
+                        "baseDate": market_dates.step_open_day(_YF_MARKET[symbol], day, -1).isoformat(), "srcAt": src_at}
             log(f"[yfinance] {symbol} 직전 거래일 종가를 확인하지 못함 — 등락률 보류")
             if symbol in _YF_PRICE_ONLY and src_at:      # 값은 새것이다 — 등락만 비운다
                 return {"price": round(float(price), 2), "change": None, "srcAt": src_at}

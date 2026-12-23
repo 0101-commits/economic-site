@@ -32,9 +32,9 @@ export function SchedCells({ rows }: { rows: Sched[] }) {
             <span aria-hidden className="size-8 shrink-0 inline-flex items-center justify-center rounded-full bg-band text-12 font-bold text-ink-2">{circle}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-17 font-medium leading-[22px] text-ink-1 [overflow-wrap:anywhere]">{e.name}{e.approx ? <span className="text-ink-3"> (추정)</span> : null}</span>
-              <span className="block num text-13 leading-[18px] text-ink-3">{[dayText(e.date, e.time), ref].filter(Boolean).join(', ')}</span>
+              <span className="block num whitespace-normal! text-13 leading-[18px] text-ink-3">{[dayText(e.date, e.time), ref].filter(Boolean).join(', ')}</span>
             </span>
-            {!!e.stars && <span className="shrink-0 text-14 text-ink-3">중요도 <span className="num">{e.stars}</span></span>}
+            {!!e.stars && <span className="shrink-0 text-13 text-ink-3" aria-label={`중요도 ${e.stars}`}>{'★'.repeat(e.stars)}</span>}
           </li>
         )
       })}
@@ -56,7 +56,7 @@ export default function SchedTab({ home }: { home: HomeBundle | null }) {
     <Card top title="다가오는 일정">
       {!home ? <p className="m-0 text-15 text-ink-3">불러오는 중</p>
         : home.schedule?.length ? <More rows={home.schedule} name="일정">{shown => <SchedCells rows={shown} />}</More>
-          : <p className="m-0 py-4 text-13 text-ink-3">다가오는 일정이 없어요</p>}
+          : <p className="m-0 py-4 text-13 text-ink-3">다가오는 일정이 없습니다</p>}
       <WideLink to="/market?a=macro&v=calendar">경제 일정 달력</WideLink>
     </Card>
   )

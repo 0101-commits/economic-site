@@ -349,7 +349,7 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
 
 // ── 네이버식 새 부품(기획 판 1 2-4) — S2 · S3 화면이 가져다 쓴다 ──────────────────
 
-const BOX_FILL = { up: 'bg-up-fill', down: 'bg-down-fill', flat: 'bg-flat' } as const
+const BOX_FILL = { up: 'bg-up-fill', down: 'bg-down-fill', flat: 'bg-band text-ink-1' } as const
 /**
  * 등락 상자(Badge): 60×32, r4, 상승 · 하락 채움(0 · 값 없음 = 보합 회색), 흰 글 12/600.
  * pct 가 있으면 등락률, 없으면 차이(diff) + unit — 금리는 %p 차이를 적는다(diff · decimals · unit='%p').
@@ -360,7 +360,7 @@ export function ChangeBox({ pct, diff, decimals = 2, unit = '%p' }: { pct?: numb
   const dir = changeDir(v, byPct ? 2 : decimals)
   const text = v == null || !Number.isFinite(v) ? '—' : byPct ? fmtPct(v) : `${fmtChange(v, null, decimals)}${unit}`
   return (
-    <span className={`num shrink-0 inline-flex items-center justify-center min-w-[60px] h-8 px-1 rounded-badge text-12 font-semibold text-on-fill ${BOX_FILL[dir]}`}>{text}</span>
+    <span className={`num shrink-0 inline-flex items-center justify-center min-w-[60px] h-8 px-1 rounded-badge text-12 font-semibold ${dir === 'flat' ? '' : 'text-on-fill'} ${BOX_FILL[dir]}`}>{text}</span>
   )
 }
 

@@ -110,6 +110,10 @@ test('chartBasis: 정규장 중이면 체결 시각, 아니면 마지막 봉 날
     { asOf: '2026-10-09T20:00:00.000Z', state: 'live', liveUntil: '2026-10-09T20:15:00.000Z' })
   assert.deepEqual(chartBasis({ ...c, asOf: undefined }, Date.parse('2026-10-09T18:00:00Z')), { asOf: undefined })   // 체결 시각 없음 = 배지 없음
   assert.deepEqual(chartBasis({ ...c, session: undefined, sym: 'NVDA', asOf: '2026-10-12T20:00:00Z' }), { asOf: '2026-10-12', state: 'prev' })   // 마지막 일봉이 빈칸: 체결일을 쓴다
+  // 목록(quoteItem)과 상세(chartBasis)는 같은 체결에 같은 기준일을 적는다 — 일봉이 비어도
+  const shut = { us: { state: 'closed' } } as never, at = '2026-12-22T21:00:00.000Z'
+  assert.equal(quoteItem('NVDA', '엔비디아', { price: 134.93, prev: 141.44, pct: -4.6, at } as never, shut).asOf,
+    chartBasis({ ...c, session: undefined, sym: 'NVDA', asOf: at }).asOf)
   assert.deepEqual(chartBasis({ ...c, session: undefined }), { asOf: '2026-10-09', state: 'prev' })            // 장 시간을 모르면 장 밖
 })
 
