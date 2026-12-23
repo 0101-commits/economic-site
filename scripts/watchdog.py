@@ -413,6 +413,9 @@ def check_site_lag(now=None):
 
 
 QUEUED_MIN = 10           # 대기만 하는 런이 이보다 오래면 알린다
+# 하루 넘은 대기 런은 GitHub 장애 때 시작하지 못하고 기록만 남은 것이다(2026-12-23 실측: 8월 · 10월 · 12-07 것 12개가 아직 queued).
+# 처음 대기할 때 이미 알렸고 지금 작업을 막지 않는데, 런마다 3시간 주기로 다시 알려 「침묵」이 계속 갔다.
+QUEUED_MAX_MIN = 1440
 TOSS_GAP_MIN = 40         # 장중 토스 스냅샷 공백(수집 15분 간격 · 대기 수집기 인계 40분)
 EXPIRY_DAYS = (30, 7)     # 만료 예정 알림
 TOSS_SNAPSHOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "toss_snapshot.json")
@@ -441,7 +444,7 @@ def check_queued(now, prev):
     out = []
     for r in runs:
         age = _age_min(r.get("created_at"), now)
-        if age is None or age <= QUEUED_MIN or str(r.get("path", "")).endswith("pages.yml"):
+        if age is None or not QUEUED_MIN < age <= QUEUED_MAX_MIN or str(r.get("path", "")).endswith("pages.yml"):
             continue
         if _due(age - QUEUED_MIN, None if gap is None else age - gap - QUEUED_MIN):
             out.append((r.get("name") or "이름 없는 런", f"{age:.0f}분째 대기만 한다(런 {r.get('id')})"))
@@ -727,7 +730,7 @@ def main():
             raise SystemExit("[watchdog] 회복 통지 실패 — 이 런은 감시로 세지 않는다")
         return
     body = "\n".join(f"· **{n}** — {why}" for n, why in stalled)
-    print(f"[watchdog] 침묵 감지 {len(stalled)}건: {[n for n, _ in stalled]}")
+    print(f"[watchdog] 침묵 감지 {len(stalled)}건: {stalled}")
     ok = notify_discord.system(
         body + "\n\n트리거(Cloudflare Worker cron / GHA schedule)를 확인하세요."
         + (f"\n\n✅ 회복\n{rec}" if recovered else ""),

@@ -55,6 +55,16 @@ def test_queued_run_is_told_once(monkeypatch):
     assert W.check_queued(at(10, 18), at(10, 13)) == []
 
 
+def test_runs_left_queued_by_an_old_outage_are_ignored(monkeypatch):
+    """GitHub 장애 때 남은 기록 — 3시간 경계를 지날 때마다 다시 알리지 않는다."""
+    old = [{"name": "Stock Alerts", "id": i, "created_at": (at(10, 0) - dt.timedelta(days=d)).isoformat(), "path": "x.yml"}
+           for i, d in enumerate((2, 16, 77, 126))]
+    monkeypatch.setattr(W, "_api", lambda p: {"workflow_runs": old})
+    for m in range(0, 400, 5):
+        now = at(10, 0) + dt.timedelta(minutes=m)
+        assert W.check_queued(now, now - dt.timedelta(minutes=5)) == []
+
+
 def test_toss_gap_only_in_market_hours(tmp_path, monkeypatch):
     p = tmp_path / "toss_snapshot.json"
     p.write_text(json.dumps({"generatedAt": at(10, 0).isoformat()}), encoding="utf-8")
