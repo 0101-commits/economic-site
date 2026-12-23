@@ -192,7 +192,9 @@ export function parseYahoo(j, now, opt = {}) {
   const m = res && res.meta;
   if (!m) return null;
   if (opt.exchange && (m.exchangeName !== opt.exchange || m.instrumentType === 'MUTUALFUND')) return null;
-  const p = num(m.regularMarketPrice), prev = pickBase(opt.sym, res, chartQuery(opt.sym, now).range === '1d').base, rt = num(m.regularMarketTime);
+  const got = pickBase(opt.sym, res, chartQuery(opt.sym, now).range === '1d'), prev = got.base;
+  const last = ((((res.indicators || {}).quote || [])[0] || {}).close || []).filter(v => v != null).pop();
+  const p = num(m.regularMarketPrice), rt = num(m.regularMarketTime);
   if (p == null || p <= 0 || rt == null) return null;
   const reg = m.currentTradingPeriod && m.currentTradingPeriod.regular;
   const start = num(reg && reg.start), end = num(reg && reg.end);
@@ -201,6 +203,8 @@ export function parseYahoo(j, now, opt = {}) {
   const closed = start != null && end != null && (now < start * 1000 || now >= end * 1000);
   return {
     p, c: prev ? r6(p - prev) : null, cp: opt.rate || !prev ? null : r6((p / prev - 1) * 100), t: iso(ts), src: 'yahoo',
+    // 선물 메타는 월물이 바뀔 때 일봉과 다른 월물 값일 때가 있다(2026-12-12 ZW=F) — 0.5% 넘게 어긋나면 근거를 싣지 않는다
+    ...(prev && got.baseDate && (!/=F$/.test(opt.sym || '') || (last > 0 && Math.abs(p / last - 1) <= 0.005)) ? { b: r6(prev), bd: got.baseDate } : {}),      // 등락의 근거 — 경량 수집이 값과 함께 싣는다
     ...(opt.delayMin ? { delayMin: opt.delayMin } : {}), ...(closed ? { closed: true } : {}),
   };
 }
