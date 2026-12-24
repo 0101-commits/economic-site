@@ -31,7 +31,7 @@
  */
 import { resolveUser, touchSeen, normalizeEntryKey, getOwner, setUserKeyHash, hexEq, _clearUserCache,
   createUser, listUsers, patchUser, rekeyUser, deleteUser, issueBackupKey, migrateOwner, readSeen } from './users.js';
-import { LiveHub as LiveHubBase, handleLive } from './live.js';
+import { LiveHub as LiveHubBase, handleLive, liveWho } from './live.js';
 import { PrefsHub as PrefsHubBase, callPrefsHub } from './prefs.js';
 import { chartQuery, chartUrl, pickBase } from './quotebase.js';
 
@@ -153,7 +153,8 @@ async function _rateLimited(env, limiter, request, failClosed) {
     return null;   // fail-open — GET 프록시는 가용성 우선
   }
   try {
-    const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+    // IPv6 는 앞 64비트로 묶는다 — 한 회선이 주소만 바꿔 가며 횟수 제한을 피하지 못하게.
+    const ip = liveWho(request.headers.get('cf-connecting-ip')) || 'unknown';
     const { success } = await env[limiter].limit({ key: ip });
     if (success) return null;
     return jsonResponse({ error: 'rate_limited', message: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.' }, 429);
