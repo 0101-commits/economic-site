@@ -232,10 +232,10 @@ def test_e2_three_cells_and_revised_prev(tmp_path):
     h = next(h for h in _run("E2", ctx) if h.fields["event_name"] == "미국 PCE 물가지수")
     f = h.fields
     r = compose.render(ev, h, None)
-    assert r["body_push"] == f"실제 {f['act']} 예상 {f['fore']} 이전 {f['prev']}".replace("-", compose.MINUS), r
+    assert r["body_push"] == f"발표 {f['act']} 예상 {f['fore']} 직전 {f['prev']}".replace("-", compose.MINUS), r
     assert compose.width(r["body_push"]) <= compose.BODY_W
     h.fields.update(fore="", vs_fore="")
-    assert compose.render(ev, h, None)["body_push"].startswith(f"실제 {f['act']} · 이전")
+    assert compose.render(ev, h, None)["body_push"].startswith(f"발표 {f['act']} · 직전")
     e = {"name": "미국 소매판매", "iso": "2026-11-17", "prev": "+0.8%"}
     hist = {"series": {"미국 소매판매": [{"q": "2026-10-16", "a": 0.6}, {"q": "2026-11-18", "a": 0.2}]}}
     c2 = _ctx(tmp_path, "2026-11-17T23:00:00+09:00")
@@ -461,4 +461,4 @@ def test_release_one_message_says_big_gap_and_direction(tmp_path):
         f = J.release_result(c, EV["E2"])[0].fields
     finally:
         J._event_rows = orig
-    assert f["vs_fore"] == "인상" and f["big_line"] == "큰 차이, 예상 2.50% 이전 2.50%"
+    assert f["vs_fore"] == "인상" and f["big_line"] == "큰 차이, 예상 2.50% 직전 2.50%"

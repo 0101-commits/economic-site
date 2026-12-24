@@ -348,7 +348,7 @@ def evaluate(alert, snap):
         ratio_req = (v or 300) / 100.0
         vt, vp = snap.get("vol_today"), snap.get("vol_prev")
         if vt and vp and vt >= vp * ratio_req:
-            return f"{head} 거래량 전일比 {vt / vp * 100:,.0f}% 폭증"
+            return f"{head} 거래량 전일 대비 {vt / vp * 100:,.0f}% 급증"
         return None
     if t in ("golden_cross", "dead_cross"):
         s, l = int(alert.get("maShort") or 20), int(alert.get("maLong") or 60)
@@ -505,7 +505,7 @@ def _check_toss_warnings(state):
                 title="🚧 종목 시장 지정 변경 (투자경고·과열 등)",
                 url=_au.app_link("?p=portfolio"),
                 color=notify_discord.COLOR_ALERT, timestamp=True,
-                footer="토스증권 Open API · PC 스냅샷 경유(시간 지연 가능)",
+                footer="토스증권 Open API · PC 경유(시간 지연 가능)",
                 env="DISCORD_WEBHOOK_ALERTS")
         except Exception as e:                                # noqa: BLE001
             print(f"[alerts] 지정 변경 통보 실패(무시): {e}")

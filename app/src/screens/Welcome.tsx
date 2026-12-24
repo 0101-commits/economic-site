@@ -15,7 +15,7 @@ import { safeNext, welcomeAway, whyText } from '../lib/welcome'
 
 const ERRORS = {
   bad: '앱키가 맞지 않습니다. 하이픈과 대소문자는 신경 쓰지 않아도 됩니다.',
-  paused: '멈춘 앱키입니다. 모임 운영자에게 문의해 주세요.',
+  paused: '이용이 정지된 앱키입니다. 모임 운영자에게 문의해 주세요.',
   rate: '시도가 많아 1분 뒤에 다시 넣을 수 있습니다.',
   offline: '연결되지 않았습니다. 잠시 뒤 다시 눌러 주세요.',
 } as const
@@ -63,10 +63,10 @@ export default function Welcome() {
       </section>
       <section className="flex items-center justify-center px-4 py-8">
         <Card box className="w-full max-w-sm">
-          <h1 className="m-0 mb-3 text-17 font-bold text-ink-1">들어가기</h1>
+          <h1 className="m-0 mb-3 text-17 font-bold text-ink-1">로그인</h1>
           {hello ? <p role="status" className="m-0 text-15 text-ink-1">{hello}</p>
             : (
-              <form onSubmit={submit} className="flex flex-col gap-3" aria-label="앱키로 들어가기">
+              <form onSubmit={submit} className="flex flex-col gap-3" aria-label="앱키로 로그인">
                 {why && !err && <p role="status" className="m-0 text-13 text-warn">{why}</p>}
                 <label className="flex flex-col gap-1 min-w-0">
                   <span className="text-13 text-ink-2">앱키</span>
@@ -76,8 +76,8 @@ export default function Welcome() {
                     value={key} disabled={busy} onChange={e => setKey(e.target.value)} />
                 </label>
                 {err && <p id="welcome-err" role="alert" className="m-0 text-13 text-warn">{err}</p>}
-                <button type="submit" disabled={busy || !key.trim()} className={`${BTN} h-11 text-15 font-bold`}>{busy ? '확인 중' : '들어가기'}</button>
-                <p className="m-0 text-13 text-ink-3">앱키는 모임 운영자에게 받습니다. 한 번 들어가면 이 기기는 다음부터 바로 열리고, 같은 앱키로 들어온 기기끼리 관심, 알림 조건, 보유가 저절로 같아집니다. 앱키는 기기에 저장하지 않습니다.</p>
+                <button type="submit" disabled={busy || !key.trim()} className={`${BTN} h-11 text-15 font-bold`}>{busy ? '확인 중' : '로그인'}</button>
+                <p className="m-0 text-13 text-ink-3">앱키는 모임 운영자에게 받습니다. 한 번 로그인하면 이 기기는 다음부터 바로 열리고, 같은 앱키로 로그인한 기기끼리 관심, 알림 조건, 보유가 자동으로 같아집니다. 앱키는 기기에 저장하지 않습니다.</p>
                 <p className="m-0 text-13 text-ink-3">{STORAGE_NOTE}</p>
               </form>
             )}

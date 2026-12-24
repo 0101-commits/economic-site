@@ -116,7 +116,7 @@ export default function Home() {
             <ChevronRight size={18} aria-hidden className="shrink-0 text-ink-3" />
           </Link>
           {!!home.mood?.length && (
-            <Card className={CARD_LINE} title={<>분위기<span className="ml-1.5 text-13 font-normal text-ink-3">1주 전 대비</span></>}>
+            <Card className={CARD_LINE} title={<>시장 심리<span className="ml-1.5 text-13 font-normal text-ink-3">1주 전 대비</span></>}>
               <ul className="m-0 p-0 list-none">
                 {home.mood.map(x => (
                   <li key={x.id} className="border-b border-line last:border-b-0">
@@ -146,7 +146,7 @@ export default function Home() {
               </section>
               {facts.length > 0 && (
                 <section aria-label="투자자별 순매수" className="min-w-0">
-                  <h2 className="m-0 mb-1 text-13 font-bold text-ink-1">투자자 매매<span className="ml-1.5 num font-normal text-ink-3">{inv?.market === 'KOSDAQ' ? '코스닥' : '코스피'}{inv?.asOf ? ` ${mdHm(inv.asOf)} 기준` : ''}</span></h2>
+                  <h2 className="m-0 mb-1 text-13 font-bold text-ink-1">투자자별 매매동향<span className="ml-1.5 num font-normal text-ink-3">{inv?.market === 'KOSDAQ' ? '코스닥' : '코스피'}{inv?.asOf ? ` ${mdHm(inv.asOf)} 기준` : ''}</span></h2>
                   <dl className="m-0 grid grid-cols-3 gap-x-5">
                     {facts.map(([k, val, cls]) => (
                       <div key={k} className="flex items-center justify-between gap-3 h-[34px] border-b border-line">
@@ -257,7 +257,7 @@ function AskBox({ home }: { home: HomeBundle }) {
   const ask = async (text: string) => {
     const question = text.trim(), hash = getKeyHash()
     if (!question || busy) return
-    if (!hash) { setNote('이 기기에서 나간 상태입니다. 앱키로 다시 들어와 주세요.'); return }
+    if (!hash) { setNote('로그아웃된 상태입니다. 앱키로 다시 로그인해 주세요.'); return }
     // 간격은 맞춤(sync.ts)의 마지막 요청 시각과 같이 센다 — 화면을 다시 열어도 남는다
     const wait = lastReqAt() + ASK_GAP_MS - Date.now()
     if (wait > 0) { setNote(`${Math.ceil(wait / 1000)}초 뒤에 다시 물어보세요.`); return }

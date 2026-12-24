@@ -140,7 +140,7 @@ test('예비 앱키로 들어와 보유를 못 열면: 올리지 않고(덮어�
   const r = await sync.run()
   assert.equal(srv.posts.length, 0)
   assert.equal(r.state.kind, 'backup')
-  assert.equal(r.state.text, '예비 앱키로는 보유를 열 수 없습니다. 마스터 앱키로 들어와 주세요')
+  assert.equal(r.state.text, '예비 앱키로는 보유를 열 수 없습니다. 마스터 앱키로 로그인해 주세요')
   assert.equal(HOLD_TEXT.backup, r.state.text)
   assert.equal(qtyOf('005930'), 4)                                        // 이 기기 것도 그대로
   await sync.run({ drop: true })

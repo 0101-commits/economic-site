@@ -154,10 +154,10 @@ function Holdings() {
       <h1 className="m-0 text-22 font-bold text-ink-1">내 자산</h1>
       <HoldNotice onPulled={() => setPf(readPortfolio())} />
       <Panel title="첫 종목 넣기">
-        <p className="m-0 mb-3 text-15 text-ink-2">종목과 수량, 평단가를 넣으면 총평가와 오늘 손익, 비중을 보여 드립니다.</p>
+        <p className="m-0 mb-3 text-15 text-ink-2">종목과 수량, 평단가를 넣으면 총평가액와 오늘 손익, 비중을 보여 드립니다.</p>
         <HoldingForm edit={null} onSave={saveHolding} onDelete={removeHolding} onCancel={() => setEdit(null)} />
         {msg && <p role="alert" className="mt-2 mb-0 text-13 text-warn">{msg}</p>}
-        <p className="mt-4 mb-0 pt-3 border-t border-line text-13 text-ink-3">저장할 때마다 앱키로 잠가 두고, 같은 앱키로 들어온 기기끼리 저절로 같아집니다. 운영자도 내용을 읽지 못합니다.</p>
+        <p className="mt-4 mb-0 pt-3 border-t border-line text-13 text-ink-3">저장할 때마다 앱키로 잠가 두고, 같은 앱키로 로그인한 기기끼리 자동으로 같아집니다. 운영자도 내용을 읽지 못합니다.</p>
       </Panel>
     </div>
   )
@@ -175,7 +175,7 @@ function Holdings() {
 
       {/* 첫 블록 */}
       <Card>
-        <p className="m-0 text-13 text-ink-2">총평가</p>
+        <p className="m-0 text-13 text-ink-2">총평가액</p>
         <p className="m-0 num text-26 font-bold leading-tight text-ink-1">{has ? fmtMoney(t.value, unit) : '—'}</p>
         <p className={`mt-1 mb-0 num text-15 ${DIR_TEXT[moneyDir(t.today.total, unit)]}`}>
           <span className="text-13 text-ink-2">오늘 </span>{has ? fmtMoneyChange(t.today.total, t.today.pct, unit) : '—'}
@@ -185,7 +185,7 @@ function Holdings() {
           <span className={`num ${DIR_TEXT[changeDir(t.pnlPct, 2)]}`}>{fmtPct(t.pnlPct)}</span>
         </p>
         {!has && <p className="mt-2 mb-0 text-13 text-ink-3">지금 담은 종목이 없습니다. 아래 보유 패널에서 종목을 넣으세요.</p>}
-        {qs && t.missing > 0 && <p className="mt-2 mb-0 text-13 text-ink-3">시세 없는 {t.missing}종목은 총평가에서 뺐습니다. ecom 시세에도 없고 외부 시세도 받지 못한 종목입니다.</p>}
+        {qs && t.missing > 0 && <p className="mt-2 mb-0 text-13 text-ink-3">시세 없는 {t.missing}종목은 총평가액에서 뺐습니다. ecom 시세에도 없고 외부 시세도 받지 못한 종목입니다.</p>}
         {msg && <p role="alert" className="mt-2 mb-0 text-13 text-warn">{msg}</p>}
       </Card>
 
@@ -193,7 +193,7 @@ function Holdings() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         <Stat label="국내 비중" value={pctText(share(t.domestic, t.value))} sub="상장 시장 기준" />
         <Stat label="해외 비중" value={pctText(share(t.foreign, t.value))} sub="상장 시장 기준" />
-        <Stat label="하루 손실 기준(95%)" value={rk.var95 != null ? fmtMoney(rk.var95, unit) : `기록 모으는 중 ${rk.n}/${RISK_MIN}`}
+        <Stat label="하루 예상 최대 손실(VaR)" value={rk.var95 != null ? fmtMoney(rk.var95, unit) : `기록 모으는 중 ${rk.n}/${RISK_MIN}`}
           sub={rk.var95 != null ? '95% · 20일 중 하루는 이보다 더 잃을 수 있음' : '60건이 모이면 보입니다'} small={rk.var95 == null} />
         <Stat label="이번 달 배당" value={divs.length ? fmtMoney(divMonth, unit) : '기록 없음'} sub={divs.length ? '입출금·배당 기록 기준' : '입출금·배당 기록에 배당을 적으면 보입니다'} small={!divs.length} />
       </div>
@@ -204,13 +204,13 @@ function Holdings() {
         <Panel title="보유" unit={unitLabel}>
           <HoldTable rows={rows} unit={unit} onEdit={setEdit} />
           <HoldingForm key={edit?.id ?? 'new'} edit={edit} onSave={saveHolding} onDelete={removeHolding} onCancel={() => setEdit(null)} />
-          <p className="mt-4 mb-0 pt-3 border-t border-line text-13 text-ink-3">저장할 때마다 앱키로 잠가 두고, 같은 앱키로 들어온 기기끼리 저절로 같아집니다. 운영자도 내용을 읽지 못합니다.</p>
+          <p className="mt-4 mb-0 pt-3 border-t border-line text-13 text-ink-3">저장할 때마다 앱키로 잠가 두고, 같은 앱키로 로그인한 기기끼리 자동으로 같아집니다. 운영자도 내용을 읽지 못합니다.</p>
         </Panel>
       )}
       {v === 'pnl' && (
         <Panel title="손익 분해" unit={unitLabel}>
           <PnlTable rows={rows} unit={unit} />
-          <p className="mt-2 mb-0 text-13 text-ink-3">오늘 몫은 전일가 = 지금가 ÷ (1 + 등락률)로 거꾸로 구했습니다. 달러 종목의 환차는 지금가 × 수량 × 환율 변화입니다.</p>
+          <p className="mt-2 mb-0 text-13 text-ink-3">오늘 몫은 전일 종가 = 현재가 ÷ (1 + 등락률)로 거꾸로 구했습니다. 달러 종목의 환손익은 현재가 × 수량 × 환율 변화입니다.</p>
         </Panel>
       )}
       {v === 'risk' && <RiskPanel rk={rk} snaps={snaps} unit={unit} />}
@@ -236,13 +236,13 @@ function Holdings() {
           {t.value > 0 || t.today.div ? (
             <DivergingBars label={`오늘 손익 분해(${unitLabel})`} decimals={unit === 'man' ? 1 : 0} bars={[
               { key: 'price', label: '주가', value: t.today.price / div },
-              { key: 'fx', label: '환차', value: t.today.fx / div },
+              { key: 'fx', label: '환손익', value: t.today.fx / div },
               { key: 'div', label: '배당', value: t.today.div / div },
             ]} />
           ) : <p className="m-0 text-13 text-ink-3">시세 있는 보유 종목이 없습니다.</p>}
         </Panel>
 
-        <Panel className="pc:col-span-4 pc:h-full" title="국내 편중" source={md?.nps?.asOf ? `국민연금 ${shortDate(md.nps.asOf)}` : undefined}>
+        <Panel className="pc:col-span-4 pc:h-full" title="국내 주식 비중" source={md?.nps?.asOf ? `국민연금 ${shortDate(md.nps.asOf)}` : undefined}>
           <ul className="m-0 p-0 list-none flex flex-col gap-2">
             <ShareBar label="나" pct={has && t.value > 0 ? share(t.domestic, t.value) : null} />
             <ShareBar label="국민연금" pct={npsShare} tone="ink-3" />
@@ -291,7 +291,7 @@ function HoldTable({ rows, unit, onEdit }: { rows: Row[]; unit: Unit; onEdit: (h
   return (
     <RankTable label="보유 종목" cols={cols} rows={rows} rowKey={r => r.h.id}
       lead={r => (
-        <button type="button" onClick={e => { e.stopPropagation(); onEdit(r.h) }} aria-label={`${r.h.name || r.h.symbol} 고치기`} title="고치기"
+        <button type="button" onClick={e => { e.stopPropagation(); onEdit(r.h) }} aria-label={`${r.h.name || r.h.symbol} 수정`} title="수정"
           className="size-8 shrink-0 inline-flex items-center justify-center rounded-btn border-0 bg-transparent text-ink-3 hover:text-ink-1 cursor-pointer">
           <Pencil size={14} aria-hidden />
         </button>
@@ -309,7 +309,7 @@ function PnlTable({ rows, unit }: { rows: Row[]; unit: Unit }) {
     { key: 'pnl', label: '평가손익', get: r => r.pnl, num: true, role: 'value', render: r => chg(r.pnl) },
     { key: 'pnlPct', label: '수익률', get: r => r.pnlPct, num: true, role: 'change', render: r => pctCell(r.pnlPct) },
     { key: 'tprice', label: '오늘 주가 몫', get: r => r.today?.price, num: true, render: r => chg(r.today?.price) },
-    { key: 'tfx', label: '오늘 환차 몫', get: r => (r.usd ? r.today?.fx : null), num: true, render: r => (r.usd ? chg(r.today?.fx) : null) },
+    { key: 'tfx', label: '오늘 환손익', get: r => (r.usd ? r.today?.fx : null), num: true, render: r => (r.usd ? chg(r.today?.fx) : null) },
   ]
   return <RankTable label="종목별 손익 분해" cols={cols} rows={live} rowKey={r => r.h.id} />
 }
@@ -339,8 +339,8 @@ function HoldingForm({ edit, onSave, onDelete, onCancel }: {
     if (!r && !edit) { setSymbol(''); setName(''); setQty(''); setAvg('') }
   }
   return (
-    <form onSubmit={submit} className="mt-4 pt-3 border-t border-line" aria-label={edit ? '보유 종목 고치기' : '종목 추가'}>
-      <h3 className="m-0 mb-2 text-13 font-bold text-ink-1">{edit ? `${edit.name || edit.symbol} 고치기` : '종목 추가'}</h3>
+    <form onSubmit={submit} className="mt-4 pt-3 border-t border-line" aria-label={edit ? '보유 종목 수정' : '종목 추가'}>
+      <h3 className="m-0 mb-2 text-13 font-bold text-ink-1">{edit ? `${edit.name || edit.symbol} 수정` : '종목 추가'}</h3>
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         <Field label="코드"><input className={INPUT} value={symbol} onChange={e => setSymbol(e.target.value)} placeholder="005930 · AAPL" autoComplete="off" /></Field>
         <Field label="이름"><input className={INPUT} value={name} onChange={e => setName(e.target.value)} placeholder="비우면 종목 이름을 찾아 넣습니다" maxLength={40} /></Field>
@@ -353,7 +353,7 @@ function HoldingForm({ edit, onSave, onDelete, onCancel }: {
         </Field>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <button type="submit" className={BTN}>{edit ? '고친 내용 저장' : '추가'}</button>
+        <button type="submit" className={BTN}>{edit ? '수정 내용 저장' : '추가'}</button>
         {edit && <button type="button" className={BTN2} onClick={onCancel}>취소</button>}
         {edit && (
           <button type="button" className={`${BTN2} inline-flex items-center gap-1`}
@@ -363,7 +363,7 @@ function HoldingForm({ edit, onSave, onDelete, onCancel }: {
         )}
         <span role="alert" className="text-13 text-warn">{err}</span>
       </div>
-      <p className="mt-2 mb-0 text-13 text-ink-3">달러 종목은 평단가를 넣는 순간의 원·달러를 매입 환율로 적어 두고, 환차를 그 값으로 가릅니다.</p>
+      <p className="mt-2 mb-0 text-13 text-ink-3">달러 종목은 평단가를 넣는 순간의 원·달러를 매입 환율로 적어 두고, 환손익을 그 값으로 계산합니다.</p>
     </form>
   )
 }
@@ -386,12 +386,12 @@ function RiskPanel({ rk, snaps, unit }: { rk: ReturnType<typeof risk>; snaps: Sn
         {rk.var95 == null ? (
           <p className="m-0 text-13 text-ink-2">
             하루 평가 기록 모으는 중 <span className="num font-bold text-ink-1">{`${rk.n}/${RISK_MIN}`}</span>. 시세가 모두 있는 날 내 자산을 열 때마다 하루 1건씩 쌓입니다.
-            60건이 안 되면 믿을 만한 범위가 아니어서 수치(최대 손실, 변동성, 위험 대비 수익, 손실 대비 수익)를 보이지 않습니다.
+            60건이 안 되면 믿을 만한 범위가 아니어서 수치(하루 예상 최대 손실, 변동성, 위험 대비 수익, 손실 대비 수익)를 보이지 않습니다.
           </p>
         ) : (
           <>
             <dl className="m-0 grid grid-cols-2 sm:grid-cols-3 gap-3">
-              <div><dt className="text-13 text-ink-2">하루 손실 기준(95%)</dt><dd className="m-0 num text-17 font-bold text-down">{fmtMoney(rk.var95, unit)}</dd></div>
+              <div><dt className="text-13 text-ink-2">하루 예상 최대 손실(VaR)</dt><dd className="m-0 num text-17 font-bold text-down">{fmtMoney(rk.var95, unit)}</dd></div>
               <div><dt className="text-13 text-ink-2">하루 변동성</dt><dd className="m-0 num text-17 font-bold text-ink-1">{`${fmtNumber(rk.sd! * 100, 2)}%`}</dd></div>
               <div><dt className="text-13 text-ink-2">최대 낙폭</dt><dd className="m-0 num text-17 font-bold text-down">{`${fmtNumber(rk.mdd, 1)}%`}</dd></div>
               <div><dt className="text-13 text-ink-2" title="1년 기준으로 환산한 값입니다. 클수록 흔들린 것에 비해 많이 번 것입니다.">위험 대비 수익(샤프)</dt><dd className="m-0 num text-17 font-bold text-ink-1">{ratio(rk.sharpe)}</dd></div>
@@ -516,7 +516,7 @@ function SchedulePanel({ items, today, all, className }: { items: Sched[]; today
 function FxWhatIf({ value, usdValue, usdMissing, fxNow, unit }: { value: number; usdValue: number; usdMissing: number; fxNow: number | null; unit: Unit }) {
   const [p, setP] = useState(0)
   if (!(usdValue > 0)) {
-    return <p className="m-0 text-13 text-ink-3">{usdMissing ? `달러 종목 ${usdMissing}개의 시세가 없어 계산할 수 없습니다.` : '달러 자산이 없어 환율이 움직여도 총평가는 같습니다.'}</p>
+    return <p className="m-0 text-13 text-ink-3">{usdMissing ? `달러 종목 ${usdMissing}개의 시세가 없어 계산할 수 없습니다.` : '달러 자산이 없어 환율이 움직여도 총평가액은 같습니다.'}</p>
   }
   const r = fxWhatIf(value, usdValue, p)
   return (
@@ -527,7 +527,7 @@ function FxWhatIf({ value, usdValue, usdMissing, fxNow, unit }: { value: number;
         <input type="range" min={-10} max={10} step={1} value={p} onChange={e => setP(Number(e.target.value))} className="w-full accent-accent" aria-label="원·달러 변화율" />
       </label>
       <p className="m-0 text-13 text-ink-2">
-        총평가 <span className="num font-bold text-ink-1">{fmtMoney(r.total, unit)}</span>{' '}
+        총평가액 <span className="num font-bold text-ink-1">{fmtMoney(r.total, unit)}</span>{' '}
         <span className={`num ${DIR_TEXT[moneyDir(r.delta, unit)]}`}>{fmtMoneyChange(r.delta, null, unit)}</span>
       </p>
       <p className="m-0 text-13 text-ink-3">추정입니다. 주가는 그대로 두고 달러 자산 {fmtMoney(usdValue, unit)}의 원화 값만 움직였습니다.</p>

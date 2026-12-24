@@ -104,7 +104,7 @@
         try { await navigator.share({ files: [f] }); } catch (err) { $('s').textContent = '저장하지 않았습니다. 다시 눌러 주세요.'; return; }
       } else link(f, f.name).click();
       saved = true;
-      $('s').textContent = '파일이 받아졌는지 확인한 뒤 이동하세요. 보유와 하루 평가 기록은 새 화면의 설정 「내 데이터」에서 다시 넣을 수 있습니다. 남에게 보내지 마세요.';
+      $('s').textContent = '파일이 받아졌는지 확인한 뒤 이동하세요. 보유와 하루 평가 기록은 새 화면의 설정 「내 자료」에서 다시 넣을 수 있습니다. 남에게 보내지 마세요.';
       if (files) {
         $('s').textContent += ' 스터디 파일 ' + files + '개는 아래에서 하나씩 받아 따로 보관하세요. 새 주소에 다시 넣을 수는 없습니다.';
         $('files').textContent = '';

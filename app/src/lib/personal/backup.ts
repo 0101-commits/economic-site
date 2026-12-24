@@ -79,19 +79,19 @@ export async function readFile(text: string, pass?: string): Promise<Loaded> {
     let pt: ArrayBuffer
     try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(doc.iv) }, await aesKey(pass, unb64(doc.salt)), unb64(doc.ciphertext)) } catch { throw fail('wrong-pass') }
     try { doc = JSON.parse(new TextDecoder().decode(pt)) } catch { doc = null }
-    if (!isObj(doc) || doc.format !== FORMAT || doc.locked) throw fail('잠긴 내용이 깨졌습니다.')
+    if (!isObj(doc) || doc.format !== FORMAT || doc.locked) throw fail('잠긴 내용이 손상됐습니다.')
   }
   unknownKeys(doc, PLAIN_KEYS)
   // 없는 칸 · 하나도 못 읽는 옛 모양 칸은 undefined — 이 기기 것을 그대로 둔다(빈 목록으로 덮어 지우지 않게). 원래 빈 목록이면 빈 목록.
   const list = <T,>(k: string, ok: (x: any) => x is T): T[] | undefined => {
     const v = doc[k]
     if (v == null) return undefined
-    if (!Array.isArray(v)) throw fail(`「${k}」 항목이 깨졌습니다.`)
+    if (!Array.isArray(v)) throw fail(`「${k}」 항목이 손상됐습니다.`)
     const out = v.filter(ok)
     return out.length || !v.length ? out : undefined
   }
   if (!isObj(doc.portfolio) || !Array.isArray(doc.portfolio.items)) throw fail('「보유」 항목이 손상됐습니다.')
-  if (doc.prefs != null && !isObj(doc.prefs)) throw fail('「설정」 항목이 깨졌습니다.')
+  if (doc.prefs != null && !isObj(doc.prefs)) throw fail('「설정」 항목이 손상됐습니다.')
   const p = doc.prefs != null ? upgradePrefs(doc.prefs) : undefined, th = doc.prefs?.settings?.theme
   return {
     at: typeof doc.exportedAt === 'string' && !Number.isNaN(Date.parse(doc.exportedAt)) ? doc.exportedAt : null,

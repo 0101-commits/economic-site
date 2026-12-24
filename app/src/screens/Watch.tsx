@@ -1,6 +1,6 @@
 // 관심 탭(판 2 과제 3, 기획서 XX2jjMrMJLggiJ9zgGUGCn). 「왜 움직였나」 AI 상자(1/2 넘김) → 그룹 칩 → 정렬 · 목록|표 · 편집 연필 → 목록 셀 → 관심 종목 뉴스.
 // 화면 이름 「관심」은 위 탭이 대신한다(h1 없음, 네이버식).
-// 그룹 칩 = 최근 본 · 기본(관심 전부) · 내 그룹(최대 10, lib/watch.ts useWatchGroups — /prefs 로 기기 사이 맞춤) · 자동 그룹(거래대금 상위 · 상승 상위,
+// 그룹 칩 = 최근 본 · 기본(관심 전부) · 내 그룹(최대 10, lib/watch.ts useWatchGroups — /prefs 로 기기 사이 맞춤) · 자동 그룹(거래대금 상위 · 상승률 상위,
 // 편집에서 보이기 · 숨기기) · 「+」. 고른 그룹 · 보기는 주소(?g= · ?v=table), 정렬 · 숨긴 자동 그룹은 이 기기(econWatchView_v1).
 // 이유 한 줄 · 표 칸은 묶음에 값이 있는 종목만 — 없으면 비운다. 별을 끈 줄은 이 화면을 떠날 때까지 「기본」 자리에 남는다(잘못 눌러도 다시 켜면 된다).
 import { useEffect, useMemo, useState } from 'react'
@@ -27,7 +27,7 @@ const idOf = (r: Recent) => (r.to.startsWith('/i/') ? decodeURIComponent(r.to.sl
 type Sys = 'top' | 'up'
 const SYS: { key: Sys; label: string; note: string }[] = [
   { key: 'top', label: '거래대금 상위', note: '오늘 거래대금이 많은 국내 종목 10' },
-  { key: 'up', label: '상승 상위', note: '오늘 많이 오른 국내 종목 10(ETF 빼고)' },
+  { key: 'up', label: '상승률 상위', note: '오늘 많이 오른 국내 종목 10(ETF 빼고)' },
 ]
 type SortKey = 'added' | 'move' | 'chgDesc' | 'chgAsc' | 'name'
 const SORTS: { key: SortKey; label: string }[] = [

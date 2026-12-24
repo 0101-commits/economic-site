@@ -179,7 +179,7 @@ function MarketPc() {
 
         {/* 분위기(홈 묶음 — 자산군과 상관없이 같다) */}
         {!!home?.mood?.length && (
-          <Panel title="분위기" source="1주 전 대비">
+          <Panel title="시장 심리" source="1주 전 대비">
             <MoodGrid mood={home.mood} />
           </Panel>
         )}

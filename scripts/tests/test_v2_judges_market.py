@@ -193,7 +193,7 @@ def test_market_halt_circuit_resume_line_and_no_exit():
     assert set(h) == {"2026-10-05.circuit1"}                  # 1시간 전 사이드카 = 30분 넘은 공시 — 늦은 경보로 안 낸다
     assert all(x.dir == "enter" for x in h.values())          # 해제 행은 없다
     r = compose.render(EVS["A5"], h["2026-10-05.circuit1"], c)
-    assert r["title"].endswith(" 서킷브레이커 1단계 발동") and r["body_push"] == "10:12 · 10:32까지 거래 멈춤", r
+    assert r["title"].endswith(" 서킷브레이커 1단계 발동") and r["body_push"] == "10:12 · 10:32까지 매매 중단", r
 
 
 # ---- B1 52주 · B2 마디 ----
@@ -288,7 +288,7 @@ def test_band_enter_fear():
 # ---- C6 VKOSPI ----
 def test_vkospi_relative_entry_and_min_history():
     h = hits(ctx(), "C6")
-    assert len(h) == 1 and "실현변동성의 1.9배" in h[0].fields["reason"] and h[0].fields["realized"] == 15.9
+    assert len(h) == 1 and "실제 변동성의 1.9배" in h[0].fields["reason"] and h[0].fields["realized"] == 15.9
     c = ctx()
     hist = c.data["sentiment"]["vkospi"]["history"]
     for k in sorted(hist)[:-50]:                             # 50점 < 90 = 평소 배수를 모른다

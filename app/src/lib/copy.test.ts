@@ -95,7 +95,7 @@ test('모듈이 내보내는 글(카톡 글 · 저장 안내 · 오류 글)도 �
     whyText('paused'), whyText('lost'), savedNote({ on: false, at: null }, 1),
   ]
   for (const t of texts) for (const w of BANNED) assert.ok(!t.includes(w), `${w} — ${t}`)
-  assert.match(kakaoText('ECOM-AAAA-BBBB-CCCC'), /앱키로 들어오세요: ECOM-AAAA-BBBB-CCCC/)
+  assert.match(kakaoText('ECOM-AAAA-BBBB-CCCC'), /앱키로 로그인하세요: ECOM-AAAA-BBBB-CCCC/)
   assert.match(STORAGE_NOTE, /앱키/)
 })
 

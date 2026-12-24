@@ -239,7 +239,7 @@ function leftText(ms: number): string {
   return m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`
 }
 const msOf = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN)
-const US_WORD: Record<string, string> = { pre: '장 전', after: '장 뒤', closed: '장 닫힘', open: '장 닫힘' }   // open 인데 마감을 넘겼으면(묶음이 늦음) 닫힘
+const US_WORD: Record<string, string> = { pre: '장 전', after: '장 후', closed: '장 마감', open: '장 마감' }   // open 인데 마감을 넘겼으면(묶음이 늦음) 닫힘
 
 /**
  * 장 상태 줄(ui.tsx MarketLine): 국내 한 줄 + 미국 한 줄(묶음에 market.us 가 없으면 국내만). on = 지금 정규장.
@@ -266,7 +266,7 @@ export function marketLines(m: Market | null | undefined, now: Date): { key: str
     if (uo <= t && t < uc) out.push({ key: 'us', text: `미국 정규장 · ${KST_HM.format(uc)} 마감까지 ${leftText(uc - t)}`, on: true })
     else if (u.state === 'open' && !(uc > 0)) out.push({ key: 'us', text: '미국 정규장', on: true })   // 시각 칸이 없는 묶음
     else if (u.state === 'holiday') out.push({ key: 'us', text: `미국 휴장${un ? ` · 다음 개장 ${whenText(un, now)}` : ''}`, on: false })
-    else out.push({ key: 'us', text: `미국 ${US_WORD[u.state] ?? '장 닫힘'}${un ? ` · ${whenText(un, now)} 개장` : ''}`, on: false })
+    else out.push({ key: 'us', text: `미국 ${US_WORD[u.state] ?? '장 마감'}${un ? ` · ${whenText(un, now)} 개장` : ''}`, on: false })
   }
   return out
 }

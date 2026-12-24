@@ -20,7 +20,7 @@ let triedAt = 0
  */
 export const WAIT_MS = { ask: 60_000, sw: 15_000, sub: 20_000 }
 export const STEP_MSG = {
-  ask: '알림 허락 창이 뜨지 않았습니다. 브라우저 사이트 설정에서 알림을 「허용」으로 바꾼 뒤 다시 켜 주세요.',
+  ask: '알림 허용 창이 뜨지 않았습니다. 브라우저 사이트 설정에서 알림을 「허용」으로 바꾼 뒤 다시 켜 주세요.',
   sw: '폰 알림 준비가 끝나지 않았습니다. 앱을 완전히 닫았다가 다시 연 뒤 켜 주세요.',
   sub: '이 브라우저가 폰 알림 등록에 답하지 않았습니다. 브라우저를 최신판으로 올린 뒤 다시 켜 주세요.',
 }
@@ -85,7 +85,7 @@ export function browserName(ua: string): string {
   return '알 수 없는 브라우저'
 }
 
-const PERM_WORD: Record<string, string> = { granted: '허락됨', denied: '막힘', default: '묻기 전' }
+const PERM_WORD: Record<string, string> = { granted: '허용됨', denied: '차단됨', default: '묻기 전' }
 
 /**
  * 폰 알림 점검 한 줄 — 화면 캡처 한 장으로 어느 조건에서 막혔는지 가른다(2026-12-12 갤럭시: 브라우저는 「받을 수 없는 브라우저」,
@@ -98,7 +98,7 @@ export function pushDiagText(d: PushDiag): string {
     d.standalone ? '홈 화면 앱' : '브라우저 창',
     ...(d.secure ? [] : ['보안 연결 아님']),
     `알림 준비 ${yn(d.sw)}`, `알림 등록 ${yn(d.pm)}`, `알림 표시 ${yn(d.notif)}`,
-    `허락 ${d.perm === null ? '—' : PERM_WORD[d.perm] ?? d.perm}`,
+    `권한 ${d.perm === null ? '—' : PERM_WORD[d.perm] ?? d.perm}`,
     d.host,
   ].filter(Boolean).join(' · ')
 }
@@ -125,7 +125,7 @@ export const chromeIntent = (href: string) =>
 
 export type PushBlock = { text: string; open?: { label: string; href: string } }
 const IOS_HOME = '아이폰은 Safari 공유 메뉴의 「홈 화면에 추가」로 연 앱에서만 켤 수 있습니다.'
-const AGAIN = '크롬에서는 앱키로 한 번 더 들어와야 합니다.'
+const AGAIN = '크롬에서는 앱키로 한 번 더 로그인해야 합니다.'
 
 /** 스위치 대신 적을 안내와 옮겨 갈 버튼. null = 켤 수 있다. href = 지금 주소(옮겨 가서도 같은 화면이 열린다). */
 export function pushBlock(d: PushDiag, href: string): PushBlock | null {
@@ -140,7 +140,7 @@ export function pushBlock(d: PushDiag, href: string): PushBlock | null {
     open: { label: '기본 브라우저로 열기', href: 'kakaotalk://web/openExternal?url=' + encodeURIComponent(href) },
   }
   if (kind === 'samsungApp') return {
-    text: `삼성 인터넷으로 홈 화면에 추가한 앱에서는 폰 알림이 오지 않습니다(삼성 인터넷 결함 — 허락 창이 뜨지 않음). 아래 버튼으로 크롬에서 연 뒤 크롬 메뉴의 「홈 화면에 추가」로 설치한 앱에서 켜 주세요. ${AGAIN}`,
+    text: `삼성 인터넷으로 홈 화면에 추가한 앱에서는 폰 알림이 오지 않습니다(삼성 인터넷 결함 — 허용 창이 뜨지 않음). 아래 버튼으로 크롬에서 연 뒤 크롬 메뉴의 「홈 화면에 추가」로 설치한 앱에서 켜 주세요. ${AGAIN}`,
     open: chrome,
   }
   if (kind === 'inapp') return android
@@ -168,7 +168,7 @@ export async function pushSubscribed(): Promise<boolean> {
 }
 
 const MSG: Record<number, string> = {
-  401: '앱키가 맞지 않습니다. 앱키로 다시 들어와 주세요.',
+  401: '앱키가 맞지 않습니다. 앱키로 다시 로그인해 주세요.',
   429: '요청이 많습니다. 잠시 뒤 다시 시도하세요.',
   503: '폰 알림이 아직 준비되지 않았습니다.',
 }
@@ -200,9 +200,9 @@ export async function subscribePush(getKeyHash: GetKeyHash): Promise<{ endpoint:
   const block = pushBlock(readPushDiag(), typeof location !== 'undefined' ? location.href : '')
   if (block) throw new Error(block.text)
   const hash = await getKeyHash()
-  if (!hash) throw new Error('앱키로 먼저 들어와 주세요.')
+  if (!hash) throw new Error('앱키로 먼저 로그인해 주세요.')
   const perm = Notification.permission === 'granted' ? 'granted' : await within(Notification.requestPermission(), WAIT_MS.ask, STEP_MSG.ask)
-  if (perm !== 'granted') throw new Error('알림이 막혀 있습니다. 브라우저 사이트 설정에서 허락하세요.')
+  if (perm !== 'granted') throw new Error('알림이 차단돼 있습니다. 브라우저 사이트 설정에서 허용으로 바꿔 주세요.')
   ls.set(WANT_KEY, '1')   // 켜려 한 때 남긴다 — 서버에 못 올려도(429 등) 다음 열기에 ensurePush 가 다시 올린다
   const reg0 = await within(registerSW(), WAIT_MS.sw, STEP_MSG.sw)
   if (!reg0) throw new Error('폰 알림을 켜지 못했습니다. 새로고침한 뒤 다시 켜 주세요.')

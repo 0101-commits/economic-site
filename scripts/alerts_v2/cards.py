@@ -20,7 +20,7 @@ if SCRIPTS not in sys.path:
 import discord_card as dc  # noqa: E402
 
 LEVEL_KO = {"alarm": "경보", "alert": "주의", "notice": "안내", "record": "기록"}
-FRESH_KO = {"live": "지금", "prev": "전일", "stale": "묵음", "kept": "이전 값", "missing": "없음"}
+FRESH_KO = {"live": "지금", "prev": "전일", "stale": "지난 값", "kept": "이전 값", "missing": "없음"}
 UP_DIRS, DOWN_DIRS = ("up", "buy"), ("down", "sell")
 FS_TITLE, FS_PILL = 22, 15
 FS_WHY, FS_LABEL = 23, 16

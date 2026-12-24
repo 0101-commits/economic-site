@@ -43,7 +43,7 @@ export function UsageTable() {
         <button type="button" className={BTN2} onClick={() => { clearUsage(); setU(readUsage()) }}>기록 지우기</button>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Block title="화면별 연 횟수"><Rows rows={screens} empty="연 화면이 아직 없습니다." /></Block>
+        <Block title="화면별 조회 횟수"><Rows rows={screens} empty="조회한 화면이 아직 없습니다." /></Block>
         <Block title="많이 누른 보기 5"><Rows rows={views} empty="누른 범위, 보기, 목차가 아직 없습니다." /></Block>
         <Block title="접은 패널"><Rows rows={folds} empty="접은 패널이 없습니다." /></Block>
         <Block title="한 번도 안 연 화면">

@@ -45,7 +45,7 @@ const flowCols: Col<FlowRow>[] = [
 ]
 type Extra = 'shortVol' | 'lending' | 'program'
 type StockRow = { code: string; name: string; f: number; i: number; r: number; hold: number | null; days: number; extra: Record<Extra, number | null>; old: Partial<Record<Extra, string>> }
-const EXTRA: { key: Extra; label: string }[] = [{ key: 'shortVol', label: '공매도' }, { key: 'lending', label: '대차' }, { key: 'program', label: '프로그램' }]
+const EXTRA: { key: Extra; label: string }[] = [{ key: 'shortVol', label: '공매도' }, { key: 'lending', label: '대차잔고' }, { key: 'program', label: '프로그램' }]
 /** 주 수 짧게: 1만 미만 그대로 · 100만 미만 「54.0만」 · 그 위 「1,842만」. sign = 앞에 + 를 붙인다(순매수). */
 const shares = (v: number | null | undefined, sign = false) => {
   if (v == null) return '—'
@@ -127,7 +127,7 @@ export default function Flows({ b, selId }: BodyProps<FlowsBundle>) {
               </div>
             ))}
             <div className="flex justify-between -mt-3 text-12 text-ink-3 num"><span>{shortDate(tail[0][0])}</span><span>{shortDate(tail[tail.length - 1][0])}</span></div>
-            <p className="md:hidden m-0 -mb-2 text-12 text-ink-3">숫자는 외국인 · 행을 누르면 기관·개인</p>
+            <p className="md:hidden m-0 -mb-2 text-12 text-ink-3">숫자는 외국인 · 날짜를 누르면 기관·개인</p>
             <RankTable label={`투자자별 순매수 ${VIEWS.find(o => o.key === grain)!.label}`} cols={flowCols} rows={[...rows].reverse().slice(0, 20)} rowKey={r => r[0]} />
           </div>
         ) : <Empty>수급 자료가 없습니다.</Empty>}
@@ -151,7 +151,7 @@ export default function Flows({ b, selId }: BodyProps<FlowsBundle>) {
       <Panel className={cls} title="종목별 순매수" unit={`주 · 최근 ${days}거래일 합`} asOf={st?.asOf} state={st?.state} fold={!primary}>
         {rows.length ? (
           <>
-            <p className="md:hidden m-0 mb-1 text-12 text-ink-3">숫자는 외국인 · 행을 누르면 종목 상세(기관·개인·공매도·대차·프로그램)</p>
+            <p className="md:hidden m-0 mb-1 text-12 text-ink-3">숫자는 외국인 · 종목을 누르면 종목 상세(기관·개인·공매도·대차잔고·프로그램)</p>
             <RankTable label="종목별 투자자 순매수" cols={!pc ? stockCols : wide ? stockColsPc : stockColsPcNarrow} rows={rows} rowKey={r => r.code}
               onPick={r => nav(`/i/${r.code}`)} />
           </>

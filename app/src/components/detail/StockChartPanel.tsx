@@ -104,7 +104,7 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, idx1, c
   )
   const legend = cs.length >= 2 && (opts.ma || opts.bb) && (
     <p className="m-0 mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-12 text-ink-3">
-      {opts.ma && MA_DAYS.map((d, k) => <span key={d} className="inline-flex items-center gap-1"><span aria-hidden className={`w-3 h-0.5 ${MA_BG[k]}`} />{d}{cyc === 'D' ? '일' : cyc === 'W' ? '주' : '달'}</span>)}
+      {opts.ma && MA_DAYS.map((d, k) => <span key={d} className="inline-flex items-center gap-1"><span aria-hidden className={`w-3 h-0.5 ${MA_BG[k]}`} />{d}{cyc === 'D' ? '일' : cyc === 'W' ? '주' : '월'}</span>)}
       {opts.bb && <span className="inline-flex items-center gap-1"><span aria-hidden className="w-3 h-0 border-t border-dashed border-ink-3" />볼린저밴드</span>}
     </p>
   )

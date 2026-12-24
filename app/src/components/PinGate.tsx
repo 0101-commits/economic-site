@@ -118,7 +118,7 @@ export function PinGate({ children }: { children: ReactNode }) {
     confirm: ['한 번 더', '같은 PIN을 한 번 더 넣으세요.'],
     forgot: ['PIN 잊음', readMe()?.role === 'owner'
       ? '마스터 앱키가 맞는지 ecom에 묻고, 맞으면 이 기기 PIN만 지운 뒤 새로 정합니다. 앱키는 어디에도 남기지 않습니다.'
-      : '이 기기 PIN은 이 기기에 들어온 모든 사람의 자료를 지킵니다. 잊었으면 이 기기 자료를 지운 뒤 새로 정합니다.'],
+      : '이 기기 PIN은 이 기기에 로그인한 모든 사람의 자료를 지킵니다. 잊었으면 이 기기 자료를 지운 뒤 새로 정합니다.'],
   }[mode]
   const note = busy ? '확인 중' : waiting ? `PIN을 ${readFail().n}번 틀렸습니다 · ${Math.ceil(left / 1000)}초 뒤 다시` : msg
 
@@ -168,7 +168,7 @@ function Forgot({ onCleared, onBack }: { onCleared: () => void; onBack: () => vo
     const typed = await keyHash(k).catch(() => null)
     const allowed = (serverOk: boolean) => pinResetAllowed({ typedHash: typed, currentHash: getKeyHash(), role: readMe()?.role, serverOk })
     // 이 기기에서 먼저 본다 — 마스터의 자기 키가 아니면 서버에 묻지도 않는다
-    if (allowed(true) !== 'clear') { setBusy(false); setMsg(typed ? '지금 들어와 있는 마스터의 앱키가 아닙니다.' : '보안 연결(https)이 아닌 주소에서는 확인할 수 없습니다.'); return }
+    if (allowed(true) !== 'clear') { setBusy(false); setMsg(typed ? '지금 로그인한 마스터의 앱키가 아닙니다.' : '보안 연결(https)이 아닌 주소에서는 확인할 수 없습니다.'); return }
     const st = typed ? await syncKeyCheck(typed) : 0
     setBusy(false)
     if (allowed(st === 200) === 'clear') { clearPin(); onCleared() }
@@ -195,7 +195,7 @@ function Forgot({ onCleared, onBack }: { onCleared: () => void; onBack: () => vo
         <p className="m-0 text-13 text-ink-2">{owner ? '앱키가 없으면 이 기기 자료를 지운 뒤 새로 정해야 합니다.' : 'PIN은 마스터만 앱키로 지울 수 있습니다. 이 기기 자료를 지운 뒤 새로 정하세요.'}</p>
         {step === 0 && <button type="button" className={BTN2} onClick={() => setStep(1)}>이 기기 자료 지우기</button>}
         {step === 1 && <>
-          <p className="m-0 text-13 text-ink-1">지울 것: 이 기기에 들어온 모든 사람의 보유, 하루 평가 기록, 입출금·배당 기록, 관심, 알림 조건, 설정, 렌즈 시나리오, 그리고 이 기기 PIN. 이 기기에서 나가고 폰 알림도 끊습니다. ecom에 저장된 것은 남습니다.</p>
+          <p className="m-0 text-13 text-ink-1">지울 것: 이 기기에 로그인한 모든 사람의 보유, 하루 평가 기록, 입출금·배당 기록, 관심, 알림 조건, 설정, 렌즈 시나리오, 그리고 이 기기 PIN. 로그아웃하고 폰 알림도 끊습니다. ecom에 저장된 것은 남습니다.</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={BTN2} onClick={() => setStep(2)}>계속</button>
             <button type="button" className={BTN2} onClick={() => setStep(0)}>취소</button>

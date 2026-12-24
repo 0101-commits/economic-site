@@ -28,18 +28,18 @@ test('브라우저 이름: 앱 안 브라우저를 먼저 가르고, 삼성 인�
 const base: PushDiag = { ua: UA.samsung, secure: true, sw: true, pm: false, notif: true, standalone: false, perm: 'default', host: 'ecom-terminal.pages.dev' }
 
 test('점검 줄: 셋을 따로 적고 허락 상태 · 주소까지 한 줄', () => {
-  assert.equal(pushDiagText(base), '삼성 인터넷 28.0 · 브라우저 창 · 알림 준비 ○ · 알림 등록 × · 알림 표시 ○ · 허락 묻기 전 · ecom-terminal.pages.dev')
+  assert.equal(pushDiagText(base), '삼성 인터넷 28.0 · 브라우저 창 · 알림 준비 ○ · 알림 등록 × · 알림 표시 ○ · 권한 묻기 전 · ecom-terminal.pages.dev')
   assert.equal(
     pushDiagText({ ...base, ua: UA.chromeAndroid, pm: true, standalone: true, perm: 'denied' }),
-    '크롬 131 · 홈 화면 앱 · 알림 준비 ○ · 알림 등록 ○ · 알림 표시 ○ · 허락 막힘 · ecom-terminal.pages.dev')
+    '크롬 131 · 홈 화면 앱 · 알림 준비 ○ · 알림 등록 ○ · 알림 표시 ○ · 권한 차단됨 · ecom-terminal.pages.dev')
 })
 
 test('점검 줄: 보안 연결이 아니면 적고, 알림 표시가 없으면 허락은 「—」', () => {
   const t = pushDiagText({ ...base, secure: false, sw: false, notif: false, perm: null, host: '' })
-  assert.equal(t, '삼성 인터넷 28.0 · 브라우저 창 · 보안 연결 아님 · 알림 준비 × · 알림 등록 × · 알림 표시 × · 허락 —')
+  assert.equal(t, '삼성 인터넷 28.0 · 브라우저 창 · 보안 연결 아님 · 알림 준비 × · 알림 등록 × · 알림 표시 × · 권한 —')
 })
 
-// 2026-12-13 멤버 캡처 두 장 — ① 카카오톡 안 브라우저(알림 등록 × · 표시 ×), ② 삼성 인터넷 31 홈 화면 앱(셋 다 ○ · 허락 묻기 전,
+// 2026-12-13 멤버 캡처 두 장 — ① 카카오톡 안 브라우저(알림 등록 × · 표시 ×), ② 삼성 인터넷 31 홈 화면 앱(셋 다 ○ · 권한 묻기 전,
 // 스위치가 흐린 채 멈춤). ②는 삼성 인터넷이 설치한 앱에서 허락 요청이 끝나지 않고, 허락해도 알림이 표시되지 않는 삼성 쪽 결함이다
 // (SamsungInternet/support #123, 2026-11-21 댓글 「requestPermission() inside the installed app never resolves」 · 삼성 인터넷 31).
 // 둘 다 스위치 대신 옮겨 갈 곳을 버튼으로 준다.

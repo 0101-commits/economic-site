@@ -140,7 +140,7 @@ function errText(r: Reply): string {
 /** 같은 내용을 다시 보내도 또 거절되는 응답 — 이 기기 것이 다시 바뀔 때까지 기다린다. */
 const refused = (r: Reply) => r.status === 400 || r.status === 413
 
-const KEY_LOST = '앱키가 맞지 않아 이 기기에서 나갔습니다. 앱키로 다시 들어와 주세요.'
+const KEY_LOST = '앱키가 맞지 않아 로그아웃됐습니다. 앱키로 다시 로그인해 주세요.'
 const PREFS_KEPT = '다른 기기에서 나중에 바꾼 설정을 받았습니다. 이 기기에서 바꾼 것은 따로 남겨 두었습니다.'
 const PREFS_PULLED = '다른 기기에서 바꾼 내용을 불러왔어요'
 /** 401: 같은 브라우저의 다른 탭이 앱키를 바꿨으면(기억 해시가 다르면) 그 해시로 잇고, 아니면 끊는다. */
@@ -313,7 +313,7 @@ function onStorage(e: StorageEvent) {
   if (e.storageArea !== localStorage) return
   if (e.key === KEEP_KEY && e.newValue && HEX64.test(e.newValue)) { if (e.newValue !== getKeyHash()) adopt(e.newValue); return }
   if (e.newValue !== null || (e.key !== KEEP_KEY && e.key !== storeKey('econPrefsV1'))) return
-  if (getKeyHash()) disableSync('다른 탭에서 나가거나 이 기기 자료를 지워 이 탭도 나갔습니다.')
+  if (getKeyHash()) disableSync('다른 탭에서 로그아웃하거나 이 기기 자료를 지워 이 탭도 로그아웃됐습니다.')
 }
 
 /** 앱이 뜰 때 한 번(main.tsx). 이 탭에 해시가 없으면 기억한 해시를 옮겨 오고(PIN 없이), 있으면 설정 · 보유를 맞추고 감시를 시작한다. */
@@ -361,7 +361,7 @@ export async function connectSync(key: string, perm?: Promise<unknown>): Promise
   if (r.status === 401) return fail('앱키가 맞지 않습니다.')
   if (!r.doc) return fail(r.status === 0 ? 'ecom에 연결하지 못했습니다. 잠시 뒤 다시 시도하세요.' : r.status === 429 ? '요청이 많습니다. 1분 뒤 다시 시도하세요.' : errText(r))
   set({ busy: false })
-  try { sessionStorage.setItem(HASH_KEY, h) } catch { return fail('이 탭에 앱키 확인 기록을 남길 수 없어 들어갈 수 없습니다.') }
+  try { sessionStorage.setItem(HASH_KEY, h) } catch { return fail('이 탭에 앱키 확인 기록을 남길 수 없어 로그인할 수 없습니다.') }
   try { localStorage.setItem(KEEP_KEY, h); localStorage.setItem(KEYS.holdKey, mat) } catch { /* 기억 못 하면 이 탭에서만 잇는다 */ }
   // 새 입장: 맞춘 기록을 지워 서버 우선으로(syncRules 3)
   writePrefsRec({}); resetHoldRec()
@@ -408,7 +408,7 @@ export function disableSync(msg = '') {
  */
 export async function changeKey(cur: string, next: string): Promise<string> {
   const h = getKeyHash()
-  if (!h) return '먼저 앱키로 들어와 주세요.'
+  if (!h) return '먼저 앱키로 로그인해 주세요.'
   const n = next.trim()
   if (n.length < 12) return '새 앱키는 12자 이상이어야 합니다.'
   if (n === cur.trim()) return '지금 앱키와 다른 앱키를 쓰세요.'
