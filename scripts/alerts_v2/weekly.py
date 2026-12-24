@@ -26,7 +26,7 @@ NEXT_STARS = 2
 MARKETS = (("kospi", "코스피", "KR"), ("sp500", "S&P 500", "US"))
 # 표 일곱 줄 — (띠 · 일봉 이름, 화면 이름)
 TABLE = (("kospi", "코스피"), ("kosdaq", "코스닥"), ("sp500", "S&P 500"), ("nasdaq", "나스닥"), ("sox", "필라 반도체"),
-         ("usdkrw", "원달러"), ("wti", "WTI"))
+         ("usdkrw", "원·달러"), ("wti", "WTI"))
 DECISION_SHORT = (("FOMC", "미국 FOMC"), ("ECB", "ECB"), ("일본은행", "일본은행"), ("BOJ", "일본은행"), ("한국은행", "한국은행"),
                   ("금통위", "한국은행"), ("영란은행", "영란은행"), ("BOE", "영란은행"))
 LINES_MAX = 6                                      # 그림 아래 두 구역 줄 수 합(높이 한도)
@@ -401,7 +401,7 @@ def build(ctx, ledger, base: str, links) -> dict:
         krows = [event_row(e) for e in nxt]
     else:                                              # 다음 주 ★★ 이상 일정 없음 — 줄을 빼고 그림에 없는 숫자 넷
         krows = []
-        for target, name in (("nasdaq", "나스닥"), ("usdkrw", "원달러")):
+        for target, name in (("nasdaq", "나스닥"), ("usdkrw", "원·달러")):
             wk = week_change(ctx, target, mon, fri)
             if wk:
                 krows.append(board._fit_row(name, f"주간 {_sg(wk['chg'])}"))
@@ -427,7 +427,7 @@ def build(ctx, ledger, base: str, links) -> dict:
         items = [r for r in (
             board._fit_row("S&P", f"주간 {_sg(sp['chg'])}") if sp else None,     # 행 이름 6자 — 다이제스트와 같은 줄임
             board._fit_row("외국인", flow_txt.removeprefix("외국인 ")) if flows else None,
-            board._fit_row("원달러", f"주간 {_sg(fx['chg'])}") if fx else None) if r]
+            board._fit_row("원·달러", f"주간 {_sg(fx['chg'])}") if fx else None) if r]
         items = (items + [event_row(e) for e in nxt[:2]])[:5]
         if kp:
             title_k, desc_k = board._fit_w(f"코스피 주간 {_sg(kp['chg'])}", TITLE_W), title_k or desc_k

@@ -182,7 +182,7 @@ export async function syncKeyChange(currentKey: string, newKey: string): Promise
 }
 
 // 0(네트워크) · -1(2xx 인데 ok:true 없음)은 서버가 바꿨는데 답만 잃었을 수 있다 — 새 키로 다시 연결해 보게 한다.
-const KEY_LOST_REPLY = 'ecom의 답을 확인하지 못했습니다. 앱키가 바뀌었을 수 있으니 잠시 뒤 새 앱키로 다시 들어와 보세요. 들어와지지 않으면 지금 앱키 그대로입니다.'
+const KEY_LOST_REPLY = 'ecom의 답을 확인하지 못했습니다. 앱키가 바뀌었을 수 있으니 잠시 뒤 새 앱키로 다시 로그인해 보세요. 로그인되지 않으면 지금 앱키 그대로입니다.'
 const KEY_ERR: Record<number, string> = {
   401: '지금 앱키가 맞지 않습니다.',
   429: '요청이 많습니다. 1분 뒤 다시 시도하세요.',
@@ -296,9 +296,9 @@ export async function aiAsk(hash: string, question: string, snapshot: unknown): 
 
 const AI_ERR: Record<string, string> = {
   ai_quota: '오늘 AI 질문을 모두 썼습니다(하루 30회).',   // 멤버 하루 상한(Worker 429 ai_quota) — 1분 뒤가 아니다
-  paused: '멈춘 앱키입니다. 모임 운영자에게 문의해 주세요.',
+  paused: '이용이 정지된 앱키입니다. 모임 운영자에게 문의해 주세요.',
   rate_limited: '요청이 많습니다. 1분 뒤 다시 물어보세요.',
-  unauthorized: '앱키가 맞지 않습니다. 앱키로 다시 들어와 주세요.',
+  unauthorized: '앱키가 맞지 않습니다. 앱키로 다시 로그인해 주세요.',
   sync_key_not_configured: '앱키가 아직 설정되지 않아 지금은 물을 수 없습니다.',
   no_ai_available: 'AI 질문 기능이 아직 준비되지 않아 지금은 물을 수 없습니다.',
   forbidden_origin: '이 주소에서는 질문할 수 없습니다.',

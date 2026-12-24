@@ -39,7 +39,7 @@ export default function Members() {
   useEffect(() => { if (owner) void load() }, [owner, load])
 
   if (!owner) {
-    return <p className="m-0 text-15 text-ink-2">{me ? '마스터만 쓸 수 있는 화면입니다' : '들어온 사람을 아직 확인하지 못했습니다. 마스터 앱키로 들어온 뒤 다시 여세요.'}</p>
+    return <p className="m-0 text-15 text-ink-2">{me ? '마스터만 쓸 수 있는 화면입니다' : '로그인한 사람을 아직 확인하지 못했습니다. 마스터 앱키로 로그인한 뒤 다시 여세요.'}</p>
   }
 
   /** 한 가지 일을 하고: 성공이면 then(r), 실패면 그 자리(uid)에 짧은 글. 404 는 목록을 다시 받는다. */
@@ -78,7 +78,7 @@ export default function Members() {
     setCurKey('')
     const key = r.doc?.key
     if (typeof key !== 'string') { setErr({ uid: '', text: 'ecom의 답에 앱키가 없습니다.' }); return }
-    setIssued({ title: '예비 앱키', key, note: '마스터 앱키를 잃었을 때 이 예비 앱키로 들어와 「앱키 바꾸기」로 새 마스터 앱키를 만듭니다. 따로 적어 두세요.', kakao: false }); setHasBackup(true); setAskBackup(false)
+    setIssued({ title: '예비 앱키', key, note: '마스터 앱키를 잃었을 때 이 예비 앱키로 로그인해 「앱키 바꾸기」로 새 마스터 앱키를 만듭니다. 따로 적어 두세요.', kakao: false }); setHasBackup(true); setAskBackup(false)
   })
 
   const today = kstDay()
@@ -101,7 +101,7 @@ export default function Members() {
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
                       <b className="text-15 text-ink-1 min-w-0 [overflow-wrap:anywhere]">{m.name}</b>
                       <span className="text-13 text-ink-3">{m.role === 'owner' ? '마스터' : '멤버'}</span>
-                      <Pill tone={m.status === 'paused' ? 'n' : 'g'}>{m.status === 'paused' ? '멈춤' : '사용 중'}</Pill>
+                      <Pill tone={m.status === 'paused' ? 'n' : 'g'}>{m.status === 'paused' ? '정지' : '사용 중'}</Pill>
                       <span className="text-13 text-ink-2 ml-auto whitespace-nowrap">마지막 접속 {lastSeenText(m.lastSeenDay, today)} · 폰 알림 {m.pushCount}대</span>
                     </div>
                     {s === null && (
@@ -113,7 +113,7 @@ export default function Members() {
                       <div className="flex flex-wrap gap-2">
                         <button type="button" className={ROW_BTN} onClick={() => { setName(m.name); setStep({ uid: m.uid, kind: 'rename' }) }}>이름 바꾸기</button>
                         {m.role !== 'owner' && <>
-                          <button type="button" disabled={busy} className={ROW_BTN} onClick={() => toggle(m)}>{m.status === 'paused' ? '다시 열기' : '멈추기'}</button>
+                          <button type="button" disabled={busy} className={ROW_BTN} onClick={() => toggle(m)}>{m.status === 'paused' ? '정지 해제' : '이용 정지'}</button>
                           <button type="button" className={ROW_BTN} onClick={() => setStep({ uid: m.uid, kind: 'rekey' })}>앱키 다시 만들기</button>
                           <button type="button" className={ROW_BTN} onClick={() => setStep({ uid: m.uid, kind: 'delete' })}>지우기</button>
                         </>}
@@ -130,7 +130,7 @@ export default function Members() {
                     {(s === 'rekey' || s === 'delete') && (
                       <div className="flex flex-col gap-2">
                         <p role="alert" className="m-0 text-13 text-ink-2">
-                          {s === 'rekey' ? '옛 앱키는 바로 막힙니다. 보유는 옛 앱키로 잠겨 있어, 새 앱키로 들어온 뒤 내 자산에서 옛 앱키를 한 번 넣어야 열립니다. 옛 앱키를 모르면 그 자리에서 이 기기 보유로 새로 잠글 수 있습니다.' : `${m.name}의 관심, 알림 조건, 보유, 폰 알림이 모두 지워집니다.`}
+                          {s === 'rekey' ? '옛 앱키는 바로 막힙니다. 보유는 옛 앱키로 잠겨 있어, 새 앱키로 로그인한 뒤 내 자산에서 옛 앱키를 한 번 넣어야 열립니다. 옛 앱키를 모르면 그 자리에서 이 기기 보유로 새로 잠글 수 있습니다.' : `${m.name}의 관심, 알림 조건, 보유, 폰 알림이 모두 지워집니다.`}
                         </p>
                         <div className="flex gap-2">
                           <button type="button" disabled={busy} className={BTN} onClick={() => (s === 'rekey' ? rekey(m) : del(m))}>{busy ? '처리 중' : s === 'rekey' ? '새 앱키 만들기' : '지우기'}</button>
@@ -161,7 +161,7 @@ export default function Members() {
 
       <Card title="예비 앱키">
         <div className="flex flex-col gap-2">
-          <p className="m-0 text-13 text-ink-2">마스터 앱키를 잃었을 때 들어올 수 있는 두 번째 앱키입니다. 만들면 따로 적어 두세요.</p>
+          <p className="m-0 text-13 text-ink-2">마스터 앱키를 잃었을 때 로그인할 수 있는 두 번째 앱키입니다. 만들면 따로 적어 두세요.</p>
           {!askBackup ? (
             <div><button type="button" disabled={busy} className={BTN2} onClick={() => { setAskBackup(true); setErr(null) }}>{hasBackup ? '예비 앱키 다시 만들기' : '예비 앱키 만들기'}</button></div>
           ) : (

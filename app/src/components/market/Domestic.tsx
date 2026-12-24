@@ -53,7 +53,7 @@ const SCOPES = [{ key: 'kospi', label: '코스피' }, { key: 'all', label: '전�
 const VIEWS = [
   { key: 'amount', label: '거래대금' }, { key: 'toss', label: '체결 상위 20' }, { key: 'marketCap', label: '시가총액' }, { key: 'volume', label: '거래량' },
   { key: 'gainers', label: '상승' }, { key: 'losers', label: '하락' }, { key: 'high52', label: '52주 신고가' }, { key: 'low52', label: '52주 신저가' },
-  { key: 'sectors', label: '업종' }, { key: 'flows', label: '수급' }, { key: 'breadth', label: '시장 폭' }, { key: 'halts', label: '매매 중단' },
+  { key: 'sectors', label: '업종' }, { key: 'flows', label: '수급' }, { key: 'breadth', label: '등락 종목 수' }, { key: 'halts', label: '매매 중단' },
 ] as const
 /** 한 패널에서 세그먼트로 바꿔 보는 순위. 주소 v 는 그대로라 옛 주소도 그 순위를 편다. */
 const RANKS: readonly View[] = ['amount', 'gainers', 'losers', 'volume', 'marketCap', 'high52', 'low52', 'toss']
@@ -132,7 +132,7 @@ function BreadthRow({ name, b }: { name: string; b?: Breadth }) {
         <span style={{ width: w(b.flat) }} />
         <span className="bg-down-fill" style={{ width: w(b.down) }} />
       </div>
-      {(b.limitUp != null || b.limitDown != null) && <span className="num text-13 leading-[18px] text-ink-3">상한 {b.limitUp ?? '—'} · 하한 {b.limitDown ?? '—'}</span>}
+      {(b.limitUp != null || b.limitDown != null) && <span className="num text-13 leading-[18px] text-ink-3">상한가 {b.limitUp ?? '—'} · 하한가 {b.limitDown ?? '—'}</span>}
     </li>
   )
 }
@@ -285,7 +285,7 @@ export default function Domestic({ b, selId, setS, today }: BodyProps<DomesticBu
     breadth: (cls, primary) => {
       const br = vw?.breadth
       return (
-        <Panel className={cls} title="시장 폭" asOf={br?.kospi?.as_of ?? br?.kosdaq?.as_of} state={br?.state} fold={!primary}>
+        <Panel className={cls} title="등락 종목 수" asOf={br?.kospi?.as_of ?? br?.kosdaq?.as_of} state={br?.state} fold={!primary}>
           <ul className="m-0 p-0 list-none flex flex-col">
             {m !== 'kosdaq' && <BreadthRow name="코스피" b={br?.kospi} />}
             {m !== 'kospi' && <BreadthRow name="코스닥" b={br?.kosdaq} />}

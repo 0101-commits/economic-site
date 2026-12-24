@@ -37,12 +37,12 @@ export type HoldKind = '' | 'wait' | 'info' | 'old' | 'broken' | 'backup' | 'nok
 export type HoldState = { kind: HoldKind; text: string }
 export type HoldResult = { pulled: boolean; pushed: boolean; state: HoldState }
 export const HOLD_TEXT = {
-  backup: '예비 앱키로는 보유를 열 수 없습니다. 마스터 앱키로 들어와 주세요',
-  backupPush: '예비 앱키로 들어온 기기는 보유를 올리지 않습니다. 마스터 앱키로 들어와 주세요',
+  backup: '예비 앱키로는 보유를 열 수 없습니다. 마스터 앱키로 로그인해 주세요',
+  backupPush: '예비 앱키로 로그인한 기기는 보유를 올리지 않습니다. 마스터 앱키로 로그인해 주세요',
   old: '예전 평단가 암호나 바꾸기 전 앱키로 잠긴 보유가 있습니다. 한 번 넣으면 지금 앱키로 다시 잠급니다.',
   oldWrong: '넣은 암호로는 열리지 않습니다. 예전 평단가 암호나 바꾸기 전 앱키를 넣어 주세요.',
   broken: '저장된 보유를 읽지 못했습니다.',
-  nokey: '이 기기에서는 보유를 열 수 없습니다. 설정 › 내 계정에서 「이 기기에서 나가기」를 누른 뒤 앱키로 다시 들어와 주세요.',
+  nokey: '이 기기에서는 보유를 열 수 없습니다. 설정 › 내 계정에서 「로그아웃」을 누른 뒤 앱키로 다시 로그인해 주세요.',
   dropEmpty: '이 기기에 보유가 없어 새로 잠글 수 없습니다. 저장된 보유를 열 수 있는 예전 암호를 넣어 주세요.',
   tooBig: '보유 종목이 너무 많아 저장할 수 없습니다.',
   saveFail: '이 기기에 저장하지 못했습니다. 시크릿 창이거나 저장 공간이 찼습니다.',

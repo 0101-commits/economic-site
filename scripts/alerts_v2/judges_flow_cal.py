@@ -496,13 +496,13 @@ def release_result(ctx: Context, ev: dict) -> list[Hit]:
                   "vs_fore": {"높음": "예상 웃돎", "낮음": "예상 밑돎", "같음": "예상대로"}.get(verdict, "") if not fixed else "값 정정",
                   "was": _say(e.get("name"), was) if fixed else "",                       # 앞서 보낸 값 — 정정 알림에만 있다
                   "prev": say("prev") or "", "verdict_ko": verdict, "stars": stars, "next_event": nxt,
-                  # 세 칸 「실제 · 예상 · 이전」(2026-11-20, 기획 4ioDhgSA ⑥) — 이전이 고쳐졌으면 「(수정)」(D12)
+                  # 세 칸 「발표 · 예상 · 직전」(2026-11-20, 기획 4ioDhgSA ⑥) — 이전이 고쳐졌으면 「(수정)」(D12)
                   "prev_txt": (f"{say('prev')}(수정)" if _prev_revised(ctx, e) else say("prev")) if e.get("prev") else ""}
         prev = _num(e.get("prev"))
         if not fixed and e.get("name") in DECISION_NAMES and act is not None and prev is not None:   # 금리 결정 = 올렸나 내렸나가 먼저
             fields["vs_fore"] = "인상" if act > prev + 1e-9 else "인하" if act < prev - 1e-9 else "동결"
         is_big = e.get("name") in big
-        fields["big_line"] = f"큰 차이, 예상 {say('fore')} 이전 {say('prev')}" if is_big and e.get("prev") else ""
+        fields["big_line"] = f"큰 차이, 예상 {say('fore')} 직전 {say('prev')}" if is_big and e.get("prev") else ""
         fields["big_short"] = f"큰 차이, 예상 {say('fore')}" if is_big else ""
         if lvl := _escalate(ev, stars):
             fields["level"] = lvl

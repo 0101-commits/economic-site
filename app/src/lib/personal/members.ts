@@ -13,13 +13,13 @@ export function adminErrText(r: { status: number; error?: string }): string {
     case 'bad_name': return '이름은 1~20자로 적어 주세요.'
     case 'bad_patch': return '입력한 내용을 확인한 뒤 다시 시도해 주세요.'
     case 'current_key_wrong': return '지금 마스터 앱키가 맞지 않습니다.'
-    case 'owner_unpausable': return '마스터는 멈출 수 없습니다.'
+    case 'owner_unpausable': return '마스터는 이용을 정지할 수 없습니다.'
   }
   if (r.status === 0) return 'ecom에 연결하지 못했습니다. 잠시 뒤 다시 시도해 보세요.'
   if (r.status === 404) return '그런 멤버가 없습니다. 목록을 다시 불러옵니다.'
   if (r.status === 429) return '요청이 많습니다. 1분 뒤 다시 시도하세요.'
-  if (r.status === 401) return '앱키가 맞지 않습니다. 앱키로 다시 들어와 주세요.'
-  if (r.status === 403) return '이 앱키로는 할 수 없습니다(멈춤 상태이거나 마스터가 아닙니다).'
+  if (r.status === 401) return '앱키가 맞지 않습니다. 앱키로 다시 로그인해 주세요.'
+  if (r.status === 403) return '이 앱키로는 할 수 없습니다(이용이 정지됐거나 마스터가 아닙니다).'
   return `요청을 처리하지 못했습니다(${r.error ?? r.status}).`
 }
 
@@ -36,7 +36,7 @@ export function lastSeenText(day: string | null | undefined, today: string): str
 export const STORAGE_NOTE = '관심 종목·알림 조건은 ecom에 저장되며 운영자가 볼 수 있습니다. 보유는 본인 앱키로 잠겨 운영자도 볼 수 없습니다.'
 
 /** 카톡에 보낼 글 — 들어오는 길이 먼저, 저장 안내가 뒤에. */
-export const kakaoText = (key: string): string => `ECOM 시장 화면 ${SITE} 에서 이 앱키로 들어오세요: ${key}\n${STORAGE_NOTE}`
+export const kakaoText = (key: string): string => `ECOM 시장 화면 ${SITE} 에서 이 앱키로 로그인하세요: ${key}\n${STORAGE_NOTE}`
 
 /** 서버 목록 답 → Member[] (모양이 틀린 행은 버린다). 마스터를 맨 위로, 나머지는 받은 차례. */
 export function parseMembers(doc: any): Member[] {   // eslint-disable-line @typescript-eslint/no-explicit-any

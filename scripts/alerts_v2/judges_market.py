@@ -501,7 +501,7 @@ def market_halt(ctx: Context, ev: dict) -> list[Hit]:
                 elif h.get("endOfDay"):
                     line = "오늘 거래 끝"
                 else:
-                    line = f"{_hm(h.get('resumeAt'))}까지 거래 멈춤" if h.get("resumeAt") else ""
+                    line = f"{_hm(h.get('resumeAt'))}까지 매매 중단" if h.get("resumeAt") else ""
             nxt = stages[stage] if (stage and stage < len(stages)) else (stages[0] if typ != "circuit" and stages else None)
             day = _kst_day(h.get("triggeredAt")) or today
             tag = f"{typ}{stage or ''}" + ("" if typ == "circuit" else f"-{'down' if down else 'up'}")
@@ -836,7 +836,7 @@ def vkospi_rel(ctx: Context, ev: dict) -> list[Hit]:
             reasons.append(f"하루 {chg:+.1f}%")
             d = "up" if chg > 0 else "down"
         if r_now is not None and r_now >= ratio and (r_prev is None or r_prev < ratio):
-            reasons.append(f"실현변동성의 {r_now:.1f}배")
+            reasons.append(f"실제 변동성의 {r_now:.1f}배")
             d = d or "up"
         if not reasons:
             continue

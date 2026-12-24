@@ -63,7 +63,21 @@ BANNED = {
     r"미연결": "연결 안 됨",
     r"로딩": "불러오는 중",
 }
+# 2026-12-24 제미나이와 함께 정한 말(3차) — 새 화면(app/src)에만 건다. 옛 화면(index.html · js)은 닫아서 문구를 더 고치지 않는다.
+BANNED_APP = {
+    r"시장 폭": "등락 종목 수",
+    r"총평가(?!액)": "총평가액",
+    r"환차(?!손|익)": "환손익",
+    r"주담대": "주택담보대출",
+    r"저절로": "자동으로",
+    r"앱키로 (다시 |먼저 |한 번 더 )?들어(와|오|온|왔|가)|이 기기에서 나(가|갔|간)": "로그인 · 로그아웃",
+    r"알림 허락|허락 창|허락하세요": "허용",
+    r"오름과 내림|오름 빨강|오름 초록|▲ 오름|▼ 내림": "상승 · 하락",
+    r"장 닫힘|장 뒤": "장 마감 · 장 후",
+    r"미수집": "자료 없음",
+}
 _BAN = [(re.compile(k), v) for k, v in BANNED.items()]
+_BAN_APP = _BAN + [(re.compile(k), v) for k, v in BANNED_APP.items()]
 _TEXT = re.compile(r">([^<>{}]*[가-힣][^<>{}]*)<|(['\"`])((?:(?!\2)[^\\\n]|\\.)*?[가-힣](?:(?!\2)[^\\\n]|\\.)*?)\2")
 _LINE_COMMENT = re.compile(r"(^|[^:'\"`\\])//.*$")
 _CONSOLE = re.compile(r"console\.(log|warn|error|info|debug)\(")
@@ -76,7 +90,7 @@ def _strip_block_comments(src):
     return re.sub(r"<!--[\s\S]*?-->", blank, re.sub(r"/\*[\s\S]*?\*/", blank, src))
 
 
-def scan(path):
+def scan(path, ban=_BAN):
     src = _strip_block_comments(open(path, encoding="utf-8").read())
     out = []
     for no, line in enumerate(src.split("\n"), 1):
@@ -89,7 +103,7 @@ def scan(path):
                     and re.search(r"(^|[{,])\s*$", line[:m.start()]):
                 continue
             t = (m.group(1) or m.group(3) or "").strip()
-            for rx, repl in _BAN:
+            for rx, repl in ban:
                 hit = rx.search(t)
                 if hit:
                     out.append((no, hit.group(0), repl, t[:80]))
@@ -105,11 +119,12 @@ def main():
             pass
     show_all = "--list" in sys.argv
     total = 0
-    for f in FILES + _app_files():
+    app = _app_files()
+    for f in FILES + app:
         p = os.path.join(ROOT, f)
         if not os.path.exists(p):
             continue
-        hits = scan(p)
+        hits = scan(p, _BAN_APP if f in app else _BAN)
         total += len(hits)
         for no, word, repl, text in hits if show_all else hits[:5]:
             print(f"{f}:{no}: 「{word}」 → {repl}  |  {text}")

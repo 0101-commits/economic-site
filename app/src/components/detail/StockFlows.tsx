@@ -11,7 +11,7 @@ import { More, Panel } from '../panels'
 import { Bars } from './InvestorFlows'
 
 type Extra = 'shortVol' | 'lending' | 'program'
-const EXTRA: { key: Extra; label: string }[] = [{ key: 'shortVol', label: '공매도' }, { key: 'lending', label: '대차' }, { key: 'program', label: '프로그램' }]
+const EXTRA: { key: Extra; label: string }[] = [{ key: 'shortVol', label: '공매도' }, { key: 'lending', label: '대차잔고' }, { key: 'program', label: '프로그램' }]
 /** 묶음 종목 칸(Stock.tsx 의 StockFlow 와 같은 모양). */
 export type BundleFlow = {
   investor: (string | number | null)[][]

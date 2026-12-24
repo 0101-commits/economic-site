@@ -31,12 +31,12 @@ export function AccountItems({ onDone, menu }: { onDone: () => void; menu?: bool
       <Link to="/settings" role={role} onClick={done} className={item}>내 계정</Link>
       {me.role === 'owner' && <Link to="/members" role={role} onClick={done} className={item}>멤버 관리</Link>}
       {!sure ? (
-        <button type="button" role={role} onClick={() => setSure(true)} className={`${item} ${menu ? 'border-t border-line' : ''}`}>이 기기에서 나가기</button>
+        <button type="button" role={role} onClick={() => setSure(true)} className={`${item} ${menu ? 'border-t border-line' : ''}`}>로그아웃</button>
       ) : (
         <div className={`flex flex-col gap-2 ${menu ? 'px-3 py-2 border-t border-line' : 'py-3'}`}>
-          <p role="alert" className="m-0 text-13 text-ink-2">이 기기에서 나가면 앱키를 다시 넣어야 합니다. 기기 안 기록은 남습니다.</p>
+          <p role="alert" className="m-0 text-13 text-ink-2">로그아웃하면 앱키를 다시 넣어야 합니다. 기기 안 기록은 남습니다.</p>
           <div className="flex gap-2">
-            <button type="button" disabled={busy} onClick={() => void leave()} className={BTN}>{busy ? '나가는 중' : '나가기'}</button>
+            <button type="button" disabled={busy} onClick={() => void leave()} className={BTN}>{busy ? '로그아웃 중' : '로그아웃'}</button>
             <button type="button" disabled={busy} onClick={() => setSure(false)} className={BTN2}>취소</button>
           </div>
         </div>

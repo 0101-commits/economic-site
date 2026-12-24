@@ -274,7 +274,7 @@ def test_circuit_fallback_card_uses_circuit_wording(monkeypatch):
         title=title, state=state, reason=reason) or "png")
     ch._status_card({"type": "circuit", "market": "KOSPI", "stage": 1, "endOfDay": True,
                      "triggeredAt": NOW.isoformat()}, "fire")
-    assert got["state"] == "매매 정지" and "당일 장 종료" in got["reason"], got
+    assert got["state"] == "매매 중단" and "당일 장 종료" in got["reason"], got
     ch._status_card({"type": "sidecar", "market": "KOSPI", "triggeredAt": NOW.isoformat()}, "fire")
     assert got["state"] == "프로그램매매 정지", got
 

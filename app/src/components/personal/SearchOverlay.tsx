@@ -41,7 +41,7 @@ const SCREENS: Fixed[] = [
   { kind: '화면', label: '알림', to: '/alerts', keys: '알림 조건 알림 기록 푸시' },
 ]
 const TOOLS: Fixed[] = [
-  { kind: '도구', label: '환율 만약에', sub:'내 자산 · 원·달러가 움직이면 총평가는', to: '/my', keys: '환율 원·달러 달러원 whatif 만약 시나리오 fx' },
+  { kind: '도구', label: '환율 만약에', sub:'내 자산 · 원·달러가 움직이면 총평가액은', to: '/my', keys: '환율 원·달러 달러원 whatif 만약 시나리오 fx' },
 ]
 
 type Post = { title: string; url: string; date?: string; fullText?: string }

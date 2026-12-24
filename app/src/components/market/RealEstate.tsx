@@ -218,8 +218,8 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
           <Panel className={cls} title="한·미 나란히" source="최신 달">
             <div className="flex flex-col gap-4">
               {pair('price', '집값 전월 대비(%)', nat, us('case_shiller_national_us')?.changePct)}
-              {/* 한국 주담대 금리는 부동산 묶음에 없다(거시 묶음 mortgage_rate_kr) — 빈칸 「—」 */}
-              {pair('rate', '주담대 금리(%)', kr('mortgage_rate_kr')?.value, us('mortgage_30y_us')?.value)}
+              {/* 한국 주택담보대출 금리는 부동산 묶음에 없다(거시 묶음 mortgage_rate_kr) — 빈칸 「—」 */}
+              {pair('rate', '주택담보대출 금리(%)', kr('mortgage_rate_kr')?.value, us('mortgage_30y_us')?.value)}
               {pair('start', '착공 전월 대비(%)', kr('housing_start_kr')?.changePct, us('housing_starts_us')?.changePct)}
             </div>
           </Panel>

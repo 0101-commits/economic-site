@@ -82,7 +82,7 @@ const calCols = (today: string): Col<CalEv>[] => [
   { key: 'prev', label: '직전', get: e => e.prev, num: true },
   { key: 'fore', label: '컨센서스', get: e => e.fore, num: true, role: 'change', render: e => (e.fore == null ? null : <><span className="md:hidden text-ink-3">컨센서스 </span>{e.fore}</>) },
   { key: 'act', label: '발표값', get: e => e.act, num: true, role: 'value', render: e => (e.act != null ? <span className={`font-bold ${BEAT[String(e.beat)] ?? 'text-ink-1'}`}>{e.act}</span>
-    : uncollected(e, today) ? <span className="text-13 text-ink-3">미수집</span> : null) },
+    : uncollected(e, today) ? <span className="text-13 text-ink-3">자료 없음</span> : null) },
 ]
 
 /** 거시 「달력」: 나라 칩 · 월 격자(7열, 날짜 칸에 건수 · 별 3 점 = 그날 가장 높은 중요도, 오늘 테두리) · 그 달(누른 날) 목록. */

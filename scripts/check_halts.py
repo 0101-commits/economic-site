@@ -63,9 +63,9 @@ def _fire_msg(h, escalated=False):
     lines = [f"{icon} [시장경보] {h.get('market', '')} {typ}{stage} {verb}",
              f"사유: {h.get('reason', '-')}"]
     if h.get("endOfDay"):
-        lines.append(f"매매중단 {_hm(h.get('triggeredAt'))} → 당일 장 종료")
+        lines.append(f"매매 중단 {_hm(h.get('triggeredAt'))} → 당일 장 종료")
     else:
-        lines.append(f"매매중단 {_hm(h.get('triggeredAt'))} → 재개예정 {_hm(h.get('resumeAt'))}")
+        lines.append(f"매매 중단 {_hm(h.get('triggeredAt'))} → 재개 예정 {_hm(h.get('resumeAt'))}")
     lines.append(DELAY_NOTICE)
     return "\n".join(lines)
 
@@ -91,7 +91,7 @@ def _halt_card(h, shape="wide"):
         pct = (price / prev - 1) * 100 if (price and prev) else None
         thr = {1: 8.0, 2: 15.0, 3: 20.0}.get(h.get("stage"), 8.0)
         resume = ("당일 장 종료" if h.get("endOfDay")
-                  else f"재개예정 {_hm(h.get('resumeAt'))}")
+                  else f"재개 예정 {_hm(h.get('resumeAt'))}")
         return discord_card.swing(f"{h.get('market', '')} 서킷 {h.get('stage', '')}단계",
                                   price, pct, thr, xs, ys, prev, _now(), resume=resume,
                                   src=src, shape=shape)
@@ -110,9 +110,9 @@ def _status_card(h, kind):
         if kind == "fire":                             # 사이드카 발동 · 서킷 차트 실패 폴백
             circuit = h.get("type") == "circuit"
             title = f"{mk} {typ} 발동"
-            state, tone = ("매매 정지" if circuit else "프로그램매매 정지"), "warn"
+            state, tone = ("매매 중단" if circuit else "프로그램매매 정지"), "warn"
             nxt = ("당일 장 종료" if h.get("endOfDay")
-                   else f"{_hm(h.get('resumeAt'))} 재개예정" if h.get("resumeAt") else "재개 대기")
+                   else f"{_hm(h.get('resumeAt'))} 재개 예정" if h.get("resumeAt") else "재개 대기")
             reason = " · ".join(x for x in (str(h.get("reason") or ""), nxt) if x)
             tl = [(f"{_hm(h.get('triggeredAt'))} 발동", True), (nxt, False)]
         elif kind == "resolve":
@@ -313,7 +313,7 @@ def main():
         token = kakao.refresh_access_token(rest_key, refresh_token)
         uuids = [f["uuid"] for f in kakao.get_friends(token)] if kakao._friends_enabled() else []
         fake = {"type": "circuit", "market": "KOSPI", "stage": 1, "endOfDay": False,
-                "reason": "테스트 — 지수 전일比 -8.0%", "triggeredAt": now.isoformat(),
+                "reason": "테스트 — 지수 전일 대비 -8.0%", "triggeredAt": now.isoformat(),
                 "resumeAt": (now + datetime.timedelta(minutes=30)).isoformat()}
         _send_all(token, uuids, "[테스트] " + _fire_msg(fake), kind="test",
                   kakao_card=_status_card(fake, "test"))

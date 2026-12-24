@@ -12,7 +12,7 @@ const MK: Market = {
 const lines = (m: Market | null, s: string) => marketLines(m, new Date(s)).map(l => `${l.on ? '●' : '○'} ${l.text}`)
 
 test('marketLines: 장 상태 줄 — 묶음 개장 · 마감 칸을 지금 시각에 댄다', () => {
-  assert.deepEqual(lines(MK, '2026-10-14T14:35:20+09:00'), ['● 국내 정규장 · 15:30 마감까지 55분', '○ 미국 장 닫힘 · 오늘 22:30 개장'])
+  assert.deepEqual(lines(MK, '2026-10-14T14:35:20+09:00'), ['● 국내 정규장 · 15:30 마감까지 55분', '○ 미국 장 마감 · 오늘 22:30 개장'])
   assert.deepEqual(lines(MK, '2026-10-14T10:00:00+09:00')[0], '● 국내 정규장 · 15:30 마감까지 5시간 30분')
   assert.deepEqual(lines(MK, '2026-10-14T13:30:00+09:00')[0], '● 국내 정규장 · 15:30 마감까지 2시간')
   assert.deepEqual(lines(MK, '2026-10-14T08:30:00+09:00')[0], '○ 국내 장 전 · 오늘 09:00 개장')
@@ -21,7 +21,7 @@ test('marketLines: 장 상태 줄 — 묶음 개장 · 마감 칸을 지금 시�
   assert.deepEqual(lines(MK, '2026-10-14T23:00:00+09:00'), ['○ 국내 마감 · 내일 09:00', '● 미국 정규장 · 05:00 마감까지 6시간'])
   // 미국 장 전 · 장 뒤
   assert.deepEqual(lines({ ...MK, us: { ...MK.us, state: 'pre' } }, '2026-10-14T18:00:00+09:00')[1], '○ 미국 장 전 · 오늘 22:30 개장')
-  assert.deepEqual(lines({ ...MK, us: { ...MK.us, state: 'after' } }, '2026-10-14T06:30:00+09:00')[1], '○ 미국 장 뒤 · 오늘 22:30 개장')
+  assert.deepEqual(lines({ ...MK, us: { ...MK.us, state: 'after' } }, '2026-10-14T06:30:00+09:00')[1], '○ 미국 장 후 · 오늘 22:30 개장')
 })
 
 test('marketLines: 휴장 · 옛 묶음 · 묶음 없음', () => {

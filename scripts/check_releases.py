@@ -172,9 +172,9 @@ def judge(ev, hist):
     if pct is None:
         return False, ""
     if pct >= 100 - PCTILE_EDGE:
-        return True, f"실제 {ev['act']} — 과거 {len(hist)}회 중 상위 {100 - pct:.0f}%"
+        return True, f"발표값 {ev['act']} — 과거 {len(hist)}회 중 상위 {100 - pct:.0f}%"
     if pct <= PCTILE_EDGE:
-        return True, f"실제 {ev['act']} — 과거 {len(hist)}회 중 하위 {pct:.0f}%"
+        return True, f"발표값 {ev['act']} — 과거 {len(hist)}회 중 하위 {pct:.0f}%"
     return False, ""
 
 

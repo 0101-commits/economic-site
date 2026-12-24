@@ -21,7 +21,7 @@ import { disableSync, getKeyHash, queueHoldSync, useSyncStatus } from '../lib/pe
 import dictJson from '../lib/alerts/dict.json'
 
 const THEMES = [{ key: 'system', label: '기기 설정' }, { key: 'light', label: '밝게' }, { key: 'dark', label: '어둡게' }] as const
-const UPDOWN = [{ key: 'kr', label: '한국식 · 오름 빨강' }, { key: 'us', label: '서양식 · 오름 초록' }] as const
+const UPDOWN = [{ key: 'kr', label: '한국식 · 상승 빨강' }, { key: 'us', label: '서양식 · 상승 초록' }] as const
 const UNITS = [{ key: 'man', label: '만원' }, { key: 'won', label: '원' }] as const
 const QUIET_PKG = (dictJson as unknown as Dict).packages.find(p => p.id === 'quiet')?.name ?? ''
 
@@ -140,7 +140,7 @@ function MyData({ onRestored }: { onRestored: () => void }) {
       document.body.appendChild(a); a.click(); a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
       setP1(''); setP2('')
-      setNote(lock ? '잠근 파일을 저장했습니다. 올릴 때 파일 암호를 묻습니다.' : '파일을 저장했습니다. 평단가·수량이 들어 있으니 남에게 보내지 마세요.')
+      setNote(lock ? '잠근 파일을 저장했습니다. 불러올 때 파일 암호를 묻습니다.' : '파일을 저장했습니다. 평단가·수량이 들어 있으니 남에게 보내지 마세요.')
     } catch { setNote('파일을 만들지 못했습니다.') } finally { setBusy(false) }
   }
   return (
@@ -170,7 +170,7 @@ function MyData({ onRestored }: { onRestored: () => void }) {
         {step === 1 && (
           <div className="flex flex-col gap-2">
             <p className="m-0 text-13 text-ink-1">지울 것: 보유 종목, 하루 평가 기록, 입출금·배당 기록, 관심, 알림 조건, 표시 설정, 렌즈 시나리오, 최근 검색, 이 기기의 앱키 기록, 옛 화면에 남은 앱키와 암호.</p>
-            <p className="m-0 text-13 text-ink-3">잠금 PIN은 남깁니다. 이 기기에서 나가고 폰 알림도 끊습니다(ecom에 저장된 것은 남습니다).</p>
+            <p className="m-0 text-13 text-ink-3">잠금 PIN은 남깁니다. 로그아웃하고 폰 알림도 끊습니다(ecom에 저장된 것은 남습니다).</p>
             <div className="flex flex-wrap gap-2">
               <button type="button" className={BTN2} onClick={() => setStep(2)}>계속</button>
               <button type="button" className={BTN2} onClick={() => setStep(0)}>취소</button>
@@ -240,7 +240,7 @@ function Restore({ onDone }: { onDone: () => void }) {
     const ok = got ? writeMyData(got) : false
     if (ok && got?.portfolio) queueHoldSync()   // 보유는 「이 기기에서 바꿈」으로 적혔다(store.writeMyData) — 2초 뒤 다른 기기로
     reset()
-    setMsg(ok ? '이 기기를 파일 내용으로 덮었습니다.' : '일부를 저장하지 못했습니다(저장 공간이 모자라거나 막힘). 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.')
+    setMsg(ok ? '이 기기를 파일 내용으로 덮어썼습니다.' : '일부를 저장하지 못했습니다(저장 공간이 모자라거나 막힘). 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.')
     onDone()
   }
   const c = got && countOf(got)
@@ -249,7 +249,7 @@ function Restore({ onDone }: { onDone: () => void }) {
   const what = parts.join(' · ')
   return (
     <div className="mt-4 pt-3 border-t border-line flex flex-col gap-2">
-      <Field label="내 자료 올리기 · 이 화면에서 내려받은 파일">
+      <Field label="내 자료 불러오기 · 이 화면에서 내려받은 파일">
         <input ref={input} type="file" accept="application/json,.json" className="text-13 text-ink-2 min-w-0" onChange={pick} />
       </Field>
       {needPass && (
@@ -269,12 +269,12 @@ function Restore({ onDone }: { onDone: () => void }) {
           <p className="m-0 text-13 text-ink-3">{got.at ? `${kstDay(Date.parse(got.at))} 내려받음` : '내려받은 날짜 모름'}</p>
           {!got.legacy && kept.length > 0 && <p className="m-0 text-13 text-ink-3">이 파일에 없어서 그대로 두는 것: {kept.join(' · ')}</p>}
           {got.legacy && <p className="m-0 text-13 text-ink-3">옛 화면 백업 — 보유, 하루 평가 기록만 가져옵니다. 노트, 스터디, 홈 배치는 새 화면에 없는 기능이라 파일에만 남습니다.</p>}
-          {linked && <p className="m-0 text-13 text-warn">덮으면 관심, 알림 조건, 설정, 보유가 같은 앱키로 들어온 다른 기기에서도 곧 이 파일 것으로 바뀝니다.</p>}
-          {!sure ? <button type="button" className={`${BTN2} self-start`} onClick={() => setSure(true)}>이 기기를 이 파일로 덮기</button> : (
+          {linked && <p className="m-0 text-13 text-warn">덮어쓰면 관심, 알림 조건, 설정, 보유가 같은 앱키로 로그인한 다른 기기에서도 곧 이 파일 것으로 바뀝니다.</p>}
+          {!sure ? <button type="button" className={`${BTN2} self-start`} onClick={() => setSure(true)}>이 기기를 이 파일로 덮어쓰기</button> : (
             <div className="flex flex-col gap-2">
               <p role="alert" className="m-0 text-13 font-bold text-warn">이 기기의 {what} 모두 파일 내용으로 바뀝니다. 되돌릴 수 없습니다.</p>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={BTN} onClick={apply}>덮기</button>
+                <button type="button" className={BTN} onClick={apply}>덮어쓰기</button>
                 <button type="button" className={BTN2} onClick={reset}>취소</button>
               </div>
             </div>

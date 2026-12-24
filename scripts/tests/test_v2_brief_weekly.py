@@ -372,7 +372,7 @@ def test_build_weekly_without_next_events_uses_numbers(real_ctx, tmp_path):
     ctx = _ctx(real_ctx, SAT, [], _flows(), _series(), strips={"kospi": None, "sp500": None, "nasdaq": None, "usdkrw": None})
     out = briefing.build("weekly", ctx, Ledger(day=SAT.date(), root=str(tmp_path)), None)
     rows = dict(out["items"])
-    assert list(rows) == ["나스닥", "원달러", "기관", "개인"], rows
+    assert list(rows) == ["나스닥", "원·달러", "기관", "개인"], rows
     assert rows["기관"] == "주간 +7,500억" and rows["나스닥"].startswith("주간 −")
     assert out["kakao"]["title"] == "" and "일정 없음" not in " ".join(out["lines"])
     _check(out)
@@ -391,7 +391,7 @@ def test_build_weekly_image_failure_keeps_numbers(real_ctx, tmp_path, monkeypatc
     kak = briefing.build("weekly", ctx, Ledger(day=SAT.date(), root=str(tmp_path)), None)["kakao"]
     assert kak["png"] is None and kak["title"].startswith("코스피 주간 −")
     labs = [a for a, _ in kak["rows"]]
-    assert labs[:3] == ["S&P", "외국인", "원달러"] and len(kak["rows"]) == 5 and all(board.row_ok(a, b) for a, b in kak["rows"])
+    assert labs[:3] == ["S&P", "외국인", "원·달러"] and len(kak["rows"]) == 5 and all(board.row_ok(a, b) for a, b in kak["rows"])
 
 
 # ---------- W1 중복 발송 방지 마커 ----------

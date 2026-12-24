@@ -121,7 +121,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
             <LensMap nodes={b.nodes} ls={ls} vis={vis} sel={sel} onPick={pick} />
           </Suspense>
           <p className="m-0 mt-3 text-12 text-ink-3">
-            선 색 = 방향(빨강 ▲ 오름 · 파랑 ▼ 내림 · 회색은 이어지지 않음). 굵기 = 세기 1~3, 2단계부터는 점선(추정)입니다.
+            선 색 = 방향(빨강 ▲ 상승 · 파랑 ▼ 하락 · 회색은 이어지지 않음). 굵기 = 세기 1~3, 2단계부터는 점선(추정)입니다.
             점은 끌어 옮기고, 확대는 휠이나 두 손가락으로 합니다.
           </p>
         </Card>
@@ -188,7 +188,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
                             <span className="text-ink-2">{short(h.from)}</span>
                             <ChevronRight size={12} aria-hidden className="text-ink-3" />
                             <b className="text-ink-1">{short(h.id)}</b>
-                            <span className={h.sign > 0 ? 'text-up' : 'text-down'}>{h.sign > 0 ? '▲ 오름' : '▼ 내림'}</span>
+                            <span className={h.sign > 0 ? 'text-up' : 'text-down'}>{h.sign > 0 ? '▲ 상승' : '▼ 하락'}</span>
                           </span>
                           <span className="block text-12 text-ink-3">
                             세기 {h.strength} · 글 {h.link.logNos.length}편{h.link.horizon ? ` · ${h.link.horizon}` : ''}{h.step > 1 ? ' · 추정' : ''}

@@ -211,7 +211,7 @@ export default function Alerts() {
   return (
     <div className="flex flex-col max-pc:gap-0 pc:gap-4">
       {pc ? <header>{header}</header> : <Card top className="max-pc:pb-5">{header}</Card>}
-      {demoted > 0 && <p role="status" className="m-0 text-13 text-ink-1">90일 동안 어느 기기에서도 앱을 열지 않아 알림 양을 「{PKG_OPTS[0].label}」로 내렸습니다({mdHm(new Date(demoted))}). 설정 탭에서 바꿀 수 있고, 저절로 내리지 않게 하려면 설정 › 고급에서 끕니다.</p>}
+      {demoted > 0 && <p role="status" className="m-0 text-13 text-ink-1">90일 동안 어느 기기에서도 앱을 열지 않아 알림 양을 「{PKG_OPTS[0].label}」로 내렸습니다({mdHm(new Date(demoted))}). 설정 탭에서 바꿀 수 있고, 자동으로 내리지 않게 하려면 설정 › 고급에서 끕니다.</p>}
 
       {msg && <p role="alert" className="m-0 text-13 text-warn">{msg}</p>}
 
@@ -255,7 +255,7 @@ function Inbox({ feed, ledger, state, today, yesterday, duo, pushOn, member }: {
       {ledger === null && state === null && <p className="m-0 mb-2 text-13 text-warn">알림 기록도 불러오지 못했습니다.</p>}
       {!pushOn && <p className="m-0 mb-3 text-14 text-ink-2">이 기기는 폰 알림이 꺼져 있습니다. <Link to="/settings" className="text-ink-1">설정 › 내 계정</Link>에서 켭니다.</p>}
       {member && <p className="m-0 mb-3 text-13 text-ink-3">「기록만」 표시는 공용 기록 기준이라 내 설정과 다를 수 있습니다.</p>}
-      <div className="mb-3"><SegBar label="알림 거르기" options={FILTER_OPTS} value={f} onChange={setF} /></div>
+      <div className="mb-3"><SegBar label="알림 필터" options={FILTER_OPTS} value={f} onChange={setF} /></div>
       {ledger === undefined ? <p className="m-0 text-13 text-ink-3">불러오는 중</p> : !any ? (f === 'all' ? (
         // 빈 상태(판 2 과제 10) — 무엇을 하면 알림이 오는지 한 걸음: 관심 종목 → 종목 화면 「알림 설정」
         <div className="flex flex-col items-start gap-2 py-2">
@@ -421,7 +421,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
             <button type="button" className={BTN} onClick={() => { save({ ...prefs, settings: setPackage(prefs.settings, want) }); setWant(null) }}>바꾸기</button>
             <button type="button" className={BTN2} onClick={() => setWant(null)}>취소</button>
           </div>
-        ) : <p className="mt-1 mb-0 text-13 text-ink-3">바꾸면 하루 최대와 브리핑 시각이 따라 바뀝니다. 아래 알림마다 고친 세기와 등급은 그대로 둡니다.</p>}
+        ) : <p className="mt-1 mb-0 text-13 text-ink-3">바꾸면 하루 최대와 브리핑 시각이 따라 바뀝니다. 아래 알림마다 바꾼 세기와 등급은 그대로 둡니다.</p>}
       </Panel>
 
       {channels}
@@ -452,7 +452,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
                     {/* 다시 켠 것은 /prefs 로 올라가야 서버가 본다 — 들어와 있지 않으면 눌러도 소용없다 */}
                     {st.kind === 'stopped' && (sync.on ? (
                       <button type="button" className={`${BTN2} mt-1`} aria-label={`${name} 다시 켜기`} onClick={() => setAlert(a.id, x => rearm(x, ledger, fired[a.id], Date.now(), cur(x.target)))}>다시 켜기</button>
-                    ) : <span className="block text-13 text-ink-3">앱키로 다시 들어오면 다시 켤 수 있습니다</span>)}
+                    ) : <span className="block text-13 text-ink-3">앱키로 다시 로그인하면 다시 켤 수 있습니다</span>)}
                   </span>
                   <button type="button" onClick={() => put(prefs.alerts.filter(x => x.id !== a.id))} aria-label={`${name} 지우기`} title="지우기"
                     className="size-8 shrink-0 inline-flex items-center justify-center rounded-btn border-0 bg-transparent text-ink-3 hover:text-ink-1 cursor-pointer">
@@ -463,7 +463,7 @@ function EventsTab({ prefs, save, sync, pushOn, ledger, known, fired, hk, setHk,
             })}
           </ul>
         ) : <p className="m-0 text-13 text-ink-3">아직 만든 조건이 없습니다. 지표나 종목 상세의 벨이나 아래 「새 조건」에서 만듭니다.</p>}
-        <p className="mt-2 mb-0 text-13 text-ink-3">같은 앱키로 들어온 기기끼리 조건이 저절로 같아지고, 조건에 맞으면 알림을 보냅니다. 「한 번」 조건은 보내면 멈추고, 「다시 켜기」를 누르면 새 값이 들어온 뒤 다시 보냅니다. 180일 동안 보내지 않은 「한 번」 조건은 저절로 꺼집니다(지우지는 않음).</p>
+        <p className="mt-2 mb-0 text-13 text-ink-3">같은 앱키로 로그인한 기기끼리 조건이 자동으로 같아지고, 조건에 맞으면 알림을 보냅니다. 「한 번」 조건은 보내면 멈추고, 「다시 켜기」를 누르면 새 값이 들어온 뒤 다시 보냅니다. 180일 동안 보내지 않은 「한 번」 조건은 자동으로 꺼집니다(지우지는 않음).</p>
         <LegacyImport alerts={prefs.alerts} sync={sync} onAdd={add => put([...prefs.alerts, ...add.map(a => armU1(a, cur(a.target)))])} />
       </Panel>
 
@@ -488,7 +488,7 @@ async function readLegacy(): Promise<{ rows: unknown[] } | { error: string }> {
     why = g.status === 401 ? '앱키가 맞지 않습니다.' : 'ecom에 연결하지 못했습니다.'
   }
   try { return { rows: (await loadRootJson<{ alerts?: unknown[] }>('alerts_config.json')).alerts ?? [] } } catch { /* 운영 사이트에는 없다 */ }
-  return { error: why || '옛 화면 조건을 읽으려면 앱키로 들어와야 합니다.' }
+  return { error: why || '옛 화면 조건을 읽으려면 앱키로 로그인해야 합니다.' }
 }
 
 /** 「현행 조건 가져오기」: 읽기 → 미리보기(가져올 N · 건너뛸 M) → 확인하면 이 기기 조건에 더한다. 현행 화면의 조건은 그대로 둔다. */
@@ -518,10 +518,10 @@ function LegacyImport({ alerts, sync, onAdd }: { alerts: AlertCond[]; sync: Sync
           <p className="m-0 text-13 text-ink-1">가져올 조건 <span className="num">{pre.add.length}</span>건 · 건너뜀 <span className="num">{skipped}</span>건 <span className="text-ink-3">(읽은 <span className="num">{pre.total}</span>건)</span></p>
           <ul className="m-0 pl-4 text-13 text-ink-2">
             {pre.dup > 0 && <li>이미 있거나 겹치는 조건 {pre.dup}건은 건너뜀(52주 신고가 · 신저가는 한 알림이라 대상당 한 건)</li>}
-            {pre.cross > 0 && <li>골든/데드크로스 {pre.cross}건은 사전에 없어 가져오지 않음</li>}
+            {pre.cross > 0 && <li>골든크로스, 데드크로스 {pre.cross}건은 사전에 없어 가져오지 않음</li>}
             {pre.other > 0 && <li>그 밖의 종류 {pre.other}건은 가져오지 않음</li>}
             {pre.over > 0 && <li>조건은 100건까지라 {pre.over}건을 못 담음</li>}
-            {pre.add.some(a => a.event === 'U2') && <li>등락률 조건은 오름과 내림 모두 봅니다(옛 화면의 내림 전용은 ± 로 바뀜)</li>}
+            {pre.add.some(a => a.event === 'U2') && <li>등락률 조건은 상승과 하락 모두 봅니다(옛 화면의 하락 전용은 ± 로 바뀜)</li>}
             <li>옛 화면의 조건은 그대로 남습니다</li>
           </ul>
           <div className="flex flex-wrap gap-2">
@@ -626,7 +626,7 @@ function NewCondition({ rows, labelOf, sync, full, onAdd }: { rows: RegRow[]; la
     const v = Number(value)
     const a: AlertCond = { id: condId(), event: ev.id, target: t.id, repeat, ring, enabled: true }
     if (ev.id === 'U1') { if (value.trim() === '' || !Number.isFinite(v)) { setErr('값을 넣으세요.'); return } a.value = v; a.dir = dir }
-    else if (ev.id === 'U2') { if (!(Math.abs(v) > 0)) { setErr('하루 등락률(%)을 넣으세요. 오름과 내림 모두 봅니다.'); return } a.value = Math.abs(v) }
+    else if (ev.id === 'U2') { if (!(Math.abs(v) > 0)) { setErr('하루 등락률(%)을 넣으세요. 상승과 하락 모두 봅니다.'); return } a.value = Math.abs(v) }
     if (ev.strength && strength !== 'big') a.strength = strength
     if (level && level !== base) a.level = level
     if (name.trim()) a.name = name.trim().slice(0, 40)
@@ -662,7 +662,7 @@ function NewCondition({ rows, labelOf, sync, full, onAdd }: { rows: RegRow[]; la
             <Field label={unit ? `값(${unit})` : '값'}><input className={INPUT} value={value} onChange={e => setValue(e.target.value)} inputMode="decimal" /></Field>
           </div>
         )}
-        {ev?.id === 'U2' && <Field label="하루 등락률(%), 오름과 내림 모두" className="sm:max-w-60"><input className={INPUT} value={value} onChange={e => setValue(e.target.value)} inputMode="decimal" placeholder="3" /></Field>}
+        {ev?.id === 'U2' && <Field label="하루 등락률(%), 상승과 하락 모두" className="sm:max-w-60"><input className={INPUT} value={value} onChange={e => setValue(e.target.value)} inputMode="decimal" placeholder="3" /></Field>}
         {ev?.strength && (
           <Row label="세기">
             <SegBar label="세기" value={strength} onChange={setStrength}

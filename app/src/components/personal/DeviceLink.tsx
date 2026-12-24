@@ -21,7 +21,7 @@ export function KeyChange({ onDone }: { onDone: (msg: string) => void }) {
     const r = await changeKey(cur, n1)
     if (r) { setErr(r); return }
     setCur(''); setN1(''); setN2('')
-    onDone('앱키를 바꿨습니다. 다른 기기는 새 앱키로 다시 들어오면 폰 알림도 다시 켜집니다.')
+    onDone('앱키를 바꿨습니다. 다른 기기는 새 앱키로 다시 로그인하면 폰 알림도 다시 켜집니다.')
   }
   const box = (label: string, v: string, set: (v: string) => void) => (
     <Field label={label}><input type="password" autoComplete="new-password" className={INPUT} value={v} onChange={e => set(e.target.value)} /></Field>
@@ -38,7 +38,7 @@ export function KeyChange({ onDone }: { onDone: (msg: string) => void }) {
         <button type="button" className={BTN2} onClick={() => onDone('')}>취소</button>
         <span role="alert" className="text-13 text-warn">{err}</span>
       </div>
-      <p className="m-0 text-13 text-ink-3">잠금 PIN과 다른 앱키를 쓰세요. 바꾸면 보유를 새 앱키로 다시 잠그고 이 기기 폰 알림도 옮깁니다. 다른 기기는 새 앱키로 다시 들어와야 합니다.</p>
+      <p className="m-0 text-13 text-ink-3">잠금 PIN과 다른 앱키를 쓰세요. 바꾸면 보유를 새 앱키로 다시 잠그고 이 기기 폰 알림도 옮깁니다. 다른 기기는 새 앱키로 다시 로그인해야 합니다.</p>
     </form>
   )
 }
@@ -57,7 +57,7 @@ export function PushScope() {
   const blocked = block !== null
   useEffect(() => {
     setDiag(pushDiagText(readPushDiag()))
-    if (supported && !blocked && Notification.permission === 'denied') setMsg('알림이 막혀 있습니다. 브라우저 사이트 설정에서 풀어야 합니다.')
+    if (supported && !blocked && Notification.permission === 'denied') setMsg('알림이 차단돼 있습니다. 브라우저 사이트 설정에서 허용으로 바꿔 주세요.')
     pushSubscribed().then(setOn, () => {})
     pushCount(getKeyHash).then(setN, () => {})
   }, [pushAt, supported, blocked])
