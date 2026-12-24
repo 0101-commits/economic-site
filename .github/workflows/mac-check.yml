@@ -1,5 +1,4 @@
-# 임시 — 맥에서도 돌게 고친 것을 진짜 맥과 진짜 Windows 에서 한 번 확인한다. 확인이 끝나면 이 파일은 지운다.
-# 이 파일을 고친 커밋에서만 돈다. 비밀값은 쓰지 않고, 저장소에 쓰는 권한도 없다.
+# 임시 — 맥 안내대로 시험 묶음을 돌리면 통과하는지 진짜 맥에서 한 번 확인한다. 확인이 끝나면 이 파일은 지운다.
 name: 맥 확인(임시)
 on:
   push:
@@ -10,92 +9,24 @@ permissions:
 concurrency:
   group: mac-check
   cancel-in-progress: true
-env:
-  BASE: '1619707c43a51694023419f344e108692d353687'   # 고치기 전
-  PYTHONUTF8: '1'
 jobs:
-  suites:
-    name: 시험 묶음 (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    defaults:
-      run:
-        shell: bash
+  fonts:
+    name: 안내대로 받은 글꼴로 시험 (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: 꾸러미
-        run: pip install -q requests==2.34.2 "yfinance==1.9.0" "pykrx==1.2.8" pypdf==7.4.2 beautifulsoup4==4.15.0 lxml==6.2.1 PyYAML==6.0.5 matplotlib==3.11.2 pynacl==1.6.2 pytest==9.2.0 tzdata pytest-xdist
-      - name: 고친 뒤
-        run: |
-          python -m pytest scripts/tests -q -n 4 --dist loadfile -p no:cacheprovider 2>&1 | tail -n 60 || true
-          git status --short | head
-      - name: 고치기 전
-        run: |
-          git fetch -q --depth 1 origin "$BASE" && git worktree add ../base FETCH_HEAD >/dev/null 2>&1; cd ../base
-          python -m pytest scripts/tests -q -n 4 --dist loadfile -p no:cacheprovider 2>&1 | tail -n 60 || true
-  real:
-    name: 진짜 맥 기능
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: 이 맥
-        run: sw_vers; which -a python python3 || true; /usr/bin/python3 --version; git --version
-      - name: 맥에 처음 든 파이썬(3.9)만으로 — 커밋 전 검사
-        continue-on-error: true
-        run: |
-          set +e -x
-          export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-          command -v python || echo 'python 이라는 이름은 없다'
-          python3 scripts/install_hooks.py; echo "종료 $?"
-          python3 scripts/check_secrets.py --all | tail -n 3; echo "종료 $?"
-          python3 scripts/check_terms.py | tail -n 3; echo "종료 $?"
-          git config user.name ci; git config user.email ci@example.invalid
-          echo '<!-- 맥 시험 -->' >> docs/TOSS_SERVER.md; git commit -qam '맥 시험 커밋'; echo "보통 커밋 종료 $?"
-          printf 'TOKEN = "gh%s_%s"\n' p 0123456789abcdefghijABCDEFGHIJ012345 > scripts/zz_tmp.py; git add scripts/zz_tmp.py; git commit -qm '막혀야 한다'; echo "열쇠가 든 커밋 종료 $? (0 이 아니어야 한다)"
-          git reset -q --hard HEAD; rm -f scripts/zz_tmp.py
-          for m in kind_notices naver_realtime investor_flows market_halts fetch_toss_snapshot; do (cd scripts && python3 -c "import $m" 2>&1 | tail -n 1 | sed "s/^/$m: /"); done
-      - name: 알림 그림 — 맥에 든 한글 글꼴로
-        continue-on-error: true
-        run: |
+      - run: |
           set +e
+          mkdir -p ~/kofonts
+          for w in Regular Bold; do
+            curl -fsSL --max-time 30 -o ~/kofonts/NotoSansKR-$w.otf \
+              "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/KR/NotoSansKR-$w.otf"
+          done
           python3 -m venv ~/venv && . ~/venv/bin/activate
-          pip install -q requests matplotlib==3.11.2 PyYAML pynacl beautifulsoup4 lxml tzdata
-          mkdir -p ~/out && KO_FONT_PATH= python scripts/discord_card.py all -o ~/out --square; echo "종료 $?"
-          python - <<'PY'
-          import sys; sys.path.insert(0, 'scripts')
-          import discord_card as d
-          plt, ko = d._setup(); print('쓰는 글꼴:', plt.rcParams['font.family'], '한글', ko)
-          PY
-      - name: 화면 점검 도구
-        continue-on-error: true
-        run: |
-          set +e
-          npm ci --no-audit --no-fund 2>&1 | tail -n 2
-          npx playwright install chromium 2>&1 | tail -n 1
-          npm run -s ui:serve > ~/serve.log 2>&1 &
-          for i in $(seq 20); do curl -fs -o /dev/null http://127.0.0.1:8080/ && break; sleep 1; done
-          npm run -s seed:check; echo "seed:check 종료 $?"
-          npm run -s ui:textlimits | tail -n 5; echo "ui:textlimits 종료 $?"
-          node tests/ui/shots.mjs --page=dashboard | tail -n 25; echo "shots 종료 $?"
-          ls tests/ui/out/dashboard | head -n 20
-          mkdir -p ~/out/ui && cp tests/ui/out/dashboard/390-light-kr.png tests/ui/out/dashboard/1440-light-kr.png ~/out/ui/ 2>/dev/null
+          pip install -q requests yfinance "pykrx==1.2.8" beautifulsoup4 lxml matplotlib pypdf PyYAML pynacl pytest pytest-xdist tzdata
+          KO_FONT_PATH=~/kofonts python3 -m pytest scripts/tests -q -n 4 --dist loadfile -p no:cacheprovider 2>&1 | tail -n 25
           git status --short | head
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: out
-          path: ~/out
