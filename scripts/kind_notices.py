@@ -12,6 +12,8 @@
          발동 일시(초) · 선물(서킷은 지수) 현재가 · 기준가 · 등락률
 같은 발동이 공시 두 줄로 나온 날이 있다(10/30) — 「시장 · 종류 · 방향 · 단계」가 같으면 하나로 친다(하루 한 번만 발동하는 조치다).
 """
+from __future__ import annotations
+
 import datetime as dt
 import html
 import re

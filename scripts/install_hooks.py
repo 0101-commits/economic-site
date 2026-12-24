@@ -3,14 +3,17 @@
 import os
 import subprocess
 
+# 파이썬은 python → py -3(Windows) → python3(맥) 차례로 찾는다. Windows 의 python3 은 안내용 껍데기일 수 있어 맨 뒤에 둔다
 MARK = "scripts/check_secrets.py"
 BLOCK = f"""# 비밀값 검사 (scripts/install_hooks.py 가 추가)
 # 스크립트가 없는 체크아웃(훅 경로는 워크트리끼리 공유)에서는 건너뛴다
 if [ -f {MARK} ]; then
   if command -v python >/dev/null 2>&1; then
     python {MARK} || exit 1
-  else
+  elif command -v py >/dev/null 2>&1; then
     py -3 {MARK} || exit 1
+  else
+    python3 {MARK} || exit 1
   fi
 fi
 """
@@ -21,8 +24,10 @@ TERMS_BLOCK = f"""# 화면 금지어 검사 (scripts/install_hooks.py 가 추가
 if [ -f {TERMS} ]; then
   if command -v python >/dev/null 2>&1; then
     python {TERMS} || exit 1
-  else
+  elif command -v py >/dev/null 2>&1; then
     py -3 {TERMS} || exit 1
+  else
+    python3 {TERMS} || exit 1
   fi
 fi
 """
@@ -31,7 +36,10 @@ fi
 COPY = "scripts/alerts_v2/check_copy.py"
 COPY_BLOCK = f"""# 폰 알림 글자 수 검사 (scripts/install_hooks.py 가 추가 · 알림 개편 P5 2026-11-06) — 알림 글 파일을 바꾼 커밋만
 if [ -f {COPY} ] && git diff --cached --name-only | grep -qE '^scripts/alerts_v2/(events\.yml|compose\.py|judges_[a-z_]+\.py|check_copy\.py)$'; then
-  PY=python; command -v python >/dev/null 2>&1 || PY="py -3"
+  PY=python
+  if ! command -v python >/dev/null 2>&1; then
+    if command -v py >/dev/null 2>&1; then PY="py -3"; else PY=python3; fi
+  fi
   if $PY -c "import yaml, zoneinfo; zoneinfo.ZoneInfo('Asia/Seoul')" >/dev/null 2>&1; then
     $PY {COPY} || exit 1
   else

@@ -5,11 +5,12 @@
 // 차이율은 브라우저 canvas 로 비교한다(추가 의존성 없음). 크기가 다르면 큰 쪽 면적 기준으로 센다.
 // 폭·테마·경로 인자와 주소는 overflow.mjs 와 같다. 기존 shots.mjs 는 한 화면 16컷 계측용이라 별개.
 import { mkdirSync, readdirSync, readFileSync, existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import { opt, sweep, slug } from './_lib.mjs';
 
-const OUT = resolve(dirname(new URL(import.meta.url).pathname.slice(1)), 'out', 'matrix');
+const OUT = fileURLToPath(new URL('./out/matrix', import.meta.url));
 mkdirSync(OUT, { recursive: true });
 const written = [];
 await sweep({ onShot: async (page, { w, theme, p }) => {

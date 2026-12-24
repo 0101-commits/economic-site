@@ -3,6 +3,7 @@
 임시 원격(bare) + 사람 폴더(clone) + 수집기 전용 worktree 를 만들어, 푸시 뒤에도 사람 폴더의 HEAD · 작업 중 수정이
 그대로인지, 원격엔 스냅샷 커밋만 올라갔는지 본다. 네트워크 없이 로컬 git 만 쓴다.
 """
+import importlib
 import json
 import os
 import subprocess
@@ -12,6 +13,7 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import fetch_toss_snapshot as f   # noqa: E402
+import verify_pipeline_fix        # noqa: E402
 
 
 def g(*args, cwd):
@@ -100,7 +102,54 @@ def test_no_change_skips(repos):
 def test_push_dir_only_on_windows_or_env(monkeypatch):
     monkeypatch.delenv("TOSS_PUSH_DIR", raising=False)
     monkeypatch.setattr(f.os, "name", "posix")
+    monkeypatch.setattr(f.sys, "platform", "linux")
     assert f.push_dir() is None                                                     # 서버(Linux)는 종전 경로
+
+
+def test_push_dir_on_mac_and_windows(monkeypatch):
+    monkeypatch.delenv("TOSS_PUSH_DIR", raising=False)
+    monkeypatch.setattr(f.os, "name", "posix")
+    monkeypatch.setattr(f.sys, "platform", "darwin")
+    assert f.push_dir() == os.path.expanduser("~/Library/Application Support/economic-site-toss-push")   # 맥도 전용 작업 폴더
+    monkeypatch.setattr(f.os, "name", "nt")
+    monkeypatch.setattr(f.sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", "local")
+    assert f.push_dir() == os.path.join("local", "economic-site-toss-push")         # Windows 는 그대로
+
+
+def test_notifier_path_falls_back_to_home(monkeypatch):
+    """Windows 경로가 없으면 홈 폴더의 AI_CLI 를 쓰고, 있으면 그대로 쓴다."""
+    home = os.path.expanduser("~/AI_CLI/scripts/discord-notify.js")
+    real = os.path.exists
+    for win_exists in (False, True):
+        monkeypatch.setattr(os.path, "exists", lambda p: win_exists if str(p).startswith("C:") else real(p))
+        for mod in (importlib.reload(f), importlib.reload(verify_pipeline_fix)):
+            got = mod._NOTIFY if mod is f else mod.NOTIFY
+            assert got == (r"C:\Users\cgpar\AI_CLI\scripts\discord-notify.js" if win_exists else home)
+    monkeypatch.undo()
+    importlib.reload(f)
+
+
+def test_notify_stamp_goes_to_mac_temp_folder(monkeypatch):
+    """TEMP 가 없는 맥에서는 하루 한 번 표시 파일을 저장소가 아니라 임시 폴더에 둔다."""
+    monkeypatch.delenv("TEMP", raising=False)
+    monkeypatch.setenv("TMPDIR", "mac-temp")
+    assert importlib.reload(f)._NOTIFY_STAMP == os.path.join("mac-temp", "toss_snapshot_notified.txt")
+    monkeypatch.undo()
+    importlib.reload(f)
+
+
+def test_failed_notifier_is_not_logged_as_sent(monkeypatch, tmp_path, capsys):
+    """알리미가 거절하면(종료 코드 1) 「발송」이라 적지 않고, 하루 한 번 표시도 남기지 않는다."""
+    notifier = tmp_path / "discord-notify.js"
+    notifier.write_text("", encoding="utf-8")
+    monkeypatch.setattr(f, "_NOTIFY", str(notifier))
+    monkeypatch.setattr(f, "_NOTIFY_STAMP", str(tmp_path / "stamp"))
+    for code, stamped in ((1, False), (0, True)):
+        monkeypatch.setattr(f.subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, code))
+        f._notify_failure()
+        assert (tmp_path / "stamp").exists() is stamped
+        assert ("실패 알림 발송" in capsys.readouterr().out) is stamped
 
 
 # ── KRX 로그인 결과(fetch_data) — 실패하면 코드를 남기고 이 런의 재시도를 끈다 ──

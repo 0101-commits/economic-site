@@ -82,6 +82,8 @@ ssh -i C:\경로\ssh-key.key ubuntu@서버공인IP
 
 (키 파일 권한 오류가 나면 파일 속성 → 보안에서 본인 계정만 읽기 허용)
 
+맥에서는 터미널에서 먼저 `chmod 400 ~/경로/ssh-key.key` 를 실행한 뒤 `ssh -i ~/경로/ssh-key.key ubuntu@서버공인IP` 로 접속함.
+
 접속 후 아래 한 줄 실행. 토스 클라이언트 ID, 시크릿, GitHub 토큰을 차례로 묻고, 시크릿은 입력해도 화면에 보이지 않음.
 
 ```
@@ -149,6 +151,7 @@ setx TOSS_SNAPSHOT_ROLE standby
 ```
 
 - 되돌리기: `setx TOSS_SNAPSHOT_ROLE primary`
+- 맥에서 직접 실행할 때: `TOSS_SNAPSHOT_HOST=mac TOSS_SNAPSHOT_ROLE=standby python3 scripts/fetch_toss_snapshot.py --push` (환경변수 `TOSS_CLIENT_ID`, `TOSS_CLIENT_SECRET` 필요. `TOSS_SNAPSHOT_HOST=mac` 을 빼면 PC가 방금 수집했는지 알아보지 못함. 맥용 자동 실행 등록은 아직 없음)
 - 한계: 장 마감 후·주말처럼 데이터가 안 바뀌는 시간에는 스냅샷 시각이 갱신되지 않아 PC가 수집을 시도할 수 있음. 이 시간대는 호출량이 적고 무변동이라 커밋은 생기지 않음
 
 ## 12. 끄는 법

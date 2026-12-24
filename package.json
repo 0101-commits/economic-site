@@ -3,16 +3,16 @@
   "private": true,
   "description": "UI 게이트(tests/ui) 전용 개발 의존성. 사이트 자체는 빌드가 없는 정적 index.html 이다.",
   "scripts": {
-    "ui:serve": "python -m http.server 8080 --bind 127.0.0.1",
+    "ui:serve": "node scripts/py.mjs -m http.server 8080 --bind 127.0.0.1",
     "ui:shots": "node tests/ui/shots.mjs",
     "ui:grid": "node tests/ui/gridcheck.mjs",
-    "seed:vendor": "python scripts/vendor_seed_css.py",
-    "seed:check": "python scripts/check_seed_classes.py",
+    "seed:vendor": "node scripts/py.mjs scripts/vendor_seed_css.py",
+    "seed:check": "node scripts/py.mjs scripts/check_seed_classes.py",
     "ui:overflow": "node tests/ui/overflow.mjs",
     "ui:longdata": "node tests/ui/longdata.mjs",
     "ui:matrix": "node tests/ui/matrix.mjs",
     "ui:sweep": "node tests/ui/sweep.mjs",
-    "ui:textlimits": "python scripts/check_text_limits.py"
+    "ui:textlimits": "node scripts/py.mjs scripts/check_text_limits.py"
   },
   "devDependencies": {
     "playwright": "^1.63.0"
