@@ -645,6 +645,9 @@ python scripts/validate_data.py   # verify output
 **맥에서는** 이 문서의 `python …` 을 `python3 …` 로 친다(`.venv` 를 켰으면 그대로). 비밀 파일 자리는 `~/.secrets/econ/`, 토스 수집기의
 전용 커밋 폴더는 `~/Library/Application Support/economic-site-toss-push`. 맥을 수집기로 켜지 말 것 — 토스 토큰은 클라이언트당 1개라
 서버와 PC 의 토큰을 끊는다(꼭 필요하면 `docs/TOSS_SERVER.md` 11장의 대기 역할로).
+맥에서 시험은 병합 전 시험과 같은 글꼴로 돌린다 — 맥 기본 글꼴(AppleGothic)은 굵은 글자가 없고 폭이 달라 카드 겹침 시험 2건이 걸린다.
+`~/kofonts` 에 `NotoSansKR-Regular.otf` · `NotoSansKR-Bold.otf` 를 받아 두고(주소는 `.github/workflows/tests.yml` 의 「Korean fonts」)
+`KO_FONT_PATH=~/kofonts python3 -m pytest scripts/tests -q`.
 
 ## 알림 v2 — 사건 사전 · 원장 · 등급 (2026-10-05, 기획서 93GornDyzLc6rfrZcu4QXV · 계약서 `docs/superpowers/plans/2026-10-05-alerts-v2.md` · 운영서 `docs/ALERTS_V2.md`)
 
