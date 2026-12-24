@@ -10,6 +10,8 @@
 10분 묶음을 기다려 중간값 20분 늦었다(기획 4ioDhgSA ②). 이 모듈은 값만 돌려주고, 쓰는 곳이 「오늘 장중 값인가」를
 `live` 칸으로 가른다 — 09:00 전 시각 = 전날 종가(개장 가드).
 """
+from __future__ import annotations
+
 import datetime as dt
 import json
 import urllib.request

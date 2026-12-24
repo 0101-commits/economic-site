@@ -13,13 +13,14 @@
 //   · --seed-color-fg-brand 실효값(라이트/다크 blue 여야 한다 — 위험 R1 어서션)
 //   · 홈 scrollHeight
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
 const arg = (k, d) => (process.argv.find(a => a.startsWith(`--${k}=`)) || `=${d}`).split('=').slice(1).join('=');
 const BASE = arg('url', 'http://127.0.0.1:8080');
 const PAGE = arg('page', 'dashboard');
-const OUT = join(dirname(new URL(import.meta.url).pathname.slice(1)), 'out', PAGE);
+const OUT = join(fileURLToPath(new URL('./out', import.meta.url)), PAGE);
 const WIDTHS = [390, 768, 1280, 1440];
 const THEMES = ['dark', 'light'];
 const CONVS = ['kr', 'global'];

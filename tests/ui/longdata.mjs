@@ -9,10 +9,9 @@
 //   숫자: cap|amount|volume|turnover → 2,798,759,616,000 · price|close|last|px → 1,809,000 ·
 //         value|val|idx|index → 26,861.06 (시계열 배열 안의 숫자는 건드리지 않는다)
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
 import { sweep, report } from './_lib.mjs';
 
-const SET = JSON.parse(readFileSync(join(dirname(new URL(import.meta.url).pathname.slice(1)), 'longdata.json'), 'utf8'));
+const SET = JSON.parse(readFileSync(new URL('./longdata.json', import.meta.url), 'utf8'));
 const SKIP = /(^|_)(id|code|symbol|ticker|url|link|href|src|date|time|ts|at|key|type|color|icon|unit|class)$/i;
 const STR_RULES = [
   ['sector', /sector|industry|업종/i], ['region', /region|area|sido|sigungu|district|지역/i],

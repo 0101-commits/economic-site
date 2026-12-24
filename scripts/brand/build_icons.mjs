@@ -24,7 +24,7 @@ const tile = (size, bg, radiusPct, markFrac) => {
   ${colored('ecom-mark.svg', '#fff', `position:absolute;height:${mh}px;width:${mw}px;left:${(size - mw) / 2}px;top:${(size - mh) / 2}px`)}</div></body>`;
 };
 
-const og = `<body style="margin:0;width:1200px;height:630px;background:${DEEP};position:relative;overflow:hidden;font-family:'Malgun Gothic','Noto Sans KR',sans-serif">
+const og = `<body style="margin:0;width:1200px;height:630px;background:${DEEP};position:relative;overflow:hidden;font-family:'Malgun Gothic','Apple SD Gothic Neo','Noto Sans KR',sans-serif">
   ${colored('ecom-logo.svg', '#fff', 'position:absolute;left:80px;top:150px;width:520px')}
   <div style="position:absolute;left:80px;top:400px;color:#fff;font-size:34px;font-weight:700;letter-spacing:-0.5px">ECOM 멤버 시장 화면</div>
   <div style="position:absolute;left:80px;top:452px;color:${SAGE};font-size:24px">ecom-terminal.pages.dev</div>

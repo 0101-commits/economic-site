@@ -32,6 +32,8 @@ import sys
 KST = datetime.timezone(datetime.timedelta(hours=9))
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 NOTIFY = r"C:\Users\cgpar\AI_CLI\scripts\discord-notify.js"
+if not os.path.exists(NOTIFY):                               # 맥 등: 홈 폴더에 받아 둔 AI_CLI
+    NOTIFY = os.path.expanduser("~/AI_CLI/scripts/discord-notify.js")
 
 # _stale_limit_min 과 같은 값 — 어긋나면 보고가 거짓이 된다.
 LIMIT_MARKET, LIMIT_OFF, LIMIT_WEEKEND = 120, 240, 720

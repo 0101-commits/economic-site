@@ -239,7 +239,7 @@ def _git(*args, cwd=None):
 
 # ── 수집기 전용 작업 폴더(이 PC) ─────────────────────────────────────────────
 # 이 PC 의 저장소 폴더(ROOT)는 사람이 코드를 고치는 곳이다. 수집기가 거기서 pull --autostash · reset --hard 를 하면
-# 커밋 전 수정이 통째로 사라진다(2026-11-04 13:53 실측: 수정 6파일 소실, stash 도 없음). 그래서 Windows 에선 전용
+# 커밋 전 수정이 통째로 사라진다(2026-11-04 13:53 실측: 수정 6파일 소실, stash 도 없음). 그래서 Windows · 맥에선 전용
 # worktree(파일을 펼치지 않는 --no-checkout, 스냅샷 한 파일만 꺼낸다)에서만 커밋·푸시하고 ROOT 는 fetch 만 한다.
 # 서버(Linux)는 저장소 자체가 수집기 전용이라 종전 경로 그대로다. TOSS_PUSH_DIR 로 어디서든 켤 수 있다.
 def push_dir():
@@ -248,6 +248,8 @@ def push_dir():
         return d
     if os.name == "nt":
         return os.path.join(os.environ.get("LOCALAPPDATA") or os.path.dirname(ROOT), "economic-site-toss-push")
+    if sys.platform == "darwin":                             # 맥도 사람이 쓰는 PC — 저장소 폴더를 건드리지 않는다
+        return os.path.expanduser("~/Library/Application Support/economic-site-toss-push")
     return None
 
 
@@ -382,7 +384,9 @@ def _prev_hash():
 # 수집이 0건이면 디스코드로 알린다. 하루 1회로 묶어 두는 이유: 이 작업은 로그온·매시간
 # 돌기 때문에 IP 가 빠진 동안 알림이 수십 개 쌓인다.
 _NOTIFY = r"C:\Users\cgpar\AI_CLI\scripts\discord-notify.js"
-_NOTIFY_STAMP = os.path.join(os.environ.get("TEMP", ROOT), "toss_snapshot_notified.txt")
+if not os.path.exists(_NOTIFY):                              # 맥 등: 홈 폴더에 받아 둔 AI_CLI
+    _NOTIFY = os.path.expanduser("~/AI_CLI/scripts/discord-notify.js")
+_NOTIFY_STAMP = os.path.join(os.environ.get("TEMP") or os.environ.get("TMPDIR", ROOT), "toss_snapshot_notified.txt")
 
 
 def _notify_failure():
@@ -392,13 +396,16 @@ def _notify_failure():
             return
         if not os.path.exists(_NOTIFY):
             return
-        subprocess.run(
+        r = subprocess.run(
             ["node", _NOTIFY, "error", "토스 스냅샷 수집 실패",
              "토스 API 가 한 건도 응답하지 않았습니다. 이 PC 의 공인 IP 가 바뀌어 "
              "허용 IP 목록에서 빠졌을 가능성이 큽니다 — 토스증권 PC웹 → 설정 → "
              "Open API → 허용 IP 관리에서 현재 IP 를 등록하세요. "
              "그 동안 사이트는 기존 소스로 계속 동작합니다."],
             cwd=ROOT, capture_output=True, timeout=30)
+        if r.returncode:                                     # 표시를 안 남겨 다음 실행이 다시 보낸다
+            log(f"실패 알림 못 보냄(알리미 종료 코드 {r.returncode})")
+            return
         with open(_NOTIFY_STAMP, "w") as f:
             f.write(today)
         log("실패 알림 발송")

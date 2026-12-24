@@ -10,6 +10,7 @@ import fnmatch
 import re
 import subprocess
 import sys
+import unicodedata
 
 # Windows 콘솔(cp949)에서 우리말 메시지가 깨지거나 쓰기 자체가 실패하지 않도록 출력을 UTF-8 로 고정
 for _s in (sys.stdout, sys.stderr):
@@ -49,7 +50,7 @@ def mask(v):
 
 
 def name_violation(path):
-    base = path.rsplit("/", 1)[-1]
+    base = unicodedata.normalize("NFC", path.rsplit("/", 1)[-1])  # 맥은 한글 이름을 자모로 풀어 저장하기도 한다
     if base in NAME_ALLOW:
         return None
     for p in NAME_PATTERNS:

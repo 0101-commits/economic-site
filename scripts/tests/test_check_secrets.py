@@ -1,8 +1,10 @@
 """check_secrets / install_hooks 검사. 실행: python scripts/tests/test_check_secrets.py"""
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import unicodedata
 
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CHECK = os.path.join(SCRIPTS, "check_secrets.py")
@@ -66,6 +68,7 @@ def t_filename_patterns():
     for n in ("a.key", "b.pem", "동기화키.txt", ".env", ".dev.vars"):
         assert n in r.stdout, (n, r.stdout)
     assert ".env.example" not in r.stdout and "ok.py" not in r.stdout
+    assert check(repo({unicodedata.normalize("NFD", "동기화키.txt"): "x"})).returncode == 1  # 자모로 풀린 이름(맥)
 
 
 def t_binary_and_clean():
@@ -94,8 +97,45 @@ def t_install_idempotent_and_append():
     for _ in range(2):
         subprocess.run([sys.executable, INSTALL], cwd=d, check=True, capture_output=True)
     body = open(hook, encoding="utf-8").read()
-    assert "echo existing" in body and body.count("scripts/check_secrets.py") == 3  # 존재 확인 + python + py 분기
-    assert body.count("install_hooks.py 가 추가") == 1
+    assert "echo existing" in body and body.count("scripts/check_secrets.py") == 4  # 존재 확인 + python + py + python3 분기
+    assert body.count("install_hooks.py 가 추가") == 3  # 검사 세 종류가 한 번씩만(두 번 설치해도)
+
+
+def hook_run(pythons):
+    """설치한 훅을 PATH 에 git · grep 과 pythons 만 두고 돌린다. pythons = {명령 이름: sh 본문}."""
+    d = repo({n: f'print("RAN {n}")\n' for n in ("scripts/check_secrets.py", "scripts/check_terms.py",
+                                                  "scripts/alerts_v2/check_copy.py")}
+             | {"scripts/alerts_v2/compose.py": "x=1\n"})
+    subprocess.run([sys.executable, INSTALL], cwd=d, check=True, capture_output=True)
+    bin_dir = tempfile.mkdtemp()
+    tools = {n: f'exec "{shutil.which(n)}" "$@"' for n in ("git", "grep")}
+    for name, body in (tools | pythons).items():
+        p = os.path.join(bin_dir, name)
+        with open(p, "w") as f:
+            f.write(f"#!/bin/sh\n{body}\n")
+        os.chmod(p, 0o755)
+    return subprocess.run(["/bin/sh", os.path.join(d, ".git", "hooks", "pre-commit")], cwd=d,
+                          env={**os.environ, "PATH": bin_dir}, capture_output=True, text=True, encoding="utf-8")
+
+
+def t_hook_mac_only_python3():
+    if os.name == "nt":
+        return  # sh 와 PATH 를 흉내 내는 검사라 Windows 에선 건너뛴다
+    r = hook_run({"python3": f'exec "{sys.executable}" "$@"'})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "RAN scripts/check_secrets.py" in r.stdout and "RAN scripts/check_terms.py" in r.stdout, r.stdout
+    assert "scripts/alerts_v2/check_copy.py" in r.stdout or "건너뜀" in r.stdout, r.stdout
+    assert hook_run({"python3": "exit 1"}).returncode != 0  # 검사를 못 돌리면 막는다
+
+
+def t_hook_windows_py_launcher():
+    """python 이 없으면 종전대로 py -3 — python3 이 껍데기(Windows 스토어)든 다른 파이썬이든 쓰지 않는다."""
+    if os.name == "nt":
+        return
+    for python3 in ("exit 49", "echo WRONG"):
+        r = hook_run({"python3": python3, "py": f'shift\nexec "{sys.executable}" "$@"'})
+        assert r.returncode == 0 and "RAN scripts/check_secrets.py" in r.stdout, r.stdout + r.stderr
+        assert "WRONG" not in r.stdout, r.stdout
 
 
 if __name__ == "__main__":

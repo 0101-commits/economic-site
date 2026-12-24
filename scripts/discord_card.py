@@ -53,7 +53,8 @@ SQ_MIN_FS = 13.0
 # 라벨 띠 한가운데. 여기에 va="center" 로 놓아야 글자가 타일 안으로 파고들지 않는다.
 SEC_LAB_Y = 0.7515
 
-_KO_FONTS = ["Malgun Gothic", "NanumGothic", "Noto Sans CJK KR", "Noto Sans KR"]
+_KO_FONTS = ["Malgun Gothic", "NanumGothic", "Noto Sans CJK KR", "Noto Sans KR",
+             "AppleGothic", "Apple SD Gothic Neo"]      # 끝 두 개는 맥 기본 글꼴
 _STATE = {}           # {"plt": module, "ko": bool} — 1회 초기화 캐시
 
 
