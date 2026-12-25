@@ -111,7 +111,7 @@ test('이 기기에 남기는 이름은 모두 지우기 목록에 있거나, �
   assert.match(src, /export const wipeDevice = \(\) => eraser\(wipeKeys\(\)\)\n/)   // 지울 이름은 누른 순간 정한다(위 eraser 시험)
 })
 
-test('PIN 잊음에서 지우기: 로그인 · 자료 · PIN 을 누른 그 순간 지우고, 폰 알림을 끊는 답은 그 뒤에 기다린다', () => {
+test('PIN 잊음에서 지우기: 로그인 · 자료 · PIN 을 누른 그 순간 지우고, 폰 알림을 끊는 답을 기다리지 않는다', () => {
   const src = readFileSync(new URL('../../components/PinGate.tsx', import.meta.url), 'utf8')
-  assert.match(src, /const off = forgetDevice\(\), ok = wipeDeviceAll\(\)\n *if \(ok\) clearPin\(\)\n *await off\n/)
+  assert.match(src, /void forgetDevice\(\)\n *const ok = wipeDeviceAll\(\)\n *if \(ok\) clearPin\(\)\n *nav\(.*\)\n *location\.reload\(\)\n/)
 })

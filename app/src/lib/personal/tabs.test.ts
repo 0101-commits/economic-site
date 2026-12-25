@@ -22,10 +22,10 @@ registerHooks({
 // ── 시계 · 저장소 · 탭 ──
 type Job = { at: number; every: number; f: () => void; tab: Tab }
 const at = new AsyncLocalStorage<Tab>(), jobs = new Map<number, Job>(), tabs = new Set<Tab>(), kept = new Map<string, string>()
-let now = Date.now(), n = 0, full = false   // full = 저장 공간이 꽉 찼다
+let now = Date.now(), n = 0, full: boolean | string = false   // full = 저장 공간이 꽉 찼다(이름이면 그 이름만 못 적는다)
 const add = (f: () => void, ms = 0, every = 0) => { jobs.set(++n, { at: now + ms, every, f, tab: at.getStore()! }); return n }
 const area = (m: Map<string, string>, tell = (_k: string, _v: string | null) => {}) => ({
-  getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { if (full) throw new Error('QuotaExceededError'); m.set(k, v); tell(k, v) }, removeItem: (k: string) => { if (m.delete(k)) tell(k, null) } })
+  getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => { if (full === true || full === k) throw new Error('QuotaExceededError'); m.set(k, v); tell(k, v) }, removeItem: (k: string) => { if (m.delete(k)) tell(k, null) } })
 class StorageEvent extends Event {
   key; newValue; storageArea
   constructor(t: string, i: { key: string; newValue?: string | null; storageArea?: unknown }) { super(t); this.key = i.key; this.newValue = i.newValue ?? null; this.storageArea = i.storageArea ?? null }
@@ -35,7 +35,7 @@ const localStorage = area(kept, (key, newValue) => { for (const t of tabs) if (t
 class Tab {
   asleep = false; page: Promise<Tab> | null = null
   sync!: typeof import('./sync'); account!: typeof import('./account'); store!: typeof import('./store'); daily!: typeof import('./snapDaily')
-  window = Object.assign(new EventTarget(), { setTimeout: add, setInterval: (f: () => void, ms: number) => add(f, ms, ms) })
+  window = Object.assign(new EventTarget(), { setTimeout: add, setInterval: (f: () => void, ms: number) => add(f, ms, ms), PushManager: 1 })
   document = Object.assign(new EventTarget(), { visibilityState: 'visible', baseURI: 'https://x/', documentElement: { dataset: {} as Record<string, string | undefined>, style: { visibility: '' }, removeAttribute(n: string) { delete this.dataset[n.replace('data-', '')] } } })
   location = { reload: () => { this.close(); this.page = open(this.own) } }
   sessionStorage
@@ -60,6 +60,11 @@ async function pass(sec: number) {
     await settle()
   }
 }
+/** 다른 탭의 저장소 알림만 받는다(시계는 그대로 — 1초마다 보는 것은 돌지 않는다). */
+async function told() {
+  for (const [k, j] of [...jobs]) if (!j.every && j.at <= now && !j.tab.asleep) { jobs.delete(k); at.run(j.tab, j.f) }
+  await settle()
+}
 const real = globalThis.setTimeout
 Date.now = () => now
 Object.assign(globalThis, { StorageEvent, setTimeout: (f: () => void, ms?: number) => (at.getStore() ? add(f, ms) : real(f, ms)), clearTimeout: (k: number) => jobs.delete(k), clearInterval: (k: number) => jobs.delete(k) })
@@ -74,6 +79,7 @@ for (const m of ['deriveBits', 'deriveKey']) { const f = subtle[m]; subtle[m] = 
 type Person = { key: string; hash: string; me: Me; doc: PrefsDoc; hold?: EncBlob; snaps?: EncBlob }
 let people: Person[] = [], puts: string[] = [], down = '', cut = 0   // cut = 앱키가 바뀐 뒤로 답하지 않는다(1 · 묻고 있으면 2)
 let mute = ''   // 이 요청(방식 + 주소)은 처리하고 답만 잃는다
+let asks: Tab[] = []   // 서버에 물은 탭들
 let slow: Record<string, { at: number; wait: Promise<void> } | undefined> = {}   // 이 요청(방식 + 주소)은 wait 가 풀려야 처리한다. at = 그렇게 멈춘 요청 수. 「done」은 앱키를 바꾼 뒤 답하기 전
 /** 요청 하나를 붙잡아 둔다 — [닿을 때까지 기다리기, 놓아주기]. */
 function hold(what: string): [() => Promise<void>, () => void] {
@@ -85,9 +91,10 @@ const stopped = async (what: string) => { const s = slow[what]; if (s) { s.at++;
 globalThis.fetch = (async (url: string, init: RequestInit) => {
   const p = new URL(url).pathname, out = (j: unknown, status = 200) => new Response(JSON.stringify(j), { status })
   const b = init.body ? JSON.parse(String(init.body)) : {}
-  const who = people.find(x => x.hash === (b.keyHash ?? (init.headers as Record<string, string> | undefined)?.['X-Sync-Key-Hash']))
+  if (at.getStore()) asks.push(at.getStore()!)
   if (p === down) throw new TypeError('Failed to fetch')
   await stopped(`${init.method ?? 'GET'} ${p}`)
+  const who = people.find(x => x.hash === (b.keyHash ?? (init.headers as Record<string, string> | undefined)?.['X-Sync-Key-Hash']))
   if (p.startsWith('/bundles/')) return out({})
   if (p === '/quotes') return out({ items: Object.fromEntries(new URL(url).searchParams.get('codes')!.split(',').map(c => [c, { price: 2000, prev: 1000, at: new Date(now).toISOString() }])) })
   if (p === '/sync-key') {
@@ -101,6 +108,7 @@ globalThis.fetch = (async (url: string, init: RequestInit) => {
   if (p === '/portfolio') { if (b.encHoldings) who.hold = b.encHoldings; return out({ ok: true, encHoldings: who.hold ?? null }) }
   if (p === '/snaps') { if (b.encSnaps) who.snaps = b.encSnaps; return out({ ok: true, encSnaps: who.snaps ?? null }) }
   if (p !== '/prefs') return out({ ok: true })
+  if (init.method === 'PUT' && (init.headers as Record<string, string>)['If-Match'] !== String(who.doc.version)) return out({ error: 'conflict', doc: who.doc }, 409)
   if (init.method === 'PUT') { puts.push(who.me.uid); who.doc = { ...b, v: 2, version: who.doc.version! + 1, updatedAt: new Date(now).toISOString() } }
   if (mute === `${init.method ?? 'GET'} ${p}`) throw new TypeError('Failed to fetch')
   return out(who.doc)
@@ -110,7 +118,7 @@ const FIRST = 'ECOM-OWNR-AAAA-2222', NEXT = 'ECOM-NEWK-CCCC-4444'
 /** 새 브라우저, 마스터(관심 KOSPI)와 멤버(관심 USDKRW). */
 async function fresh(): Promise<[Person, Person]> {
   for (const t of tabs) t.close()
-  full = false; kept.clear(); puts = []; down = ''; mute = ''; slow = {}; cut = 0
+  full = false; kept.clear(); puts = []; asks = []; down = ''; mute = ''; slow = {}; cut = 0
   const one = async (key: string, uid: string, role: Me['role'], id: string): Promise<Person> => ({ key, hash: await keyHash(key), me: { uid, name: uid, role, viaBackup: false },
     doc: { v: 2, version: 1, updatedAt: '2026-12-01T00:00:00.000Z', watch: [{ id, kind: 'indicator', addedAt: null }], alerts: [], scenarios: [], settings: {} } as unknown as PrefsDoc })
   people = [await one(FIRST, 'u0', 'owner', 'KOSPI'), await one('ECOM-MEMB-BBBB-3333', 'u1', 'member', 'USDKRW')]
@@ -138,6 +146,10 @@ for (const back of ['닫혔다가 다시 열려도', '쉬다가 깨어나도'] a
     await pass(20)
     const again = t1.asleep ? t1 : await open(t1.own)
     again.asleep = false
+    if (back === '쉬다가 깨어나도') {                              // 돌아온 그 순간 새로 연다
+      again.do(() => again.document.dispatchEvent(new Event('visibilitychange')))
+      assert.ok(again.page)
+    }
     await pass(90)
     assert.deepEqual(onServer(), [['KOSPI'], ['USDKRW', 'WTI']])
     assert.deepEqual(onDevice(), [['KOSPI'], ['USDKRW', 'WTI']])
@@ -156,8 +168,26 @@ test('로그아웃은 누른 그 순간 끝나고, 열린 다른 탭도 내려�
   void t1.do(() => t1.account.signOut())
   await settle()
   assert.deepEqual(login(), [false, false, false])
-  await pass(2)
+  assert.equal(t2.do(() => t2.sync.getKeyHash()), null)            // 알림이 오기 전에도 로그인된 것으로 보지 않는다
+  await told()
   for (const t of [t1, t2]) assert.equal(t.own.has('econSyncHash_v1'), false)
+})
+
+test('로그아웃하자마자 창이 닫혀 못 끊은 폰 알림 연결은 다음에 열 때 끊는다 · 로그인돼 있으면 그대로 둔다', async () => {
+  const [O] = await fresh()
+  const t = await open(); await signIn(t, O); t.close()
+  let sub = true
+  const reg = { pushManager: { getSubscription: async () => (sub ? { endpoint: 'https://push/x', unsubscribe: async () => { sub = false } } : null) } }
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator')!
+  Object.defineProperty(globalThis, 'navigator', { value: { serviceWorker: { getRegistration: async () => reg } }, configurable: true })
+  Object.assign(globalThis, { Notification: { permission: 'granted' } })
+  try {
+    (await open()).close(); await settle()
+    assert.equal(sub, true)
+    for (const k of ['econSyncHashKeep_v1', 'econHoldKey_v1', 'econMe_v1']) kept.delete(k)   // 로그아웃은 누른 순간 끝났고, 폰 알림은 못 끊었다
+    await open(); await settle()
+    assert.equal(sub, false)
+  } finally { Object.defineProperty(globalThis, 'navigator', was); delete (globalThis as { Notification?: unknown }).Notification }
 })
 
 test('기억한 앱키와 사람 기록이 어긋나면(예전 판이 남긴 것) 누구인지 서버에 다시 묻고, 알 때까지 아무것도 올리지 않는다', async () => {
@@ -188,6 +218,38 @@ test('앱키를 바꾸는 사이 로그아웃하면 로그아웃된 채로 남�
   assert.deepEqual([login(), t.own.has('econSyncHash_v1')], [[false, false, false], false])
 })
 
+test('앱키를 바꾸는 사이 다른 탭에서 다른 사람이 로그인하면 그 로그인은 그대로고, 앞사람의 보유는 새 앱키로 옮겨진다', async () => {
+  const [O, M] = await fresh()
+  const t1 = await open(); await signIn(t1, O); await t1.do(() => t1.sync.openSyncDone())
+  own(3); await t1.do(() => t1.sync.syncHoldings())
+  const [changed, go] = hold('done'), p = t1.do(() => t1.sync.changeKey(FIRST, NEXT))
+  await changed()
+  const t2 = await open(); await t2.do(() => t2.account.signOut()); await signIn(t2, M)
+  const mine = () => ['econSyncHashKeep_v1', 'econHoldKey_v1', 'econMe_v1'].map(k => kept.get(k)), was = mine()
+  go()
+  assert.equal(await p, '')
+  assert.deepEqual([mine(), JSON.parse(was[2]!).uid, await held(O)], [was, 'u1', [3]])
+})
+
+test('서버 보유를 확인하지 못하면 앱키를 바꾸지 않는다', async () => {
+  const [O] = await fresh()
+  const t = await open(); await signIn(t, O); await t.do(() => t.sync.openSyncDone()); down = '/portfolio'
+  assert.match(await t.do(() => t.sync.changeKey(FIRST, NEXT)), /보유를 확인하지 못해 앱키를 바꾸지 않았습니다/)
+  assert.deepEqual([O.key, login()], [FIRST, [true, true, true]])
+})
+
+test('이어 로그인한 사람에게 앞사람의 늦은 답(401)이나 앞사람이 누른 「새로 잠그기」이 미치지 않는다', async () => {
+  const [O, M] = await fresh(), lock = await encrypt([{ m: 'KR', s: '000660', a: 1, q: 1, fx: null }], await holdKeyOf('ECOM-OLDD-DDDD-5555'), new Date(now).toISOString())
+  M.hold = lock; own(3); own(4, 'portfolioV1:u1')
+  const t = await open(); await signIn(t, O); await t.do(() => t.sync.openSyncDone())
+  const [asked, go] = hold('GET /portfolio')
+  void t.do(() => t.sync.syncHoldings()); const p = t.do(() => t.sync.replaceHoldings())   // 앞의 것이 끝나기를 기다린다
+  await asked()
+  await t.do(() => t.account.signOut()); O.hash = 'f'.repeat(64)    // 다른 기기에서 앱키를 바꿨다 — 옛 앱키로 물은 것은 401
+  await signIn(t, M); go(); await p; await pass(3)
+  assert.deepEqual([t.do(() => t.sync.getKeyHash()), login(), M.hold], [M.hash, [true, true, true], lock])
+})
+
 test('이 탭에 로그인을 적을 수 없으면 로그인 화면에 두고, 화면을 되풀이해 새로 열지 않는다', async () => {
   const [O] = await fresh()
   const t1 = await open(); await signIn(t1, O); await pass(3)
@@ -207,9 +269,11 @@ test('새 화면이 늦게 와도(느린 통신) 새로 열기를 되풀이하�
   t1.location.reload = () => { loads++ }                           // 아직 새 화면이 오지 않는다
   const t2 = await open()
   await t2.do(() => t2.account.signOut())
-  await signIn(t2, M)
+  await signIn(t2, M); asks = []
   await pass(20)
   assert.deepEqual([loads, t1.document.documentElement.style.visibility], [1, 'hidden'])
+  await t1.do(() => t1.sync.syncHoldings())                        // 그 화면에서 「내 자산」을 열어도
+  assert.deepEqual([asks.includes(t1), asks.includes(t2)], [false, true])   // 앞사람 화면은 뒷사람 로그인으로 서버에 묻지 않는다
   await pass(20)
   assert.equal(loads, 2)                                           // 30초가 지나도 그대로면 다시 해 본다
 })
@@ -274,7 +338,8 @@ test('창 두 개를 띄워 둔 채 앱키를 바꿔도 둘 다 로그인된 채
     const t2 = await open(); await pass(3)
     const [changed, go] = hold('done'), p = t2.do(() => t2.sync.changeKey(FIRST, NEXT))
     await changed()
-    await pass(16)                                                 // 그사이 옆 창이 옛 앱키로 물어 401 을 받는다
+    await open()                                                   // 그사이 새로 연 창도, 옆 창도 옛 앱키로 물어 401 을 받는다
+    await pass(16)
     assert.deepEqual(login(), [true, true, true])
     if (closed) { t2.close(); await pass(40); assert.deepEqual(login(), [false, false, false]); continue }
     go()
@@ -288,10 +353,11 @@ test('방금 고친 설정은 로그아웃할 때 서버에 올라간다 — 지
   for (const wipe of [false, true]) {
     const [O] = await fresh()
     const t = await open(); await signIn(t, O); await pass(10)
-    const [sent, go] = hold('PUT /prefs')
+    const [sent, go] = hold('PUT /prefs'), [last, tell] = hold('GET /snaps')
     if (wipe) { localStorage.setItem('econ_watch_v1', '["KOSPI","WTI"]'); await pass(4); await sent() }
     localStorage.setItem('econ_watch_v1', '["KOSPI","WTI","GOLD"]')
     const p = t.do(() => t.account.signOut(wipe))
+    if (wipe) { await last(); tell(); for (let i = 0; i < 100; i++) await turn() }   // 보유 · 하루 기록을 올려 보는 것은 먼저 끝났다
     await pass(1); go()
     for (let i = 0; i < 4; i++) await pass(1)
     assert.equal(await p, true)
@@ -332,6 +398,7 @@ test('다른 탭에서 로그인한 사람이 바뀐 바로 그때 앞사람 화
   const saved = t1.do(({ store: s }) => [s.writePrefs({ ...s.readPrefs(), scenarios: [] }), s.writePortfolio(s.readPortfolio()), s.writeLedger([]), s.pushSearchHist({ label: 'a', to: '/i/a', kind: '지표' })])
   t1.do(() => t1.store.saveTodaySnap(3000, 3000))                 // 누르지 않아도 적는 것(내 자산 — 시세가 들어온 순간)
   assert.deepEqual([saved, await t1.do(() => t1.account.signOut(true))], [[false, false, false, false], false])
+  void t1.do(() => t1.sync.forgetDevice())
   assert.deepEqual([...kept], before)
   assert.deepEqual([puts, login()], [[], [true, true, true]])
 })
@@ -390,6 +457,19 @@ test('예전 판으로 로그인해 둔 기기에서 새 판을 처음 열 때�
   assert.equal(JSON.parse(kept.get('pfSnapshotsV1')!)[0].ev, 200_000)
 })
 
+test('로그아웃한 사이 다른 기기에서 보유를 고쳤으면, 다시 로그인한 날의 하루 기록은 그 보유를 받은 뒤에 남긴다', async () => {
+  const [O] = await fresh()
+  const t = await open(); own(10); await signIn(t, O); await t.do(() => t.sync.openSyncDone()); await t.do(() => t.account.signOut())
+  now += 60_000
+  O.hold = await encrypt([{ m: 'KR', s: '005930', a: 1000, q: 100, fx: null }], await holdKeyOf(O.key), new Date(now).toISOString())
+  const p = signIn(t, O)
+  while (!t.do(() => t.sync.getKeyHash())) await turn()
+  const q = t.do(() => t.daily.ensureTodaySnap())                  // 화면은 로그인되자마자 부른다(App.tsx)
+  await p; await pass(5)
+  assert.equal(await q, true)
+  assert.equal(JSON.parse(kept.get('pfSnapshotsV1')!)[0].ev, 200_000)
+})
+
 test('앱키를 바꾸는 바로 그 사이 다른 기기가 저장한 보유도 새 앱키로 옮겨지고, 이 기기에도 온다', async () => {
   const [O] = await fresh()
   const t = await open(); own(2); await signIn(t, O); await t.do(() => t.sync.openSyncDone())
@@ -420,4 +500,7 @@ test('적을 수 없는 브라우저(꽉 찬 저장 공간 · 시크릿 창)에�
   assert.deepEqual([O.key, login()], [FIRST, [true, true, true]])
   await t.do(() => t.account.signOut())
   assert.equal(await t.do(() => t.account.signIn(M.key)), 'storage')
+  full = 'econSyncHashKeep_v1'                                     // 적는 도중에 꽉 차도 반만 적힌 로그인을 남기지 않는다
+  assert.notEqual(await t.do(() => t.account.signIn(M.key)), 'ok')
+  assert.deepEqual([login(), t.own.has('econSyncHash_v1')], [[false, false, false], false])
 })

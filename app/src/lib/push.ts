@@ -179,8 +179,8 @@ async function call(method: string, path: string, hash: string | null, body?: un
   const headers: Record<string, string> = {}
   if (hash) headers['X-Sync-Key-Hash'] = hash
   if (body !== undefined) headers['content-type'] = 'application/json'
-  // 15초 상한 — 이 기기 지우기(store.wipeDevice)가 해지 응답을 기다리다 멈추지 않게
-  const r = await fetch(WORKER + path, { method, headers, cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15_000) })
+  // 15초 상한. 끊기는 화면을 새로 열거나 닫아도 끝까지 보낸다(keepalive) — 로그아웃하며 지우면 화면을 바로 새로 연다
+  const r = await fetch(WORKER + path, { method, headers, cache: 'no-store', keepalive: method === 'DELETE', body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15_000) })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(MSG[r.status] ?? `폰 알림 설정을 처리하지 못했습니다(${r.status}).`)
   return j

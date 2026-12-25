@@ -157,7 +157,7 @@ export function makeAccount(deps: Deps) {
       try { window.removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', hide) } catch { /* 같음 */ }
     }
     leave()
-    await off
+    if (!wipe) await off   // 지웠으면 부른 쪽이 화면을 새로 연다 — 기다렸다 열면 그사이 다음 사람이 넣던 앱키가 지워진다. 못 끊은 폰 알림은 새 화면이 끊는다(startSync)
     return ok
   }
   return { signIn, refreshMe, signOut }

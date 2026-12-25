@@ -424,13 +424,13 @@ export async function connectSync(key: string, perm: Promise<unknown> | undefine
   if (!readPrefsRec().editAt) writePrefsRec({})
   if (!readHoldRec().editAt) resetHoldRec()
   snaps.relockLater()
-  prev = null; sent = ''; seen = fp(); retryAt = 0; awayChecked = false
+  prev = null; sent = ''; seen = fp(); retryAt = 0; awayChecked = false; owed = true   // owed — 오늘의 하루 기록은 서버의 보유를 받은 뒤에(openSyncDone)
   set({ msg: '', hold: { kind: '', text: '' } })
   applyUpdown(readPrefs().settings.updown)   // 같은 화면을 쓰던 앞사람이 고른 등락 색이 남지 않게
   begin()
   await settlePrefs(r.doc, true)
   if (syncHash() === h) checkAway(r.doc)
-  void syncAll()
+  if (owed) void syncAll()
   void autoPush()
   return true
 }
@@ -624,7 +624,7 @@ let lastAll: Promise<unknown> = Promise.resolve()
 const syncAll = () => { owed = !syncHash(); return (lastAll = syncHoldings().then(() => syncSnaps())) }
 /**
  * 가장 최근에 시작한 「보유 → 스냅샷」 맞춤이 끝나면 풀리는 약속(snapDaily.ts 가 오늘 스냅샷을 남기기 전에 기다린다).
- * 이 앱키의 사람을 서버에 묻는 중이면(예전 판의 기록 — tick) 그 답 뒤의 맞춤까지 기다린다. 길어야 10초 — 연결이 없으면 이 기기 것으로 남긴다.
+ * 막 로그인했거나(connectSync) 이 앱키의 사람을 서버에 묻는 중이면(예전 판의 기록 — tick) 곧 시작할 맞춤까지 기다린다. 길어야 10초 — 연결이 없으면 이 기기 것으로 남긴다.
  */
 export async function openSyncDone(): Promise<void> {
   for (let i = 0; owed && getKeyHash() && i < 20; i++) await new Promise(r => setTimeout(r, 500))

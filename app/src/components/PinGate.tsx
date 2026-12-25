@@ -176,12 +176,11 @@ function Forgot({ onCleared, onBack }: { onCleared: () => void; onBack: () => vo
     if (allowed(st === 200) === 'clear') { clearPin(); onCleared() }
     else setMsg(CHECK_ERR[st] ?? `요청을 처리하지 못했습니다(${st}).`)
   }
-  const wipe = async () => {
-    setBusy(true)
-    // 로그인 · 자료 · PIN 은 누른 그 순간 지운다(account.signOut 과 같은 차례) — 폰 알림을 끊는 답을 기다리는 사이 창을 닫아도 남지 않게
-    const off = forgetDevice(), ok = wipeDeviceAll()
+  const wipe = () => {
+    // 로그인 · 자료 · PIN 을 누른 그 순간 지우고 화면을 새로 연다. 폰 알림을 끊는 답은 기다리지 않는다(account.signOut 과 같다)
+    void forgetDevice()
+    const ok = wipeDeviceAll()
     if (ok) clearPin()
-    await off
     nav(ok ? '/welcome' : '/welcome?why=wipe', { replace: true })
     location.reload()
   }
@@ -209,7 +208,7 @@ function Forgot({ onCleared, onBack }: { onCleared: () => void; onBack: () => vo
         {step === 2 && <>
           <p role="alert" className="m-0 text-13 font-bold text-warn">되돌릴 수 없습니다. 정말 지울까요?</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy} className={BTN} onClick={() => void wipe()}>{busy ? '지우는 중' : '지우기'}</button>
+            <button type="button" disabled={busy} className={BTN} onClick={wipe}>지우기</button>
             <button type="button" disabled={busy} className={BTN2} onClick={() => setStep(0)}>취소</button>
           </div>
         </>}

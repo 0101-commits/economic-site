@@ -300,6 +300,8 @@ test('signOut: 부르는 그 순간 끝난다 — 폰 알림을 끊는 답을 �
   const never = () => new Promise(() => {}), forgetDevice = () => { forgot++; return never() }
   void shared({ forgetDevice }).signOut()
   assert.deepEqual([forgot, store.has(ME_KEY)], [1, false])
+  assert.equal(await shared({ forgetDevice }).signOut(true), true)   // 지우면 돌려주는 것도 기다리지 않는다 — 부른 쪽이 화면을 바로 새로 연다
+  forgot = 1
 
   const g = globalThis as unknown as { window?: EventTarget; document?: EventTarget }, page = (g.window = new EventTarget())
   try {
