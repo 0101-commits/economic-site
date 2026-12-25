@@ -149,4 +149,7 @@ test('이 기기에 남기는 이름은 모두 지우기 목록에 있거나, �
   for (const f of files) for (const m of readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8').matchAll(/'((?:econ|pf|portfolio)\w*?(?:_v|V)\d+)'/g)) used.add(m[1])
   assert.ok(used.size > 30 && used.has('econWatchView_v1'), `이름을 못 찾음: ${used.size}`)
   assert.deepEqual([...used].filter(k => !wiped.has(k) && !(k in KEPT)).sort(), [])
+  // 지울 이름은 기다리기 전에 정한다 — 폰 알림을 끊는 사이 401 로 끊기면 멤버의 이름이 마스터 이름으로 바뀐다
+  const fn = src.match(/export async function wipeDevice\([\s\S]*?\n\}/)![0]
+  assert.ok(fn.indexOf('= wipeKeys()') > 0 && fn.indexOf('= wipeKeys()') < fn.indexOf('await '), fn)
 })

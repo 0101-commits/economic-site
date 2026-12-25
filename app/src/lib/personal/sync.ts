@@ -416,11 +416,15 @@ export async function changeKey(cur: string, next: string): Promise<string> {
   if (n === normalizeEntryKey(cur)) return '지금 앱키와 다른 앱키를 쓰세요.'
   set({ busy: true, msg: '' })
   changing = true
+  let free = () => {}
   try {
     // PIN 과 같은지는 samePin 으로 견준다 — checkPin 이면 실패로 세어 잠금 대기가 걸린다. 옛 화면 PIN 은 아무 글자일 수 있다.
     for (const p of new Set([next, n])) if (await samePin(p)) return '잠금 PIN과 다른 앱키를 쓰세요.'
     if ((await keyHash(cur)) !== h) return keyChangeText({ status: 401 })
-    await syncSnaps()   // 하루 기록을 먼저 맞춰 둔다 — 아래에서 새 재료로 못 올려도 맞춘 기록으로 되살린다(snapSync.ts relockLater)
+    const first = syncSnaps()   // 하루 기록을 먼저 맞춰 둔다 — 아래에서 새 재료로 못 올려도 맞춘 기록으로 되살린다(snapSync.ts relockLater)
+    // 다 바꿀 때까지 다른 하루 기록 맞춤은 기다린다 — 옛 앱키로 올린 답이 바뀐 뒤에 오면 기록이 서버 판과 어긋난다.
+    snapTail = first.then(() => new Promise<void>(ok => { free = ok }))
+    await first
     // 옛 재료는 지금 앱키 원문에서 만든다 — 재료를 기억하지 않은 기기도 서버 판을 옮긴다.
     const [nh, mat, old] = await Promise.all([keyHash(n), holdKeyOf(n), holdKeyOf(cur)])
     // 보유: 서버 판을 옛 재료로 풀어 새 재료로 미리 잠가 둔다. 올리기는 앱키가 바뀐 뒤(새 해시로).
@@ -439,12 +443,15 @@ export async function changeKey(cur: string, next: string): Promise<string> {
       if (p.ok) await hold.noteUploaded(relock)
       else set({ hold: { kind: 'error', text: '보유를 새 앱키로 다시 잠그지 못했습니다. 내 자산에서 바꾸기 전 앱키를 한 번 넣으면 옮겨집니다.' } })
     }
-    // 못 올렸으면 다음 맞춤이 새 재료로 올린다. 그사이 서버 판이 달라졌을 수 있어, 옛 재료가 손에 있을 때 한 번 더 읽어 둔다.
-    if (!snapRelock || !(await snapsPut(nh, snapRelock)).ok) { snaps.relockLater(); await upTo3s(snaps.adopt(old)) }
+    // 못 올렸으면 다음 맞춤이 새 재료로 올린다. 그사이 서버 판이 달라졌을 수 있어, 옛 재료가 손에 있을 때 한 번 더 읽어 둔다(이 한 번은 3초까지만 기다린다).
+    if (!snapRelock || !(await snapsPut(nh, snapRelock)).ok) {
+      snaps.relockLater()
+      await Promise.race([snaps.adopt(old).catch(() => {}), new Promise(ok => setTimeout(ok, 3_000))])
+    }
     // 앱키가 바뀌면 서버가 이 사람 구독을 비운다 — 이 기기 것을 바로 다시 올리고, 못 올리면 12시간을 기다리지 않고 조금 뒤 다시.
     if (await pushSubscribed().catch(() => false)) { resyncPush(); await subscribePush(getKeyHash).catch(() => checkPushSoon(70_000)) }
     return ''
-  } finally { changing = false; set({ busy: false }) }
+  } finally { changing = false; free(); set({ busy: false }) }
 }
 
 // ── 보유 — holdSync.ts(규칙 · 기록 · 진 쪽 한 벌). 여기는 언제 돌릴지와 화면 상태만 ─────────
@@ -482,14 +489,12 @@ export async function flushEdits(): Promise<void> {
 }
 /** 옛 형식 판을 예전 암호(예전 평단가 암호 · 바꾸기 전 앱키)로 풀어 맞추고 지금 앱키로 다시 잠근다(내 자산 한 줄 칸). */
 export async function unlockHoldings(old: string): Promise<HoldResult> {
-  const read = holdKeyOf(old).then(snaps.adopt)   // 하루 기록도 바꾸기 전 앱키로 잠겨 있으면 함께 옮긴다 — 보유가 열리면 이 칸이 없어지므로 먼저 읽어 둔다
-  await upTo3s(read)
+  // 하루 기록도 바꾸기 전 앱키로 잠겨 있으면 함께 옮긴다. 보유가 열리면 이 칸이 없어지므로, 서버가 늦게 답해도(20초까지) 먼저 다 읽어 둔다.
+  await holdKeyOf(old).then(snaps.adopt).catch(() => {})
   const r = await runHold({ old })
-  void read.then(syncSnaps, () => {})
+  void syncSnaps()
   return r
 }
-/** 하루 기록 때문에 보유나 앱키 바꾸기가 늦어지지 않게 — 3초까지만 기다린다(일은 뒤에서 이어진다). */
-const upTo3s = (p: Promise<unknown>) => Promise.race([p.catch(() => {}), new Promise(ok => setTimeout(ok, 3_000))])
 /** 예전 암호를 모를 때: 못 여는 서버 판 대신 이 기기 보유를 지금 앱키로 잠가 둔다(서버 판은 이 기기 portfolioV1:prev 에 그대로). */
 export const replaceHoldings = () => runHold({ drop: true })
 

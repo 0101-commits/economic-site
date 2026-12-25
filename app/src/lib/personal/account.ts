@@ -134,10 +134,14 @@ export function makeAccount(deps: Deps) {
    * 지우기는 연결을 끊은 뒤(비운 자료를 올리지 않게), me 를 지우기 전(누구 것인지 아는 동안). 못 지웠으면 false — 로그아웃은 된다.
    */
   async function signOut(wipe = false): Promise<boolean> {
+    // 누른 사람을 붙잡아 둔다: 아래에서 기다리는 사이 401 이 오면 me 가 먼저 지워지고, 그러면 이름 뒤 uid 가 빠져 같은 기기의 마스터 자료가 대신 지워진다.
+    const who = readMe()
     // 지우면 되돌릴 수 없으니 방금 고친 것부터 올려 본다. 못 올려도, 답이 늦어도 지운다 — 같이 쓰는 기기에 남기지 않는 쪽이 먼저다.
     if (wipe && deps.flush) await Promise.race([deps.flush().catch(() => {}), new Promise(r => setTimeout(r, deps.flushMs ?? 5_000))])
     await deps.forgetDevice()
+    setPendingPerson(who)
     const ok = !wipe || (await deps.wipeDevice?.().catch(() => false)) === true
+    setPendingPerson(null)
     writeMe(null)
     return ok
   }

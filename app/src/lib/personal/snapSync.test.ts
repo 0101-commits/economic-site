@@ -198,10 +198,12 @@ test('기다린 답 · 시세로 이 기기에 쓰기 전에 로그인이 그대
 test('앱키 바꾸기: 하루 기록을 먼저 맞추고, 새 재료로 못 올리면 다음 맞춤에 맡긴다', () => {
   const src = readFileSync(new URL('./sync.ts', import.meta.url), 'utf8')
   const f = src.slice(src.indexOf('export async function changeKey'), src.indexOf('} finally { changing = false'))
-  const at = ['await syncSnaps()', 'await relockSnapBlob(', 'await syncKeyChange(', '(await snapsPut(nh, snapRelock)).ok) { snaps.relockLater(); await upTo3s(snaps.adopt(old)) }'].map(x => f.indexOf(x))
+  const at = ['const first = syncSnaps()', 'snapTail = first.then(() => new Promise<void>(ok => { free = ok }))', 'await first\n', 'await relockSnapBlob(', 'await syncKeyChange(',
+    '(await snapsPut(nh, snapRelock)).ok) {', 'snaps.relockLater()', 'snaps.adopt(old)'].map(x => f.indexOf(x))
   assert.ok(at.every((x, i) => x > (i ? at[i - 1] : 0)), at.join())
-  // 바꾸기 전 앱키를 넣으면 하루 기록을 먼저 읽어 두고 보유를 연다 · 새로 들어오면 표시한다(다른 기기가 남긴 옛 재료 판) · 지우기 전에 하루 기록도 올려 본다
-  assert.match(src, /const read = holdKeyOf\(old\)\.then\(snaps\.adopt\)[^\n]*\n *await upTo3s\(read\)\n *const r = await runHold\(\{ old \}\)\n *void read\.then\(syncSnaps/)
+  assert.match(src, /\} finally \{ changing = false; free\(\);/)   // 기다리던 맞춤을 반드시 풀어 준다
+  // 바꾸기 전 앱키를 넣으면 하루 기록을 먼저 다 읽어 두고 보유를 연다 · 새로 들어오면 표시한다(다른 기기가 남긴 옛 재료 판) · 지우기 전에 하루 기록도 올려 본다
+  assert.match(src, /await holdKeyOf\(old\)\.then\(snaps\.adopt\)[^\n]*\n *const r = await runHold\(\{ old \}\)\n *void syncSnaps\(\)/)
   assert.match(src, /writePrefsRec\(\{\}\); resetHoldRec\(\); snaps\.relockLater\(\)\n/)
   assert.match(src, /export async function flushEdits[\s\S]{0,200}? *await syncHoldings\(\)\n *await syncSnaps\(\)\n\}/)
 })

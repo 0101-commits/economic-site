@@ -85,7 +85,7 @@ export function makeSnapSync(d: SnapDeps) {
     return { pulled, pushed: true }
   }
 
-  /** 앱키를 바꾸며 서버 판을 새 재료로 못 올렸다 — 표시해 두면 다음 맞춤(run)이 다시 올린다. 맞춘 적이 없으면 하지 않는다. */
+  /** 서버 판이 옛 재료로 남았을 수 있다(앱키를 바꾸며 못 올림, 다른 기기에서 바꾼 뒤 새로 들어옴) — 표시해 두면 다음 맞춤(run)이 새 재료로 다시 올린다. 맞춘 적이 없으면 하지 않는다. */
   function relockLater(): void {
     const r = d.readRec()
     if (r.srv) d.writeRec({ ...r, relock: true })

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { clearMe, keyWasLost, makeAccount, markOwnKey, ME_KEY, parseMe } from './account.ts'
 import { currentPerson } from './who.ts'
+import { scopedWipeNames } from './scoped.ts'
 import { keyHash } from './remote.ts'
 
 const store = new Map<string, string>()
@@ -261,6 +262,21 @@ test('signOut(true): 지우기 전에 못 올린 것을 먼저 올려 본다 · 
     assert.deepEqual(await go(() => new Promise(() => {})), ['flush', 'forget', 'wipe'])
     assert.deepEqual(await go(async () => {}, false), ['forget'])
   } finally { t.restore() }
+})
+
+test('signOut(true): 기다리는 사이 앱키가 안 맞아(401) me 가 먼저 지워져도 누른 사람의 자료만 지운다 — 같은 기기 마스터 것은 그대로', async () => {
+  for (const at of ['flush', 'forgetDevice']) {
+    store.clear(); store.set(ME_KEY, JSON.stringify(ME))
+    let names: string[] = []
+    const acct = makeAccount({
+      getKeyHash: () => HASH, connectSync: async () => true, disableSync: () => {},
+      flush: async () => { if (at === 'flush') clearMe() }, forgetDevice: async () => { if (at === 'forgetDevice') clearMe() },
+      wipeDevice: async () => { names = scopedWipeNames(); return true },
+    })
+    assert.equal(await acct.signOut(true), true)
+    assert.ok(names.length > 10 && names.every(n => n.includes(':u1abc')), `${at}: ${names.join()}`)
+    assert.deepEqual([currentPerson(), store.has(ME_KEY), keyWasLost()], [null, false, false])
+  }
 })
 
 test('signOut: 고르지 않으면 이 기기 자료를 지우지 않는다 · 지우지 못하면 false 를 돌려주고 로그아웃은 된다', async () => {

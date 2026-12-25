@@ -199,7 +199,7 @@ export async function wipeDeviceAll(getKeyHash: GetKeyHash): Promise<boolean> {
 }
 /** 지우기 전에 이 기기 폰 알림 구독을 끊는다(서버 쪽 해지에 동기화 키 해시가 쓰인다 — 그래서 동기화는 이 뒤에 끈다). 못 끊어도 지우기는 계속. */
 export async function wipeDevice(getKeyHash: GetKeyHash): Promise<boolean> {
+  const keys = wipeKeys()   // 지금 사람의 이름뿐 — 다른 사람 것은 그대로. 기다리기 전에 정한다(그사이 401 로 끊기면 마스터 이름이 된다)
   await unsubscribePush(getKeyHash).catch(() => {})
-  const keys = wipeKeys()   // 지금 사람의 이름뿐 — 다른 사람 것은 그대로
   try { for (const s of [localStorage, sessionStorage]) keys.forEach(k => s.removeItem(k)); return true } catch { return false }
 }
