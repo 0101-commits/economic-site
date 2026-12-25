@@ -4,7 +4,8 @@
 //
 // 열쇠   보유와 같은 재료(앱키에서 만든 hex — e2e.holdKeyOf)로 잠근다. 재료가 없으면(이 기기에서 열 수 없음) 받지도 올리지도 않는다.
 // 막음   예비 앱키로 들어온 기기는 받지도 올리지도 않는다 — 마스터 재료가 아니라 풀 수 없고, 올리면 마스터가 못 여는 판이 서버 판을 덮는다.
-//        서버 판을 못 풀면(다른 재료 · 깨짐) 덮지 않는다.
+//        서버 판을 못 풀면(다른 재료 · 깨짐) 덮지 않는다. 예외 하나: 앱키를 바꾸며 새 재료로 못 올린 판(relockLater 표시)이 이 기기가 마지막으로 맞춘 그 판이면,
+//        그 안의 줄이 모두 이 기기에 있으므로 이 기기 목록을 새 재료로 올린다.
 // 기록   econSnapSync_v1(사람별) = { srv: 마지막으로 맞춘 서버 암호문의 SHA-256, fp: 그때 이 기기 목록의 지문 } — 값은 없다. 둘 다 그대로면 풀지 않는다(PBKDF2 60만 번).
 // 덮어쓰기 경쟁  PUT 에 If-Match 가 없다 — 그사이 다른 기기가 올렸어도 합친 것은 합집합이라, 사라진 날짜는 그 기기가 다음 맞춤에서 다시 올린다.
 import { decryptJson, encryptJson, type EncBlob } from './e2e.ts'
@@ -62,7 +63,7 @@ export function makeSnapSync(d: SnapDeps) {
 
     let server: Snap[] | null = null
     if (g.enc) {
-      try { server = parseSnapPlain(await decryptJson(g.enc, mat)) } catch { return none }   // 못 풀면 덮지 않는다
+      try { server = parseSnapPlain(await decryptJson(g.enc, mat)) } catch { if (rec.fp !== '' || rec.srv !== ct) return none }   // 못 풀면 덮지 않는다(예외는 relockLater)
     }
     if (d.hash() !== h) return none   // 받고 푸는 사이 나갔으면 이 기기에 쓰지도 올리지도 않는다(holdSync.ts 와 같다)
     const x = decideSnaps(local, server)
@@ -79,5 +80,11 @@ export function makeSnapSync(d: SnapDeps) {
     return { pulled, pushed: true }
   }
 
-  return { run }
+  /** 앱키를 바꾸며 서버 판을 새 재료로 못 올렸다 — 지문을 비워 두면 다음 맞춤(run)이 이 기기 목록으로 다시 올린다. 맞춘 적이 없으면 하지 않는다. */
+  function relockLater(): void {
+    const { srv } = d.readRec()
+    if (srv) d.writeRec({ srv, fp: '' })
+  }
+
+  return { run, relockLater }
 }

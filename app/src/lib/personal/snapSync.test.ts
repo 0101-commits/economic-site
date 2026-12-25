@@ -97,6 +97,33 @@ test('서버 판을 못 풀면(다른 열쇠) 덮지 않는다 — 올리지 않
   assert.deepEqual(st.local, [s('2026-10-02', 2, 'app')])
 })
 
+test('앱키를 바꾸며 새 재료로 못 올렸으면(relockLater) 다음 맞춤이 이 기기 목록을 새 재료로 올린다 — 표시가 없으면 덮지 않는다', async () => {
+  const rows = [s('2026-10-01', 1, 'close'), s('2026-10-02', 2, 'app')], o = { mat: MAT as string | null }
+  const { st, sync } = rig(rows, await lock(rows), o)
+  await sync.run()                                                 // 옛 재료로 맞춰 둠
+  o.mat = OTHER                                                    // 앱키가 바뀌었는데 서버 판은 옛 재료 그대로
+  assert.deepEqual([(await sync.run()).pushed, st.puts.length], [false, 0])
+  st.local = [...rows, s('2026-10-03', 3, 'app')]                  // 새 날짜가 생겨도 표시가 없으면 그대로 둔다
+  assert.deepEqual([(await sync.run()).pushed, st.puts.length], [false, 0])
+  sync.relockLater()
+  assert.equal((await sync.run()).pushed, true)
+  assert.deepEqual(parseSnapPlain(await decryptJson(st.enc!, OTHER)), st.local)
+  assert.deepEqual([(await sync.run()).pushed, st.puts.length], [false, 1])   // 한 번만
+})
+
+test('relockLater 표시가 있어도 그사이 서버 판이 달라졌거나 맞춘 적이 없거나 이 기기 목록이 비었으면 덮지 않는다', async () => {
+  const rows = [s('2026-10-01', 1, 'close')], more = await lock([...rows, s('2026-10-02', 2, 'close')])
+  const a = { mat: MAT as string | null }, A = rig(rows, await lock(rows), a)
+  await A.sync.run(); a.mat = OTHER; A.sync.relockLater(); A.st.enc = more      // 매일 작업이 옛 재료로 새 판을 올렸다
+  assert.deepEqual([(await A.sync.run()).pushed, A.st.enc], [false, more])
+  const B = rig(rows, more, { mat: OTHER })
+  B.sync.relockLater()
+  assert.deepEqual([(await B.sync.run()).pushed, B.st.enc, B.st.rec], [false, more, {}])
+  const c = { mat: MAT as string | null }, C = rig(rows, await lock(rows), c), was = C.st.enc
+  await C.sync.run(); c.mat = OTHER; C.sync.relockLater(); C.st.local = []
+  assert.deepEqual([(await C.sync.run()).pushed, C.st.enc], [false, was])
+})
+
 test('이 기기도 서버도 비었으면 아무것도 하지 않는다', async () => {
   const { st, sync } = rig([], null)
   await sync.run()
@@ -132,4 +159,11 @@ test('기다린 답 · 시세로 이 기기에 쓰기 전에 로그인이 그대
   const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
   assert.match(src('./sync.ts'), /const r = await prefsCall\(h, put\)\n(?:.*\n){1,2}? *if \(getKeyHash\(\) !== h\) return null/)
   assert.match(src('./snapDaily.ts'), /if \(getKeyHash\(\) !== h\) return false[^\n]*\n *saveTodaySnap\(/)
+})
+
+test('앱키 바꾸기: 하루 기록을 먼저 맞추고, 새 재료로 못 올리면 다음 맞춤에 맡긴다', () => {
+  const src = readFileSync(new URL('./sync.ts', import.meta.url), 'utf8')
+  const f = src.slice(src.indexOf('export async function changeKey'), src.indexOf('} finally { changing = false'))
+  const at = ['await syncSnaps()', 'await relockSnapBlob(', 'await syncKeyChange(', '(await snapsPut(nh, snapRelock)).ok) snaps.relockLater()'].map(x => f.indexOf(x))
+  assert.ok(at.every((x, i) => x > (i ? at[i - 1] : 0)), at.join())
 })

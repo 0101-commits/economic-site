@@ -25,6 +25,11 @@ def test_own_key_is_only_trimmed():
     assert H.normalize("ECOM-0000-1111-OOOO") == "ECOM-0000-1111-OOOO"      # 헷갈리는 글자가 든 것은 발급 앱키가 아니다
 
 
+def test_invisible_characters_are_dropped():
+    """옛 PowerShell 창의 Ctrl+V(0x16), 붙여 넣은 글 앞뒤의 BOM — 그대로 두면 틀린 값을 넣고도 성공으로 나온다."""
+    assert H.normalize("\x16" + KEY) == KEY and H.normalize("\ufeff" + KEY + "\ufeff") == KEY
+
+
 def test_sends_value_by_stdin_and_prints_neither(capsys):
     seen = {}
 
@@ -42,6 +47,19 @@ def test_sends_value_by_stdin_and_prints_neither(capsys):
 def test_refuses_empty_or_short(typed, capsys):
     assert H.main(ask=lambda _p: typed, tty=True, run=lambda *a, **k: pytest.fail("보내면 안 된다")) == 1
     assert "short-key" not in capsys.readouterr().out
+
+
+def test_asks_again_after_a_short_key():
+    typed, sent = iter(["\x16", KEY]), []
+    assert H.main(ask=lambda _p: next(typed), tty=True, run=lambda cmd, **k: sent.append(k["input"]) or subprocess.CompletedProcess(cmd, 0)) == 0
+    assert sent == [SAME_AS_APP.encode()]
+
+
+@pytest.mark.parametrize("enc", ["cp949", "utf-8"])
+def test_message_is_readable_when_captured(enc):
+    """Claude Code 처럼 입력 칸 없이 돌리고 출력을 받아 읽을 때 — 오류가 아니라 창을 열라는 안내가 나온다."""
+    r = subprocess.run([sys.executable, H.__file__], stdin=subprocess.DEVNULL, capture_output=True, env={**os.environ, "PYTHONIOENCODING": enc})
+    assert r.returncode == 1 and "PowerShell" in r.stdout.decode("utf-8") and not r.stderr
 
 
 def test_refuses_without_a_window(capsys):

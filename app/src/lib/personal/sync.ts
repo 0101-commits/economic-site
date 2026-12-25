@@ -420,13 +420,14 @@ export async function changeKey(cur: string, next: string): Promise<string> {
     // PIN 과 같은지는 samePin 으로 견준다 — checkPin 이면 실패로 세어 잠금 대기가 걸린다. 옛 화면 PIN 은 아무 글자일 수 있다.
     for (const p of new Set([next, n])) if (await samePin(p)) return '잠금 PIN과 다른 앱키를 쓰세요.'
     if ((await keyHash(cur)) !== h) return keyChangeText({ status: 401 })
+    await syncSnaps()   // 하루 기록을 먼저 맞춰 둔다 — 아래에서 새 재료로 못 올려도 이 기기 목록으로 되살린다(snapSync.ts relockLater)
     // 옛 재료는 지금 앱키 원문에서 만든다 — 재료를 기억하지 않은 기기도 서버 판을 옮긴다.
     const [nh, mat, old] = await Promise.all([keyHash(n), holdKeyOf(n), holdKeyOf(cur)])
     // 보유: 서버 판을 옛 재료로 풀어 새 재료로 미리 잠가 둔다. 올리기는 앱키가 바뀐 뒤(새 해시로).
     const relock = await relockBlob(await portfolioGet(h), old, mat)
     if (relock === false) return '보유를 확인하지 못해 앱키를 바꾸지 않았습니다. 잠시 뒤 다시 시도해 주세요.'
     // 스냅샷도 같은 재료로 잠겨 있다 — 같은 차례로 미리 새 재료로 다시 잠근다(예비 앱키 기기는 올리지 않으니 건너뛴다).
-    // 못 가져오거나 못 풀어도 앱키 바꾸기를 막지 않는다: 그 판은 그대로 두면 다음 맞춤이 못 푸는 판으로 보고 덮지 않는 지금과 같은 상태다.
+    // 못 가져오거나 못 풀어도 앱키 바꾸기를 막지 않는다: 아래 relockLater 가 다음 맞춤에 맡긴다.
     const snapRelock = currentPerson()?.viaBackup === true ? null : await relockSnapBlob(await snapsGet(h).catch(() => ({ ok: false, status: 0 })), old, mat)
     const r = await syncKeyChange(cur, next)
     if (r.status !== 200) return keyChangeText(r)
@@ -438,7 +439,7 @@ export async function changeKey(cur: string, next: string): Promise<string> {
       if (p.ok) await hold.noteUploaded(relock)
       else set({ hold: { kind: 'error', text: '보유를 새 앱키로 다시 잠그지 못했습니다. 내 자산에서 바꾸기 전 앱키를 한 번 넣으면 옮겨집니다.' } })
     }
-    if (snapRelock) await snapsPut(nh, snapRelock).catch(() => {})   // 실패해도 이 기기 목록이 다음 맞춤에서 새 재료로 올린다
+    if (!snapRelock || !(await snapsPut(nh, snapRelock)).ok) snaps.relockLater()   // 못 올렸으면 다음 맞춤이 이 기기 목록을 새 재료로 올린다
     // 앱키가 바뀌면 서버가 이 사람 구독을 비운다 — 이 기기 것을 바로 다시 올리고, 못 올리면 12시간을 기다리지 않고 조금 뒤 다시.
     if (await pushSubscribed().catch(() => false)) { resyncPush(); await subscribePush(getKeyHash).catch(() => checkPushSoon(70_000)) }
     return ''
@@ -478,7 +479,14 @@ export async function flushEdits(): Promise<void> {
   await syncHoldings()
 }
 /** 옛 형식 판을 예전 암호(예전 평단가 암호 · 바꾸기 전 앱키)로 풀어 맞추고 지금 앱키로 다시 잠근다(내 자산 한 줄 칸). */
-export const unlockHoldings = (old: string) => runHold({ old })
+export async function unlockHoldings(old: string): Promise<HoldResult> {
+  const r = await runHold({ old }), h = getKeyHash(), mat = holdKey()
+  if (r.state.text || !h || !mat) return r
+  // 하루 기록도 바꾸기 전 앱키로 잠겨 있으면 함께 옮긴다(예비 앱키로 들어와 앱키를 바꾼 뒤)
+  const enc = await relockSnapBlob(await snapsGet(h), await holdKeyOf(old), mat)
+  if (enc) await snapsPut(h, enc)
+  return r
+}
 /** 예전 암호를 모를 때: 못 여는 서버 판 대신 이 기기 보유를 지금 앱키로 잠가 둔다(서버 판은 이 기기 portfolioV1:prev 에 그대로). */
 export const replaceHoldings = () => runHold({ drop: true })
 

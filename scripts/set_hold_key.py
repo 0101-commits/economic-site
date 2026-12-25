@@ -12,12 +12,18 @@ import re
 import subprocess
 import sys
 
+try:                                    # 한글 윈도에서 Claude Code 가 받아 읽을 때(cp949) 안내가 오류로 끝나지 않게
+    sys.stdout.reconfigure(encoding="utf-8")
+except (AttributeError, ValueError):
+    pass
+
 REPO = "0101-commits/economic-site"
 ENTRY_RE = re.compile(r"ECOM[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{12}")
 
 
 def normalize(raw):
     """app/src/lib/personal/entryKey.ts normalizeEntryKey 와 같은 규칙."""
+    raw = re.sub(r"[\x00-\x08\x0e-\x1f\x7f\ufeff]", "", raw)   # 옛 PowerShell 창의 Ctrl+V 는 붙여넣기가 아니라 안 보이는 글자로 들어온다
     s = re.sub(r"[\s-]+", "", raw).upper()
     return f"ECOM-{s[4:8]}-{s[8:12]}-{s[12:]}" if ENTRY_RE.fullmatch(s) else raw.strip()
 
@@ -28,12 +34,16 @@ def hold_key(raw):
 
 
 def main(ask=getpass.getpass, tty=None, run=subprocess.run):
-    if not (sys.stdin.isatty() if tty is None else tty):
+    if not (sys.stdin.isatty() and sys.stdout.isatty() if tty is None else tty):   # 출력도 본다 — 윈도에서는 입력이 NUL 이어도 isatty 가 참이다
         print("PowerShell(맥은 터미널) 창을 직접 열어 실행한다 — 앱키를 묻는 칸이 필요하다")
         return 1
-    key = normalize(ask("새 앱키(화면에 보이지 않음): "))
-    if len(key) < 16:
-        print("앱키가 아니다(16자보다 짧다) — 아무것도 바꾸지 않았다")
+    for _ in range(3):   # 바로 끝나면 다시 붙여 넣은 앱키가 PowerShell 명령 기록에 남는다
+        key = normalize(ask("새 앱키(화면에 보이지 않음, 붙여넣기는 마우스 오른쪽 버튼): "))
+        if len(key) >= 16:
+            break
+        print("앱키가 아니다(16자보다 짧다)")
+    else:
+        print("아무것도 바꾸지 않았다")
         return 1
     try:
         done = run(["gh", "secret", "set", "MASTER_HOLD_KEY", "-R", REPO], input=hold_key(key).encode()).returncode == 0
