@@ -60,9 +60,9 @@ check('목 07:00 다음 개장 = 그날 09:00', flowsNextOpen(kst('2026-12-03T07
 const n1 = kst('2026-12-04T10:00:00');
 check('장중 = 10분', flowsUntil('2026-12-03', n1) - n1, 10 * 60e3);
 const n2 = kst('2026-12-04T19:15:00');
-check('마감 뒤 그날 행이 없으면 30분', flowsUntil('2026-12-03', n2) - n2, 30 * 60e3);
+check('마감 뒤 그날 행이 없으면 다음 30분 눈금', flowsUntil('2026-12-03', n2), kst('2026-12-04T19:30:00'));
 check('마감 뒤 그날 행이 있으면 다음 개장까지', flowsUntil('2026-12-04', n2), kst('2026-12-07T09:00:00'));
-check('행이 없으면 30분', flowsUntil(null, n2) - n2, 30 * 60e3);
+check('행이 없으면 다음 30분 눈금', flowsUntil(null, n2), kst('2026-12-04T19:30:00'));
 
 console.log('경로');
 table = { '005930': [row('005930', '20261203', '+1,468,553', '+1,366,556', '-2,703,671'), row('005930', '20261202', '+1,255,230', '+73,179', '-1,256,141')] };
@@ -80,6 +80,20 @@ check('소문자 코드도 대문자로', (await call('?code=0018z0')).j.code, '
 check('잘못된 코드 → 400', (await call('?code=AAPL')).status, 400);
 check('코드 없음 → 400', (await call('')).status, 400);
 check('없는 코드 → 200 빈 목록', (await call('?code=999999')).j.rows, []);
+{
+  // 보관본은 모두가 함께 쓴다 — 누가 먼저 봤는지와 그 시각은 응답에 드러나지 않는다(먼저 본 종목과 처음 보는 종목의 답이 시각까지 같다)
+  const real = Date.now;
+  for (const [t, code, first, now, until] of [['장중', '40000', '2026-12-04T11:00:00', '2026-12-04T11:07:00', '2026-12-04T11:10:00'], ['마감 뒤', '50000', '2026-12-04T19:02:00', '2026-12-04T19:20:00', '2026-12-04T19:30:00']]) {
+    for (const n of [1, 2]) table[code + n] = [row(code + n, '20261203', '+1', '+2', '-3')];
+    Date.now = () => kst(first);
+    await call('?code=' + code + 1);
+    Date.now = () => kst(now);
+    const [seen, fresh] = [await call('?code=' + code + 1), await call('?code=' + code + 2)];
+    const look = x => [Object.keys(x.j).sort(), x.j.until, x.h.get('cache-control')];
+    check(`${t}: 받은 시각 칸 없음 · 먼저 본 종목도 같은 답`, [look(seen), 'fetchedAt' in fresh.j, fresh.j.until], [look(fresh), false, new Date(kst(until)).toISOString()]);
+  }
+  Date.now = real;
+}
 boom = true;
 check('원천 실패 + 보관본 없음 → 502', (await call('?code=111111')).status, 502);
 boom = false;

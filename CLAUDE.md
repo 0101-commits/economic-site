@@ -420,7 +420,12 @@ data.json + js/app1.js(macroIndicators) + mer_signals.json
 | `link-check.yml` | Periodic | none |
 | `notice-check.yml` (Notice Check) | Mon 09:20 KST | `DISCORD_WEBHOOK_SYSTEM`, `GEMINI_API_KEY`(없으면 키워드만) — 제공기관 공지판 새 글 중 주소·종료·한도 관련만 #시스템 |
 | `health-report.yml` (Health Report) | 월요일 09:30 KST(주간, 2026-12-03 월 → 주) | `DISCORD_WEBHOOK_SYSTEM` — 지표 상태·발표 틈(gap)·원천별 실패·10번 넘게 이어진 실패·거시 묶음 수집·교차검증·지난주 대비 한 통 |
-| `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체. 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
+| `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체 + 서버 시험(worker = `cloudflare-worker/test_*.mjs` · `cloudflare-pages/test_proxy.mjs`). 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
+| `token-expiry.yml` (Token Expiry Check) | 매일 10:25 KST | `GH_SECRETS_PAT`(만료 예정일만 읽음), `DISCORD_WEBHOOK_SYSTEM` — 30일 · 7일 전에 한 번씩. 조회에 실패하면 런이 실패로 끝나고 watchdog 이 알린다. 30분마다 도는 watchdog 에는 이 비밀값을 주지 않는다 |
+
+**파이썬 꾸러미는 잠금 파일로만 설치한다**(`scripts/requirements/*.txt` — 딸린 꾸러미까지 판 · 해시, 2026-12-25). 바꾸거나 새로 고칠 때(한 달에 한 번쯤 · 보안 공지가 있을 때):
+`scripts/requirements/*.in` 의 판을 고치고 `python scripts/requirements/lock.py`(uv 필요, 닷새 전까지 올라온 판만 씀)를 돌린 뒤 `.in` · `.txt` 를 함께 PR 로 올린다. Tests 가 같은 파일로 전부 설치해 본다 — `.txt` 는 손으로 고치지 말 것.
+설치 단계에는 비밀값을 두지 않는다(`scripts/tests/test_workflow_installs.py`).
 
 **PR 은 Tests 가 초록일 때만 병합한다**(`gh pr checks <번호> --watch`). 시험 관문이 운영 워크플로 안에만 있던 동안
 깨진 시험은 병합 뒤 매분 런을 멈추고서야 드러났다 — 2026-10-27 ~ 11-04 #시스템 「워크플로 실패 › Run tests」 8건이 전부 그것
@@ -575,7 +580,7 @@ Deployed from `cloudflare-worker/`. Acts as:
 - **CORS proxy** for `ALLOWED_HOSTS` whitelist only (no open proxy)
 - **POST /portfolio** — writes `alerts_config.json` to GitHub via dispatch (requires SHA-256 sync key)
 - **POST /ai** — proxies AI API calls with rate limiting
-- **POST /sync-key** — verifies or changes the sync key (KV `auth:syncKeyHash`). 검사만 = 헤더 `X-Sync-Key-Hash`, 본문에 `newKey` 없음 · 바꾸기 = 본문 `{currentKey, newKey}` 원문(`SHA-256(currentKey.trim())` 비교, 새 키 12자 이상 · 지금 키와 다름, 아니면 400 `weak_new_key`) · 옛 `newKeyHash` = 400 `use_new_key`(해시만으로 못 바꾸게). 키 바꾸기는 새 화면 설정 › 기기 연결에서만 — 옛 화면(`js/app2.js`)은 안내만 한다(보유를 새 열쇠로 다시 잠가야 해서)
+- **POST /sync-key** — verifies or changes the sync key (KV `auth:syncKeyHash`). 검사만 = 헤더 `X-Sync-Key-Hash`, 본문에 `newKey` 없음 · 바꾸기 = 본문 `{currentKey, newKey}` 원문(`SHA-256(currentKey.trim())` 비교, 새 키 16자 이상 · 지금 키와 다름, 아니면 400 `weak_new_key`) · 옛 `newKeyHash` = 400 `use_new_key`(해시만으로 못 바꾸게). 키 바꾸기는 새 화면 설정 › 기기 연결에서만 — 옛 화면(`js/app2.js`)은 안내만 한다(보유를 새 열쇠로 다시 잠가야 해서)
 - **GET /quotes?codes=** — 종목 시세 묶음(최대 30, 국내 `.KS`→`.KQ` 거래소 검사 · 미국 점→줄표, 코드별 60초 보관, `PROXY_LIMITER`). 새 화면 관심 칸 · 오른쪽 패널 · 검색 · 내 자산이 묶음에 없는 종목 값을 한 번에 받는다. 관심 목록은 저장하지 않는다
 - **GET /flows?code=** — 종목별 투자자 매매동향(볼 때 조회, 종목 상세 「수급」 탭이 열릴 때만). 원천 = 네이버 증권 모바일 JSON `m.stock.naver.com/api/stock/{code}/trend`(무키 · 비공식 — 화면에 「비공식」 꼬리표, 단위 주, 60거래일, 장중 값 없음 — 12-04 19:15 실측 최신 = 전 거래일). 코드별 모듈 Map 보관(장중 10분 · 마지막 행이 마지막으로 닫힌 장이면 다음 개장까지 · 뒤처졌으면 30분, 원천 실패면 지난 보관본 `stale`). 앱 `lib/stockFlows.ts` 가 묶음 종목 칸(토스, 같은 날짜는 이것이 이김)과 합친다. 표시 전용 — 알림 D5 · 발견 「외국인, 기관 함께 산」은 묶음 종목만. 검사 `node cloudflare-worker/test_flows.mjs`
 - **Cron triggers** → `repository_dispatch(kakao-send)` to GitHub, which fires `kakao-daily.yml`
@@ -587,7 +592,7 @@ Deploy: `npx wrangler deploy` (config = repo-root `wrangler.jsonc`). Pushes to m
 
 - **Never hardcode API keys** — this is a public repository. All keys via GitHub Secrets only. The guard pattern is `if not API_KEY: skip/return`.
   커밋 전 비밀값 검사: 클론 후 한 번 `python scripts/install_hooks.py` 로 pre-commit 훅을 설치한다(`scripts/check_secrets.py`, 전체 점검은 `--all`, 오탐은 줄 끝 `# secret-ok`).
-  비밀 파일(키·토큰·동기화키·`.env`)은 저장소 밖 `C:/Users/cgpar/.secrets/econ/` 에만 둔다.
+  비밀 파일(키·토큰·동기화키·`.env`)은 저장소 밖 사용자 폴더의 `.secrets/econ/` 에만 둔다.
 - **`alerts_config.json` is intentionally public** — it stores only alert *conditions* (symbol/name/market/target) and the watchlist. It contains **no personal holdings** (no average cost, quantity, or purchase FX); the frontend never sends those and the Worker commits whitelisted fields only. Both `GET`/`POST /portfolio` require the `ALERTS_SYNC_KEY` (SHA-256) auth — `GET` takes it **only** from the `X-Sync-Key-Hash` header (the `?keyHash=` query form was removed 2026-09-29).
   **The E2E-encrypted holdings blob (`encHoldings`) lives in Worker KV (`ECON_PORTFOLIO`, key `portfolio:encHoldings`), never in this file** — ciphertext never goes into a public file. Do not re-add it to the file or to the Worker's merge-with-previous logic. The page lock (`js/app4.js`, 투자 현황·설정) is a **device-level UI curtain only**: each browser sets its own PIN on the site (`localStorage.econLockPin_v2` = PBKDF2-SHA256 600k + random salt; unlock flag `sessionStorage.econLockOk_v1`, which the UI gates pre-set). Nothing about it is in a public file. "PIN 잊음" clears it only after the sync key verifies (`POST /sync-key` without `newKey` = check only).
   **Sync key auth has one resolver** — `_verifySyncKey` → `_expectedSyncKeyHash` (worker.js): KV `auth:syncKeyHash` (set from the site by 「키 바꾸기」 → `POST /sync-key` body `{currentKey, newKey}` raw — 해시만으로는 못 바꾼다, old `newKeyHash` = 400 `use_new_key`) wins, else SHA-256 of the secret `ALERTS_SYNC_KEY`. Every authenticated route (`/portfolio` GET·POST, `/portfolio/test`, `/ai`, `/sync-key`) goes through it and `AI_LIMITER` (10/min, incl. GET `/portfolio` — the key can now be a human passphrase). The sender path is separate: header `X-Push-Read-Key` = secret `PUSH_READ_KEY` reads `GET /prefs`(읽기 전용, 다른 메서드 403 `read_only`) and `/push/subscriptions` of the currently valid key's space — CI 는 이것만 받고 동기화 키를 갖지 않는다(GitHub 시크릿 `ALERTS_SYNC_KEY` 는 2026-10-09 삭제, `prefs_client` 의 폴백도 지웠다 — 다시 넣지 말 것. Worker 시크릿 `ALERTS_SYNC_KEY` 는 KV 해시가 없을 때 인증에 쓰이므로 그대로다). `POST /portfolio` 는 `encHoldings` 를 덮기 전 판을 날짜별 `portfolio:encHoldings:prev:<KST 날짜>`(그날 첫 판만, 30일)에 남긴다 — 보유 덮어쓰기는 해시만으로 되기 때문(자동 올림은 키 원문이 없다). Forgotten passphrase → `cloudflare-worker/README.md` 「동기화 키」.
@@ -597,7 +602,7 @@ Deploy: `npx wrangler deploy` (config = repo-root `wrangler.jsonc`). Pushes to m
 - **`concurrency: group:`** in all three data workflows prevents simultaneous pushes that would cause non-fast-forward rejections.
 - **`validate_data.py` is a hard gate** — it runs before the commit step. If it exits non-zero, `data.json` is not committed and the previous good version is preserved.
 - **pykrx pinned at `1.2.8`** — KRX requires login since 2026; `KRX_ID`/`KRX_PW` secrets enable it. Do not unpin without testing KRX login behavior.
-- **KIS API disabled by default** (`KIS_ENABLED=0`) — frequent token requests trigger KakaoTalk alerts from Korea Investment Corp. Enable via repo variable `KIS_ENABLED=1` only if needed.
+- **KIS API disabled by default** (`KIS_ENABLED=0`) — frequent token requests trigger KakaoTalk alerts from Korea Investment Corp. Enable via repo variable `KIS_ENABLED=1` only if needed — the token is no longer kept in the Actions cache (pull-request jobs can read it), so every full run would issue a new one; set up a private place for it first.
 - **Study-log data is browser-local only** — the 스터디 기록 page (`page-study`) keeps session metadata in
   `localStorage['econ_study_v1']` and uploaded media blobs in `IndexedDB(econStudyDB/files)`. Never route these
   through `data.json`, the Worker, or the repo; media files would blow up repo size and leak private recordings.
@@ -681,7 +686,7 @@ python scripts/validate_data.py   # verify output
 
 - **사람 표(Worker KV)**: `user:<uid>`(사람 기록) · `ukey:<keyHash>`(키 해시 → uid) · `users:index`(명단) · `auth:migrated`(이전 끝 표시) · 사람별 `prefs:<uid>` · `push:<uid>` · `hold:<uid>`(+ `:prev:<KST 날짜>`) · `fired:<uid>`(받은 알림) · `aiq:<uid>`(멤버 AI 하루 30회) · `seen:<uid>`(마지막 접속).
 - **해석기는 하나**: `_authUser`/`resolveUser` 만 키 → 사람을 푼다. 이전 전(`auth:migrated` 없음)은 legacy 모드 = 옛 단일 동기화 키가 곧 마스터. 이전 뒤 명단(`users:index`)이 없으면 닫힌 채 실패(503). 쓰기 경로는 `user:<uid>` 를 캐시 없이 다시 읽는다.
-- **마스터(owner)** 는 기기 키 접미사 없이 옛 키 그대로, 멤버는 `base:<uid>`. 입장 중 신원은 보류(pending identity) 상태로 두었다가 확정한다. PIN 초기화는 `wipeAllPeople`.
+- **마스터(owner)** 는 기기 키 접미사 없이 옛 키 그대로, 멤버는 `base:<uid>`. 로그인 기록(사람 → 보유 재료 → 해시)은 `sync.remember` 한 곳에서 한 번에 적는다. 모든 탭은 브라우저가 기억한 로그인 하나를 따르고(`follow` — 사람이 바뀌면 화면을 새로 연다), 사람 기록의 표시 `k` 가 앱키 해시와 맞을 때만 서버와 맞춘다(`syncHash`). 사람별 자료는 `scoped.write` 로만 적는다(앞사람 화면은 저장하지 않는다). 지우고 나가던 중에 앱이 꺼졌으면 다음에 열 때 마저 지운다(표시 `econLeaving_v1`, `finishLeave`). 여러 탭 시험 = `app/src/lib/personal/tabs.test.ts`. PIN 초기화는 `wipeAllPeople`.
 - **공개 파일 금지**: 멤버는 공개 파일에 절대 쓰지 않는다. `alerts_config.json` 은 마스터 전용 · 멤버의 내 조건 사건은 `events/` 에 남기지 않고 Worker `/fired`(헤더 `PUSH_WRITE_KEY`)로 보낸다. 멤버 상태 키는 HMAC(`uid:cond`, `ALERTS_STATE_SALT`) · 멤버 하루 상한 카운터는 `hmac(uid:@day)`. 멤버 종목 코드는 Actions 로그에 찍지 않는다(가림).
 - **마스터 예비 키 · 마지막 복구**: `cloudflare-worker/README.md`.
 - **새 주소**: `https://ecom-terminal.pages.dev` = Cloudflare Pages `cloudflare-pages/_worker.js` 가 GitHub Pages 를 대신 받아 보여 준다(올리는 법 `cloudflare-pages/README.md`). 링크는 전부 `scripts/app_url.py` 한 곳(기본값 새 주소)에서 만들고 워크플로에 주소를 박지 않는다. 옛 주소 화면은 앱 `MovedBanner` 가 안내한다.
@@ -708,8 +713,7 @@ There is no CIDR or wildcard entry, so CI can never be allowlisted. The collecto
 instead and hands its result to the cloud pipeline through the repo.
 
 **2026-09-30 부터 수집기는 둘이다.** 주(primary) = Oracle Cloud 무료 등급 Ubuntu 서버(고정 IP, systemd 타이머
-15분, `scripts/server/`, 설치·운영 안내 `docs/TOSS_SERVER.md`, 접속키는 사용자 PC `Downloads\ssh-key-2026-09-30.key`,
-`ubuntu@` 계정). 대기(standby) = 이 PC(`TOSS_SNAPSHOT_ROLE=standby` 사용자 환경변수): origin 스냅샷의 `host` 가
+15분, `scripts/server/`, 설치·운영 안내 `docs/TOSS_SERVER.md`, 접속 정보는 비공개 운영서 참고). 대기(standby) = 이 PC(`TOSS_SNAPSHOT_ROLE=standby` 사용자 환경변수): origin 스냅샷의 `host` 가
 자기와 다르고 40분 이내면 수집을 건너뛴다. 왜 둘을 동시에 돌리지 않는가 — 토스는 클라이언트당 토큰 1개라 재발급이
 상대 토큰을 즉시 무효화한다(`token-revoked` 실측). 서버 쪽 함정: 저장소는 `--depth 1` 로만 복제(전체 14,500커밋은
 1vCPU 에서 index-pack 10분+), 실행 스크립트는 매번 `origin/main` 으로 강제 복귀(rebase 충돌을 방치하면 detached

@@ -12,7 +12,7 @@ import type { StripItem } from '../bundle'
 import { usName, type StockRow } from '../detail.ts'
 import type { Candle } from '../ta'
 import { WORKER, watchKind } from './remote.ts'
-import { storeKey } from './who.ts'
+import { currentPerson, storeKey } from './who.ts'
 
 const CACHE_KEY = () => storeKey('econHoldQuotes_v1')   // 사람마다(마스터는 이 이름 그대로) — 보유 종목 목록이 드러난다
 const TTL_MS = 10 * 60_000
@@ -214,7 +214,7 @@ export const rowItem = (r: StockRow): StripItem => ({
  */
 export async function holdingQuotes(items: Holding[], have: Map<string, Quote>, now = Date.now()): Promise<Map<string, Quote>> {
   const out = new Map(have)
-  const cache = readCache()
+  const cache = readCache(), who = currentPerson()?.uid
   const need = new Map<string, Holding[]>()   // 물을 코드 → 보유 줄(심볼은 달라도 같은 코드로 묻는 줄이 있다 — BRKB · BRK.B)
   const seen = new Set<string>()
   for (const h of items) {
@@ -237,7 +237,7 @@ export async function holdingQuotes(items: Holding[], have: Map<string, Quote>, 
       out.set(h.symbol, { price: q.price, pct: q.pct })
     }
   }
-  if (need.size) writeCache(cache)
+  if (need.size && currentPerson()?.uid === who) writeCache(cache)   // 기다리는 사이 사람이 바뀌었으면 앞사람 종목 목록을 그 칸에 적지 않는다
   return out
 }
 

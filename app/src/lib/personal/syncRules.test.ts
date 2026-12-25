@@ -45,6 +45,15 @@ test('settle: 기기가 비었는데 지운 기록이 없으면(저장소가 비
   assert.deepEqual(settle({ ...base, localHas: false, localChanged: true, localEdited: true }), { act: 'push', keep: null })   // 이 기기에서 직접 다 지웠다
 })
 
+test('settle: 서버 판이 이 기기가 마지막에 본 판보다 옛것이면(시각이 거꾸로 감) 받지 않고 이 기기 것을 올린다 — 서버 판은 한 벌', () => {
+  const back = { ...base, serverChanged: true, serverBack: true, serverAt: T('2026-10-27T01:00:00Z') }
+  assert.deepEqual(settle(back), { act: 'push', keep: 'server' })
+  assert.deepEqual(settle({ ...back, localChanged: true }), { act: 'push', keep: 'server' })                    // 기기 쪽 바꾼 때를 몰라도
+  assert.deepEqual(settle({ ...back, same: true }), { act: 'none', keep: null })
+  assert.deepEqual(settle({ ...back, known: false }), { act: 'pull', keep: 'device' })                          // 새 입장은 견줄 기록이 없다 — 서버 우선
+  assert.deepEqual(settle({ ...back, localHas: false, localChanged: true }), { act: 'pull', keep: null })      // 빈 기기로 서버 판을 지우지 않는다
+})
+
 // ── 설정(관심 · 알림 조건 · 설정 · 시나리오) — 서버 문서의 updatedAt 이 서버 쪽 바뀐 시각 ──
 const empty = fromServer({})
 const local = (watch: string[]): Local => ({ ...empty, watch })

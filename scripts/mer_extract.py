@@ -164,7 +164,7 @@ def call_anthropic(prompt):
 def _gemini_once(model, prompt):
     r = requests.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-        params={"key": GEMINI_KEY},
+        headers={"x-goog-api-key": GEMINI_KEY},     # 주소에 싣지 않는다(오류 글에 주소가 섞인다)
         json={"contents": [{"parts": [{"text": prompt}]}],
               "generationConfig": {"temperature": 0.2, "maxOutputTokens": 2000,
                                    "responseMimeType": "application/json"}},

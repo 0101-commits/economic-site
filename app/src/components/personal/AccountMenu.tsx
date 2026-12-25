@@ -1,28 +1,21 @@
 // 계정 항목 한 벌 — 이름 · 역할 / 내 계정 / 멤버 관리(마스터만) / 이 기기에서 나가기(확인 한 단계).
 // 두 곳이 같은 항목을 쓴다: PC 머리 오른쪽 끝 이름 단추의 작은 메뉴(AccountMenu, menu) · 폰 메뉴 시트의 「계정」 묶음(AccountItems, 목록).
-// 나가기는 signOut(기기 연결 잊기 · me 지움) 뒤 입장 화면으로.
+// 나가기 확인은 LeaveConfirm(내 계정과 한 벌).
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
-import { signOut, useMe } from '../../lib/personal/account'
-import { BTN, BTN2 } from './bits'
+import { Link } from 'react-router-dom'
+import { useMe } from '../../lib/personal/account'
+import { LeaveConfirm } from './LeaveConfirm'
 
 /** 계정 항목들. menu = 작은 메뉴(role=menuitem · 13px), 아니면 시트 목록(줄 52 · 16px). onDone = 항목을 고른 뒤(메뉴 · 시트 닫기). */
 export function AccountItems({ onDone, menu }: { onDone: () => void; menu?: boolean }) {
   const me = useMe()
-  const nav = useNavigate()
   const [sure, setSure] = useState(false)
-  const [busy, setBusy] = useState(false)
   if (!me) return null
   const item = menu
     ? 'block w-full px-3 py-2 text-left text-13 text-ink-1 no-underline bg-transparent border-0 hover:bg-bg cursor-pointer'
     : 'flex items-center w-full min-h-[52px] px-0 text-left text-16 font-medium text-ink-1 no-underline bg-transparent border-0 border-b border-line cursor-pointer'
   const role = menu ? 'menuitem' : undefined
   const done = () => { setSure(false); onDone() }
-  const leave = async () => {
-    setBusy(true)
-    try { await signOut() } finally { setBusy(false); done() }
-    nav('/welcome', { replace: true })
-  }
   return (
     <>
       <p className={`m-0 text-ink-1 border-b border-line [overflow-wrap:anywhere] ${menu ? 'px-3 py-2 text-13' : 'py-3 text-16'}`}>
@@ -33,12 +26,8 @@ export function AccountItems({ onDone, menu }: { onDone: () => void; menu?: bool
       {!sure ? (
         <button type="button" role={role} onClick={() => setSure(true)} className={`${item} ${menu ? 'border-t border-line' : ''}`}>로그아웃</button>
       ) : (
-        <div className={`flex flex-col gap-2 ${menu ? 'px-3 py-2 border-t border-line' : 'py-3'}`}>
-          <p role="alert" className="m-0 text-13 text-ink-2">로그아웃하면 앱키를 다시 넣어야 합니다. 기기 안 기록은 남습니다.</p>
-          <div className="flex gap-2">
-            <button type="button" disabled={busy} onClick={() => void leave()} className={BTN}>{busy ? '로그아웃 중' : '로그아웃'}</button>
-            <button type="button" disabled={busy} onClick={() => setSure(false)} className={BTN2}>취소</button>
-          </div>
+        <div className={menu ? 'px-3 py-2 border-t border-line' : 'py-3'}>
+          <LeaveConfirm onCancel={() => setSure(false)} onLeft={done} />
         </div>
       )}
     </>

@@ -31,6 +31,18 @@ ok(seen.init.redirect === 'manual', "redirect:'manual'");
 reply = () => new Response(null, { status: 301, headers: { location: 'https://0101-commits.github.io/economic-site/next/' } });
 r = await get('/next');
 ok(r.status === 301 && r.headers.get('location') === '/next/', '원본 301 Location -> /next/');
+reply = () => new Response(null, { status: 301, headers: { location: 'https://0101-commits.github.io/economic-site//app/?a=1' } });
+r = await get('/app');
+ok(r.headers.get('location') === '/app/?a=1', 'Location 앞쪽 / 는 하나로 — 이 사이트 안의 경로로만');
+
+// 이 사이트에 없는 모양의 주소는 원본에 묻지 않는다
+for (const p of ['/..%2fother/x', '/..%2Fother/x', '/a%5cb', '/a%5Cb', '//app', '/next//x']) {
+  seen = null; r = await get(p);
+  ok(r.status === 404 && seen === null, `${p} -> 404 · 원본 호출 0번`);
+}
+reply = () => new Response('hi', { status: 200 });
+await get('/next/?u=https%3A%2F%2Fx//y');
+ok(seen && seen.url.endsWith('/economic-site/next/?u=https%3A%2F%2Fx//y'), '쿼리에 든 / 는 그대로 넘긴다');
 
 reply = () => new Response('x', { status: 200 });
 r = await get('/', 'POST');

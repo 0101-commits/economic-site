@@ -9,6 +9,7 @@ import { Card, SegBar } from '../ui'
 import { heatBg, heatInk } from '../charts'
 import { shortDate } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
+import { write } from '../../lib/personal/scoped'
 import { storeKey } from '../../lib/personal/who'
 import { LAYERS, links, propagate, shortLabel, type LensBundle, type Sign } from './model'
 import { MAP_BOX, StepNum, TrigPill, asOfText, btn, postUrl, trigValue } from './parts'
@@ -75,7 +76,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
     if (!sel || !dir) return
     const name = `시나리오 ${saved.length + 1}`
     const next = [...saved, { name, start: sel, dir, depth: +depth, at: new Date().toISOString() }]
-    try { localStorage.setItem(storeKey('econ_scenarios_v1'), JSON.stringify(next)); setNote(`${name} 저장`) } catch { setNote('이 기기에 저장하지 못했습니다') }
+    setNote(write(storeKey('econ_scenarios_v1'), next) ? `${name} 저장` : '이 기기에 저장하지 못했습니다')
     setSaved(next)
   }
   const reset = () => { setDir(null); setS(''); setNote('') }

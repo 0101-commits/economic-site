@@ -6,6 +6,7 @@
 //   1 서버에 없음           기기에 있으면 올림, 없으면 할 일 없음
 //   2 내용이 같음           할 일 없음(맞춘 기록만 새로)
 //   3 맞춘 기록 없음        서버 것으로(새 입장 · 기록 없는 기기). 기기에 다른 것이 있었으면 한 벌 남긴다(keep device)
+//   3-1 서버 판이 옛것       서버 판의 바뀐 때가 이 기기가 마지막에 본 판보다 앞이면 기기 것을 다시 올림(서버 판은 한 벌 — keep server). 빈 기기는 4.
 //   4 기기가 비었는데 지운 기록 없음   받기 — 저장소가 비워진 것을 「다 지움」으로 올려 서버 판을 지우지 않는다
 //   5 기기만 바뀜 → 올림 · 서버만 바뀜 → 받기 · 둘 다 안 바뀜 → 할 일 없음
 //   6 둘 다 바뀜            나중에 바뀐 쪽이 이긴다. 진 쪽은 이 기기에 한 벌(keep) — 서버 쪽 진 판은 Worker 의 날짜별 이전 판에도 남는다.
@@ -20,6 +21,7 @@ export type SettleIn = {
   localChanged: boolean; serverChanged: boolean     // 그 기록 뒤로 바뀌었나(known 일 때만 뜻이 있다)
   localEdited: boolean                              // 이 기기에서 사람이 바꾼 기록이 있다(아직 못 올린 것)
   localAt: number; serverAt: number                 // 바뀐 시각 ms(모르면 0)
+  serverBack?: boolean                              // 서버 판이 이 기기가 마지막에 본 판보다 옛것(보유 — 설정은 prefsStep 이 직접 본다)
 }
 export type Step = { act: 'push' | 'pull' | 'none'; keep: 'device' | 'server' | null }
 
@@ -27,6 +29,7 @@ export function settle(x: SettleIn): Step {
   if (!x.serverHas) return { act: x.localHas ? 'push' : 'none', keep: null }
   if (x.same) return { act: 'none', keep: null }
   if (!x.known) return { act: 'pull', keep: x.localHas ? 'device' : null }
+  if (x.serverBack && x.localHas) return { act: 'push', keep: 'server' }
   if (!x.localHas && !x.localEdited) return { act: 'pull', keep: null }
   if (!x.localChanged) return { act: x.serverChanged ? 'pull' : 'none', keep: null }
   if (!x.serverChanged) return { act: 'push', keep: null }

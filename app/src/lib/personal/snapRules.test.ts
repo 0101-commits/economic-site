@@ -1,7 +1,7 @@
 // 자가검사: npm test --prefix app — 스냅샷 한국 날짜 · 합치기 규칙 · 올릴지 정하기(snapRules.ts). 저장소 · 네트워크 없이 돈다.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { decideSnaps, mergeSnaps, parseSnapPlain, snapPlain, snapsEqual, kstDate, type Snap } from './snapRules.ts'
+import { decideSnaps, mergeSnaps, parseSnapPlain, snapPlain, snapsEqual, snapsFromKey, snapsKey, kstDate, type Snap } from './snapRules.ts'
 
 const s = (d: string, ev: number, src?: 'close' | 'app'): Snap => ({ d, ev, ct: 1000, ...(src ? { src } : {}) })
 
@@ -81,4 +81,11 @@ test('decideSnaps: 같은 날짜가 close 아닌 값으로 다르면 서버 것�
 test('snapsEqual: 칸 순서와 무관', () => {
   assert.equal(snapsEqual([s('2026-10-01', 1, 'app')], [{ src: 'app', ct: 1000, ev: 1, d: '2026-10-01' }]), true)
   assert.equal(snapsEqual([s('2026-10-01', 1, 'app')], [s('2026-10-01', 1)]), false)
+})
+
+test('snapsKey 에는 줄이 그대로 들어 있다 — snapsFromKey 로 되살린다(snapsKey 를 짧은 지문으로 바꾸면 못 여는 판을 되살리지 못한다)', () => {
+  const rows: Snap[] = [{ d: '2026-10-01', ev: 1, ct: 2, src: 'close' }, { d: '2026-10-02', ev: 3, ct: 4, src: 'app' }, { d: '2026-10-03', ev: 5, ct: 6 }]
+  assert.deepEqual(snapsFromKey(snapsKey(rows)), rows)
+  assert.deepEqual(snapsFromKey(snapsKey([])), [])
+  for (const bad of [undefined, '', 'x', 'null', '1', '{}', '[1]', '[["2026-10-01","1",2,""]]']) assert.equal(snapsFromKey(bad), null)
 })

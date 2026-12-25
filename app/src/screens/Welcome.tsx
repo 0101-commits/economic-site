@@ -18,6 +18,7 @@ const ERRORS = {
   paused: '이용이 정지된 앱키입니다. 모임 운영자에게 문의해 주세요.',
   rate: '시도가 많아 1분 뒤에 다시 넣을 수 있습니다.',
   offline: '연결되지 않았습니다. 잠시 뒤 다시 눌러 주세요.',
+  storage: '이 브라우저에 로그인 기록을 남길 수 없습니다. 시크릿 창이거나 저장 공간이 찼는지 확인해 주세요.',
 } as const
 
 export default function Welcome() {

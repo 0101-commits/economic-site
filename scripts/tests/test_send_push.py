@@ -123,13 +123,13 @@ def push_main(monkeypatch, write_queue):
     m.doc = {"subs": [sub(1), sub(2)], "quiet": None}
     m.all_users = None          # None → /all 실패(옛 경로)  ·  목록이면 /push/subscriptions/all 이 그걸 준다
     m.write_queue = write_queue
-    def get(url, headers, timeout):
+    def get(url, headers, timeout, allow_redirects):
         m.http.append(("GET", url, headers))
         if url.endswith("/all"):
             return Resp({"users": m.all_users}) if m.all_users is not None else Resp({"error": "x"}, 503)
         return Resp(m.doc)
     monkeypatch.setattr(sp.requests, "get", get)
-    monkeypatch.setattr(sp.requests, "put", lambda url, headers, json, timeout: (
+    monkeypatch.setattr(sp.requests, "put", lambda url, headers, json, timeout, allow_redirects: (
         m.http.append(("PUT", url, json)), Resp({"removed": len(json["endpoints"])}))[1])
     m.push, m.calls = fake_push({"2": 410})
     monkeypatch.setitem(sys.modules, "pywebpush", types.SimpleNamespace(webpush=m.push))

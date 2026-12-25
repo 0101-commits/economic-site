@@ -166,9 +166,14 @@ test('keyChangeText: 바뀜은 빈 글 · 답을 잃은 0 · -1 은 새 앱키�
   assert.equal(keyChangeText({ status: 200 }), '')
   assert.match(keyChangeText({ status: 0, error: 'network' }), /새 앱키로 다시 로그인해/)
   assert.equal(keyChangeText({ status: 0 }), keyChangeText({ status: -1 }))
-  assert.match(keyChangeText({ status: 400, error: 'weak_new_key' }), /12자 이상/)
+  assert.match(keyChangeText({ status: 400, error: 'weak_new_key' }), /16자 이상/)
   assert.equal(keyChangeText({ status: 401 }), '지금 앱키가 맞지 않습니다.')
-  assert.equal(keyChangeText({ status: 502, error: 'kv_write_failed' }), '요청을 처리하지 못했습니다(kv_write_failed).')
+  // 서버가 바꾸다 멈춘 것일 수 있는 답(5xx)도 같은 글 · 하루 저장 횟수와 앱키 없음은 따로
+  for (const error of ['kv_write_failed', 'prefs_unavailable', 'kv_read_failed']) assert.equal(keyChangeText({ status: 503, error }), keyChangeText({ status: 0 }), error)
+  assert.match(keyChangeText({ status: 503, error: 'sync_key_not_configured' }), /아직 설정되지 않았습니다/)
+  assert.match(keyChangeText({ status: 429, error: 'write_quota' }), /앱키를 더 바꿀 수 없습니다.*오전 9시/)
+  assert.match(keyChangeText({ status: 429 }), /1분 뒤/)
+  assert.equal(keyChangeText({ status: 413, error: 'payload_too_large' }), '요청을 처리하지 못했습니다(payload_too_large).')
 })
 
 test('blankLocal: 관심 · 조건 · 시나리오가 없고 설정도 기본값일 때만 빈 기기(칸 순서 무관)', () => {

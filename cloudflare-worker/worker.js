@@ -30,9 +30,9 @@
  *  모든 토큰은 Worker 시크릿(wrangler secret put …)에만 보관하며, 코드/저장소에 하드코딩 금지.
  */
 import { resolveUser, touchSeen, normalizeEntryKey, getOwner, setUserKeyHash, hexEq, _clearUserCache,
-  createUser, listUsers, patchUser, rekeyUser, deleteUser, issueBackupKey, migrateOwner, readSeen } from './users.js';
+  createUser, listUsers, patchUser, rekeyUser, deleteUser, issueBackupKey, migrateOwner, readSeen, askAuth, liveSubs } from './users.js';
 import { LiveHub as LiveHubBase, handleLive, liveWho } from './live.js';
-import { PrefsHub as PrefsHubBase, callPrefsHub } from './prefs.js';
+import { PrefsHub as PrefsHubBase, callPrefsHub, authOf, authStep, MEMBER_PUTS_PER_DAY, MEMBER_KEYS_PER_DAY } from './prefs.js';
 import { chartQuery, chartUrl, pickBase } from './quotebase.js';
 
 // 허용 호스트 — 대시보드가 실제로 호출하는 금융 데이터 출처만.
@@ -426,12 +426,12 @@ export function flowsNextOpen(now) {
   for (let i = 0; i < 20 && !_krOpenDay(day); i++) day += 86400e3;
   return day;
 }
-/** 보관 끝 시각(ms). last = 받은 마지막 행 날짜(없으면 null). */
+/** 보관 끝 시각(ms). last = 받은 마지막 행 날짜(없으면 null). 답에 실리므로 시계 눈금(10분 · 30분)에 맞춘다 — 보관본은 모두가 함께 써서, 언제 받아 온 것인지는 내보내지 않는다. */
 export function flowsUntil(last, now) {
-  const m = _kstMin(now);
-  if (_krOpenDay(now) && m >= 540 && m < 930) return now + 10 * 60e3;
+  const m = _kstMin(now), tick = min => (Math.floor(now / (min * 60e3)) + 1) * min * 60e3;
+  if (_krOpenDay(now) && m >= 540 && m < 930) return tick(10);
   if (last && last >= flowsLastClosed(now)) return flowsNextOpen(now);
-  return now + 30 * 60e3;
+  return tick(30);
 }
 function _flowsReply(body, until, now, stale) {
   const r = jsonResponse({ ...body, until: new Date(until).toISOString(), ...(stale ? { stale: true } : {}) });
@@ -456,7 +456,7 @@ async function handleFlows(request) {
   }
   const last = rows.length ? rows[rows.length - 1].d : null;
   const until = flowsUntil(last, now);
-  const body = { code, source: '네이버 증권', unofficial: true, unit: '주', asOf: last, fetchedAt: new Date(now).toISOString(), rows };
+  const body = { code, source: '네이버 증권', unofficial: true, unit: '주', asOf: last, rows };
   _flowsKeep.delete(code);
   if (_flowsKeep.size >= FLOWS_KEEP_MAX) _flowsKeep.delete(_flowsKeep.keys().next().value);
   _flowsKeep.set(code, { until, body });
@@ -465,10 +465,10 @@ async function handleFlows(request) {
 async function handleMerBlog(request) {
   const u = new URL(request.url);
   // ids= 모드: logNo 목록의 원문을 직접 조회(검색어 불필요). 다운로드 시 누락 원문 일괄 확보용.
-  //   프론트가 최대 10개씩 배치로 호출하지만 남용 방지로 서버에서도 30개 상한.
+  //   프론트가 10개씩 배치로 부른다 — 서버도 10개까지만 받는다(요청 하나가 바깥 글을 많이 불러오지 않게).
   const idsParam = (u.searchParams.get('ids') || '').trim();
   if (idsParam) {
-    const ids = idsParam.split(',').map(s => s.trim()).filter(s => /^\d+$/.test(s)).slice(0, 30);
+    const ids = idsParam.split(',').map(s => s.trim()).filter(s => /^\d+$/.test(s)).slice(0, 10);
     const posts = await Promise.all(ids.map(async id => ({
       logNo: id,
       url: `https://blog.naver.com/${MER_BLOG_ID}/${id}`,
@@ -476,13 +476,13 @@ async function handleMerBlog(request) {
     })));
     return jsonResponse({ blogId: MER_BLOG_ID, mode: 'ids', count: posts.length, posts });
   }
-  const q = (u.searchParams.get('q') || '').trim();
+  const q = (u.searchParams.get('q') || '').trim().slice(0, 100);
   if (!q) return jsonResponse({ error: 'q(검색어) 또는 ids 필요' }, 400);
   const page = Math.max(1, parseInt(u.searchParams.get('page') || '1', 10) || 1);
   const size = Math.min(30, Math.max(1, parseInt(u.searchParams.get('size') || '10', 10) || 10));
   const sort = u.searchParams.get('sort') === 'date' ? 'date' : 'sim';
   const full = u.searchParams.get('full') === '1';
-  const fullK = Math.min(20, Math.max(1, parseInt(u.searchParams.get('fullK') || '5', 10) || 5));
+  const fullK = Math.min(5, Math.max(1, parseInt(u.searchParams.get('fullK') || '5', 10) || 5));
   const api = `https://m.blog.naver.com/api/blogs/${MER_BLOG_ID}/search/post`
     + `?query=${encodeURIComponent(q)}&page=${page}&size=${size}&sortType=${sort}`;
   let data;
@@ -514,8 +514,8 @@ async function handleMerBlog(request) {
 // 자체 룰기반 요약으로 폴백한다. 비용 보호를 위해 max_tokens 제한 + 본문 크기 제한.
 async function handleAiSummary(request, env, ctx) {
   // 본문 크기 가드 (남용/사고 방지) — 스냅샷은 작아야 한다.
-  const raw = await request.text();
-  if (raw.length > 60000) return jsonResponse({ error: 'payload_too_large' }, 413);
+  const raw = await _readText(request, 180000);   // 글자 상한 × 3바이트(한글) — 아래 넷도 같다
+  if (raw === null || raw.length > 60000) return jsonResponse({ error: 'payload_too_large' }, 413);
   let payload;
   try { payload = JSON.parse(raw || '{}'); } catch { return jsonResponse({ error: 'invalid_json' }, 400); }
   // [이슈7] 입력 검증 강화 — 비정상/남용 페이로드 차단.
@@ -999,51 +999,44 @@ function _noKeyConfigured() {
              'wrangler secret put ALERTS_SYNC_KEY 로 설정 후 프론트 🔑 버튼에 동일 키를 입력하세요.',
   }, 503);
 }
-// 쓰기 직전 재확인 — 캐시(최대 60초)가 방금 지운·멈춘·키를 바꾼 사람의 쓰기를 통과시키지 않게, user 기록을 캐시 없이 다시 읽어
-//   기록이 있고 · active 이고 · 내민 키 해시가 keyHash 또는 backupKeyHash 와 같은지(상수 시간) 본다. 아니면 resolver 와 같은 401/403.
+// 쓰기 직전 재확인 — 캐시(최대 60초)나 늦게 보이는 KV 사본이 방금 지운·멈춘·키를 바꾼 사람의 쓰기를 통과시키지 않게, 기준인 그 사람 설정 DO 에
+//   묻는다(users.js askAuth): 지워지지 않았고 · active 이고 · 내민 키 해시가 지금 키 또는 예비 키와 같은지. 아니면 resolver 와 같은 401/403.
+//   DO 가 안 되면 멤버는 503(닫힌 채 실패). 마스터는 자기 자료를 저장하지 못하게 되므로 KV 기록만으로 확인한다.
 async function _freshWriteCheck(env, user, keyHash) {
   let rec;
   try { rec = await env.ECON_PORTFOLIO.get('user:' + user.uid, 'json'); }
-  catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503); }
-  if (!rec) return jsonResponse({ error: 'unauthorized' }, 401);
-  if (rec.status === 'paused') return jsonResponse({ error: 'paused' }, 403);
-  if (rec.status !== 'active') return jsonResponse({ error: 'unauthorized' }, 401);
-  const ok = (typeof rec.keyHash === 'string' && _hexEq(keyHash, rec.keyHash)) ||
-             (typeof rec.backupKeyHash === 'string' && _hexEq(keyHash, rec.backupKeyHash));
-  return ok ? null : jsonResponse({ error: 'unauthorized' }, 401);
+  catch (_) { return { resp: jsonResponse({ error: 'kv_read_failed' }, 503) }; }
+  if (!rec) return { resp: jsonResponse({ error: 'unauthorized' }, 401) };
+  let r = await askAuth(env, rec, { expect: keyHash });
+  if (r.down && rec.role === 'owner') r = authStep(null, authOf(rec), { expect: keyHash });
+  return r.error ? { resp: jsonResponse({ error: r.error }, r.status) } : { auth: r.auth };
 }
 async function _authUser(request, env, keyHashIn, ctx, write) {
-  const keyHash = String(keyHashIn || '').toLowerCase();
-  let legacy;
-  try { legacy = env ? await _expectedSyncKeyHash(env) : ''; }
-  catch (_) { return { resp: jsonResponse({ error: 'kv_read_failed' }, 503) }; }
+  const raw = String(keyHashIn || '').toLowerCase();
+  const keyHash = HEX64.test(raw) ? raw : '';   // 형식이 틀린 해시는 모르는 키로 본다
   let r;
-  if (!env || !env.ECON_PORTFOLIO) {
-    if (!legacy) return { resp: _noKeyConfigured() };
-    r = _hexEq(keyHash, legacy)
-      ? { user: { uid: keyHash.slice(0, 16), role: 'owner', status: 'active', name: '마스터', legacy: true } }
-      : { status: 401, error: 'unauthorized' };
-  } else if (!HEX64.test(keyHash)) {
-    // 형식이 틀린 해시는 캐시를 건드리지 않고 거절한다(표 없고 옛 키도 없으면 옛 방식 503).
-    try { if (!legacy && !Array.isArray(await env.ECON_PORTFOLIO.get('users:index', 'json'))) return { resp: _noKeyConfigured() }; }
-    catch (_) { return { resp: jsonResponse({ error: 'kv_read_failed' }, 503) }; }
-    r = { status: 401, error: 'unauthorized' };
-  } else {
-    try {
-      r = await resolveUser(env, keyHash, legacy);
-      // 표가 없고 옛 키도 안 정해진 상태 → 옛 방식 그대로 503(표가 있으면 401 이 맞다).
-      if (r.status === 401 && !legacy && !Array.isArray(await env.ECON_PORTFOLIO.get('users:index', 'json'))) return { resp: _noKeyConfigured() };
-    } catch (_) { return { resp: jsonResponse({ error: 'kv_read_failed' }, 503) }; }
-  }
+  try {
+    if (env && env.ECON_PORTFOLIO) {
+      r = await resolveUser(env, keyHash, () => _expectedSyncKeyHash(env));   // 옛 동기화 키는 사람 표가 없을 때만 읽는다
+    } else {
+      const legacy = env ? await _expectedSyncKeyHash(env) : '';
+      r = legacy && _hexEq(keyHash, legacy)
+        ? { user: { uid: keyHash.slice(0, 16), role: 'owner', status: 'active', name: '마스터', legacy: true } }
+        : { status: 401, error: 'unauthorized', noKey: !legacy };
+    }
+  } catch (_) { return { resp: jsonResponse({ error: 'kv_read_failed' }, 503) }; }
+  if (r.noKey) return { resp: _noKeyConfigured() };   // 표가 없고 옛 키도 안 정해진 상태(표가 있으면 401 이 맞다)
   if (!r.user) return { resp: jsonResponse({ error: r.error || 'unauthorized' }, r.status || 401) };
-  if (write && !r.user.legacy) {
-    const bad = await _freshWriteCheck(env, r.user, keyHash);
-    if (bad) return { resp: bad };
+  let user = r.user;
+  if (write && !user.legacy) {
+    const f = await _freshWriteCheck(env, user, keyHash);
+    if (f.resp) return f;
+    user = { ...user, ...f.auth };   // 방금 확인한 자격으로 덮는다(캐시된 객체는 그대로 둔다)
   }
-  if (!r.user.legacy && ctx && ctx.waitUntil) {
+  if (!user.legacy && ctx && ctx.waitUntil) {
     ctx.waitUntil(touchSeen(env, r.user, new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10)).catch(() => {}));
   }
-  return { user: r.user };
+  return { user };
 }
 const _space = user => user.uid;                       // legacy 는 키 해시 앞 16자(옛 칸 그대로), 사람 표 사용자는 uid
 const _holdKey = user => user.legacy ? ENC_HOLDINGS_KV_KEY : 'hold:' + user.uid;
@@ -1065,19 +1058,40 @@ async function _consumeAiQuota(env, user) {
   return null;
 }
 
+// 멤버 하루(UTC) 저장 횟수 — KV 쓰기는 계정 전체가 하루 1,000번이라 사람마다 몫을 두고, 그 사람 설정 DO 가 센다.
+//   본문 검사가 끝나고 KV 에 쓰기 직전에만 부른다. 넘으면 429, 아니면 null. 마스터는 세지 않는다. key = 앱키 바꾸기(저장과 따로 센다 — 저장 몫이 찬 날에도 바꿀 수 있게).
+//   user = 방금 확인한 사람(_authUser 의 write). 그 뒤에 앱키가 바뀌었거나 이용 정지됐으면 401 · 403.
+//   DO 가 안 되면 503(닫힌 채 실패). /prefs 는 여기서 막지 않는다 — 거울 쓰기만 늦춘다(prefs.js _put).
+async function _writeQuota(env, user, key = false) {
+  if (_isOwnerLike(user) || !env.PREFS) return null;
+  let r = null;
+  try { r = await callPrefsHub(env, 'prefs:' + user.uid, '/quota', { method: 'POST', body: JSON.stringify({ kv: authOf(user), key }) }); }
+  catch (_) { /* 아래 503 */ }
+  if (r && r.status === 200 && r.j) {
+    if (r.j.error) return jsonResponse({ error: r.j.error }, r.j.status);
+    return r.j.ok ? null : jsonResponse({ error: 'write_quota', limit: key ? MEMBER_KEYS_PER_DAY : MEMBER_PUTS_PER_DAY,
+      message: key ? '오늘은 앱키를 더 바꿀 수 없습니다. 오전 9시부터 다시 바꿀 수 있습니다.' : '오늘 저장 횟수를 모두 썼습니다. 오전 9시부터 다시 저장할 수 있습니다.' }, 429);
+  }
+  if (r && r.status === 404) return null;   // 배포 중이라 객체가 아직 옛 코드다
+  if (r && r.status === 410) return jsonResponse({ error: 'unauthorized' }, 401);
+  return jsonResponse({ error: 'prefs_unavailable' }, 503);
+}
+
 // 🔑 동기화 키 확인 · 바꾸기 — POST /sync-key (계약: docs/superpowers/specs/2026-10-07-usage-pattern-plan.md B5)
 //   확인만(사이트의 'PIN 잊음'): 헤더 X-Sync-Key-Hash = 지금 키의 해시, 본문에 newKey 없음 → 200 / 401.
 //   바꾸기: 본문 { currentKey, newKey } 원문(TLS 안). SHA-256(currentKey.trim()) 이 기대 해시와 같아야 하고,
-//     newKey.trim() 은 12자 이상 · 지금 키와 달라야 한다(400 weak_new_key) → KV 에 SHA-256(newKey.trim()).
+//     newKey.trim() 은 16자 이상(만들어 주는 ECOM-XXXX-XXXX-XXXX 는 19자) · 지금 키와 달라야 한다(400 weak_new_key) → KV 에 SHA-256(newKey.trim()).
+//     이미 쓰는 짧은 키는 계속 통한다 — 새로 정할 때만 본다.
 //     바뀌면 옛 공간의 /prefs 문서를 새 공간으로 옮긴다(새 쪽이 비어 있을 때만) — 옮기지 않으면 그 기기가 다시 올리기 전까지
 //     (범위 ① 을 꺼 두었으면 끝내) 발송기가 빈 새 공간을 읽어 기본 설정으로 돈다. 옛 문서는 그대로 둔다.
 //   옛 계약(본문 newKeyHash)은 400 use_new_key — 해시만 손에 넣은 사람이 키를 바꿔 주인을 내쫓지 못하게.
 //   레이트리밋은 POST 공통 관문(AI_LIMITER)이 건다.
 // ponytail: 바뀐 것을 디스코드 #시스템에 알리지 않는다 — Worker 에 디스코드 웹훅 시크릿이 없다(Interactions 응답 토큰뿐).
 //   알려야 하면 DISCORD_WEBHOOK_SYSTEM 을 Worker 시크릿으로 넣고 여기서 ctx.waitUntil 로 한 줄 보낸다(키 글자 · 해시 미기재).
+const NEW_KEY_MIN = 16;
 async function handleSyncKey(request, env, ctx) {
-  const raw = await request.text();
-  if (raw.length > 1000) return jsonResponse({ error: 'payload_too_large' }, 413);
+  const raw = await _readText(request, 3000);
+  if (raw === null || raw.length > 1000) return jsonResponse({ error: 'payload_too_large' }, 413);
   let body;
   try { body = JSON.parse(raw || '{}'); } catch { return jsonResponse({ error: 'invalid_json' }, 400); }
   if (!_isObj(body)) body = {};
@@ -1092,14 +1106,20 @@ async function handleSyncKey(request, env, ctx) {
   const oh = cur ? await _sha256Hex(cur) : '';
   const auth = await _authUser(request, env, oh, ctx, true);
   if (auth.resp) return auth.resp;
-  if (nk.length < 12 || nk === cur) return jsonResponse({ error: 'weak_new_key' }, 400);
+  const weak = () => jsonResponse({ error: 'weak_new_key', message: `새 앱키는 ${NEW_KEY_MIN}자 이상이고 지금 앱키와 달라야 합니다.` }, 400);
+  if (nk.length < NEW_KEY_MIN || nk === cur) return weak();
   if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503);
   const nh = await _sha256Hex(nk);
   if (!auth.user.legacy) {
     // 사람 표 사용자 — 입장 키 칸(ukey:)과 user.keyHash 만 바꾼다. 공간(uid)은 그대로라 옮길 것이 없다.
+    const u = auth.user;
     try {
-      if (await env.ECON_PORTFOLIO.get('ukey:' + nh)) return jsonResponse({ error: 'weak_new_key' }, 400);
-      const sr = await setUserKeyHash(env, auth.user.uid, nh);
+      // 이미 쓰는 키(다른 사람 · 지금 키 · 예비 키)로는 바꾸지 못한다. 지난번 바꾸기가 끊겨 남은 내 칸이면 그대로 잇는다.
+      const had = await env.ECON_PORTFOLIO.get('ukey:' + nh);
+      if (had && (had !== u.uid || nh === u.keyHash || nh === u.backupKeyHash)) return weak();
+      const over = await _writeQuota(env, u, true);
+      if (over) return over;
+      const sr = await setUserKeyHash(env, u.uid, nh, oh);   // oh = 이 요청이 원문으로 증명한 지금 키
       if (sr.error) return jsonResponse({ error: sr.error }, sr.status || 500);
     } catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502); }
     return jsonResponse({ ok: true, changed: true });
@@ -1124,8 +1144,8 @@ async function handleSyncKey(request, env, ctx) {
 
 async function handlePortfolioPost(request, env, ctx) {
   if (!env || !env.GH_DISPATCH_TOKEN) return jsonResponse({ error: 'no_github_token' }, 503);
-  const raw = await request.text();
-  if (raw.length > 120000) return jsonResponse({ error: 'payload_too_large' }, 413);
+  const raw = await _readText(request, 360000);
+  if (raw === null || raw.length > 120000) return jsonResponse({ error: 'payload_too_large' }, 413);
   let body;
   try { body = JSON.parse(raw || '{}'); } catch { return jsonResponse({ error: 'invalid_json' }, 400); }
   const auth = await _authUser(request, env, body && body.keyHash, ctx, true);
@@ -1148,6 +1168,8 @@ async function handlePortfolioPost(request, env, ctx) {
   const encHoldings = _sanitizeEncHoldings(body.encHoldings);
   if (encHoldings) {
     if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503);
+    const over = await _writeQuota(env, user);
+    if (over) return over;
     // 덮기 전 판을 날짜별로 남긴다(한국 날짜마다 그날 처음 덮기 직전의 판 하나, 30일) — 보유 덮어쓰기는 해시만으로 되므로
     //   (자동 올림이 원문을 못 든다, B5) 해시를 손에 넣은 사람이 덮어써도 되돌릴 수 있게. 한 칸에 매번 남기면 두 번 써서 좋은 판을
     //   밀어낼 수 있다(salt · iv 가 매번 새로라 같은 보유도 늘 다른 글이다). 되돌리기는 README 「보유 이전 판」.
@@ -1219,11 +1241,11 @@ async function handlePortfolioPost(request, env, ctx) {
 // 사용자가 저장 직후 바로 평가·발송 결과를 확인할 수 있게 한다.
 async function handlePortfolioTest(request, env, ctx) {
   if (!env || !env.GH_DISPATCH_TOKEN) return jsonResponse({ error: 'no_github_token' }, 503);
-  const raw = await request.text();
-  if (raw.length > 4000) return jsonResponse({ error: 'payload_too_large' }, 413);
+  const raw = await _readText(request, 12000);
+  if (raw === null || raw.length > 4000) return jsonResponse({ error: 'payload_too_large' }, 413);
   let body;
   try { body = JSON.parse(raw || '{}'); } catch { return jsonResponse({ error: 'invalid_json' }, 400); }
-  const auth = await _authUser(request, env, body && body.keyHash, ctx);
+  const auth = await _authUser(request, env, body && body.keyHash, ctx, true);   // 워크플로를 깨우는 동작이라 저장처럼 새로 확인한다
   if (auth.resp) return auth.resp;
   if (!_isOwnerLike(auth.user)) return jsonResponse({ error: 'forbidden' }, 403);   // 알림 발송 워크플로는 주인 것
   try {
@@ -1250,8 +1272,9 @@ async function handlePortfolioTest(request, env, ctx) {
 // ──────────────────────────────────────────────────────────────────
 // 기획안 v4 보안 위험 3: 관심 지표·종목, 알림 조건, 화면 설정을 공개 저장소(alerts_config.json)가 아니라 KV 에 둔다.
 // 현행 /portfolio 와 병행한다 — 알림 파이프라인(check_alerts.py)은 아직 alerts_config.json 만 읽는다.
-// 공간은 키 해시별로 나뉜다(prefs:<keyHash 앞 16자>, push:<keyHash 앞 16자>). 동기화 키를 바꾸면 /prefs 문서만 새 공간으로
-// 옮기고(handleSyncKey, 새 쪽이 비어 있을 때만) 구독은 새 공간에서 다시 시작한다. 옛 값은 KV 에 그대로 남는다.
+// 공간은 사람별로 나뉜다(prefs:<uid>, push:<uid>). 앱키를 바꾸면 설정은 그대로고 폰 알림 구독은 비운다(users.js setUserKeyHash) — 바꾼 기기는
+// 스스로 다시 등록하고 다른 기기는 새 앱키로 들어올 때 다시 등록된다. 사람 표가 없던 때(legacy)는 키 해시 앞 16자가 공간이라, 키를 바꾸면
+// /prefs 문서만 새 공간으로 옮기고(handleSyncKey, 새 쪽이 비어 있을 때만) 구독은 새 공간에서 다시 시작한다.
 // 2층(보유: 금액·수량·평단가)은 받지 않는다 — 그 이름의 키가 본문 어디에든 있으면 통째로 400.
 // 보유정보는 /portfolio 의 암호문(encHoldings)으로만 오간다.
 const PREFS_MAX_BYTES = 32 * 1024;
@@ -1421,14 +1444,24 @@ async function _userKvKey(request, env, prefix, ctx) {
   return { kvKey: prefix + _space(auth.user), user: auth.user };
 }
 
+// 본문을 상한(바이트)까지만 읽는다 — 길이(content-length)가 넘으면 읽기 전에, 길이가 안 적혔으면 읽다가 넘는 순간 멈춘다. 넘으면 null.
+async function _readText(request, maxBytes) {
+  if (Number(request.headers.get('content-length')) > maxBytes) return null;
+  if (!request.body) return '';
+  const rd = request.body.getReader(), dec = new TextDecoder();
+  let n = 0, out = '';
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) return out + dec.decode();
+    n += value.byteLength;
+    if (n > maxBytes) { rd.cancel().catch(() => {}); return null; }
+    out += dec.decode(value, { stream: true });
+  }
+}
+
 async function _readJsonBody(request, maxBytes) {
-  if (Number(request.headers.get('content-length')) > maxBytes) {
-    return { err: jsonResponse({ error: 'payload_too_large', limit: maxBytes }, 413) };
-  }
-  const raw = await request.text();
-  if (new TextEncoder().encode(raw).length > maxBytes) {
-    return { err: jsonResponse({ error: 'payload_too_large', limit: maxBytes }, 413) };
-  }
+  const raw = await _readText(request, maxBytes);
+  if (raw === null) return { err: jsonResponse({ error: 'payload_too_large', limit: maxBytes }, 413) };
   try { return { body: JSON.parse(raw || '{}') }; }
   catch { return { err: jsonResponse({ error: 'invalid_json' }, 400) }; }
 }
@@ -1456,7 +1489,7 @@ async function handlePrefs(request, env, ctx, pre) {
     a = await _userKvKey(request, env, 'prefs:', ctx);
   }
   if (a.denied) return a.denied;
-  if (!reader && env.PREFS) return _prefsViaHub(request, env, a.kvKey);
+  if (!reader && env.PREFS) return _prefsViaHub(request, env, a.kvKey, a.user);
   let cur;
   try { cur = await env.ECON_PORTFOLIO.get(a.kvKey, 'json'); }
   catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503); }
@@ -1514,32 +1547,33 @@ async function _prefsClean(request) {
 }
 
 // 인증된 공간(kvKey = _userKvKey 가 정한 prefs:<공간>)의 DO 로 넘긴다. 응답 문서에는 판 번호(version)와 마지막 접속일(lastActiveDay)을 붙인다.
-async function _prefsViaHub(request, env, kvKey) {
+async function _prefsViaHub(request, env, kvKey, user) {
   const url = new URL(request.url);
-  const down = () => jsonResponse({ error: 'prefs_unavailable' }, 503);
+  // 410 = 지운 사람의 공간(늦게 보이는 사본으로 들어온 요청) → 401
+  const down = r => (r && r.status === 410 ? jsonResponse({ error: 'unauthorized' }, 401) : jsonResponse({ error: 'prefs_unavailable' }, 503));
   try {
     if (request.method === 'GET') {
       const prev = url.searchParams.get('prev');
       if (prev !== null) {
         const r = await callPrefsHub(env, kvKey, prev === '1' ? '/prev' : '/prev?day=' + encodeURIComponent(prev));
-        return r.j ? jsonResponse(r.j, r.status) : down();
+        return r.j && r.status !== 410 ? jsonResponse(r.j, r.status) : down(r);
       }
       const light = url.searchParams.get('v') === '1';
       const r = await callPrefsHub(env, kvKey, light ? '/v' : '/doc');
-      if (r.status !== 200 || !r.j) return down();
+      if (r.status !== 200 || !r.j) return down(r);
       if (light) return jsonResponse({ version: r.j.version, updatedAt: r.j.updatedAt, lastActiveDay: r.j.lastActiveDay });
       return jsonResponse({ ...(r.j.doc || _emptyPrefs()), version: r.j.version, lastActiveDay: r.j.lastActiveDay });
     }
     const c = await _prefsClean(request);
     if (c.err) return c.err;
     const r = await callPrefsHub(env, kvKey, '/doc', { method: 'PUT', body: JSON.stringify({
-      clean: c.clean, hasGroups: c.hasGroups, ifMatch: request.headers.get('If-Match') }) });
+      clean: c.clean, hasGroups: c.hasGroups, ifMatch: request.headers.get('If-Match'), member: !_isOwnerLike(user) }) });
     if (r.status === 409 && r.j) {
       return jsonResponse({ error: 'conflict', updatedAt: r.j.updatedAt || null, version: r.j.version,
         doc: { ...(r.j.doc || _emptyPrefs()), version: r.j.version } }, 409);
     }
     if (r.status === 413 && r.j) return jsonResponse({ ...r.j, message: '정리한 문서가 32KB 를 넘습니다. 항목을 줄여 주세요.' }, 413);
-    if (r.status !== 200 || !r.j || !r.j.doc) return down();
+    if (r.status !== 200 || !r.j || !r.j.doc) return down(r);
     return jsonResponse({ ...r.j.doc, version: r.j.version });
   } catch (e) {
     console.log('[prefs-hub] 실패:', String((e && e.message) || e));
@@ -1594,22 +1628,29 @@ async function handlePushSubscribe(request, env, ctx) {
   let subs;
   try { subs = await env.ECON_PORTFOLIO.get(a.kvKey, 'json'); }
   catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503); }
-  if (!Array.isArray(subs)) subs = [];
+  subs = liveSubs(subs, a.user);   // 키를 바꾸기 전 등록은 여기서 빠진다 — 늦게 보이는 옛 목록과 합쳐져도 되살아나지 않는다
   if (request.method === 'GET') return jsonResponse({ vapidPublicKey: vapid, count: subs.length });
 
   const b = await _readJsonBody(request, 4096);
   if (b.err) return b.err;
   let next, known;
+  // 바뀌는 것이 없으면 쓰지 않는다 — 앱이 열릴 때마다 같은 등록을 다시 올려 본다(KV 쓰기는 하루 1,000번).
   if (request.method === 'PUT') {
     const sub = _sanitizePushSub(b.body);
     if (!sub) return jsonResponse({ error: 'invalid_subscription' }, 400);
-    known = subs.some(s => s.endpoint === sub.endpoint);
+    const had = subs.find(s => s.endpoint === sub.endpoint);
+    known = !!had;
+    if (had && had.keys && had.keys.p256dh === sub.keys.p256dh && had.keys.auth === sub.keys.auth) return jsonResponse({ ok: true, count: subs.length, known });
+    if (a.user.pushRev) sub.r = a.user.pushRev;
     next = [...subs.filter(s => s.endpoint !== sub.endpoint), sub].slice(-PUSH_MAX);
   } else {
     const ep = _isObj(b.body) && typeof b.body.endpoint === 'string' ? b.body.endpoint : '';
     if (!ep) return jsonResponse({ error: 'endpoint_required' }, 400);
     next = subs.filter(s => s.endpoint !== ep);
+    if (next.length === subs.length) return jsonResponse({ ok: true, count: subs.length });
   }
+  const over = await _writeQuota(env, a.user);
+  if (over) return over;
   try { await env.ECON_PORTFOLIO.put(a.kvKey, JSON.stringify(next)); }
   catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502); }
   return jsonResponse({ ok: true, count: next.length, ...(known === undefined ? {} : { known }) });
@@ -1632,6 +1673,8 @@ async function handleSnaps(request, env, ctx) {
   if (b.err) return b.err;
   const blob = _sanitizeSnaps(_isObj(b.body) && 'encSnaps' in b.body ? b.body.encSnaps : b.body);
   if (!blob) return jsonResponse({ error: 'invalid_snaps' }, 400);
+  const over = await _writeQuota(env, a.user);
+  if (over) return over;
   try { await env.ECON_PORTFOLIO.put(a.kvKey, JSON.stringify(blob)); }
   catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502); }
   return jsonResponse({ ok: true });
@@ -1715,6 +1758,14 @@ function _noteUserAuth(h, status) {
   if (_prefsKnown.size > PREFS_KNOWN_MAX) _prefsKnown.delete(_prefsKnown.keys().next().value);
 }
 
+// 본문을 다 받은 뒤에 자격을 확인한다 — 먼저 확인하면, 본문을 늦게 보낸 요청이 그 사이 바뀐 앱키 · 이용 정지를 지나쳐 쓴다.
+// 처리하는 쪽은 받아 둔 본문을 담은 새 요청을 읽는다(저마다의 크기 상한은 그대로). 너무 크면 null.
+async function _bodyFirst(request) {
+  if (request.method === 'GET' || !request.body) return request;
+  const text = await _readText(request, SNAPS_MAX_BYTES);
+  return text === null ? null : new Request(request, { body: text });
+}
+
 // /prefs · /push/subscribe 공통 관문 — 메서드 → 출처 → 레이트리밋(USER_LIMITER + 모르는 키는 AI_LIMITER, fail-closed) → 처리 → 출처 제한 CORS.
 // Origin 이 없는 서버측 호출은 기존 POST 경로와 같이 통과시키고 인증·레이트리밋으로 막는다.
 const USER_DATA_METHODS = { '/prefs': ['GET', 'PUT'], '/push/subscribe': ['GET', 'PUT', 'DELETE'], '/snaps': ['GET', 'PUT'] };
@@ -1734,6 +1785,8 @@ async function handleUserData(request, env, path, ctx) {
   const rl = light ? null : await _userDataLimited(env, request, h);
   if (rl) return _withCors(rl, pc);
   try {
+    request = await _bodyFirst(request);
+    if (!request) return jsonResponse({ error: 'payload_too_large', limit: SNAPS_MAX_BYTES }, 413, pc);
     const resp = light ? await handlePrefsVersion(request, env, ctx)
       : path === '/prefs' ? await handlePrefs(request, env, ctx)
       : path === '/snaps' ? await handleSnaps(request, env, ctx) : await handlePushSubscribe(request, env, ctx);
@@ -1752,10 +1805,10 @@ async function handleUserData(request, env, path, ctx) {
 // 발송기(scripts/send_push.py)는 Worker 시크릿 PUSH_READ_KEY 를 헤더 X-Push-Read-Key 로 보낸다.
 //   KV 읽기 토큰을 발송기에 주면 auth:syncKeyHash 까지 읽혀 동기화 키를 준 것과 같아지므로, 구독만 내주는 이 경로를 둔다.
 //   PUSH_READ_KEY 가 없으면 503(fail-closed), 틀리면 401.
-// 발송 대상은 지금 유효한 동기화 키의 공간(push:<기대 해시 앞 16자>) 하나뿐이다. 키를 바꾸면 옛 키 공간의 구독에는
-//   보내지 않는다 — 옛 키를 알던 사람이 넣어 둔 구독이 알림 내용을 계속 받지 않게. 기기에서 다시 켜면 새 공간에 들어간다.
-// 발송기 인증 — 시크릿 PUSH_READ_KEY 와 헤더를 상수 시간으로 비교하고, 지금 유효한 동기화 키 공간 이름(기대 해시 앞 16자)을
-//   돌려준다. { space } 또는 { denied }. /push/subscriptions · /push/prune · 발송기의 GET /prefs 가 같이 쓴다.
+// 발송 대상은 마스터의 공간(push:<uid>, 사람 표가 없으면 push:<기대 해시 앞 16자>) 하나뿐이다. 키를 바꾸기 전에 넣은 구독에는
+//   보내지 않는다(liveSubs) — 옛 키를 알던 사람이 넣어 둔 구독이 알림 내용을 계속 받지 않게. 기기에서 다시 등록하면 다시 간다.
+// 발송기 인증 — 시크릿 PUSH_READ_KEY 와 헤더를 상수 시간으로 비교하고, 마스터 공간 이름을 돌려준다.
+//   { space, owner } 또는 { denied }(owner 는 사람 표가 있을 때만). /push/subscriptions · /push/prune · 발송기의 GET /prefs 가 같이 쓴다.
 async function _pushReadSpace(request, env, hdrs) {
   const secret = String(env.PUSH_READ_KEY || '').trim();
   if (!secret) return { denied: jsonResponse({ error: 'push_read_not_configured' }, 503, hdrs) };
@@ -1766,7 +1819,7 @@ async function _pushReadSpace(request, env, hdrs) {
   // 사람 표가 있으면 발송 대상은 주인(owner)의 공간(uid). 표가 사라졌으면 닫힌 채 실패.
   try {
     const owner = await getOwner(env);
-    if (owner) return { space: owner.uid };
+    if (owner) return { space: owner.uid, owner };
     if ((await env.ECON_PORTFOLIO.get('auth:migrated')) === '1') return { denied: jsonResponse({ error: 'users_index_missing' }, 503, hdrs) };
   } catch (_) { return { denied: jsonResponse({ error: 'kv_read_failed' }, 503, hdrs) }; }
   let h;
@@ -1776,6 +1829,7 @@ async function _pushReadSpace(request, env, hdrs) {
   return { space: h.slice(0, 16) };
 }
 
+const _subsOut = (subs, u) => liveSubs(subs, u).map(({ r: _r, ...s }) => s);   // 발송기에는 브라우저가 준 모양 그대로
 async function handlePushSender(request, env, path) {
   const nc = { 'Cache-Control': 'no-store' };   // 브라우저용이 아니므로 CORS 헤더를 붙이지 않는다
   const want = path === '/push/subscriptions' ? 'GET' : 'PUT';
@@ -1786,13 +1840,13 @@ async function handlePushSender(request, env, path) {
   let subs;
   try { subs = await env.ECON_PORTFOLIO.get(kvKey, 'json'); }
   catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503, nc); }
-  if (!Array.isArray(subs)) subs = [];
+  subs = liveSubs(subs, a.owner);
   if (want === 'GET') {
     // 조용한 시간(/prefs settings.quiet, 한국 시각 HH:MM) — 발송기가 이 시간엔 폰 알림을 보내지 않는다. 못 읽으면 null.
     let quiet = null;
     try { const p = await env.ECON_PORTFOLIO.get('prefs:' + space, 'json'); quiet = (p && p.settings && p.settings.quiet) || null; }
     catch (_) { /* 조용한 시간 없이 보낸다 — 구독 목록은 이미 읽었다 */ }
-    return jsonResponse({ subs, quiet, uid: space }, 200, nc);
+    return jsonResponse({ subs: _subsOut(subs), quiet, uid: space }, 200, nc);
   }
 
   // PUT /push/prune — 본문 { endpoints: [...] }. 푸시 서비스가 410/404(구독 사라짐)로 답한 주소만 지운다.
@@ -1805,11 +1859,11 @@ async function handlePushSender(request, env, path) {
     const uid = b.body.uid;
     if (typeof uid !== 'string' || !UID_RE.test(uid)) return jsonResponse({ error: 'not_found' }, 404, nc);
     try {
-      if (!(await getOwner(env)) || !(await env.ECON_PORTFOLIO.get('user:' + uid, 'json'))) return jsonResponse({ error: 'not_found' }, 404, nc);
+      const u = (await getOwner(env)) && (await env.ECON_PORTFOLIO.get('user:' + uid, 'json'));
+      if (!u) return jsonResponse({ error: 'not_found' }, 404, nc);
       kvKey = 'push:' + uid;
-      subs = await env.ECON_PORTFOLIO.get(kvKey, 'json');
+      subs = liveSubs(await env.ECON_PORTFOLIO.get(kvKey, 'json'), u);
     } catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503, nc); }
-    if (!Array.isArray(subs)) subs = [];
   }
   const next = subs.filter(s => !gone.includes(s.endpoint));
   if (next.length !== subs.length) {
@@ -1828,6 +1882,8 @@ const _NC = { 'Cache-Control': 'no-store' };
 const _pubUser = (u, extra) => ({ uid: u.uid, name: u.name, role: u.role, status: u.status, ...extra });
 const _cleanName = n => { const t = typeof n === 'string' ? n.trim() : ''; return t.length >= 1 && t.length <= 20 ? t : null; };
 
+// 키 바꾸기 · 이용 정지 · 재발급 · 지우기는 여러 칸을 차례로 고친다 — 화면이 먼저 끊어져도 끝까지 마친다.
+const _finish = (ctx, job) => { if (ctx && ctx.waitUntil) ctx.waitUntil(job); return job; };
 // 브라우저 경로(/me · /admin/* · GET /fired) 공통 관문 — 출처 → 레이트리밋(fail-closed) → 처리 → 출처 제한 CORS.
 async function handleMemberRoute(request, env, path, ctx) {
   const pc = { ...postCors(request, env), ..._NC };
@@ -1835,8 +1891,11 @@ async function handleMemberRoute(request, env, path, ctx) {
   if (o && !_corsOriginOk(o, env)) return jsonResponse({ error: 'forbidden_origin' }, 403, pc);
   const rl = await _rateLimited(env, 'AI_LIMITER', request, true);
   if (rl) return _withCors(rl, pc);
-  try { return _withCors(await _memberRoute(request, env, path, ctx), pc); }
-  catch (e) {
+  try {
+    request = await _bodyFirst(request);
+    if (!request) return jsonResponse({ error: 'payload_too_large', limit: SNAPS_MAX_BYTES }, 413, pc);
+    return _withCors(await _memberRoute(request, env, path, ctx), pc);
+  } catch (e) {
     console.log('[member-route] 예외:', String((e && e.message) || e));
     return jsonResponse({ error: 'internal_error' }, 500, pc);
   }
@@ -1851,7 +1910,8 @@ async function _memberRoute(request, env, path, ctx) {
   try {
     if (path === '/me') {
       if (method !== 'GET') return jsonResponse({ error: 'method_not_allowed', allow: ['GET'] }, 405);
-      return jsonResponse({ uid: user.uid, name: user.name, role: user.role, viaBackup: !!user.viaBackup });
+      // keySelf = 앱키를 본인이 정했는지(운영자가 만들어 준 키 그대로면 false) — 화면이 바꾸기를 권할 때만 쓴다.
+      return jsonResponse({ uid: user.uid, name: user.name, role: user.role, viaBackup: !!user.viaBackup, keySelf: !!user.keySelf });
     }
     if (path === '/fired') {
       if (method !== 'GET') return jsonResponse({ error: 'method_not_allowed', allow: ['GET'] }, 405);
@@ -1862,14 +1922,14 @@ async function _memberRoute(request, env, path, ctx) {
     if (!_isOwnerLike(user)) return jsonResponse({ error: 'owner_only' }, 403);
     const legacy = !!user.legacy;
     const notMigrated = () => jsonResponse({ error: 'not_migrated' }, 409);
-    const fail = r => jsonResponse({ error: r.error }, r.status || 500);
+    const fail = r => jsonResponse({ error: r.error, ...(r.message ? { message: r.message } : {}) }, r.status || 500);
     if (path === '/admin/users') {
       if (method === 'GET') {
         const rows = legacy ? [user] : await listUsers(env);
         const users = [];
         for (const u of rows) {
           const push = await env.ECON_PORTFOLIO.get('push:' + u.uid, 'json');
-          users.push(_pubUser(u, { lastSeenDay: legacy ? null : ((await readSeen(env, u.uid)) || null), pushCount: Array.isArray(push) ? push.length : 0 }));
+          users.push(_pubUser(u, { lastSeenDay: legacy ? null : ((await readSeen(env, u.uid)) || null), pushCount: liveSubs(push, u).length }));
         }
         return jsonResponse({ users });
       }
@@ -1918,10 +1978,14 @@ async function _memberRoute(request, env, path, ctx) {
       if (method === 'DELETE') {
         if (legacy) return notMigrated();
         const r = await deleteUser(env, uid);
-        if (r.error) return fail(r);
-        // 설정 DO(문서 · 이전 판 · 마지막 접속일)도 지운다 — deleteUser 는 KV 칸만 지운다. 실패해도 그 uid 로는 다시 인증되지 않는다.
-        if (env.PREFS) { try { await callPrefsHub(env, 'prefs:' + uid, '/doc', { method: 'DELETE' }); } catch (_) { /* 위 */ } }
-        return jsonResponse({ ok: true });
+        if (r.error && r.error !== 'delete_not_saved') return fail(r);
+        // 설정 DO(문서 · 이전 판 · 마지막 접속일)도 지운다 — deleteUser 는 KV 칸만 지운다. 명단을 못 고친 때도 비운다. 실패하면 한 번 더 해 보고,
+        // 그래도 안 되면 prefsLeft 로 알린다(관심 · 조건 문서가 남았다 — 그 사람은 다시 들어오지 못한다).
+        let left = !!env.PREFS;
+        for (let i = 0; left && i < 2; i++) {
+          try { left = (await callPrefsHub(env, 'prefs:' + uid, '/doc', { method: 'DELETE' })).status !== 200; } catch (_) { /* 한 번 더 */ }
+        }
+        return r.error ? fail(r) : jsonResponse({ ok: true, ...(left ? { prefsLeft: true } : {}) });
       }
       return jsonResponse({ error: 'method_not_allowed', allow: ['PATCH', 'DELETE'] }, 405);
     }
@@ -1977,7 +2041,7 @@ async function handlePushAll(request, env, path) {
         users.push({ uid: u.uid, role: u.role, prefs: p || { v: 2, updatedAt: null, ..._sanitizePrefs({}) } });
       } else {
         const subs = await env.ECON_PORTFOLIO.get('push:' + u.uid, 'json');
-        users.push({ uid: u.uid, role: u.role, quiet: (p && p.settings && p.settings.quiet) || null, subs: Array.isArray(subs) ? subs : [] });
+        users.push({ uid: u.uid, role: u.role, quiet: (p && p.settings && p.settings.quiet) || null, subs: _subsOut(subs, u) });
       }
     }
     return jsonResponse({ users }, 200, _NC);
@@ -2303,6 +2367,11 @@ function inKakaoSlot(d) {
 //   영구히 참으로 만들어 alerts-cron dispatch 가 34일간 전부 생략됐고, 종목 알림·급변
 //   속보·서킷브레이커가 미발화율 높은 GHA schedule 에만 매달렸다(8/20 이후 실측:
 //   repository_dispatch 3건 vs schedule 97건). 나이를 넘긴 대기 런은 없는 셈 친다.
+//   이 저장소가 스스로 돌린 런만 센다(_ownRun) — 바깥 PR(포크) 런은 이름이 무엇이든 세지 않는다.
+const _OWN_EVENTS = ['schedule', 'repository_dispatch', 'workflow_dispatch', 'push', 'workflow_run'];
+// GitHub 은 두 칸을 늘 준다(지워진 포크는 head_repository 가 null). 칸이 아예 없는 것은 시험 대역뿐이라 제 런으로 본다.
+const _ownRun = (run) => (run.event === undefined || _OWN_EVENTS.includes(run.event))
+  && (run.head_repository === undefined || (run.head_repository || {}).full_name === GH_REPO);
 async function _wfBusy(env, wfFile, statuses, ua, maxAgeMin, runFilter) {
   const cutoff = maxAgeMin ? Date.now() - maxAgeMin * 60000 : null;
   const check = async (status) => {
@@ -2318,7 +2387,7 @@ async function _wfBusy(env, wfFile, statuses, ua, maxAgeMin, runFilter) {
     });
     if (!r.ok) return false;                       // 403/404/5xx → fail-open
     const j = await r.json().catch(() => null);
-    const runs = ((j && j.workflow_runs) || []).filter(runFilter || (() => true));
+    const runs = ((j && j.workflow_runs) || []).filter(_ownRun).filter(runFilter || (() => true));
     if (!runs.length) return false;
     if (!cutoff) return runFilter ? true : Number(j.total_count) > 0;
     return runs.some((run) => {
@@ -2505,7 +2574,12 @@ async function _discordQuote(label, env) {
 }
 
 async function handleDiscordInteractions(request, env, ctx) {
-  const rawBody = await request.text();
+  // 서명은 본문을 다 읽어야 확인할 수 있다 — 서명 머리가 없거나 본문이 64KB 를 넘으면 그 전에 거절한다.
+  if (!request.headers.get('X-Signature-Ed25519') || !request.headers.get('X-Signature-Timestamp')) {
+    return new Response('invalid request signature', { status: 401 });
+  }
+  const rawBody = await _readText(request, 65536);
+  if (rawBody === null) return new Response('payload too large', { status: 413 });
   if (!(await _discordVerify(request, rawBody, env))) {
     return new Response('invalid request signature', { status: 401 });
   }
@@ -2724,7 +2798,7 @@ export default {
       if (_p === '/admin/migrate') return handleMigrate(request, env);
       if (_p === '/fired' && request.method === 'POST') return handleFiredWrite(request, env);
       if (_p === '/me' || _p === '/fired' || _p === '/admin/users' || _p === '/admin/backup-key' || _p.startsWith('/admin/users/')) {
-        return handleMemberRoute(request, env, _p, ctx);
+        return _finish(ctx, handleMemberRoute(request, env, _p, ctx));
       }
     }
 
@@ -2757,7 +2831,7 @@ export default {
         resp = await handlePortfolioTest(request, env, ctx);
       } else if (purl.pathname === '/sync-key') {
         // 🔑 동기화 키 바꾸기 / 확인(PIN 잊음)
-        resp = await handleSyncKey(request, env, ctx);
+        resp = await _finish(ctx, handleSyncKey(request, env, ctx));
       } else {
         resp = jsonResponse({ error: 'POST is only supported at /ai, /portfolio, /portfolio/test or /sync-key' }, 404);
       }
@@ -2855,6 +2929,7 @@ export default {
     let t;
     try { t = new URL(target); } catch { return jsonResponse({ error: 'invalid url param' }, 400); }
     if (t.protocol !== 'https:') return jsonResponse({ error: 'https only' }, 400);
+    if (t.port || t.username || t.password) return jsonResponse({ error: 'invalid url param' }, 400);   // 포트 · 사용자 이름은 쓰지 않는다
     if (!ALLOWED_HOSTS.includes(t.hostname)) {
       return jsonResponse({ error: 'host not allowed', host: t.hostname }, 403);
     }
@@ -2909,6 +2984,7 @@ export default {
         if (next.protocol !== 'https:') {
           return jsonResponse({ error: 'redirect not allowed', reason: 'https only' }, 403);
         }
+        if (next.port || next.username || next.password) return jsonResponse({ error: 'redirect not allowed', reason: 'port or userinfo' }, 400);
         if (!ALLOWED_HOSTS.includes(next.hostname)) {
           return jsonResponse({ error: 'redirect host not allowed', host: next.hostname }, 403);
         }

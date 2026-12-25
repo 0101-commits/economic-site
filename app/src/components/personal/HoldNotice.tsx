@@ -3,9 +3,13 @@
 //           예전 암호를 모르면 「이 기기 보유로 새로 잠그기」(확인 한 번) — 앱키를 다시 받은 멤버가 막히지 않게. 있던 판은 이 기기에 잠긴 채 한 벌.
 //   broken  읽지 못하는 판 — 새로 잠그기만.
 //   backup · nokey · error · info  한 줄.
+// 앱키를 직접 바꾼 기록이 없는 멤버에게는 그 위에 「앱키 바꾸기」 한 줄(members.ts needsOwnKey).
 // 예전 암호는 이 칸의 상태에만 있다가 보내는 순간 비운다(저장하지 않는다). PinGate 안(내 자산)에서만 쓴다.
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { BTN, BTN2, Field, INPUT } from './bits'
+import { useMe } from '../../lib/personal/account'
+import { needsOwnKey } from '../../lib/personal/members'
 import { replaceHoldings, unlockHoldings, useSyncStatus } from '../../lib/personal/sync'
 
 export function HoldNotice({ onPulled }: { onPulled: () => void }) {
@@ -13,7 +17,12 @@ export function HoldNotice({ onPulled }: { onPulled: () => void }) {
   const [old, setOld] = useState('')
   const [busy, setBusy] = useState(false)
   const [sure, setSure] = useState(false)
-  if (!hold.text) return null
+  const me = useMe()
+  // 운영자가 준 앱키를 직접 바꾼 기록이 없는 멤버 — 그 앱키를 아는 사람은 보유를 열 수 있다
+  const own = needsOwnKey(me) && (
+    <p role="status" className="m-0 text-13 text-warn">받은 앱키를 그대로 쓰고 있다면 설정의 <Link to="/settings" className="text-ink-1">앱키 바꾸기</Link>로 직접 바꿔 주세요.</p>
+  )
+  if (!hold.text) return own || null
   const run = async (f: () => Promise<{ pulled: boolean }>) => {
     setBusy(true)
     try { if ((await f()).pulled) onPulled() } finally { setBusy(false); setSure(false) }
@@ -23,6 +32,7 @@ export function HoldNotice({ onPulled }: { onPulled: () => void }) {
   const fixable = hold.kind === 'old' || hold.kind === 'broken'
   return (
     <div className="flex flex-col gap-2">
+      {own}
       <p role={warn ? 'alert' : 'status'} className={`m-0 text-13 ${warn ? 'text-warn' : 'text-ink-3'}`}>{hold.text}</p>
       {hold.kind === 'old' && (
         <form onSubmit={unlock} className="flex flex-wrap items-end gap-2" aria-label="예전 암호로 보유 열기">

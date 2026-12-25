@@ -2,28 +2,22 @@
 // 앱키 입력은 입장 화면(Welcome)뿐이고, 여기는 이미 들어온 사람의 계정이다. 관심 · 알림 조건 · 설정 · 보유는 같은 앱키로 들어온 기기끼리
 // 저절로 맞춘다(lib/personal/sync.ts) — 고를 범위도 맞추는 단추도 없다. 부품(KeyChange · PushScope)은 DeviceLink.tsx.
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { Card, Pill } from '../ui'
-import { BTN, BTN2 } from './bits'
+import { BTN2 } from './bits'
 import { KeyChange, PushScope } from './DeviceLink'
+import { LeaveConfirm } from './LeaveConfirm'
 import { hhmm } from '../../lib/alerts/v2'
-import { signOut, useMe } from '../../lib/personal/account'
+import { useMe } from '../../lib/personal/account'
+import { HOLD_NOTE, needsOwnKey } from '../../lib/personal/members'
 import { useSyncStatus } from '../../lib/personal/sync'
 
 export function MyAccount() {
   const me = useMe()
   const s = useSyncStatus()
-  const nav = useNavigate()
   const [changing, setChanging] = useState(false)
   const [done, setDone] = useState('')
   const [sure, setSure] = useState(false)
-  const [busy, setBusy] = useState(false)
   if (!me) return null
-  const leave = async () => {
-    setBusy(true)
-    try { await signOut() } finally { setBusy(false) }
-    nav('/welcome', { replace: true })
-  }
   return (
     <Card title="내 계정">
       <div className="flex flex-col gap-3">
@@ -35,22 +29,16 @@ export function MyAccount() {
         </div>
         {me.viaBackup && <p role="status" className="m-0 text-13 text-warn">예비 앱키로 로그인했습니다. 보유는 마스터 앱키로만 열립니다. 「앱키 바꾸기」로 새 마스터 앱키를 만들어 주세요.</p>}
         {me.status === 'paused' && <p role="status" className="m-0 text-13 text-warn">이 앱키는 이용이 정지됐습니다. 모임 운영자에게 문의해 주세요.</p>}
+        {needsOwnKey(me) && !changing && <p role="status" className="m-0 text-13 text-warn">받은 앱키를 그대로 쓰고 있다면 「앱키 바꾸기」로 직접 바꿔 주세요.</p>}
         {changing && <KeyChange onDone={msg => { setChanging(false); setDone(msg) }} />}
         {done && <p role="status" className="m-0 text-13 text-ink-2">{done}</p>}
         <ul className="m-0 p-0 list-none" aria-label="이 기기 폰 알림">
           <PushScope />
         </ul>
-        <p className="m-0 text-13 text-ink-3">같은 앱키로 로그인한 기기끼리 관심, 알림 조건, 설정, 보유가 자동으로 같아집니다. 화면 모드, 금액 단위는 기기마다 따로입니다. 앱키는 기기에 저장하지 않고, 보유는 앱키로 잠가 두어 운영자도 열 수 없습니다.</p>
+        <p className="m-0 text-13 text-ink-3">같은 앱키로 로그인한 기기끼리 관심, 알림 조건, 설정, 보유가 자동으로 같아집니다. 화면 모드, 금액 단위는 기기마다 따로입니다. 앱키는 기기에 저장하지 않습니다. {HOLD_NOTE}</p>
         <div className="pt-3 border-t border-line">
-          {!sure ? <button type="button" className={BTN2} onClick={() => setSure(true)}>로그아웃</button> : (
-            <div className="flex flex-col gap-2">
-              <p role="alert" className="m-0 text-13 text-ink-1">로그아웃하면 앱키를 다시 넣어야 합니다. 기기 안 기록은 남습니다.</p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" disabled={busy} className={BTN} onClick={() => void leave()}>{busy ? '로그아웃 중' : '로그아웃'}</button>
-                <button type="button" disabled={busy} className={BTN2} onClick={() => setSure(false)}>취소</button>
-              </div>
-            </div>
-          )}
+          {!sure ? <button type="button" className={BTN2} onClick={() => setSure(true)}>로그아웃</button>
+            : <LeaveConfirm onCancel={() => setSure(false)} />}
         </div>
       </div>
       {s.msg && <p role="alert" className="mt-2 mb-0 text-13 text-warn">{s.msg}</p>}

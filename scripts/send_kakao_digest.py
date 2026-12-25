@@ -277,7 +277,9 @@ def _gh_issue_notify(title, body):
     try:
         status, issues = _http_get(
             f"https://api.github.com/repos/{repo}/issues?state=open&per_page=100", hdr)
+        # 이 봇이 연 이슈만 「이미 통지함」으로 본다
         if status == 200 and any(isinstance(i, dict) and i.get("title") == title
+                                 and (i.get("user") or {}).get("login") == "github-actions[bot]"
                                  for i in (issues if isinstance(issues, list) else [])):
             return                                     # 이미 통지됨 — 중복 이슈 방지
         req = urllib.request.Request(

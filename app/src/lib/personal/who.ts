@@ -8,21 +8,24 @@ export type ScopedBase = 'portfolioV1' | 'pfSnapshotsV1' | 'pfLedgerV1' | 'econ_
   | 'econHoldSync_v1' | 'econSyncScope_v1' | 'econPrefsSync_v1' | 'econSearchRecentV1' | 'econHoldQuotes_v1' | 'econSnapSync_v1' | 'econSearchHist_v1' | 'econWatchGroups_v1'
 
 /** viaBackup = 예비 앱키로 들어옴(보유를 열 수 없으니 올리지 않는다 — holdSync.ts). */
-type Person = { uid: string; role: 'owner' | 'member'; viaBackup?: boolean }
+type Person = { uid: string; role: 'owner' | 'member'; viaBackup?: boolean; k?: string }
+/** 사람 기록이 어느 앱키의 것인지 적어 두는 표시(k) — 앱키 해시 앞 12자. */
+export const keyTag = (hash: string) => hash.slice(0, 12)
 
-// 들어오는 중인 사람(account.signIn) — econMe_v1 을 쓰기 전에도 연결(connectSync)이 이 사람의 이름으로 읽고 쓰게 한다. 같은 모듈 상태라 1초 감시도 본다.
-let pending: Person | null = null
-export const setPendingPerson = (p: Person | null): void => { pending = p }
-
-/** 지금 사람 — 들어오는 중인 사람 > 저장된 사람 > 없음(null). */
+/** 지금 사람 — 없으면 null. 이 기기 저장 이름은 이 사람이 정하고 서버 칸은 앱키 해시가 정하므로, 자료를 맞출 때는 k 가 그 해시의 것인지 본다(sync.ts syncHash). */
 export function currentPerson(): Person | null {
-  if (pending) return pending
   try {
     const j = JSON.parse(localStorage.getItem(ME_KEY) || 'null')
     if (!j || typeof j.uid !== 'string' || !j.uid || (j.role !== 'owner' && j.role !== 'member')) return null
-    return { uid: j.uid, role: j.role, viaBackup: j.viaBackup === true }
+    return { uid: j.uid, role: j.role, viaBackup: j.viaBackup === true, ...(typeof j.k === 'string' ? { k: j.k } : {}) }
   } catch { return null }
 }
+
+// 이 화면을 연 사람(uid, 로그아웃이면 null) — sync.ts 가 앱을 열 때 · 로그인할 때 · 로그아웃할 때 적는다. 적기 전에는 undefined.
+let page: string | null | undefined
+export const setPage = (uid: string | null): void => { page = uid }
+/** 다른 탭에서 로그인한 사람이 바뀌었는데 이 화면은 앞사람 것이다(곧 새로 열린다 — sync.ts follow). 그때까지 이 화면은 이 기기에 아무것도 저장하지 않는다. */
+export const stalePage = (): boolean => page !== undefined && page !== (currentPerson()?.uid ?? null)
 
 /** 이 사람의 기기 저장 이름. owner · 없음 = base 그대로, member = base:uid. */
 export function storeKey(base: ScopedBase): string {
