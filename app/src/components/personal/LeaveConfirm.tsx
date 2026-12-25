@@ -5,16 +5,23 @@ import { useNavigate } from 'react-router-dom'
 import { BTN, BTN2, Switch } from './bits'
 import { signOut } from '../../lib/personal/account'
 
-export function LeaveConfirm({ onCancel, onLeft }: { onCancel: () => void; onLeft?: () => void }) {
+/** 로그아웃하고 로그인 화면으로. wipe = 이 기기 자료도 지우고 화면을 새로 연다. 설정의 「이 기기 자료 지우기」도 이 길이다. */
+export function useLeave() {
   const nav = useNavigate()
+  return async (wipe: boolean) => {
+    const ok = await signOut(wipe)
+    nav(ok ? '/welcome' : '/welcome?why=wipe', { replace: true })
+    if (wipe) location.reload()
+  }
+}
+
+export function LeaveConfirm({ onCancel, onLeft }: { onCancel: () => void; onLeft?: () => void }) {
+  const go = useLeave()
   const [wipe, setWipe] = useState(false)
   const [busy, setBusy] = useState(false)
   const leave = async () => {
     setBusy(true)
-    let ok = true
-    try { ok = await signOut(wipe) } finally { setBusy(false); onLeft?.() }
-    nav(ok ? '/welcome' : '/welcome?why=wipe', { replace: true })
-    if (wipe) location.reload()
+    try { await go(wipe) } finally { setBusy(false); onLeft?.() }
   }
   return (
     <div className="flex flex-col gap-2">

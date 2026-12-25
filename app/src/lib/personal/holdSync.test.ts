@@ -7,7 +7,6 @@ import { readFileSync } from 'node:fs'
 import { decrypt, encrypt, encryptJson, entriesOf, fingerprint, type EncBlob, type Entry } from './e2e.ts'
 import { HOLD_TEXT, makeHoldSync, nextHold, noteHoldEdit, noteHoldNames, readHoldRec, resetHoldRec, type HoldDeps } from './holdSync.ts'
 import { read, readPortfolio, writePortfolio } from './scoped.ts'
-import { setPendingPerson } from './who.ts'
 import type { Holding } from './calc.ts'
 
 const store = new Map<string, string>(), sess = new Map<string, string>()
@@ -26,7 +25,7 @@ const ent = (s: string, q: number, n?: string): Entry => ({ s, m: 'KR', a: 1000,
 const qtyOf = (s: string) => readPortfolio().items.find(i => i.symbol === s)?.qty ?? null
 
 function fresh(viaBackup = false) {
-  store.clear(); sess.clear(); setPendingPerson(null)
+  store.clear(); sess.clear()
   store.set('econMe_v1', JSON.stringify({ uid: 'u0', name: '나', role: 'owner', viaBackup }))
 }
 
@@ -38,7 +37,7 @@ function fakeServer(init: EncBlob | null, opt: { mat?: string; backup?: boolean;
     post: async (_h, e) => { srv.posts.push(e); srv.enc = e; return { ok: true, status: 200 } },
     now: opt.now,
   }
-  return { srv, sync: makeHoldSync(deps) }
+  return { srv, deps, sync: makeHoldSync(deps) }
 }
 
 test('새 입장: 서버 판이 있으면 받는다 — 기기에 있던 것은 portfolioV1:prev 에 한 벌, 아무것도 올리지 않는다', async () => {
@@ -269,6 +268,31 @@ test('이름을 고치면(지문은 그대로) 한 번 올려 이름(n)이 다�
   assert.equal(srv.posts.length, 1)                                       // 한 번만
 })
 
+test('앱키를 바꾸다 옛 재료로 남은 판(relock 표시): 맞춘 그 판이면 이 기기 보유를 새 재료로 한 번 올린다 · 그사이 바뀐 판이면 덮지 않고 바꾸기 전 앱키를 묻는다', async () => {
+  const NEW = 'd'.repeat(64), T = '2026-10-27T00:00:00.000Z'
+  for (const changed of [false, true]) {
+    fresh()
+    const { srv, sync } = await agreed([row('005930', 1), row('000660', 2)], T)
+    const s = fakeServer(changed ? await encrypt([ent('005930', 7)], MAT, '2026-10-27T01:00:00.000Z') : srv.enc, { mat: NEW })   // 이제 새 재료를 쓴다
+    sync.relockLater()
+    const r = await s.sync.run()
+    if (changed) { assert.deepEqual([r.state.kind, s.srv.posts.length, qtyOf('005930')], ['old', 0, 1]); continue }
+    assert.deepEqual([r.state.kind, s.srv.posts.length, readHoldRec().relock], ['', 1, undefined])
+    assert.deepEqual(await decrypt(s.srv.enc!, NEW), { entries: entriesOf(readPortfolio().items), at: T })       // 내용 · 바뀐 때는 그대로
+    await s.sync.run()
+    assert.equal(s.srv.posts.length, 1)
+  }
+  // 이 기기 보유가 비워졌으면(저장소가 지워짐) 올릴 것이 없다 — 서버 판은 그대로 두고 바꾸기 전 앱키를 묻는다
+  fresh()
+  const { srv, sync } = await agreed([row('005930', 1)], T)
+  store.delete('portfolioV1')
+  sync.relockLater()
+  const s = fakeServer(srv.enc, { mat: NEW })
+  assert.deepEqual([(await s.sync.run()).state.kind, s.srv.posts.length], ['old', 0])
+  assert.deepEqual([(await s.sync.run({ old: MAT })).state.kind, qtyOf('005930')], ['', 1])
+  assert.deepEqual((await decrypt(s.srv.enc!, NEW)).entries.map(e => e.q), [1])
+})
+
 test('이미 들어와 있던 기기(옛 기록 — 서버 판 지문만 있음)가 새 판을 처음 열 때: 서버만 바뀌었으면 받는다', async () => {
   fresh()
   setLocal([row('005930', 1)])
@@ -359,6 +383,34 @@ test('둘 다 바뀌었는데 서버 판에 바꾼 때(t)가 없으면(옛 빌�
   const prev = read<{ side: string; data: { items: Holding[] } } | null>('portfolioV1:prev', null)
   assert.equal(prev?.side, 'device')
   assert.equal(prev?.data.items[0].qty, 5)
+})
+
+test('기다리는 사이 다른 사람이 들어오면: 그 사람의 보유를 올리지 않고, 그 사람 칸에 맞춘 기록을 적지 않는다(받은 뒤 · 새로 잠금 · 올린 뒤 · 앱키 바꾼 뒤)', async () => {
+  // 민수(uA)가 맞추는 사이 이 브라우저의 로그인이 영희(uB)로 바뀐다. 영희의 보유와 맞춘 기록은 그대로여야 한다.
+  const A = { uid: 'uA', name: '민수', role: 'member', viaBackup: false }, B = { ...A, uid: 'uB', name: '영희' }
+  const old = await encrypt([ent('005930', 9)], BACKUP, '2026-10-27T01:00:00.000Z')   // 지금 앱키로 못 여는 판(새로 잠금)
+  for (const [what, enc, at, o] of [['받은 뒤', null, 'get', {}], ['새로 잠금', old, 'get', { drop: true }], ['올린 뒤', null, 'post', {}]] as const) {
+    fresh()
+    store.set('econMe_v1', JSON.stringify(B)); setLocal([row('000660', 7)])
+    store.set('econMe_v1', JSON.stringify(A)); setLocal([row('005930', 1)])
+    const { srv, sync, deps } = fakeServer(enc)
+    const swap = () => { store.set('econMe_v1', JSON.stringify(B)); srv.hash = 'd'.repeat(64) }
+    if (at === 'get') { const get = deps.get; deps.get = async h => { const r = await get(h); swap(); return r } }
+    else { const post = deps.post; deps.post = async (h, e) => { const r = await post(h, e); swap(); return r } }
+    await sync.run(o)
+    assert.equal(srv.posts.length, at === 'get' ? 0 : 1, what)
+    if (at === 'post') assert.deepEqual((await decrypt(srv.posts[0], MAT)).entries.map(e => e.s), ['005930'], what)   // 민수의 것을 민수 칸에
+    assert.deepEqual([readHoldRec(), qtyOf('000660'), store.has('portfolioV1:uB:prev')], [{}, 7, false], what)
+  }
+  // 앱키 바꾼 뒤: 나갔거나, 다시 잠근 판이 마지막에 맞춘 판이 아니면(그사이 다른 탭이 올렸다) 적지 않는다 — 적으면 그 탭이 고친 것이 올라간 줄 안다
+  fresh()
+  const { srv, sync } = await agreed([row('005930', 1)]), rec = readHoldRec(), was = srv.enc!
+  const p = sync.noteUploaded(old, was); srv.hash = null; await p
+  assert.deepEqual(readHoldRec(), rec)
+  srv.hash = HASH; await sync.noteUploaded(old, old)
+  assert.deepEqual(readHoldRec(), rec)
+  await sync.noteUploaded(old, was)
+  assert.notEqual(readHoldRec().srv, rec.srv)
 })
 
 test('nextHold: 알린 한 줄은 뒤이은 「할 일 없음」에 지워지지 않는다 — 새로 받거나 올리거나 다른 일이 생기면 바뀐다', () => {

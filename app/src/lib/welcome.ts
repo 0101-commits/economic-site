@@ -22,9 +22,11 @@ export function whyText(why: string | null): string {
 /**
  * 입장 관문: 지금 화면에서 보낼 곳(그대로 두면 null). 입장 화면 자신은 막지 않는다.
  * 키 해시가 없으면 입장 화면(401 로 끊겼으면 why=lost), 멈춘 사람이면 why=paused — 기기 기록은 건드리지 않고 보내기만 한다.
+ * had = 이 화면에서 로그인해 있었다: 로그아웃한 것이면 보던 곳을 이어 주지 않는다 — 다음 사람이 앞사람이 보던 종목으로 들어가고 그 사람의 「최근 본 것」에 남는다.
  */
-export function gateRedirect(s: { path: string; query: string; hash: boolean; paused: boolean; lost: boolean }): string | null {
+export function gateRedirect(s: { path: string; query: string; hash: boolean; paused: boolean; lost: boolean; had?: boolean }): string | null {
   if (s.path === '/welcome') return null
+  if (!s.hash && s.had && !s.lost) return '/welcome'
   const why: Why | null = !s.hash ? (s.lost ? 'lost' : null) : s.paused ? 'paused' : null
   if (s.hash && !why) return null
   return `/welcome?${why ? `why=${why}&` : ''}next=${encodeURIComponent(s.path + s.query)}`

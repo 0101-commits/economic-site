@@ -55,6 +55,7 @@ export function makeSnapSync(d: SnapDeps) {
     if (!mat) return none
     const g = await d.get(h)
     if (!g.ok) { if (g.status === 401) d.lost?.(h); return none }
+    if (d.hash() !== h) return none   // 읽기 전에도 본다 — 로그아웃한 동안의 이름은 마스터 것이라, 곧 다시 로그인하면 남의 기록과 견준다
 
     const local = d.read()
     const rec = d.readRec()
@@ -70,7 +71,7 @@ export function makeSnapSync(d: SnapDeps) {
       }
     }
     if (d.hash() !== h) return none   // 받고 푸는 사이 나갔으면 이 기기에 쓰지도 올리지도 않는다(holdSync.ts 와 같다)
-    const x = decideSnaps(local, server)
+    const x = decideSnaps(d.read(), server)   // 푸는 동안(1~3초) 이 기기에 새로 적힌 날이 있을 수 있다 — 처음 읽은 목록으로 덮지 않는다
     let pulled = false
     if (x.writeLocal) { if (!d.write(x.merged)) return none; pulled = true }
     if (!x.push && !(again && x.merged.length)) {

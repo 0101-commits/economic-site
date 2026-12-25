@@ -2,9 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { clearMe, keyWasLost, makeAccount, markOwnKey, ME_KEY, parseMe } from './account.ts'
-import { currentPerson } from './who.ts'
-import { scopedWipeNames } from './scoped.ts'
+import { clearMe, keyWasLost, makeAccount, markOwnKey, ME_KEY, parseMe, saveMe, type StoredMe } from './account.ts'
+import { currentPerson, keyTag } from './who.ts'
+import { eraser, scopedWipeNames } from './scoped.ts'
 import { keyHash } from './remote.ts'
 
 const store = new Map<string, string>()
@@ -13,7 +13,8 @@ Object.assign(globalThis, { localStorage: mem, sessionStorage: mem })
 
 const KEEP = 'econSyncHashKeep_v1'
 const HASH = 'a'.repeat(64)
-const ME = { uid: 'u1abc', name: '민수', role: 'member', viaBackup: false }
+const ME = { uid: 'u1abc', name: '민수', role: 'member', viaBackup: false } as const
+const MINE = { ...ME, k: keyTag(HASH) }   // 저장된 모양 — k 는 이 기록이 어느 앱키의 것인지
 
 type Calls = { connect: string[]; perm: unknown[]; disable: number; forget: number; drop: number; resync: number; order: string[] }
 function setup(status: number | 'net', body: unknown = ME, connectOk = true) {
@@ -30,10 +31,11 @@ function setup(status: number | 'net', body: unknown = ME, connectOk = true) {
   const hs: { cur: string | null } = { cur: HASH }
   const acct = makeAccount({
     getKeyHash: () => hs.cur,
-    connectSync: async (k: string, perm?: Promise<unknown>) => { calls.order.push('connect'); calls.connect.push(k); calls.perm.push(perm); return connectOk },
+    // 연결이 해시와 사람을 함께 적는다(sync.remember) — 못 적으면 아무것도 남기지 않는다
+    connectSync: async (k: string, perm: Promise<unknown> | undefined, me: StoredMe) => { calls.order.push('connect'); calls.connect.push(k); calls.perm.push(perm); if (connectOk && hs.cur) saveMe(me, HASH); return connectOk },
     disableSync: () => { calls.disable++; store.delete(KEEP) },
     forgetDevice: async () => { calls.order.push('forget'); calls.forget++; store.delete(KEEP) },
-    wipeDevice: async () => { calls.order.push(`wipe ${currentPerson()?.uid}`); return true },
+    wipeDevice: () => () => { calls.order.push(`wipe ${currentPerson()?.uid}`); return true },
     dropPush: async () => { calls.order.push('drop'); calls.drop++ },
     resyncPush: () => { calls.resync++ },
   })
@@ -49,18 +51,19 @@ test('signIn: 묻는 단계 없음 — 연결이 끝났는데 해시가 없으�
   } finally { t.restore() }
 })
 
-test('signIn: 연결하는 동안 들어오는 사람에 예비 앱키 여부(viaBackup)가 실린다 — 보유 맞춤이 덮어쓰기를 막는 데 쓴다', async () => {
+test('signIn: 연결에 들어오는 사람을 예비 앱키 여부(viaBackup)와 함께 넘기고, 그 앞까지 앞사람 기록을 건드리지 않는다', async () => {
   const t = setup(200, { ...ME, viaBackup: true })
+  store.set(ME_KEY, JSON.stringify({ ...ME, uid: 'u2old' }))
   let seen: unknown = null
   const acct = makeAccount({
     getKeyHash: () => HASH,
-    connectSync: async () => { seen = currentPerson(); return true },
+    connectSync: async (_k, _p, me) => { seen = [currentPerson()?.uid, me]; saveMe(me, HASH); return true },
     disableSync: () => {}, forgetDevice: async () => {},
   })
   try {
     assert.equal(await acct.signIn('ECOM-7KQ3-PX9M-2HTA'), 'ok')
-    assert.deepEqual(seen, { uid: 'u1abc', role: 'member', viaBackup: true })
-    assert.equal(currentPerson()?.viaBackup, true)                  // 들어온 뒤엔 저장된 me 가 알려 준다
+    assert.deepEqual(seen, ['u2old', { ...ME, viaBackup: true }])
+    assert.deepEqual(currentPerson(), { uid: 'u1abc', role: 'member', viaBackup: true, k: keyTag(HASH) })
   } finally { t.restore() }
 })
 
@@ -98,7 +101,7 @@ test('signIn: 200 → ok, econMe_v1 저장 · connectSync(원문) · 해시는 �
   const t = setup(200)
   try {
     assert.equal(await t.acct.signIn(' ecom-7kq3 px9m-2hta '), 'ok')
-    assert.deepEqual(JSON.parse(store.get(ME_KEY)!), ME)
+    assert.deepEqual(JSON.parse(store.get(ME_KEY)!), MINE)
     assert.deepEqual(t.calls.connect, [' ecom-7kq3 px9m-2hta '])
     assert.match(t.seen.url!, /\/me$/)
     assert.match(t.seen.hash!, /^[0-9a-f]{64}$/)
@@ -225,7 +228,7 @@ test('refreshMe: 200 → 최신 값으로 갱신(멈춤 표시 해제) · 429/�
   try {
     store.set(ME_KEY, JSON.stringify({ ...ME, status: 'paused' }))
     await t.acct.refreshMe()
-    assert.deepEqual(JSON.parse(store.get(ME_KEY)!), { ...ME, name: '민수2' })
+    assert.deepEqual(JSON.parse(store.get(ME_KEY)!), { ...MINE, name: '민수2' })   // 어느 앱키의 사람인지도 적는다 — 예전 판이 남긴 기록에는 없다
   } finally { t.restore() }
   for (const s of [429, 'net'] as const) {
     const u = setup(s, {})
@@ -253,7 +256,7 @@ test('signOut(true): 지우기 전에 못 올린 것을 먼저 올려 본다 · 
     const go = async (flush: () => Promise<unknown>, wipe = true) => {
       order.length = 0; store.set(ME_KEY, JSON.stringify(ME))
       const acct = makeAccount({ getKeyHash: () => HASH, connectSync: async () => true, disableSync: () => {}, flushMs: 20,
-        flush: () => { order.push('flush'); return flush() }, forgetDevice: async () => { order.push('forget') }, wipeDevice: async () => { order.push('wipe'); return true } })
+        flush: () => { order.push('flush'); return flush() }, forgetDevice: async () => { order.push('forget') }, wipeDevice: () => () => { order.push('wipe'); return true } })
       assert.equal(await acct.signOut(wipe), true)
       return [...order]
     }
@@ -264,19 +267,65 @@ test('signOut(true): 지우기 전에 못 올린 것을 먼저 올려 본다 · 
   } finally { t.restore() }
 })
 
+/** 이 기기에 마스터 · 민수(ME) · 영희(HER)의 관심이 있다. wipeDevice 는 진짜(scoped.eraser). */
+const HER: StoredMe = { uid: 'u2her', name: '영희', role: 'member', viaBackup: false }
+const W = 'econ_watch_v1'
+function shared(p: { flush?: () => Promise<unknown>; forgetDevice?: () => Promise<unknown>; flushMs?: number }) {
+  store.clear(); store.set(ME_KEY, JSON.stringify(MINE))
+  for (const k of [W, `${W}:u1abc`, `${W}:u2her`]) store.set(k, '["x"]')
+  return makeAccount({ getKeyHash: () => HASH, connectSync: async () => true, disableSync: () => {}, forgetDevice: async () => {}, wipeDevice: () => eraser(scopedWipeNames()), ...p })
+}
+const watches = () => [W, `${W}:u1abc`, `${W}:u2her`].map(k => store.has(k))
+
 test('signOut(true): 기다리는 사이 앱키가 안 맞아(401) me 가 먼저 지워져도 누른 사람의 자료만 지운다 — 같은 기기 마스터 것은 그대로', async () => {
-  for (const at of ['flush', 'forgetDevice']) {
-    store.clear(); store.set(ME_KEY, JSON.stringify(ME))
-    let names: string[] = []
-    const acct = makeAccount({
-      getKeyHash: () => HASH, connectSync: async () => true, disableSync: () => {},
-      flush: async () => { if (at === 'flush') clearMe() }, forgetDevice: async () => { if (at === 'forgetDevice') clearMe() },
-      wipeDevice: async () => { names = scopedWipeNames(); return true },
-    })
-    assert.equal(await acct.signOut(true), true)
-    assert.ok(names.length > 10 && names.every(n => n.includes(':u1abc')), `${at}: ${names.join()}`)
+  for (const at of ['flush', 'forgetDevice'] as const) {
+    assert.equal(await shared({ [at]: async () => { clearMe() } }).signOut(true), true)
+    assert.deepEqual(watches(), [true, false, true], at)
     assert.deepEqual([currentPerson(), store.has(ME_KEY), keyWasLost()], [null, false, false])
   }
+})
+
+test('signOut: 기다리는 사이 다른 사람이 들어왔으면 그 사람의 로그인과 자료는 그대로 둔다', async () => {
+  const her = async () => { saveMe(HER, 'b'.repeat(64)) }
+  let forgot = 0
+  assert.equal(await shared({ flush: her, forgetDevice: async () => { forgot++ } }).signOut(true), true)
+  assert.deepEqual([watches(), currentPerson()?.uid, forgot], [[true, false, true], 'u2her', 0])
+  const acct = shared({ forgetDevice: async () => { await null; await her() } })   // 폰 알림을 끊는 답을 기다리는 사이
+  await acct.signOut()
+  assert.deepEqual([watches(), currentPerson()?.uid], [[true, true, true], 'u2her'])
+})
+
+test('signOut: 부르는 그 순간 끝난다 — 폰 알림을 끊는 답을 기다리지 않는다 · 지우기 전에 올려 보는 사이 창을 닫아도 지우고 나간다', async () => {
+  let forgot = 0
+  const never = () => new Promise(() => {}), forgetDevice = () => { forgot++; return never() }
+  void shared({ forgetDevice }).signOut()
+  assert.deepEqual([forgot, store.has(ME_KEY)], [1, false])
+
+  const g = globalThis as unknown as { window?: EventTarget; document?: EventTarget }, page = (g.window = new EventTarget())
+  try {
+    const acct = shared({ flush: never, forgetDevice })
+    void acct.signOut(true)
+    assert.deepEqual([forgot, store.has(ME_KEY), watches()], [1, true, [true, true, true]])   // 아직 올려 보는 중
+    page.dispatchEvent(new Event('pagehide'))
+    assert.deepEqual([forgot, store.has(ME_KEY), watches()], [2, false, [true, false, true]])
+    page.dispatchEvent(new Event('pagehide'))
+    assert.equal(forgot, 2)                                                                  // 한 번만
+
+    const doc = (g.document = Object.assign(new EventTarget(), { visibilityState: 'visible' }))
+    const last = shared({ flush: never, forgetDevice })
+    void last.signOut(true)
+    doc.dispatchEvent(new Event('visibilitychange'))
+    assert.equal(forgot, 2)
+    doc.visibilityState = 'hidden'; doc.dispatchEvent(new Event('visibilitychange'))         // 폰에서 다른 앱으로 넘어감
+    assert.deepEqual([forgot, store.has(ME_KEY), watches()], [3, false, [true, false, true]])
+  } finally { delete g.window; delete g.document }
+})
+
+test('누구인지 모르면 이 기기 자료를 지우지 않는다 — 마스터 자료를 지우게 된다', async () => {
+  const acct = shared({})
+  store.delete(ME_KEY)
+  assert.equal(await acct.signOut(true), false)
+  assert.deepEqual(watches(), [true, true, true])
 })
 
 test('signOut: 고르지 않으면 이 기기 자료를 지우지 않는다 · 지우지 못하면 false 를 돌려주고 로그아웃은 된다', async () => {
@@ -285,10 +334,12 @@ test('signOut: 고르지 않으면 이 기기 자료를 지우지 않는다 · �
     store.set(ME_KEY, JSON.stringify(ME))
     assert.equal(await t.acct.signOut(), true)
     assert.deepEqual(t.calls.order, ['forget'])
-    for (const wipeDevice of [async () => false, async () => { throw new Error('막힌 저장소') }]) {
+    for (const wipeDevice of [() => () => false, () => eraser(scopedWipeNames())]) {
       store.set(ME_KEY, JSON.stringify(ME))
       const acct = makeAccount({ getKeyHash: () => HASH, connectSync: async () => true, disableSync: () => {}, forgetDevice: async () => {}, wipeDevice })
-      assert.equal(await acct.signOut(true), false)
+      const rm = mem.removeItem
+      mem.removeItem = k => { if (k !== ME_KEY && k.includes(':u1abc')) throw new Error('막힌 저장소'); rm(k) }
+      try { assert.equal(await acct.signOut(true), false) } finally { mem.removeItem = rm }
       assert.equal(store.has(ME_KEY), false)
     }
   } finally { t.restore() }
@@ -299,6 +350,9 @@ test('로그아웃 확인은 한 벌(LeaveConfirm) — 내 계정 · 계정 메�
   for (const f of ['MyAccount.tsx', 'AccountMenu.tsx']) { assert.match(src(f), /<LeaveConfirm /, f); assert.doesNotMatch(src(f), /signOut\(/, f) }
   assert.match(src('LeaveConfirm.tsx'), /이 기기 자료도 지우기/)
   assert.match(src('LeaveConfirm.tsx'), /signOut\(wipe\)/)
+  // 설정의 「이 기기 자료 지우기」도 같은 길 — 지우기만 하고 로그인을 남기거나, 답을 기다리다 지우지 못하는 일이 없게
+  const set = src('../../screens/Settings.tsx')
+  assert.match(set, /const leave = useLeave\(\)/); assert.match(set, /leave\(true\)/); assert.doesNotMatch(set, /wipeDevice|disableSync/)
 })
 
 test('signOut: forgetDevice + econMe_v1 삭제', async () => {
@@ -317,8 +371,8 @@ test('keySelf(앱키를 직접 바꿨나): ecom 이 참 · 거짓으로 답할 �
     try {
       store.set(ME_KEY, JSON.stringify(ME))
       await t.acct.refreshMe()
-      assert.deepEqual(JSON.parse(store.get(ME_KEY)!), want === undefined ? ME : { ...ME, keySelf: want })
-      assert.deepEqual(parseMe(store.get(ME_KEY)!), want === undefined ? ME : { ...ME, keySelf: want })
+      assert.deepEqual(JSON.parse(store.get(ME_KEY)!), want === undefined ? MINE : { ...MINE, keySelf: want })
+      assert.deepEqual(parseMe(store.get(ME_KEY)!), want === undefined ? MINE : { ...MINE, keySelf: want })
     } finally { t.restore() }
   }
   assert.deepEqual(parseMe(JSON.stringify({ ...ME, keySelf: 'no' })), ME)

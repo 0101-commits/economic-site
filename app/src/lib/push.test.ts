@@ -163,10 +163,26 @@ test('resyncPush: ecom에서 구독이 지워진 줄 아는 때(이용 정지 �
   assert.equal(local!.endpoint, ep)
 })
 
-test('앱키를 바꾼 기기: 올린 기록을 지우고 다시 구독하며, 못 올리면 조금 뒤 다시 한다(sync.ts changeKey)', () => {
+test('앱키를 바꾼 기기: 올린 기록을 바로 지우고(창이 닫혀도 다음에 열 때 다시 올리게) 다시 구독하며, 못 올리면 조금 뒤 다시 한다(sync.ts changeKey)', () => {
   const src = readFileSync(new URL('./personal/sync.ts', import.meta.url), 'utf8')   // sync.ts 는 화면 모듈을 끌고 와 여기서 못 불러온다
   const body = src.slice(src.indexOf('export async function changeKey('), src.indexOf('const hold = makeHoldSync('))
-  assert.match(body, /resyncPush\(\); await subscribePush\(getKeyHash\)\.catch\(\(\) => checkPushSoon\(/)
+  assert.match(body, /remember\(nh, mat, readMe\(\)\)\) \{[^}]*resyncPush\(\)[^}]*\}[\s\S]*await subscribePush\(getKeyHash\)\.catch\(\(\) => checkPushSoon\(/)
+})
+
+test('준비하는 사이 나갔거나 다른 사람이 들어왔으면 구독을 서버에 올리지 않는다 — 앞사람 알림이 이 브라우저로 계속 온다', async () => {
+  let h: string | null = 'h'.repeat(64)
+  const get = fetch
+  setGlobal('fetch', async (u: string, i: RequestInit) => { h = null; return get(u, i) })   // 공개키를 받는 사이 나갔다
+  await assert.rejects(subscribePush(() => h), { message: '앱키로 먼저 로그인해 주세요.' })
+  assert.deepEqual([server, puts], [[], 0])
+})
+
+test('unsubscribePush: 이 브라우저 구독은 서버 답을 기다리지 않고 끊는다 — 곧 들어온 다른 사람의 새 구독을 끊지 않게', async () => {
+  await subscribePush(hash)
+  setGlobal('fetch', () => never<Response>())                    // 서버가 답하지 않는다
+  void unsubscribePush(hash)
+  await new Promise(r => setTimeout(r, 5))
+  assert.equal(local, null)
 })
 
 test('dropLocalPush: 브라우저가 답하지 않아도 끝난다(들어오기가 이것을 기다린다)', () => quick(async () => {

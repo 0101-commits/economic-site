@@ -23,6 +23,7 @@ export const STEP_MSG = {
   ask: '알림 허용 창이 뜨지 않았습니다. 브라우저 사이트 설정에서 알림을 「허용」으로 바꾼 뒤 다시 켜 주세요.',
   sw: '폰 알림 준비가 끝나지 않았습니다. 앱을 완전히 닫았다가 다시 연 뒤 켜 주세요.',
   sub: '이 브라우저가 폰 알림 등록에 답하지 않았습니다. 브라우저를 최신판으로 올린 뒤 다시 켜 주세요.',
+  drop: '이 브라우저가 폰 알림 끊기에 답하지 않았습니다. 앱을 완전히 닫았다가 다시 연 뒤 꺼 주세요.',
 }
 function within<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined
@@ -219,6 +220,8 @@ export async function subscribePush(getKeyHash: GetKeyHash): Promise<{ endpoint:
     console.warn('[push] 구독 실패', e)   // 브라우저 원문(영문)은 콘솔에만
     throw new Error('이 브라우저에서 폰 알림을 켜지 못했습니다. 시크릿 창이면 일반 창에서 여세요.')
   }), WAIT_MS.sub, STEP_MSG.sub)
+  // 준비하는 사이 나갔거나 다른 사람이 들어왔으면 올리지 않는다 — 앞사람 알림이 이 브라우저로 계속 온다
+  if ((await getKeyHash()) !== hash) throw new Error('앱키로 먼저 로그인해 주세요.')
   const j = await call('PUT', '/push/subscribe', hash, sub.toJSON())
   ls.set(SYNCED_KEY, String(Date.now())); ls.set(SYNCED_EP_KEY, sub.endpoint)
   return { endpoint: sub.endpoint, known: typeof j?.known === 'boolean' ? j.known : undefined }
@@ -278,13 +281,17 @@ export async function dropLocalPush(): Promise<void> {
   try { await within(off(), WAIT_MS.drop, '') } catch { /* 못 끊어도 그만 — 들어오기(account.signIn)가 이것을 기다리므로 상한을 둔다 */ }
 }
 
-/** 이 기기 구독을 끊는다. 서버에서 못 지워도 끊긴 주소는 발송기가 410 을 받고 정리한다. */
+/**
+ * 이 기기 구독을 끊는다. 이 브라우저 것은 서버 답을 기다리지 않고 바로 끊는다 — 기다렸다 끊으면 로그아웃한 뒤 곧 들어온 다른 사람의 새 구독을 끊는다.
+ * 서버에서 못 지워도 끊긴 주소는 발송기가 410 을 받고 정리한다.
+ */
 export async function unsubscribePush(getKeyHash: GetKeyHash): Promise<void> {
   forget()
   if (!pushSupported()) return
+  const hash = await getKeyHash()
   const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
   if (!sub) return
-  const hash = await getKeyHash()
-  if (hash) await call('DELETE', '/push/subscribe', hash, { endpoint: sub.endpoint }).catch(() => {})
-  await sub.unsubscribe()
+  const off = within(sub.unsubscribe(), WAIT_MS.drop, STEP_MSG.drop)
+  if (hash) await Promise.allSettled([off, call('DELETE', '/push/subscribe', hash, { endpoint: sub.endpoint })])
+  await off
 }
