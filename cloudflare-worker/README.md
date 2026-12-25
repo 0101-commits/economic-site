@@ -83,8 +83,9 @@ Yahoo VIX/MOVE, Stooq 시계열, CNN 공포·탐욕, 환율, 뉴스)를 안정�
 - **동기화 키 바꾸기 / 잊었을 때** — `POST /sync-key` 의 계약(2026-10-07, 해시만으로 키를 못 바꾸게):
   - 확인만(사이트의 「PIN 잊음」): 헤더 `X-Sync-Key-Hash` = 지금 키 해시, 본문에 `newKey` 없음 → 200 `{ok:true}` / 401.
   - 바꾸기(「키 바꾸기」): 본문 `{"currentKey": "<지금 키 원문>", "newKey": "<새 키 원문>"}`. 서버가
-    `SHA-256(currentKey.trim())` 을 기대 해시와 비교하고(401), `newKey.trim()` 은 12자 이상 · 지금 키와 달라야 합니다
-    (400 `weak_new_key`). 통과하면 `SHA-256(newKey.trim())` 을 KV `ECON_PORTFOLIO` 의 `auth:syncKeyHash` 에 저장합니다.
+    `SHA-256(currentKey.trim())` 을 기대 해시와 비교하고(401), `newKey.trim()` 은 16자 이상(만들어 주는 `ECOM-XXXX-XXXX-XXXX` 는 19자) · 지금 키와 달라야 합니다
+    (400 `weak_new_key`). 이미 쓰는 짧은 키는 계속 통합니다. 통과하면 `SHA-256(newKey.trim())` 을 KV `ECON_PORTFOLIO` 의 `auth:syncKeyHash` 에 저장합니다.
+    오류(502 · 503)로 끝났으면 바뀌었을 수도 있습니다 — 새 키로 먼저 들어가 보고, 안 되면 지금 키 그대로입니다.
   - 옛 계약(본문 `newKeyHash`)은 400 `use_new_key` 입니다. 해시는 기기에 남고 그 자체로 인증을 통과하는 값이라,
     해시만 손에 넣은 사람이 키를 바꿔 주인을 내쫓을 수 있었습니다.
   - 바꿨다는 디스코드 #시스템 통지는 아직 없습니다 — Worker 에 디스코드 웹훅 시크릿이 없습니다.
@@ -179,12 +180,22 @@ curl -X PUT -H "X-Sync-Key-Hash: <키 해시>" -H "content-type: application/jso
 
 - **원본은 DO, KV `prefs:*` 는 거울**입니다. DO 는 처음 불릴 때 같은 키의 KV 문서를 한 번 읽어 판 1(없으면 0)로 삼고, 그 뒤로 KV 를 다시 읽지 않습니다.
   저장 때 내용이 바뀌었을 때만 KV 를 다시 씁니다(같은 내용 다시 저장 = 판만 오르고 KV 쓰기 0). KV 쓰기가 실패하면 5분 뒤 알람이 다시 씁니다.
+  멤버가 하루(UTC) 60번을 넘게 바꾸면 저장은 그대로 받고 KV 거울만 한 시간에 한 번 마지막 판으로 씁니다.
   발송기(`X-Push-Read-Key`) · `GET /prefs/all` · `/push/subscriptions` 의 `quiet` 는 그대로 KV 거울을 읽습니다(최대 약 60초 늦음).
 - **KV 를 손으로 고쳐도 DO 가 생긴 공간에는 반영되지 않습니다**(다음 저장이 거울을 다시 덮습니다). 고칠 때는 아래 HTTP 길로 저장합니다.
   같은 이유로, `PREFS` 가 없는 판으로 Worker 를 되돌렸다가 다시 올리면 그 사이 KV 에만 들어간 저장은 DO 가 모릅니다 — 되돌린 동안 쓴 공간은 앱에서 한 번 다시 저장합니다.
 - **이전 판**: 내용이 바뀐 저장마다 그날(한국 날짜) 첫 덮기 직전 판을 DO 저장소 `prev:<YYYY-MM-DD>` 에 하나 남기고, 30일 지난 것은 지웁니다(보유 prev 와 같은 규칙).
 - **마지막 사용일**: 판 확인 · 읽기 · 저장이 하루 한 번 DO 에 그날을 적습니다. `lastActiveDay` 는 오늘 요청 전 마지막 날이고, 앱의 「90일 동안 어느 기기에서도 앱을 열지 않으면 알림 양 내리기」가 이것을 봅니다.
-- 멤버를 지우면(`DELETE /admin/users/<uid>`) 그 공간의 DO 도 비웁니다. 동기화 키를 바꾸거나 사람 표로 옮길 때는 옛 공간 DO 의 문서를 새 공간에 심습니다(새 공간이 비어 있을 때만).
+- **자격의 기준**(저장소 `auth`): 사람 표 사용자의 상태(이용 중 · 이용 정지) · 앱키 해시 · 지움 표시도 그 사람 DO 가 기준이고, KV `user:<uid>` 는 판 번호(`rev`)가 붙은 사본입니다.
+  이용 정지 · 정지 해제 · 재발급 · 지우기 · 앱키 바꾸기는 DO 에서 비교와 함께 먼저 바꾸고 KV 를 고칩니다(KV 는 다른 지역에서 1분 넘게 옛 값이 보일 수 있습니다). 저장 요청도 DO 에 묻습니다.
+  한 번도 바뀌지 않은 사람은 DO 에 자격이 없고 KV 기록이 기준입니다. KV 기록의 판이 더 높거나, 판은 같은데 내용이 다르면(손으로 고친 것) KV 를 따릅니다.
+  바꾸다 끊겨 KV 사본이 5분 넘게 뒤처져 있으면, 그 사람이 다음에 저장하거나 새 앱키로 들어올 때 DO 의 자격으로 사본을 고쳐 씁니다(5분에 한 번까지).
+  DO 를 못 부르면 멤버의 저장과 운영자의 이용 정지 · 정지 해제 · 이름 바꾸기 · 재발급은 503 이고, 마스터의 저장은 KV 기록으로 확인하고 받습니다.
+- **하루 저장 횟수**(저장소 `quota`): KV 쓰기는 무료 등급에서 계정 전체가 하루 1,000번입니다. 멤버 한 사람은 하루(UTC, 한국 시각 오전 9시에 새로 셈) 60번까지 저장하고, 넘으면 429 `write_quota` 입니다.
+  `PUT /snaps` · `PUT`·`DELETE /push/subscribe` · 보유 저장(`POST /portfolio`)을 셉니다. 바뀌는 것이 없는 폰 알림 등록 · 읽기 · 마스터는 세지 않고, 설정 저장(`/prefs`)은 막지 않습니다.
+  앱키 바꾸기는 저장과 따로 하루 5번까지입니다(넘으면 같은 429, `limit` 은 5). 저장 60번을 다 쓴 날에도 바꿀 수 있고, 앱키가 바뀌면(운영자 재발급 포함) 적어도 5번은 더 저장할 수 있게 남깁니다. 보유 · 스냅샷 · 폰 알림 등록을 새 앱키로 다시 올려야 하기 때문입니다.
+  셀 때 그 사람의 앱키와 상태도 다시 봅니다. 요청을 확인한 뒤 앱키가 바뀌었으면 401, 이용 정지됐으면 403 이고 저장하지 않습니다.
+- 멤버를 지우면(`DELETE /admin/users/<uid>`) 그 공간의 DO 도 비웁니다. 자격 칸에는 지움 표시만 남깁니다 — 늦게 보이는 KV 사본으로 다시 들어오거나 문서가 되살아나지 않게(그 공간은 410). 동기화 키를 바꾸거나 사람 표로 옮길 때는 옛 공간 DO 의 문서를 새 공간에 심습니다(새 공간이 비어 있을 때만).
 - 마이그레이션 꼬리표 `v2-prefs`(`new_sqlite_classes`, 무료 등급). Workers Builds 미리보기는 DO 마이그레이션을 못 하므로 실패가 정상입니다.
 
 **설정 이전 판으로 되돌리기**(그 공간의 키 해시가 있는 사람만, 저장소 루트가 아니어도 됨):
@@ -209,8 +220,8 @@ Worker 시크릿 `VAPID_PUBLIC_KEY` 가 없으면 인증(401)을 통과한 요�
 | 메서드 | 본문 | 응답 |
 |---|---|---|
 | `GET` | 없음 | `{ vapidPublicKey, count }`. 브라우저 `pushManager.subscribe` 의 `applicationServerKey` 로 씁니다. |
-| `PUT` | `PushSubscription.toJSON()` 그대로 | `{ ok, count }`. 같은 `endpoint` 는 교체합니다(기기당 1개). 5개를 넘으면 가장 오래된 것을 버립니다. |
-| `DELETE` | `{ "endpoint": "…" }` | `{ ok, count }` |
+| `PUT` | `PushSubscription.toJSON()` 그대로 | `{ ok, count, known }`. 같은 `endpoint` 는 교체합니다(기기당 1개). 5개를 넘으면 가장 오래된 것을 버립니다. 이미 있는 것과 똑같으면 쓰지 않고 `known: true` 로 답합니다. |
+| `DELETE` | `{ "endpoint": "…" }` | `{ ok, count }`. 없는 주소면 쓰지 않습니다. |
 
 `endpoint` 는 https 이면서 알려진 브라우저 푸시 서비스여야 하고, 사용자 정보·포트가 붙으면 안 됩니다(`fcm.googleapis.com`, `*.push.services.mozilla.com`,
 `*.notify.windows.com`, `*.push.apple.com`). 보관 필드는 `endpoint`·`expirationTime`·`keys.p256dh`·`keys.auth` 뿐입니다.
@@ -238,7 +249,9 @@ Worker 시크릿 `VAPID_PUBLIC_KEY` 가 없으면 인증(401)을 통과한 요�
 사람 표 이후에는 구독 칸이 사람마다 `push:<uid>` 하나이고, 단수 경로는 마스터 칸을 읽습니다. 키가 바뀔 때 구독은 이렇게 됩니다.
 
 - **운영자 재발급**(`POST /admin/users/<uid>/rekey` — 키를 잃었거나 도난당함): 그 사람의 `push:<uid>` 를 지웁니다. 옛 키를 알던 사람이 넣어 둔 구독이 알림 내용을 계속 받지 않게 하려는 것입니다. 재발급 뒤에는 기기마다 「폰 알림」을 다시 켭니다.
-- **본인 「입장 키 바꾸기」**(`POST /sync-key`): 구독을 그대로 둡니다(같은 사람이 키만 바꾼 것).
+- **본인 「입장 키 바꾸기」**(`POST /sync-key`): 같은 이유로 `push:<uid>` 를 지우고 답합니다. 바꾼 기기는 답을 받은 뒤 스스로 다시 등록하고, 다른 기기는 새 키로 들어올 때 다시 등록됩니다.
+- **이용 정지**(`PATCH /admin/users/<uid>` `paused`): `push:<uid>` 를 지웁니다. 정지를 푼 뒤 그 사람이 앱을 열면 다시 등록됩니다.
+- 사람 기록의 `pushRev` 는 마지막으로 비운 판이고, 그 뒤 등록에는 같은 번호 `r` 이 붙습니다. `r` 이 더 낮은 등록은 KV 에 남아 있거나 늦게 보여도 보내지 않고 기기 수에도 넣지 않습니다(`users.js` `liveSubs`). `r` 은 응답에 나가지 않습니다.
 - 앱은 서버가 401(키가 안 맞음)로 답하면 그 기기의 폰 알림 구독도 브라우저에서 끊습니다(가능한 경우).
 
 ### 사람 표 이후의 새 경로 — `/me` · `/admin/*` · 복수 읽기 · `/fired`
@@ -248,13 +261,13 @@ Worker 시크릿 `VAPID_PUBLIC_KEY` 가 없으면 인증(401)을 통과한 요�
 
 | 경로 | 종류 · 인증 | 본문 | 응답 |
 |---|---|---|---|
-| `GET /me` | 브라우저 · 키 해시 | 없음 | `{ uid, name, role, viaBackup }` |
+| `GET /me` | 브라우저 · 키 해시 | 없음 | `{ uid, name, role, viaBackup, keySelf }` — `keySelf` 는 본인이 앱키를 바꾼 적이 있으면 `true`, 운영자가 만들어 준 키 그대로면 `false` |
 | `GET /admin/users` | 브라우저 · 마스터만 | 없음 | `{ users: [{ uid, name, role, status, lastSeenDay, pushCount }] }` (키 해시 없음) |
 | `POST /admin/users` | 브라우저 · 마스터만 | `{ name }` (1~20자) | `{ user, key }` — 키는 이 응답에서만 보입니다 |
-| `PATCH /admin/users/<uid>` | 브라우저 · 마스터만 | `{ name?, status? }` (`active`·`paused`) | `{ user }` |
-| `POST /admin/users/<uid>/rekey` | 브라우저 · 마스터만 | 없음 | `{ key }` — 옛 키는 바로 막히고 그 사람의 폰 알림 구독(`push:<uid>`)도 지웁니다 |
-| `DELETE /admin/users/<uid>` | 브라우저 · 마스터만 | 없음 | `{ ok: true }` (마스터는 지울 수 없음 403) |
-| `POST /admin/backup-key` | 브라우저 · 마스터만 | 없음 | `{ key }` (이전 예비 키는 폐기) |
+| `PATCH /admin/users/<uid>` | 브라우저 · 마스터만 | `{ name?, status? }` (`active`·`paused`) | `{ user }`. 접속은 막았는데 기록을 못 썼으면 502 `pause_not_saved` 와 `message` — 한 번 더 누르면 됩니다 |
+| `POST /admin/users/<uid>/rekey` | 브라우저 · 마스터만 | 없음 | `{ key }` — 옛 키는 바로 막히고 그 사람의 폰 알림 구독(`push:<uid>`)도 지웁니다. KV 에 못 쓰면 503 `kv_read_failed` 인데 이때도 옛 키는 막혔으니 한 번 더 눌러 새 키를 받습니다 |
+| `DELETE /admin/users/<uid>` | 브라우저 · 마스터만 | 없음 | `{ ok: true }` (마스터는 지울 수 없음 403). 보유 이전 판(30일)까지 지웁니다. 설정 DO 를 두 번 다 못 비웠으면 `prefsLeft: true` 가 붙고, 명단을 못 고쳤으면 502 `delete_not_saved` 와 `message` — 접속은 이미 막혔고 목록에 남아 있으니 한 번 더 지웁니다 |
+| `POST /admin/backup-key` | 브라우저 · 마스터만 | `{ currentKey }` (지금 앱키 원문) | `{ key }` (이전 예비 키는 폐기). 지금 앱키가 아니면(예비 키 포함) 403 `current_key_wrong` |
 | `GET /fired` | 브라우저 · 키 해시 | 없음 | `{ items }` — 내 칸 `fired:<uid>` |
 | `POST /admin/migrate` | CI · 헤더 `X-Push-Read-Key` **그리고** 본문 `keyHash` | `{ keyHash }` (옛 동기화 키 해시) | `{ uid, created }`. 하나라도 틀리면 401 |
 | `GET /prefs/all` | CI · `X-Push-Read-Key` | 없음 | `{ users: [{ uid, role, prefs }] }` — 멈춘 사람 제외 |
@@ -279,28 +292,29 @@ npx wrangler kv key get  --binding ECON_PORTFOLIO --remote users:index
 npx wrangler kv key get  --binding ECON_PORTFOLIO --remote "user:<uid>"
 # 3) 새 키 해시가 마스터 uid 를 가리키게 쓰기 (1 에서 나온 해시 그대로)
 npx wrangler kv key put  --binding ECON_PORTFOLIO --remote "ukey:<1 에서 나온 해시>" "<마스터 uid>"
-# 4) 2 에서 읽은 user:<uid> JSON 의 backupKeyHash 만 1 의 해시로 바꿔 다시 저장
-#    (쓰기는 기록의 keyHash·backupKeyHash 와 같은 키로만 통과합니다)
-npx wrangler kv key put  --binding ECON_PORTFOLIO --remote "user:<uid>" '<backupKeyHash 만 바꾼 JSON 한 줄>'
+# 4) 2 에서 읽은 user:<uid> JSON 의 backupKeyHash 를 1 의 해시로 바꾸고, rev 는 지금 값에 100 을 더한 수(없으면 100)로 적어 다시 저장
+#    (쓰기는 기록의 keyHash·backupKeyHash 와 같은 키로만 통과합니다. rev 를 올려야 이 기록이 마스터 DO 의 자격보다 앞섭니다 — 위 「자격의 기준」)
+npx wrangler kv key put  --binding ECON_PORTFOLIO --remote "user:<uid>" '<고친 JSON 한 줄>'
 ```
 
 (위 `<…>` 자리는 실제 값으로 바꿔 입력합니다. 그대로 실행하면 이름이 `<…>` 인 쓸모없는 칸이 만들어집니다.)
 
 **필수 마무리 — 임시 키 폐기 (모두 반드시)**
 
-1. 임시 키로 사이트에 들어가 마스터 키를 바꿉니다: `POST /admin/users/<마스터 uid>/rekey` (또는 「멤버 관리」 화면). 새 키는 따로 보관합니다.
-2. 예비 키를 새로 발급합니다: `POST /admin/backup-key`. 이때 옛 예비 키(= 임시 키)의 `ukey:` 칸도 함께 지워집니다.
+1. 임시 키로 사이트에 들어가 마스터 키를 바꿉니다: 설정 › 기기 연결 「앱키 바꾸기」(`POST /sync-key`, 지금 앱키 = 임시 키). 마스터 자신은 `rekey` 로 재발급하지 않습니다(403). 새 키는 따로 보관합니다.
+2. 예비 키를 새로 발급합니다: `POST /admin/backup-key`(본문 `currentKey` = 1 에서 새로 정한 앱키). 이때 옛 예비 키(= 임시 키)의 `ukey:` 칸도 함께 지워집니다.
 3. 남아 있지 않은지 확인하며 직접 지웁니다(이미 없어도 무방):
    `npx wrangler kv key delete --binding ECON_PORTFOLIO --remote "ukey:<1 에서 나온 해시>"`
 
-변경은 서버 캐시와 KV 전파 때문에 약 60초 안에 반영됩니다(쓰기는 곧바로 막히지만 읽기는 그 사이 통과할 수 있습니다).
+변경은 서버 캐시와 KV 전파 때문에 약 1~2분 안에 반영됩니다(쓰기는 곧바로 막히지만 읽기는 그 사이 통과할 수 있습니다).
 
 ### KV 키 형식(`ECON_PORTFOLIO`, id `49d7bd1ee2874995a7bf0439c4e297b3`)
 
 | 키 | 값 |
 |---|---|
+| `user:<uid>` | 사람 기록 `{ uid, name, role, status, keyHash, backupKeyHash?, createdAt, rev, pushRev?, keySelf? }` — 자격 칸은 PrefsHub 의 사본(위 「자격의 기준」) |
 | `prefs:<키 해시 앞 16자>` | `/prefs` 문서(JSON) — PrefsHub 의 거울(원본은 DO, 위 「PrefsHub」) |
-| `push:<키 해시 앞 16자>` | 구독 배열(JSON, 최대 5개) `[{ endpoint, expirationTime, keys: { p256dh, auth } }]` |
+| `push:<키 해시 앞 16자>` | 구독 배열(JSON, 최대 5개) `[{ endpoint, expirationTime, keys: { p256dh, auth }, r? }]` |
 | `auth:syncKeyHash` | 사이트에서 바꾼 동기화 키의 해시(기존) |
 | `portfolio:encHoldings` | 암호화 보유정보(기존) |
 | `portfolio:encHoldings:prev:<YYYY-MM-DD>` | `POST /portfolio` 가 그날(한국 날짜) 처음 덮기 직전의 보유정보 — 날짜마다 한 판(30일 뒤 사라짐) |
@@ -323,7 +337,8 @@ GET https://api.cloudflare.com/client/v4/accounts/<account_id>/storage/kv/namesp
 
 **보유 이전 판으로 되돌리기** — 보유 덮어쓰기는 키 해시만으로 됩니다(자동 올림은 키 원문을 들고 있지 않다). 그래서 덮기 전 판을
 날짜별로 `portfolio:encHoldings:prev:<YYYY-MM-DD>`(한국 날짜) 에 남깁니다. 그날 두 번째 덮기부터는 남기지 않으므로, 해시를 가진
-사람이 여러 번 써도 그날 아침 판은 밀려나지 않습니다. 되돌릴 때(저장소 루트에서) 덮어쓰기 전 날짜를 고릅니다:
+사람이 여러 번 써도 그날 아침 판은 밀려나지 않습니다. 되돌리기 전에 모든 기기에서 로그아웃하고, 되돌린 뒤 다시 로그인합니다
+(로그인한 기기가 남아 있으면 더 새 판을 본 그 기기가 자기 보유를 다시 올립니다). 되돌릴 때(저장소 루트에서) 덮어쓰기 전 날짜를 고릅니다:
 
 ```sh
 npx wrangler kv key list --binding ECON_PORTFOLIO --remote --prefix portfolio:encHoldings:prev:

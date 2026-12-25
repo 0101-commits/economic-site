@@ -420,8 +420,8 @@ data.json + js/app1.js(macroIndicators) + mer_signals.json
 | `link-check.yml` | Periodic | none |
 | `notice-check.yml` (Notice Check) | Mon 09:20 KST | `DISCORD_WEBHOOK_SYSTEM`, `GEMINI_API_KEY`(없으면 키워드만) — 제공기관 공지판 새 글 중 주소·종료·한도 관련만 #시스템 |
 | `health-report.yml` (Health Report) | 월요일 09:30 KST(주간, 2026-12-03 월 → 주) | `DISCORD_WEBHOOK_SYSTEM` — 지표 상태·발표 틈(gap)·원천별 실패·10번 넘게 이어진 실패·거시 묶음 수집·교차검증·지난주 대비 한 통 |
-| `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체. 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
-| `token-expiry.yml` (Token Expiry Check) | 매일 10:25 KST | `GH_SECRETS_PAT`(만료 예정일만 읽음), `DISCORD_WEBHOOK_SYSTEM` — 30일 · 7일 전에 한 번씩. 30분마다 도는 watchdog 에는 이 비밀값을 주지 않는다 |
+| `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체 + 서버 시험(worker = `cloudflare-worker/test_*.mjs` · `cloudflare-pages/test_proxy.mjs`). 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
+| `token-expiry.yml` (Token Expiry Check) | 매일 10:25 KST | `GH_SECRETS_PAT`(만료 예정일만 읽음), `DISCORD_WEBHOOK_SYSTEM` — 30일 · 7일 전에 한 번씩. 조회에 실패하면 런이 실패로 끝나고 watchdog 이 알린다. 30분마다 도는 watchdog 에는 이 비밀값을 주지 않는다 |
 
 **파이썬 꾸러미는 잠금 파일로만 설치한다**(`scripts/requirements/*.txt` — 딸린 꾸러미까지 판 · 해시, 2026-12-25). 바꾸거나 새로 고칠 때(한 달에 한 번쯤 · 보안 공지가 있을 때):
 `scripts/requirements/*.in` 의 판을 고치고 `python scripts/requirements/lock.py`(uv 필요, 닷새 전까지 올라온 판만 씀)를 돌린 뒤 `.in` · `.txt` 를 함께 PR 로 올린다. Tests 가 같은 파일로 전부 설치해 본다 — `.txt` 는 손으로 고치지 말 것.
@@ -580,7 +580,7 @@ Deployed from `cloudflare-worker/`. Acts as:
 - **CORS proxy** for `ALLOWED_HOSTS` whitelist only (no open proxy)
 - **POST /portfolio** — writes `alerts_config.json` to GitHub via dispatch (requires SHA-256 sync key)
 - **POST /ai** — proxies AI API calls with rate limiting
-- **POST /sync-key** — verifies or changes the sync key (KV `auth:syncKeyHash`). 검사만 = 헤더 `X-Sync-Key-Hash`, 본문에 `newKey` 없음 · 바꾸기 = 본문 `{currentKey, newKey}` 원문(`SHA-256(currentKey.trim())` 비교, 새 키 12자 이상 · 지금 키와 다름, 아니면 400 `weak_new_key`) · 옛 `newKeyHash` = 400 `use_new_key`(해시만으로 못 바꾸게). 키 바꾸기는 새 화면 설정 › 기기 연결에서만 — 옛 화면(`js/app2.js`)은 안내만 한다(보유를 새 열쇠로 다시 잠가야 해서)
+- **POST /sync-key** — verifies or changes the sync key (KV `auth:syncKeyHash`). 검사만 = 헤더 `X-Sync-Key-Hash`, 본문에 `newKey` 없음 · 바꾸기 = 본문 `{currentKey, newKey}` 원문(`SHA-256(currentKey.trim())` 비교, 새 키 16자 이상 · 지금 키와 다름, 아니면 400 `weak_new_key`) · 옛 `newKeyHash` = 400 `use_new_key`(해시만으로 못 바꾸게). 키 바꾸기는 새 화면 설정 › 기기 연결에서만 — 옛 화면(`js/app2.js`)은 안내만 한다(보유를 새 열쇠로 다시 잠가야 해서)
 - **GET /quotes?codes=** — 종목 시세 묶음(최대 30, 국내 `.KS`→`.KQ` 거래소 검사 · 미국 점→줄표, 코드별 60초 보관, `PROXY_LIMITER`). 새 화면 관심 칸 · 오른쪽 패널 · 검색 · 내 자산이 묶음에 없는 종목 값을 한 번에 받는다. 관심 목록은 저장하지 않는다
 - **GET /flows?code=** — 종목별 투자자 매매동향(볼 때 조회, 종목 상세 「수급」 탭이 열릴 때만). 원천 = 네이버 증권 모바일 JSON `m.stock.naver.com/api/stock/{code}/trend`(무키 · 비공식 — 화면에 「비공식」 꼬리표, 단위 주, 60거래일, 장중 값 없음 — 12-04 19:15 실측 최신 = 전 거래일). 코드별 모듈 Map 보관(장중 10분 · 마지막 행이 마지막으로 닫힌 장이면 다음 개장까지 · 뒤처졌으면 30분, 원천 실패면 지난 보관본 `stale`). 앱 `lib/stockFlows.ts` 가 묶음 종목 칸(토스, 같은 날짜는 이것이 이김)과 합친다. 표시 전용 — 알림 D5 · 발견 「외국인, 기관 함께 산」은 묶음 종목만. 검사 `node cloudflare-worker/test_flows.mjs`
 - **Cron triggers** → `repository_dispatch(kakao-send)` to GitHub, which fires `kakao-daily.yml`

@@ -92,3 +92,28 @@ jobs:
             python -m venv "$RUNNER_TEMP/$f"
             "$RUNNER_TEMP/$f/bin/pip" install --require-hashes -r "scripts/requirements/$f.txt"
           done
+
+  # 서버(cloudflare-worker)와 사이트 앞단(cloudflare-pages) 시험 — 병합하면 서버가 곧바로 올라가므로 여기서 먼저 돌린다.
+  # node 만 쓴다(꾸러미 설치 없음 · 비밀값 없음 · 바깥 요청은 시험 안의 가짜가 받는다).
+  worker:
+    name: worker (node)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 22
+
+      - name: Run tests
+        run: |
+          bad=0
+          for f in cloudflare-worker/test_*.mjs cloudflare-pages/test_*.mjs; do
+            echo "== $f"
+            node "$f" || { echo "::error file=$f::시험 실패"; bad=1; }
+          done
+          exit "$bad"

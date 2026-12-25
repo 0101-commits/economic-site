@@ -238,6 +238,37 @@ check('발표 깨움 payload = 풀 런 + macro release', JSON.stringify(RELEASE_
     return new Response(JSON.stringify({ workflow_runs: [], total_count: 0 }), { status: 200 });
   };
   check('대조: 아무 런도 없음 · 수 04:07 UTC → 풀 런 1번', await fullAt(Date.UTC(2026, 8, 9, 4, 7)), 1);
+
+  // 이 저장소가 스스로 돌린 런만 센다 — 바깥 PR(포크) 런은 이름이 무엇이든 세지 않는다.
+  const own = '0101-commits/economic-site';
+  let run = null, status = 'completed';
+  globalThis.fetch = async (url, init = {}) => {
+    if (init.method === 'POST') {
+      const b = JSON.parse(init.body);
+      posts.push(b.event_type);
+      if (b.event_type === 'fetch-data' && b.client_payload && b.client_payload.mode) fullPosts.push(b.client_payload.mode);
+      return new Response(null, { status: 204 });
+    }
+    const runs = new URL(String(url)).searchParams.get('status') === status ? [{ created_at: new Date().toISOString(), display_title: 'fetch-data [full] full', ...run }] : [];
+    return new Response(JSON.stringify({ workflow_runs: runs, total_count: runs.length }), { status: 200 });
+  };
+  let h = 5;   // 같은 시각 칸은 한 isolate 에서 한 번만 깨우므로 시각을 옮겨 가며 본다
+  const nextFull = () => fullAt(Date.UTC(2026, 8, 9, h++, 7));
+  run = { event: 'pull_request', head_repository: { full_name: 'someone/economic-site' } };
+  check('바깥 PR 런은 이름이 무엇이든 안 센다 → 풀 런은 깨운다', await nextFull(), 1);
+  run = { event: 'pull_request', head_repository: { full_name: own } };
+  check('이 저장소의 PR 시험 런도 풀 런이 아니다', await nextFull(), 1);
+  run = { event: 'workflow_dispatch', head_repository: null };
+  check('지워진 포크(head_repository null) → 안 센다', await nextFull(), 1);
+  for (const event of ['schedule', 'repository_dispatch', 'workflow_dispatch', 'push', 'workflow_run']) {
+    run = { event, head_repository: { full_name: own } };
+    check(`이 저장소 런(${event})은 그대로 센다 → 안 깨움`, await nextFull(), 0);
+  }
+  status = 'queued';
+  run = { event: 'pull_request', head_repository: { full_name: 'someone/economic-site' } };
+  check('바깥 PR 의 대기 런 → 알림은 그대로 깨운다', await (async () => { posts.length = 0; await fullAt(Date.UTC(2026, 8, 8, 2, 4)); return posts.filter(e => e === 'alerts-cron').length; })(), 1);
+  run = { event: 'repository_dispatch', head_repository: { full_name: own } };
+  check('이 저장소의 대기 런 → 알림을 겹쳐 깨우지 않는다', await (async () => { posts.length = 0; await fullAt(Date.UTC(2026, 8, 8, 2, 5)); return posts.filter(e => e === 'alerts-cron').length; })(), 0);
 }
 
 console.log(fails ? `실패 ${fails}건` : '실패 0건');

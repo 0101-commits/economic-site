@@ -228,7 +228,28 @@ j = await (await hub.fetch(req('035720'))).json();
 check('035720 만 · 005930 은 없음', ['035720', '005930', '000660'].map(c => c in j.items), [true, false, false]);
 const health = await (await hub.fetch(new Request('https://live/health'))).json();
 check('헬스: 코드 글자 없음', /0059|0006|0357/.test(JSON.stringify(health)), false);
-check('헬스: 셈 · 원천 · 코드 수', [health.codes, health.sources.naverKr.mode, typeof health.counts.subrequests, health.cadenceSec], [3, 'naver', 'number', 15]);
+check('헬스: 셈 · 원천', [health.sources.naverKr.mode, health.cadenceSec, typeof health.counts.fetches], ['naver', 15, 'number']);
+check('헬스: 종목 수 · 하위 요청 수는 내보내지 않는다', ['codes' in health, 'subrequests' in health.counts], [false, false]);
+{
+  // 요청 수가 같으면 누가 무엇을 보든 헬스는 글자까지 같다
+  const many = ['005930', ...Array.from({ length: 29 }, (_, i) => String(300010 + i * 10))].join(',');
+  const run = async (first, many) => {
+    const s = fakeState(), h = new LiveHub(s, {}); await s.ready;
+    const ask = (k, who) => h.fetch(new Request('https://live/live?k=' + k, { headers: { 'X-Live-Who': who, 'X-Live-Net': 'net-' + who } }));
+    const out = [], look = async () => out.push(await (await h.fetch(new Request('https://live/health'))).text());
+    const t0 = clock;
+    await ask(first, 'A');
+    clock += 20_000; await h.alarm();
+    await ask(many, 'B'); await look();
+    for (let i = 0; i < 4; i++) { clock += 20_000; await h.alarm(); await look(); }
+    clock = t0;
+    return out;
+  };
+  for (const [t, ask] of [['30개', many], ['하나만', '005930']]) {
+    const same = await run('005930', ask), other = await run('000660', ask);
+    check(`헬스: 누가 무엇을 보든 같다(${t} 묻고 바로 · 갱신 4번)`, same.map((x, i) => x === other[i]), [true, true, true, true, true]);
+  }
+}
 
 console.log('DO — 사람마다 따로(보안 검토): 남이 묻던 코드라도 내가 물은 뒤 받아 온 값만 · 남의 코드를 밀어내지 않음');
 {

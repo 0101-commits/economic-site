@@ -99,6 +99,20 @@ def test_unknown_expiry_says_nothing(monkeypatch):
     assert W.check_expiry(at(10, 0), None) == []
 
 
+def test_failed_expiry_lookup_fails_the_run(monkeypatch):
+    """조회에 실패한 런이 성공으로 끝나면 다음 런이 그 사이 넘은 경계를 놓친다."""
+    monkeypatch.setenv("GH_SECRETS_PAT", "fake-token-for-test")
+    def gone(*_a, **_k):
+        raise W.urllib.error.HTTPError("https://api.test", 401, "Unauthorized", None, None)
+    def down(*_a, **_k):
+        raise W.urllib.error.URLError("down")
+    for boom, text in ((gone, "HTTP 401"), (down, "URLError")):
+        monkeypatch.setattr(W.urllib.request, "urlopen", boom)
+        with pytest.raises(SystemExit) as e:
+            W.check_expiry(at(10, 0), None)
+        assert text in str(e.value) and "fake-token" not in str(e.value)
+
+
 def test_alert_job_leaves_a_trace_and_has_a_time_limit():
     with open(os.path.join(ROOT, ".github", "workflows", "stock-alerts.yml"), encoding="utf-8") as f:
         text = f.read()

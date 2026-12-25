@@ -57,6 +57,8 @@ WATCH = [
     # 「런이 없다」는 정상이다). 감시 밖이던 동안 원장 커밋 실패 · 발송 예외가 아무 통지 없이 묻혔다(2026-10-11 점검 G10).
     ("briefing.yml", "브리핑", None, None, True),
     ("alerts-v2.yml", "알림 v2 확정 · 예고", None, None, True),
+    # 하루 한 번 도는 토큰 만료 점검 — 조회에 실패하면 실패로 끝난다(_token_expiry). 침묵 임계는 두지 않는다.
+    ("token-expiry.yml", "GitHub 토큰 만료 점검", None, None, True),
     # 사이트 배포(pages.yml — 2026-09-29 legacy pages-build-deployment(id 268675167)에서 전환).
     # 2026-11-07 부터 데이터 커밋으로는 배포하지 않는다(숫자 파일은 사이트 앞단이 저장소에서 바로 내준다) —
     # 코드 변경 + 6시간마다만 돈다. 그래서 '아예 안 돈다'는 하루(1440분) 넘게 없을 때만 보고, 화면 숫자가
@@ -496,7 +498,10 @@ def _expiry_time(raw):
 
 
 def _token_expiry():
-    """GitHub 토큰의 만료 시각 — 응답 머리글에 실려 오는 경우만 안다(없으면 None, 날짜를 지어내지 않는다)."""
+    """GitHub 토큰의 만료 시각 — 응답 머리글에 실려 오는 경우만 안다(없으면 None, 날짜를 지어내지 않는다).
+
+    조회에 실패하면 런도 실패로 끝낸다 — 성공으로 끝나면 다음 런이 이 런을 「직전 점검」으로 세어 그 사이 넘은
+    30일 · 7일 경계를 놓친다. 토큰이 이미 끝난 때(401)도 이 길로 알려진다."""
     token = os.environ.get("GH_SECRETS_PAT", "").strip()
     if not token:
         return None
@@ -507,11 +512,9 @@ def _token_expiry():
             raw = r.headers.get("github-authentication-token-expiration")
         return _expiry_time(raw) if raw else None
     except urllib.error.HTTPError as e:
-        print(f"[watchdog] 토큰 만료 조회 실패 — HTTP {e.code}")
-        return None
+        raise SystemExit(f"[watchdog] 토큰 만료 조회 실패 — HTTP {e.code}")
     except (urllib.error.URLError, OSError, ValueError) as e:
-        print(f"[watchdog] 토큰 만료 조회 실패 — {type(e).__name__}")
-        return None
+        raise SystemExit(f"[watchdog] 토큰 만료 조회 실패 — {type(e).__name__}")
 
 
 def check_expiry(now, prev, expires=None):

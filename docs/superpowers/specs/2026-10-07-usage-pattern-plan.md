@@ -125,7 +125,7 @@ P0 끝 증거: 390/1440 첫 그림 접힘 0 · 알림 39 주소 게이트 통과
 - 앱 쪽: 키 바꾸기 · 보유 올리기 때 원문이 필요 — 연결 직후 · 키 바꾸기 화면에선 원문이 손에 있다. 자동 올림(S3)은 원문이 없으므로… → **보유 덮어쓰기에 원문 요구는 하지 않는다**(자동 올림과 충돌). 대신 덮기 전 이전 판 하나를 KV `portfolio:encHoldings:prev` 로 남긴다. 키 바꾸기만 원문 요구.
 - **계약(앱 · 옛 화면 · Worker 공통)** `POST /sync-key`:
   - 검사만(PIN 잊음 등): 지금 그대로 — 헤더 `X-Sync-Key-Hash`, 본문에 `newKeyHash` · `newKey` 없음 → 200 `{ok:true}` / 401.
-  - 바꾸기: 본문 `{ "currentKey": "<지금 키 원문>", "newKey": "<새 키 원문>" }`. 서버가 `SHA-256(currentKey.trim())` 을 기대 해시와 비교, `newKey.trim()` 은 12자 이상 · 지금 키와 다름 → KV `auth:syncKeyHash` = `SHA-256(newKey.trim())`. 응답 `{ok:true}` / 400 `{error:"weak_new_key"}` / 401. 바뀌면 #시스템 디스코드 한 줄(키 글자 · 해시 미기재). **옛 계약(`newKeyHash`)은 400 `{error:"use_new_key"}`** — 해시만 가진 사람이 키를 못 바꾸게.
+  - 바꾸기: 본문 `{ "currentKey": "<지금 키 원문>", "newKey": "<새 키 원문>" }`. 서버가 `SHA-256(currentKey.trim())` 을 기대 해시와 비교, `newKey.trim()` 은 16자 이상(2026-12-25 부터, 처음에는 12자) · 지금 키와 다름 → KV `auth:syncKeyHash` = `SHA-256(newKey.trim())`. 응답 `{ok:true}` / 400 `{error:"weak_new_key"}` / 401. 바뀌면 #시스템 디스코드 한 줄(키 글자 · 해시 미기재). **옛 계약(`newKeyHash`)은 400 `{error:"use_new_key"}`** — 해시만 가진 사람이 키를 못 바꾸게.
   - 옛 화면(js/app2.js 「키 바꾸기」 1254 부근)도 새 계약으로 고친다.
 
 ### B6 CI 가 동기화 키를 갖지 않게

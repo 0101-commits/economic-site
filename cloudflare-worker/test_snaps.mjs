@@ -1,6 +1,6 @@
 // 스냅샷 · 마스터 암호 덩어리 경로 자가 점검 — GET/PUT /snaps, GET /hold/owner, GET·PUT /snaps/owner.
 // 가짜 KV · 가짜 키만 쓴다. 실행: node cloudflare-worker/test_snaps.mjs
-import worker from './worker.js';
+import worker, { PrefsHub } from './worker.js';
 import { createHash } from 'crypto';
 import { migrateOwner, createUser, normalizeEntryKey, deleteUser } from './users.js';
 
@@ -115,6 +115,93 @@ check('GET /hold/owner 도 60000자 한도', (await call('GET', '/hold/owner', {
 check('상한 120000자는 통과', (await call('PUT', '/snaps', { body: { encSnaps: { ...enc(1), ciphertext: 'A'.repeat(120000) } } })).status, 200);
 check('120001자는 400', (await call('PUT', '/snaps', { body: { encSnaps: { ...enc(1), ciphertext: 'A'.repeat(120001) } } })).status, 400);
 
+console.log('멤버 하루 저장 횟수(60) — KV 쓰기 한도(하루 1,000)를 사람마다 나눠 쓴다');
+{
+  // 셈은 그 사람 설정 DO 가 한다 — 가짜 DO 저장소
+  const hubs = new Map(), stores = new Map(); let doDown = false;   // hubs 를 비우면 객체가 다시 뜬 것이다(저장소는 남는다)
+  const state = () => {
+    const data = new Map(); let alarm = null;
+    return { blockConcurrencyWhile: fn => fn(), storage: {
+      get: async k => data.get(k), delete: async k => { for (const x of [k].flat()) data.delete(x); },
+      put: async (k, v) => { for (const [a, b] of typeof k === 'object' ? Object.entries(k) : [[k, v]]) data.set(a, structuredClone(b)); },
+      list: async ({ prefix }) => new Map([...data].filter(([k]) => k.startsWith(prefix))),
+      getAlarm: async () => alarm, setAlarm: async t => { alarm = t; }, deleteAlarm: async () => { alarm = null; } } };
+  };
+  env.PREFS = { idFromName: n => n, get: id => ({ fetch: async (u, init) => {
+    if (doDown) throw new Error('do down');
+    if (!stores.has(id)) stores.set(id, state());
+    if (!hubs.has(id)) hubs.set(id, new PrefsHub(stores.get(id), env));
+    return hubs.get(id).fetch(new Request(u, init));
+  } }) };
+  env.VAPID_PUBLIC_KEY = 'BFakePublicKeyForTestOnly'; env.GH_DISPATCH_TOKEN = 'fake-token';   // 멤버 저장은 GitHub 을 부르지 않는다
+  const real = Date.now; let now = Date.parse('2026-12-25T10:00:00Z'); Date.now = () => now;
+  const put0 = KV.put; let puts = 0;
+  KV.put = async (k, v) => { if (!k.startsWith('seen:')) puts++; return put0(k, v); };
+  const join = async name => { const u = await createUser(env, { name }); return { uid: u.user.uid, key: u.key, hash: sha(normalizeEntryKey(u.key)) }; };
+  const M = await join('무'), N = await join('기');
+  const snap = async (hash, i) => { const r = await call('PUT', '/snaps', { hash, body: { encSnaps: enc(i) } }); return r.j && r.j.error ? [r.status, r.j.error] : r.status; };
+  const spam = async (hash, n, from = 0) => { const out = new Set(); for (let i = 0; i < n; i++) out.add(await snap(hash, from + i)); return [...out]; };
+  const sub = n => ({ endpoint: 'https://fcm.googleapis.com/fcm/send/' + n, expirationTime: null, keys: { p256dh: 'B'.repeat(40), auth: 'A'.repeat(16) } });
+  const push = (method, body, hash = M.hash) => call(method, '/push/subscribe', { hash, body });
+  const hold = (hash, i) => call('POST', '/portfolio', { hash: null, body: { keyHash: hash, encHoldings: enc(i) } });
+  const change = (currentKey, newKey) => call('POST', '/sync-key', { hash: null, body: { currentKey, newKey } });
+
+  puts = 0;
+  check('첫 등록 200', [(await push('PUT', sub('a'))).j.known, puts], [false, 1]);
+  const again = []; for (let i = 0; i < 70; i++) again.push((await push('PUT', sub('a'))).j.known);
+  check('같은 등록을 다시 올리면 쓰지 않는다(앱이 열릴 때마다 온다)', [new Set(again).size, again[0], puts], [1, true, 1]);
+  check('없는 주소를 지우라고 해도 쓰지 않는다', [(await push('DELETE', { endpoint: sub('zz').endpoint })).status, puts], [200, 1]);
+  check('열쇠가 바뀐 같은 주소는 새로 쓴다', [(await push('PUT', { ...sub('a'), keys: { p256dh: 'C'.repeat(40), auth: 'A'.repeat(16) } })).j.known, puts], [true, 2]);
+  check('보유 저장도 센다', (await hold(M.hash, 1)).status, 200);
+  check('스냅샷 57번까지 200(모두 60번)', await spam(M.hash, 57), [200]);
+  puts = 0;
+  check('61번째는 429 write_quota', await snap(M.hash, 99), [429, 'write_quota']);
+  const over = await push('PUT', sub('b'));
+  check('답에 상한과 안내 글', [over.j.limit, /오전 9시/.test(over.j.message || '')], [60, true]);
+  check('등록 · 등록 지우기 · 보유도 429', [over.status, (await push('DELETE', { endpoint: sub('a').endpoint })).status, (await hold(M.hash, 2)).status], [429, 429, 429]);
+  check('막힌 요청은 KV 에 쓰지 않는다', puts, 0);
+  check('읽기는 그대로 · 지금 키도 그대로', [(await call('GET', '/snaps', { hash: M.hash })).status, (await call('GET', '/me', { hash: M.hash })).status], [200, 200]);
+  check('설정 저장(/prefs)은 막지 않는다', (await call('PUT', '/prefs', { hash: M.hash, body: { watch: [{ id: '005930', kind: 'stock' }] } })).status, 200);
+  check('다른 멤버와 마스터는 그대로 200', [await spam(N.hash, 1), await spam(KEY, 65)], [[200], [200]]);
+  now = Date.parse('2026-12-26T00:00:01Z');
+  check('다음 날(UTC) 다시 200', await snap(M.hash, 100), 200);
+
+  // 앱키 바꾸기는 저장과 따로 하루 5번. 바뀌면 보유 · 스냅샷 · 폰 알림 등록을 새 앱키로 다시 올릴 몫(적어도 5번)을 남긴다.
+  let keyN = 0;
+  const h = p => sha(normalizeEntryKey(p.key));
+  const turn = async p => { const nk = `member new passphrase ${++keyN}`, r = await change(p.key, nk); if (r.status === 200) p.key = nk; return r; };
+  const reup = async (p, i) => [(await hold(h(p), i)).status, await snap(h(p), i), (await push('PUT', sub('k' + i), h(p))).status];
+  check('저장 몫을 다 쓴 날에도 앱키는 바뀐다', [await spam(h(M), 59), await snap(h(M), 101), (await turn(M)).status], [[200], [429, 'write_quota'], 200]);
+  check('앞 앱키로는 더 저장하지 못한다', await snap(M.hash, 102), [401, 'unauthorized']);
+  hubs.clear();
+  check('새 앱키로 보유 · 스냅샷 · 폰 알림 등록을 다시 올린다(객체가 다시 떠도)', await reup(M, 1), [200, 200, 200]);
+  hubs.clear();
+  check('남기는 몫은 5번뿐이다', [await spam(h(M), 2), await snap(h(M), 103)], [[200], [429, 'write_quota']]);
+  for (const n of [56, 58]) {
+    const P = await join('거의');
+    check(`저장 ${n}번 뒤에 바꿔도 셋 다 올라간다`, [await spam(h(P), n), (await turn(P)).status, await reup(P, n)], [[200], 200, [200, 200, 200]]);
+  }
+  const L = await join('적게');
+  check('적게 쓴 날에는 남은 몫 그대로다', [await spam(h(L), 10), (await turn(L)).status, await spam(h(L), 50), await snap(h(L), 104)], [[200], 200, [200], [429, 'write_quota']]);
+  let kept = 65;   // M 이 오늘 저장한 횟수
+  const turns = [];
+  for (let i = 0; i < 4; i++) { turns.push((await turn(M)).status); for (let k = 0; k < 9 && await snap(h(M), 105) === 200; k++) kept++; }
+  check('앱키는 하루 5번까지 바뀌고, 그날 받는 저장은 많아야 85번이다', [turns, kept], [[200, 200, 200, 200], 85]);
+  hubs.clear();
+  const sixth = await turn(M);
+  check('6번째는 429 · 상한과 안내 글', [sixth.status, sixth.j.error, sixth.j.limit, /앱키.*오전 9시/.test(sixth.j.message || '')], [429, 'write_quota', 5, true]);
+  check('지금 앱키는 그대로 통한다', (await call('GET', '/me', { hash: h(M) })).status, 200);
+  const re = await call('POST', '/admin/users/' + M.uid + '/rekey');
+  M.key = re.j.key;
+  check('운영자 재발급은 세지 않고, 같은 몫을 남긴다', [re.status, await reup(M, 6)], [200, [200, 200, 200]]);
+  now = Date.parse('2026-12-27T00:00:01Z');
+  check('다음 날(UTC) 앱키를 다시 바꿀 수 있다', (await turn(M)).status, 200);
+
+  doDown = true; puts = 0;
+  check('셈을 못 하면 멤버는 503 · 쓰지 않는다', [await snap(N.hash, 1), puts], [[503, 'prefs_unavailable'], 0]);
+  check('마스터는 그대로 200', await snap(KEY, 1), 200);
+  Date.now = real; KV.put = put0; delete env.PREFS;
+}
 
 if (fails) { console.log(`\n${fails}건 실패`); process.exit(1); }
 console.log('\n전부 통과');
