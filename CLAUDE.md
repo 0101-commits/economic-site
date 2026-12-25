@@ -421,6 +421,11 @@ data.json + js/app1.js(macroIndicators) + mer_signals.json
 | `notice-check.yml` (Notice Check) | Mon 09:20 KST | `DISCORD_WEBHOOK_SYSTEM`, `GEMINI_API_KEY`(없으면 키워드만) — 제공기관 공지판 새 글 중 주소·종료·한도 관련만 #시스템 |
 | `health-report.yml` (Health Report) | 월요일 09:30 KST(주간, 2026-12-03 월 → 주) | `DISCORD_WEBHOOK_SYSTEM` — 지표 상태·발표 틈(gap)·원천별 실패·10번 넘게 이어진 실패·거시 묶음 수집·교차검증·지난주 대비 한 통 |
 | `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체. 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
+| `token-expiry.yml` (Token Expiry Check) | 매일 10:25 KST | `GH_SECRETS_PAT`(만료 예정일만 읽음), `DISCORD_WEBHOOK_SYSTEM` — 30일 · 7일 전에 한 번씩. 30분마다 도는 watchdog 에는 이 비밀값을 주지 않는다 |
+
+**파이썬 꾸러미는 잠금 파일로만 설치한다**(`scripts/requirements/*.txt` — 딸린 꾸러미까지 판 · 해시, 2026-12-25). 바꾸거나 새로 고칠 때(한 달에 한 번쯤 · 보안 공지가 있을 때):
+`scripts/requirements/*.in` 의 판을 고치고 `python scripts/requirements/lock.py`(uv 필요, 닷새 전까지 올라온 판만 씀)를 돌린 뒤 `.in` · `.txt` 를 함께 PR 로 올린다. Tests 가 같은 파일로 전부 설치해 본다 — `.txt` 는 손으로 고치지 말 것.
+설치 단계에는 비밀값을 두지 않는다(`scripts/tests/test_workflow_installs.py`).
 
 **PR 은 Tests 가 초록일 때만 병합한다**(`gh pr checks <번호> --watch`). 시험 관문이 운영 워크플로 안에만 있던 동안
 깨진 시험은 병합 뒤 매분 런을 멈추고서야 드러났다 — 2026-10-27 ~ 11-04 #시스템 「워크플로 실패 › Run tests」 8건이 전부 그것
@@ -587,7 +592,7 @@ Deploy: `npx wrangler deploy` (config = repo-root `wrangler.jsonc`). Pushes to m
 
 - **Never hardcode API keys** — this is a public repository. All keys via GitHub Secrets only. The guard pattern is `if not API_KEY: skip/return`.
   커밋 전 비밀값 검사: 클론 후 한 번 `python scripts/install_hooks.py` 로 pre-commit 훅을 설치한다(`scripts/check_secrets.py`, 전체 점검은 `--all`, 오탐은 줄 끝 `# secret-ok`).
-  비밀 파일(키·토큰·동기화키·`.env`)은 저장소 밖 `C:/Users/cgpar/.secrets/econ/` 에만 둔다.
+  비밀 파일(키·토큰·동기화키·`.env`)은 저장소 밖 사용자 폴더의 `.secrets/econ/` 에만 둔다.
 - **`alerts_config.json` is intentionally public** — it stores only alert *conditions* (symbol/name/market/target) and the watchlist. It contains **no personal holdings** (no average cost, quantity, or purchase FX); the frontend never sends those and the Worker commits whitelisted fields only. Both `GET`/`POST /portfolio` require the `ALERTS_SYNC_KEY` (SHA-256) auth — `GET` takes it **only** from the `X-Sync-Key-Hash` header (the `?keyHash=` query form was removed 2026-09-29).
   **The E2E-encrypted holdings blob (`encHoldings`) lives in Worker KV (`ECON_PORTFOLIO`, key `portfolio:encHoldings`), never in this file** — ciphertext never goes into a public file. Do not re-add it to the file or to the Worker's merge-with-previous logic. The page lock (`js/app4.js`, 투자 현황·설정) is a **device-level UI curtain only**: each browser sets its own PIN on the site (`localStorage.econLockPin_v2` = PBKDF2-SHA256 600k + random salt; unlock flag `sessionStorage.econLockOk_v1`, which the UI gates pre-set). Nothing about it is in a public file. "PIN 잊음" clears it only after the sync key verifies (`POST /sync-key` without `newKey` = check only).
   **Sync key auth has one resolver** — `_verifySyncKey` → `_expectedSyncKeyHash` (worker.js): KV `auth:syncKeyHash` (set from the site by 「키 바꾸기」 → `POST /sync-key` body `{currentKey, newKey}` raw — 해시만으로는 못 바꾼다, old `newKeyHash` = 400 `use_new_key`) wins, else SHA-256 of the secret `ALERTS_SYNC_KEY`. Every authenticated route (`/portfolio` GET·POST, `/portfolio/test`, `/ai`, `/sync-key`) goes through it and `AI_LIMITER` (10/min, incl. GET `/portfolio` — the key can now be a human passphrase). The sender path is separate: header `X-Push-Read-Key` = secret `PUSH_READ_KEY` reads `GET /prefs`(읽기 전용, 다른 메서드 403 `read_only`) and `/push/subscriptions` of the currently valid key's space — CI 는 이것만 받고 동기화 키를 갖지 않는다(GitHub 시크릿 `ALERTS_SYNC_KEY` 는 2026-10-09 삭제, `prefs_client` 의 폴백도 지웠다 — 다시 넣지 말 것. Worker 시크릿 `ALERTS_SYNC_KEY` 는 KV 해시가 없을 때 인증에 쓰이므로 그대로다). `POST /portfolio` 는 `encHoldings` 를 덮기 전 판을 날짜별 `portfolio:encHoldings:prev:<KST 날짜>`(그날 첫 판만, 30일)에 남긴다 — 보유 덮어쓰기는 해시만으로 되기 때문(자동 올림은 키 원문이 없다). Forgotten passphrase → `cloudflare-worker/README.md` 「동기화 키」.
@@ -597,7 +602,7 @@ Deploy: `npx wrangler deploy` (config = repo-root `wrangler.jsonc`). Pushes to m
 - **`concurrency: group:`** in all three data workflows prevents simultaneous pushes that would cause non-fast-forward rejections.
 - **`validate_data.py` is a hard gate** — it runs before the commit step. If it exits non-zero, `data.json` is not committed and the previous good version is preserved.
 - **pykrx pinned at `1.2.8`** — KRX requires login since 2026; `KRX_ID`/`KRX_PW` secrets enable it. Do not unpin without testing KRX login behavior.
-- **KIS API disabled by default** (`KIS_ENABLED=0`) — frequent token requests trigger KakaoTalk alerts from Korea Investment Corp. Enable via repo variable `KIS_ENABLED=1` only if needed.
+- **KIS API disabled by default** (`KIS_ENABLED=0`) — frequent token requests trigger KakaoTalk alerts from Korea Investment Corp. Enable via repo variable `KIS_ENABLED=1` only if needed — the token is no longer kept in the Actions cache (pull-request jobs can read it), so every full run would issue a new one; set up a private place for it first.
 - **Study-log data is browser-local only** — the 스터디 기록 page (`page-study`) keeps session metadata in
   `localStorage['econ_study_v1']` and uploaded media blobs in `IndexedDB(econStudyDB/files)`. Never route these
   through `data.json`, the Worker, or the repo; media files would blow up repo size and leak private recordings.
@@ -708,8 +713,7 @@ There is no CIDR or wildcard entry, so CI can never be allowlisted. The collecto
 instead and hands its result to the cloud pipeline through the repo.
 
 **2026-09-30 부터 수집기는 둘이다.** 주(primary) = Oracle Cloud 무료 등급 Ubuntu 서버(고정 IP, systemd 타이머
-15분, `scripts/server/`, 설치·운영 안내 `docs/TOSS_SERVER.md`, 접속키는 사용자 PC `Downloads\ssh-key-2026-09-30.key`,
-`ubuntu@` 계정). 대기(standby) = 이 PC(`TOSS_SNAPSHOT_ROLE=standby` 사용자 환경변수): origin 스냅샷의 `host` 가
+15분, `scripts/server/`, 설치·운영 안내 `docs/TOSS_SERVER.md`, 접속 정보는 비공개 운영서 참고). 대기(standby) = 이 PC(`TOSS_SNAPSHOT_ROLE=standby` 사용자 환경변수): origin 스냅샷의 `host` 가
 자기와 다르고 40분 이내면 수집을 건너뛴다. 왜 둘을 동시에 돌리지 않는가 — 토스는 클라이언트당 토큰 1개라 재발급이
 상대 토큰을 즉시 무효화한다(`token-revoked` 실측). 서버 쪽 함정: 저장소는 `--depth 1` 로만 복제(전체 14,500커밋은
 1vCPU 에서 index-pack 10분+), 실행 스크립트는 매번 `origin/main` 으로 강제 복귀(rebase 충돌을 방치하면 detached

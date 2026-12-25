@@ -396,6 +396,15 @@ def test_pages_deploy_retries_then_fails_loud():
         assert f"id: {sid}" in yml, sid
 
 
+def test_pages_build_has_no_deploy_permission():
+    """npm 꾸러미가 도는 빌드 작업은 읽기 권한만 — 배포 작업은 빌드가 만든 산출물만 받아 올린다."""
+    yml = open(os.path.join(WFDIR, "pages.yml"), encoding="utf-8").read()
+    build, deploy = yml.split("\n  build:\n", 1)[1].split("\n  deploy:\n", 1)
+    assert re.search(r"^    permissions:\n      contents: read\n    steps:", build, re.M)
+    assert "npm ci" in build and "upload-pages-artifact@" in build and "deploy-pages@" not in build
+    assert "    needs: build\n" in deploy and "npm" not in deploy and "actions/checkout@" not in deploy
+
+
 # ── 회복 통지(2026-11-10) ─────────────────────────────────────────────────────────────
 # 실패 알림만 있고 「풀렸다」는 글이 없어 #시스템의 마지막 글이 늘 옛 오류였다 — 사흘 동안 새 알림이 0건인데도
 # 「계속 실패 중」으로 읽혀 같은 조사가 반복됐다. 알림이 나간 실패만, 한 번만 회복을 쓴다.
@@ -605,3 +614,57 @@ def test_kakao_daily_not_watched_under_alerts_v2(monkeypatch):
     monkeypatch.setenv("ALERTS_V2", "1")
     assert W._threshold(wf, noon) is None
     assert "ALERTS_V2: ${{ vars.ALERTS_V2" in WATCHDOG_YML                  # 워크플로가 변수를 넘긴다
+
+
+# ── 감시는 이 저장소가 스스로 시작한 런만 센다 ─────────────────────────────
+def _outside(ago, event="pull_request", head="someone/economic-site", conclusion="action_required"):
+    return {"ago": ago, "event": event, "conclusion": conclusion,
+            "head_repository": {"full_name": head} if head else None}
+
+
+def test_silence_ignores_outside_runs(monkeypatch):
+    """바깥 PR 의 런은 「최근 런」도 「연속 실패」도 아니다."""
+    own = {"event": "repository_dispatch", "head_repository": {"full_name": W._repo()}}
+    stalled = [_outside(1), _outside(2, "pull_request_review", None), {"ago": 45, "conclusion": "success", **own}]
+    out = _silence(monkeypatch, stalled)
+    assert len(out) == 1 and "끊겼다" in out[0][1], out
+    fine = [_outside(1), _outside(2), _outside(3, "pull_request_target"), {"ago": 5, "conclusion": "success", **own}]
+    assert _silence(monkeypatch, fine) == []
+
+
+def test_recovery_ignores_outside_runs(monkeypatch):
+    runs = [_outside(3, conclusion="success"), {"ago": 8, "conclusion": "failure"}, {"ago": 13, "conclusion": "failure"},
+            {"ago": 60, "conclusion": "success"}]
+    assert _recovered(monkeypatch, runs) == []
+
+
+def test_other_run_lookups_ignore_outside_runs(monkeypatch):
+    import datetime as dt
+    now = dt.datetime(2026, 11, 10, 12, 0, tzinfo=dt.timezone.utc)
+    iso = lambda m: (now - dt.timedelta(minutes=m)).isoformat()
+    out = {"id": 9, "event": "pull_request", "head_sha": "Z", "head_repository": {"full_name": "someone/x"},
+           "status": "queued", "name": "x", "created_at": iso(30), "updated_at": iso(1)}
+    own = {"id": 1, "event": "schedule", "head_sha": "A", "head_repository": {"full_name": W._repo()}}
+    page = lambda *rs: (lambda _p: {"workflow_runs": list(rs)})
+    monkeypatch.setattr(W, "_api", page(dict(out, conclusion="success"), dict(own, conclusion="success", updated_at=iso(50))))
+    assert W._last_success_age("x.yml", now) == 50
+    monkeypatch.setattr(W, "_infra_failure", lambda _r: False)
+    monkeypatch.setattr(W, "_api", page(dict(out, conclusion="failure"), dict(own, conclusion="success")))
+    assert W._streak_continues("7", "3") is False
+    monkeypatch.setattr(W, "_api", page(out))
+    assert W.check_queued(now, None) == []
+    posted = []
+    monkeypatch.setattr(W, "_api_post", posted.append)
+    assert W.check_pages_stuck(now) == [] and posted == []
+    monkeypatch.setattr(W, "_api", _route([("/actions/runs/9", {"path": "p.yml", "head_sha": "A", "workflow_id": 7}),
+                                           ("status=success", {"workflow_runs": [out, own]})]))
+    assert W._no_jobs_same_file(9) is True
+
+
+def test_failure_notice_only_for_own_runs():
+    """실패 통지는 이 저장소의 사건이 만든 런만. 운영 런을 깨우는 네 가지는 빠지지 않는다."""
+    cond = WATCHDOG_YML.split("    if: >-", 1)[1].split("    steps:", 1)[0]
+    assert "github.event.workflow_run.head_repository.full_name == github.repository" in cond
+    evs = re.search(r"contains\(fromJSON\('(\[.+?\])'\), github\.event\.workflow_run\.event\)", cond)
+    got = set(__import__("json").loads(evs.group(1)))
+    assert {"schedule", "repository_dispatch", "workflow_dispatch", "push"} <= got <= set(W.OWN_EVENTS)

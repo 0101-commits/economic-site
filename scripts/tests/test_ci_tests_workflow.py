@@ -5,7 +5,7 @@
 운영 관문(stock-alerts · kakao-daily · fetch-data 의 「Run tests」)만 있던 동안 깨진 시험은 main 에 들어간 뒤에야
 드러났고, 그때마다 매분 런이 멈추며 #시스템에 실패 알림이 떴다(2026-10-27 ~ 11-04, 8건). tests.yml 이 그걸 병합 전에
 잡으려면 운영과 **같은 패키지**로 돌아야 한다 — 한쪽에만 pykrx · cryptography 가 있으면 「병합 전엔 초록, 운영에선 빨강」이
-다시 생긴다(11-04 test_toss_push_dir 이 정확히 그랬다). 운영 쪽 pip install 을 바꾸면 tests.yml 의 matrix 도 같이 바꿀 것.
+다시 생긴다(11-04 test_toss_push_dir 이 정확히 그랬다). 운영 쪽 pip install 의 잠금 파일을 바꾸면 tests.yml 의 matrix 도 같이 바꿀 것.
 """
 import os
 import re
@@ -23,10 +23,10 @@ def _read(name):
         return f.read()
 
 
-def _pkgs(line):
-    """`pip install a "b==1" c` → {"a", "b==1", "c"} (소문자 — PyYAML 과 pyyaml 은 같은 패키지)."""
-    args = shlex.split(line.split("pip install", 1)[1])
-    return {a.lower() for a in args if not a.startswith("-")}
+def _locks(line):
+    """`pip install … -r scripts/requirements/alerts.txt` → {"alerts"}. 잠금 파일 밖의 설치가 섞이면 그 글자를 그대로 담는다."""
+    args = [a for a in shlex.split(line.split("pip install", 1)[1]) if not a.startswith("-")]
+    return {re.sub(r"^scripts/requirements/(.+)\.txt$", r"\1", a) for a in args}
 
 
 def _steps(text):
@@ -42,12 +42,12 @@ def _steps(text):
 
 
 def prod_test_env(name):
-    """운영 워크플로에서 「Run tests」 까지(포함) 깔리는 패키지 전부."""
+    """운영 워크플로에서 「Run tests」 까지(포함) 깔리는 잠금 파일 전부."""
     pkgs = set()
     for step, lines in _steps(_read(name)):
         for x in lines:
             if re.search(r"\bpip install\b", x):
-                pkgs |= _pkgs(x)
+                pkgs |= _locks(x)
         if step == "Run tests":
             return pkgs
     raise AssertionError(f"{name} 에 「Run tests」 단계가 없다")
@@ -55,8 +55,8 @@ def prod_test_env(name):
 
 def ci_envs():
     text = _read("tests.yml")
-    envs = dict(re.findall(r"-\s*env:\s*(\w+)\s*\n\s*deps:\s*(.+)", text))
-    return {k: _pkgs("pip install " + v) for k, v in envs.items()}
+    envs = dict(re.findall(r"-\s*env:\s*(\w+)\s*\n\s*locks:\s*(.+)", text))
+    return {k: set(v.split()) for k, v in envs.items()}
 
 
 def test_ci_envs_match_production_gates():

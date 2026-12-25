@@ -139,21 +139,27 @@ def plan_deliveries(items, users, owner_uid):
     return per, dropped
 
 
+def _checked(r):
+    """4xx · 5xx 와 함께 3xx 도 실패로 — 열쇠를 실은 요청은 다른 주소로 따라가지 않는다(prefs_client 와 같은 규칙)."""
+    r.raise_for_status()
+    if 300 <= r.status_code < 400:
+        raise RuntimeError(f"HTTP {r.status_code}")
+    return r
+
+
 def _fetch_users(base, hdr):
     """(users, owner_uid). /all 이 실패하면 옛 주인 한 명 경로로 물러난다."""
     try:
-        r = requests.get(base + "/push/subscriptions/all", headers=hdr, timeout=15)
-        r.raise_for_status()
-        raw = r.json().get("users")
+        r = requests.get(base + "/push/subscriptions/all", headers=hdr, timeout=15, allow_redirects=False)
+        raw = _checked(r).json().get("users")
         users = [u for u in raw if isinstance(u, dict) and u.get("uid")] if isinstance(raw, list) else []
         owner = next((u["uid"] for u in users if u.get("role") == "owner"), None)
         return users, owner
     except Exception as e:
         print(f"[push] 사람별 구독 목록을 못 읽음 — 주인 한 명 경로로 시도: {type(e).__name__}")
     try:
-        r = requests.get(base + "/push/subscriptions", headers=hdr, timeout=15)
-        r.raise_for_status()
-        doc = r.json()
+        r = requests.get(base + "/push/subscriptions", headers=hdr, timeout=15, allow_redirects=False)
+        doc = _checked(r).json()
     except Exception as e:
         print(f"[push] 구독 목록을 못 읽음 — 이번 런은 보내지 않음: {e}")
         return None, None
@@ -229,8 +235,8 @@ def main():
     for uid, (gone, legacy) in gone_by.items():
         try:
             body = {"endpoints": gone} if legacy else {"uid": uid, "endpoints": gone}
-            r = requests.put(base + "/push/prune", headers=hdr, json=body, timeout=15)
-            r.raise_for_status()
+            r = requests.put(base + "/push/prune", headers=hdr, json=body, timeout=15, allow_redirects=False)
+            _checked(r)
             print(f"[push] 사라진 구독 {r.json().get('removed', 0)}개 정리")
         except Exception as e:
             print(f"[push] 사라진 구독 정리 실패 — 다음 런에 다시 정리된다: {type(e).__name__}")

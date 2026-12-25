@@ -47,6 +47,16 @@ def test_outside_market_hours_and_unknown_are_quiet():
     assert J.times({"artifacts": []}) is None and J.decide(None, at(10, 0), None)[0] is None
 
 
+def test_only_own_runs_leave_a_trace(monkeypatch):
+    """이 저장소의 런이 올린 흔적만 센다 — 출처를 모르는 것도 뺀다."""
+    art = lambda h, m, run: {"created_at": at(h, m).isoformat(), "workflow_run": run}
+    own, other = {"repository_id": 1, "head_repository_id": 1}, {"repository_id": 1, "head_repository_id": 2}
+    listing = {"artifacts": [art(10, 7, other), art(10, 7, None), art(10, 7, {}), art(10, 0, own)]}
+    assert J.times(listing) == [at(10, 0)]
+    monkeypatch.setattr(W, "_api", lambda _p: listing)
+    assert W.check_judge(at(10, 8), at(10, 3))[0][0][0] == "알림 판정"
+
+
 def test_queued_run_is_told_once(monkeypatch):
     run = {"name": "Stock Alerts", "id": 7, "created_at": at(10, 0).isoformat(), "path": ".github/workflows/stock-alerts.yml"}
     monkeypatch.setattr(W, "_api", lambda p: {"workflow_runs": [run]})
@@ -102,3 +112,24 @@ def test_alert_job_leaves_a_trace_and_has_a_time_limit():
 def test_expiry_header_in_both_forms():
     utc = dt.datetime(2027, 1, 2, 3, 0, tzinfo=dt.timezone.utc)
     assert W._expiry_time("2027-01-02 03:00:00 UTC") == utc == W._expiry_time("2027-01-02 12:00:00 +0900")
+
+
+def test_expiry_runs_daily_apart_from_the_half_hour_watch(monkeypatch):
+    """토큰 만료 점검은 하루 한 번 도는 작업이 맡고, 30분마다 도는 감시에는 그 비밀값이 없다."""
+    wf = lambda n: open(os.path.join(ROOT, ".github", "workflows", n), encoding="utf-8").read()
+    assert "secrets.GH_SECRETS_PAT" not in wf("watchdog.yml")
+    assert "WATCHDOG_MODE: expiry" in wf("token-expiry.yml") and "secrets.GH_SECRETS_PAT" in wf("token-expiry.yml")
+    now, asked, sent = dt.datetime.now(dt.timezone.utc), [], []
+    monkeypatch.setenv("WATCHDOG_MODE", "expiry")
+    monkeypatch.setattr(W, "_prev_check", lambda wf="watchdog.yml": asked.append(wf) or now - dt.timedelta(days=1))
+    monkeypatch.setattr(W, "_token_expiry", lambda: now + dt.timedelta(days=6.5))
+    monkeypatch.setattr(W.notify_discord, "system", lambda b, title="", **_k: sent.append(title) or True)
+    W.main()
+    assert asked == ["token-expiry.yml"] and len(sent) == 1 and "만료" in sent[0]
+    monkeypatch.setattr(W, "_token_expiry", lambda: now + dt.timedelta(days=20))
+    W.main()
+    assert len(sent) == 1
+    monkeypatch.setattr(W, "_token_expiry", lambda: now + dt.timedelta(days=6.5))
+    monkeypatch.setattr(W.notify_discord, "system", lambda *_a, **_k: False)
+    with pytest.raises(SystemExit):
+        W.main()

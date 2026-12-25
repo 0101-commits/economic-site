@@ -36,12 +36,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # 빌드 도구(npm 꾸러미)는 읽기 권한만 가진다 — 배포 권한은 아래 deploy 작업에만 있다.
+  build:
     runs-on: ubuntu-latest
-    timeout-minutes: 25           # 빌드 ~1분 + 배포 최대 3번(번마다 5분 상한) + 사이 쉼 1·3분
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry1.outputs.page_url || steps.deployment_retry2.outputs.page_url }}
+    timeout-minutes: 15
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
       # 새 화면 층(app/, React) — 빌드 결과 app/dist 를 collect_site 가 _site/(첫 주소)와 _site/next/ 로 옮기고, 현행 index.html 은 legacy.html 로 둔다.
@@ -55,10 +55,19 @@ jobs:
         run: npm ci --prefix app && npm test --prefix app && npm run build --prefix app
       - name: 허용 목록 수집 + 위생 검사
         run: node scripts/collect_site.mjs
-      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25           # 배포 최대 3번(번마다 5분 상한) + 사이 쉼 1·3분
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry1.outputs.page_url || steps.deployment_retry2.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       # 배포 재시도 — GitHub 쪽 일시 장애(「Deployment failed, try again later」 · 배포 생성 500/504 ·
       # OIDC 시간 초과 · 아티팩트 조회 지연)는 몇 분 뒤 같은 산출물로 다시 올리면 대개 붙는다
       # (2026-10-27~11-06 실패 24건 전부 GitHub 쪽, 우리 빌드 실패 0). 한 번에 실패로 끝내면 하루 ~320번

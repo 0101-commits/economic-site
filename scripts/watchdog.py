@@ -11,12 +11,14 @@
   heartbeat.py 는 data.json 신선도를 하루 한 번 본다. 이 스크립트는 그 위층 —
   '워크플로 자체가 돌고 있는가'를 본다. 둘은 겹치지 않는다.
 
-두 가지 모드:
+세 가지 모드:
   failure  워크플로 런이 실패했을 때 즉시(workflow_run 트리거). 어느 스텝이 죽었는지까지.
   silence  30분마다 '최근 런이 있는가'를 본다(Worker cron → repository_dispatch, GHA schedule 은
            Worker 가 죽었을 때의 백업). dispatch 가 끊기면 실패 런이 생기지 않으므로 failure
            모드로는 절대 못 잡는다. 같은 조건은 처음 볼 때 + REMIND_MIN 경계마다만 알린다
            (판정 기준은 '직전 silence 감시' — 감시 간격이 30분이든 백업의 몇 시간이든 성립).
+
+  expiry   하루 한 번 GitHub 토큰 만료 예정일만 본다(token-expiry.yml).
 
 안전: failure 모드는 어떤 실패도 exit 0 — 감시자가 job 을 빨갛게 만들면 그 자체가 소음이 된다.
   silence 모드만 통지 실패·예외를 exit 1 로 끝낸다 — 성공으로 끝나면 다음 감시가 그 런을
@@ -64,7 +66,7 @@ WATCH = [
 # 실패로 세지 않는 결론 — cancelled 는 concurrency 그룹이 앞 런을 밀어낸 정상 동작이고
 # (pages 배포·fetch-data 에서 상시 발생), skipped 는 게이트가 통과시키지 않은 것이다.
 OK_CONCLUSIONS = ("success", "skipped", "cancelled")
-RECENT_N = 50             # pages 배포는 취소 런이 대부분이라 쪽이 넉넉해야 실패 연속을 끝까지 본다
+RECENT_N = 100            # pages 배포는 취소 런이 대부분이라 쪽이 넉넉해야 실패 연속을 끝까지 본다
 STREAK_MIN = 3            # 최신 런부터 이만큼 연속 실패여야 '연속 실패'(복구된 뒤엔 울리지 않는다)
 # 이어지는 조건의 재통지 간격. 종전 판정('최근 10건 중 절반 실패')은 조건이 남은 동안 매 회차
 # @멘션이었고, 복구 뒤에도 실패가 절반 남아 한 번 더 울렸다(2026-09-28 검토).
@@ -96,6 +98,16 @@ def _repo():
     return os.environ.get("GITHUB_REPOSITORY") or "0101-commits/economic-site"
 
 
+# 이 저장소가 스스로 시작한 런의 사건 — 감시는 이 런만 센다.
+OWN_EVENTS = ("schedule", "repository_dispatch", "workflow_dispatch", "push", "workflow_run")
+
+
+def _own(runs):
+    """런 목록에서 이 저장소의 런만 — 사건과 저장소로 가린다."""
+    return [r for r in runs or [] if r.get("event", "schedule") in OWN_EVENTS
+            and (r.get("head_repository", {"full_name": _repo()}) or {}).get("full_name") == _repo()]
+
+
 # 사이트 배포(pages.yml)가 'waiting'(github-pages 환경 배포 대기)에 갇히면 concurrency 그룹을 잡아 뒤 런이
 # 전부 cancelled 가 되고 화면은 옛 값에 멈춘다 — cancelled 는 정상으로 세므로 침묵 감시가 못 본다
 # (2026-10-06 14시간 · 2026-10-07 7.5시간 실측, 둘 다 사람이 `gh run cancel` 로 풀었다). 잡의
@@ -110,8 +122,8 @@ def check_pages_stuck(now=None):
     out = []
     for st in ("waiting", "queued"):
         try:
-            runs = (_api(f"/repos/{_repo()}/actions/workflows/pages.yml/runs"
-                         f"?status={st}&per_page=5") or {}).get("workflow_runs") or []
+            runs = _own((_api(f"/repos/{_repo()}/actions/workflows/pages.yml/runs"
+                              f"?status={st}&per_page=30") or {}).get("workflow_runs"))
         except (urllib.error.URLError, OSError, ValueError) as e:
             print(f"[watchdog] 사이트 배포 {st} 런 조회 실패 — {type(e).__name__}")
             continue
@@ -151,7 +163,7 @@ def _due(over, prev_over):
     return over // REMIND_MIN > prev_over // REMIND_MIN
 
 
-def _prev_check():
+def _prev_check(wf="watchdog.yml"):
     """직전 silence 감시가 실제로 시작된 시각(UTC) — 없거나 조회 실패면 None.
 
     이벤트로 서버에서 거른다. failure 모드 런(workflow_run)도 success 로 끝나므로, 종목 알림이
@@ -163,7 +175,7 @@ def _prev_check():
     best = None
     for ev in ("repository_dispatch", "schedule", "workflow_dispatch"):
         try:
-            runs = (_api(f"/repos/{_repo()}/actions/workflows/watchdog.yml/runs"
+            runs = (_api(f"/repos/{_repo()}/actions/workflows/{wf}/runs"
                          f"?status=success&event={ev}&per_page=2") or {}).get("workflow_runs") or []
         except (urllib.error.URLError, OSError, ValueError):
             continue
@@ -183,8 +195,8 @@ def _prev_check():
 def _last_success_age(key, now):
     """마지막 성공 런이 끝난 지 몇 분 — 조회 실패·기록 없음은 None."""
     try:
-        runs = (_api(f"/repos/{_repo()}/actions/workflows/{key}/runs"
-                     f"?status=success&per_page=1") or {}).get("workflow_runs") or []
+        runs = _own((_api(f"/repos/{_repo()}/actions/workflows/{key}/runs"
+                          f"?status=success&per_page=20") or {}).get("workflow_runs"))
     except (urllib.error.URLError, OSError, ValueError):
         return None
     return _age_min(runs[0].get("updated_at"), now) if runs else None
@@ -243,8 +255,8 @@ def check_silence(now=None):
         thr_prev = _threshold(wf, prev.astimezone(KST)) if prev else None
         watched = gap is not None and thr_prev is not None
         try:
-            runs = (_api(f"/repos/{_repo()}/actions/workflows/{key}/runs"
-                         f"?per_page={RECENT_N}") or {}).get("workflow_runs") or []
+            runs = _own((_api(f"/repos/{_repo()}/actions/workflows/{key}/runs"
+                              f"?per_page={RECENT_N}") or {}).get("workflow_runs"))
         except (urllib.error.URLError, OSError, ValueError) as e:
             out.append((name, f"런 조회 실패 — {type(e).__name__}"))
             continue
@@ -343,8 +355,8 @@ def check_recovered(now=None):
     for wf in WATCH:
         key, name, _live, _idle, inst = wf
         try:
-            runs = (_api(f"/repos/{_repo()}/actions/workflows/{key}/runs"
-                         f"?per_page={RECENT_N}") or {}).get("workflow_runs") or []
+            runs = _own((_api(f"/repos/{_repo()}/actions/workflows/{key}/runs"
+                              f"?per_page={RECENT_N}") or {}).get("workflow_runs"))
         except (urllib.error.URLError, OSError, ValueError):
             continue
         thr_prev = _threshold(wf, prev.astimezone(KST)) if prev else None
@@ -436,7 +448,7 @@ def check_judge(now, prev):
 def check_queued(now, prev):
     """시작하지 못하고 대기만 하는 런(사이트 배포는 check_pages_stuck 이 따로 푼다)."""
     try:
-        runs = (_api(f"/repos/{_repo()}/actions/runs?status=queued&per_page=30") or {}).get("workflow_runs") or []
+        runs = _own((_api(f"/repos/{_repo()}/actions/runs?status=queued&per_page=100") or {}).get("workflow_runs"))
     except (urllib.error.URLError, OSError, ValueError) as e:
         print(f"[watchdog] 대기 런 조회 실패 — {type(e).__name__}")
         return []
@@ -516,11 +528,11 @@ def check_expiry(now, prev, expires=None):
 
 
 def check_early(now=None):
-    """끊김 · 대기 · 수집 공백 · 만료 예정 → (이상 목록, 회복 목록)."""
+    """끊김 · 대기 · 수집 공백 → (이상 목록, 회복 목록)."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
     prev = _prev_check()
     stalled, recovered = check_judge(now, prev)
-    return stalled + check_queued(now, prev) + check_toss_gap(now, prev) + check_expiry(now, prev), recovered
+    return stalled + check_queued(now, prev) + check_toss_gap(now, prev), recovered
 
 
 def _failed_steps(run_id):
@@ -554,8 +566,8 @@ def _no_jobs_same_file(run_id):
         path, sha, wf = r.get("path"), r.get("head_sha"), r.get("workflow_id")
         if not (path and sha and wf):
             return None
-        ok = (_api(f"/repos/{_repo()}/actions/workflows/{wf}/runs?status=success&per_page=1") or {}
-              ).get("workflow_runs") or []
+        ok = _own((_api(f"/repos/{_repo()}/actions/workflows/{wf}/runs?status=success&per_page=20") or {}
+                   ).get("workflow_runs"))
         if not ok or not ok[0].get("head_sha"):
             return None
         if ok[0]["head_sha"] == sha:
@@ -653,8 +665,8 @@ def _streak_continues(wf_id, run_id):
     if not wf_id:
         return False
     try:
-        runs = (_api(f"/repos/{_repo()}/actions/workflows/{wf_id}/runs"
-                     f"?status=completed&per_page={RECENT_N}") or {}).get("workflow_runs") or []
+        runs = _own((_api(f"/repos/{_repo()}/actions/workflows/{wf_id}/runs"
+                          f"?status=completed&per_page={RECENT_N}") or {}).get("workflow_runs"))
     except (urllib.error.URLError, OSError, ValueError):
         return False
     prev = [r for r in runs if str(r.get("id")) != str(run_id)
@@ -676,6 +688,13 @@ def _streak_continues(wf_id, run_id):
 
 def main():
     mode = (os.environ.get("WATCHDOG_MODE") or "silence").strip()
+    if mode == "expiry":                     # token-expiry.yml(하루 한 번) — 30분마다 도는 감시에는 이 비밀값을 주지 않는다
+        due = check_expiry(datetime.datetime.now(datetime.timezone.utc), _prev_check("token-expiry.yml"))
+        for name, text in due:
+            if not notify_discord.system(text, title=f"🔑 {name}", color=notify_discord.COLOR_FIRE):
+                raise SystemExit(1)          # 못 알린 채 성공으로 끝나면 다음 런이 「이미 알림」으로 센다
+        print(f"[watchdog] 토큰 만료 점검 — 알림 {len(due)}건")
+        return
     if mode == "failure":
         name = os.environ.get("WF_NAME") or "(이름 없음)"
         url = os.environ.get("WF_URL") or ""

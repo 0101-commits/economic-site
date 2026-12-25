@@ -42,9 +42,11 @@ def test_checks_read_public_answers():
     assert O.check_site(NOW, lambda u: {"lastUpdated": "2026-12-23T09:50:00+09:00"})[0] is True
     assert O.check_wake(NOW, lambda u: {"ghTokenValid": True, "lastDispatchFail": None})[0] is False
     assert O.check_wake(NOW, lambda u: {"lastDispatchFail": {"t": NOW.timestamp() * 1000, "event": "alerts-cron"}})[0] is True
-    traces = lambda m: (lambda u: {"artifacts": [{"created_at": f"2026-12-23T01:{m:02d}:00Z"}]})
+    own = {"repository_id": 1, "head_repository_id": 1}
+    traces = lambda m, run=own: (lambda u: {"artifacts": [{"created_at": f"2026-12-23T01:{m:02d}:00Z", "workflow_run": run}]})
     assert O.check_judge(NOW, traces(55))[0] is False and O.check_judge(NOW, traces(30))[0] is True
     assert O.check_judge(NOW, lambda u: {"artifacts": []})[0] is None
+    assert O.check_judge(NOW, traces(55, {"repository_id": 1, "head_repository_id": 2}))[0] is None   # 이 저장소의 런이 아니다
 
 
 def test_server_reaches_the_watch_and_python_stays_old_friendly():
