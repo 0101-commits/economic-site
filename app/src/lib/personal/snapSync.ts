@@ -4,14 +4,14 @@
 //
 // 열쇠   보유와 같은 재료(앱키에서 만든 hex — e2e.holdKeyOf)로 잠근다. 재료가 없으면(이 기기에서 열 수 없음) 받지도 올리지도 않는다.
 // 막음   예비 앱키로 들어온 기기는 받지도 올리지도 않는다 — 마스터 재료가 아니라 풀 수 없고, 올리면 마스터가 못 여는 판이 서버 판을 덮는다.
-//        서버 판을 못 풀면(다른 재료 · 깨짐) 덮지 않는다. 예외 하나: 앱키를 바꾸며 새 재료로 못 올린 판(relockLater 표시)이 이 기기가 마지막으로 맞춘 그 판이면,
-//        그 안의 줄이 모두 이 기기에 있으므로 이 기기 목록을 새 재료로 올린다.
-// 기록   econSnapSync_v1(사람별) = { srv: 마지막으로 맞춘 서버 암호문의 SHA-256, fp: 그때 이 기기 목록의 지문 } — 값은 없다. 둘 다 그대로면 풀지 않는다(PBKDF2 60만 번).
+//        서버 판을 못 풀면(다른 재료 · 깨짐) 덮지 않는다. 예외 하나: 앱키가 바뀌어 옛 재료로 남은 판(relock 표시)이 기록의 srv 와 같으면,
+//        그 판의 줄이 기록 fp 에 모두 있으므로 이 기기 목록과 합쳐 새 재료로 올린다.
+// 기록   econSnapSync_v1(사람별) = { srv: 마지막으로 맞춘 서버 암호문의 SHA-256, fp: 그 판의 줄(snapsKey — 날짜와 금액이 그대로 든다), relock: 옛 재료로 남은 판 } — 이 기기에만 둔다. srv · fp 가 그대로면 풀지 않는다(PBKDF2 60만 번).
 // 덮어쓰기 경쟁  PUT 에 If-Match 가 없다 — 그사이 다른 기기가 올렸어도 합친 것은 합집합이라, 사라진 날짜는 그 기기가 다음 맞춤에서 다시 올린다.
 import { decryptJson, encryptJson, type EncBlob } from './e2e.ts'
-import { decideSnaps, parseSnapPlain, snapPlain, snapsKey, type Snap } from './snapRules.ts'
+import { decideSnaps, parseSnapPlain, snapPlain, snapsFromKey, snapsKey, type Snap } from './snapRules.ts'
 
-export type SnapRec = { srv?: string | null; fp?: string }
+export type SnapRec = { srv?: string | null; fp?: string; relock?: boolean }
 export type SnapReply = { ok: boolean; status: number; enc?: EncBlob | null; error?: string }
 export type SnapDeps = {
   hash: () => string | null                  // 앱키 해시(없으면 들어오지 않음)
@@ -59,18 +59,22 @@ export function makeSnapSync(d: SnapDeps) {
     const local = d.read()
     const rec = d.readRec()
     const ct = g.enc ? await sha(g.enc.ciphertext) : null
-    if (ct && rec.srv === ct && rec.fp === snapsKey(local)) return none   // 맞춘 뒤 서버도 이 기기도 그대로
+    if (ct && !rec.relock && rec.srv === ct && rec.fp === snapsKey(local)) return none   // 맞춘 뒤 서버도 이 기기도 그대로
 
-    let server: Snap[] | null = null
+    let server: Snap[] | null = null, again = false
     if (g.enc) {
-      try { server = parseSnapPlain(await decryptJson(g.enc, mat)) } catch { if (rec.fp !== '' || rec.srv !== ct) return none }   // 못 풀면 덮지 않는다(예외는 relockLater)
+      try { server = parseSnapPlain(await decryptJson(g.enc, mat)) } catch {
+        server = rec.relock && rec.srv === ct ? snapsFromKey(rec.fp) : null
+        if (!server) return none   // 못 풀면 덮지 않는다
+        again = true               // 옛 재료로 남은 판 — 줄은 기록에서 되살렸으니 같아도 새 재료로 올린다
+      }
     }
     if (d.hash() !== h) return none   // 받고 푸는 사이 나갔으면 이 기기에 쓰지도 올리지도 않는다(holdSync.ts 와 같다)
     const x = decideSnaps(local, server)
     let pulled = false
     if (x.writeLocal) { if (!d.write(x.merged)) return none; pulled = true }
-    if (!x.push) {
-      if (ct) d.writeRec({ srv: ct, fp: snapsKey(x.merged) })
+    if (!x.push && !(again && x.merged.length)) {
+      if (ct && !again) d.writeRec({ srv: ct, fp: snapsKey(x.merged) })
       return { pulled, pushed: false }
     }
     const enc = await encryptJson(snapPlain(x.merged, new Date(d.now?.() ?? Date.now()).toISOString()), mat)
@@ -80,11 +84,23 @@ export function makeSnapSync(d: SnapDeps) {
     return { pulled, pushed: true }
   }
 
-  /** 앱키를 바꾸며 서버 판을 새 재료로 못 올렸다 — 지문을 비워 두면 다음 맞춤(run)이 이 기기 목록으로 다시 올린다. 맞춘 적이 없으면 하지 않는다. */
+  /** 앱키를 바꾸며 서버 판을 새 재료로 못 올렸다 — 표시해 두면 다음 맞춤(run)이 다시 올린다. 맞춘 적이 없으면 하지 않는다. */
   function relockLater(): void {
-    const { srv } = d.readRec()
-    if (srv) d.writeRec({ srv, fp: '' })
+    const r = d.readRec()
+    if (r.srv) d.writeRec({ ...r, relock: true })
   }
 
-  return { run, relockLater }
+  /** 서버 판이 옛 재료 old 로 열리면 그 줄을 기록에 적고 표시한다 — 다음 맞춤(run)이 새 재료로 올린다. 못 열면 아무것도 하지 않는다. */
+  async function adopt(old: string): Promise<void> {
+    const h = d.hash()
+    if (!h || d.backup()) return
+    const g = await d.get(h)
+    if (!g.ok || !g.enc) return
+    try {
+      const rows = parseSnapPlain(await decryptJson(g.enc, old)), srv = await sha(g.enc.ciphertext)
+      if (d.hash() === h) d.writeRec({ srv, fp: snapsKey(rows), relock: true })
+    } catch { /* 이 재료로 잠근 판이 아니다 */ }
+  }
+
+  return { run, relockLater, adopt }
 }

@@ -10,12 +10,12 @@ import { parseSnapPlain, snapPlain, type Snap } from './snapRules.ts'
 const MAT = 'a'.repeat(64), OTHER = 'b'.repeat(64), HASH = 'c'.repeat(64)
 const s = (d: string, ev: number, src?: 'close' | 'app'): Snap => ({ d, ev, ct: 1000, ...(src ? { src } : {}) })
 
-function rig(local: Snap[], server: EncBlob | null, o: { mat?: string | null; backup?: boolean; hash?: string | null; onGet?: () => void } = {}) {
+function rig(local: Snap[], server: EncBlob | null, o: { mat?: string | null; backup?: boolean; hash?: string | null; onGet?: () => void; noPut?: boolean } = {}) {
   const st = { local, rec: {} as SnapRec, enc: server, gets: 0, puts: [] as EncBlob[], writes: 0 }
   const deps: SnapDeps = {
     hash: () => (o.hash === undefined ? HASH : o.hash), mat: () => (o.mat === undefined ? MAT : o.mat), backup: () => !!o.backup,
     get: async () => { st.gets++; o.onGet?.(); return { ok: true, status: 200, enc: st.enc } },
-    put: async (_h, e) => { st.puts.push(e); st.enc = e; return { ok: true, status: 200 } },
+    put: async (_h, e) => { if (o.noPut) return { ok: false, status: 503 }; st.puts.push(e); st.enc = e; return { ok: true, status: 200 } },
     read: () => st.local, write: a => { st.local = a; st.writes++; return true },
     readRec: () => st.rec, writeRec: r => { st.rec = r },
     now: () => Date.parse('2026-10-28T00:00:00Z'),
@@ -97,7 +97,7 @@ test('서버 판을 못 풀면(다른 열쇠) 덮지 않는다 — 올리지 않
   assert.deepEqual(st.local, [s('2026-10-02', 2, 'app')])
 })
 
-test('앱키를 바꾸며 새 재료로 못 올렸으면(relockLater) 다음 맞춤이 이 기기 목록을 새 재료로 올린다 — 표시가 없으면 덮지 않는다', async () => {
+test('앱키를 바꾸며 새 재료로 못 올렸으면(relockLater) 다음 맞춤이 새 재료로 올린다 — 표시가 없으면 덮지 않는다', async () => {
   const rows = [s('2026-10-01', 1, 'close'), s('2026-10-02', 2, 'app')], o = { mat: MAT as string | null }
   const { st, sync } = rig(rows, await lock(rows), o)
   await sync.run()                                                 // 옛 재료로 맞춰 둠
@@ -111,7 +111,18 @@ test('앱키를 바꾸며 새 재료로 못 올렸으면(relockLater) 다음 맞
   assert.deepEqual([(await sync.run()).pushed, st.puts.length], [false, 1])   // 한 번만
 })
 
-test('relockLater 표시가 있어도 그사이 서버 판이 달라졌거나 맞춘 적이 없거나 이 기기 목록이 비었으면 덮지 않는다', async () => {
+test('옛 재료로 남은 판을 다시 올릴 때 그 판의 줄은 하나도 빠지지 않는다 — 예전 파일을 올려 이 기기 목록이 짧아졌거나 비었어도', async () => {
+  const rows = [s('2026-10-01', 1, 'close'), s('2026-10-02', 2, 'app')], late = s('2026-10-04', 4, 'app')
+  for (const local of [[], [late]]) {
+    const o = { mat: MAT as string | null }, { st, sync } = rig(rows, await lock(rows), o)
+    await sync.run(); o.mat = OTHER; sync.relockLater(); st.local = local
+    assert.deepEqual(await sync.run(), { pulled: true, pushed: true })
+    assert.deepEqual(parseSnapPlain(await decryptJson(st.enc!, OTHER)), [...rows, ...local])
+    assert.deepEqual(st.local, [...rows, ...local])
+  }
+})
+
+test('relockLater 표시가 있어도 그사이 서버 판이 달라졌거나 맞춘 적이 없거나 기록이 깨졌으면 덮지 않는다', async () => {
   const rows = [s('2026-10-01', 1, 'close')], more = await lock([...rows, s('2026-10-02', 2, 'close')])
   const a = { mat: MAT as string | null }, A = rig(rows, await lock(rows), a)
   await A.sync.run(); a.mat = OTHER; A.sync.relockLater(); A.st.enc = more      // 매일 작업이 옛 재료로 새 판을 올렸다
@@ -119,9 +130,26 @@ test('relockLater 표시가 있어도 그사이 서버 판이 달라졌거나 �
   const B = rig(rows, more, { mat: OTHER })
   B.sync.relockLater()
   assert.deepEqual([(await B.sync.run()).pushed, B.st.enc, B.st.rec], [false, more, {}])
-  const c = { mat: MAT as string | null }, C = rig(rows, await lock(rows), c), was = C.st.enc
-  await C.sync.run(); c.mat = OTHER; C.sync.relockLater(); C.st.local = []
-  assert.deepEqual([(await C.sync.run()).pushed, C.st.enc], [false, was])
+  for (const fp of [undefined, '', '{}', '[1]', '[["2026-10-01",1]]']) {
+    const c = { mat: MAT as string | null }, C = rig(rows, await lock(rows), c), was = C.st.enc
+    await C.sync.run(); c.mat = OTHER; C.st.rec = { srv: C.st.rec.srv, fp, relock: true }
+    assert.deepEqual([(await C.sync.run()).pushed, C.st.enc], [false, was])
+  }
+})
+
+test('바꾸기 전 앱키를 넣으면(adopt) 서버 판을 새 재료로 옮긴다 — 올리기가 실패하면 다음 맞춤에서, 틀린 암호면 아무것도 하지 않는다', async () => {
+  const rows = [s('2026-10-01', 1, 'close'), s('2026-10-02', 2, 'app')], old = await lock(rows)
+  const o = { mat: OTHER as string | null, noPut: true }, { st, sync } = rig([], old, o)
+  await sync.adopt('d'.repeat(64))
+  assert.deepEqual([st.rec, (await sync.run()).pushed, st.enc], [{}, false, old])
+  await sync.adopt(MAT)
+  assert.deepEqual([(await sync.run()).pushed, st.enc], [false, old])
+  o.noPut = false
+  assert.equal((await sync.run()).pushed, true)
+  assert.deepEqual([parseSnapPlain(await decryptJson(st.enc!, OTHER)), st.local, st.rec.relock], [rows, rows, undefined])
+  const b = rig([], old, { mat: OTHER, backup: true })            // 예비 앱키 세션 — 마스터 판을 예비 앱키 재료로 바꿔 놓지 않는다
+  await b.sync.adopt(MAT)
+  assert.deepEqual([b.st.gets, b.st.rec], [0, {}])
 })
 
 test('이 기기도 서버도 비었으면 아무것도 하지 않는다', async () => {
@@ -166,4 +194,5 @@ test('앱키 바꾸기: 하루 기록을 먼저 맞추고, 새 재료로 못 올
   const f = src.slice(src.indexOf('export async function changeKey'), src.indexOf('} finally { changing = false'))
   const at = ['await syncSnaps()', 'await relockSnapBlob(', 'await syncKeyChange(', '(await snapsPut(nh, snapRelock)).ok) snaps.relockLater()'].map(x => f.indexOf(x))
   assert.ok(at.every((x, i) => x > (i ? at[i - 1] : 0)), at.join())
+  assert.match(src, /await snaps\.adopt\(await holdKeyOf\(old\)\)[^\n]*\n *const r = await runHold\(\{ old \}\)\n *await syncSnaps\(\)/)
 })
