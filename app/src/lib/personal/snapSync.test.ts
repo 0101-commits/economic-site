@@ -10,12 +10,12 @@ import { parseSnapPlain, snapPlain, type Snap } from './snapRules.ts'
 const MAT = 'a'.repeat(64), OTHER = 'b'.repeat(64), HASH = 'c'.repeat(64)
 const s = (d: string, ev: number, src?: 'close' | 'app'): Snap => ({ d, ev, ct: 1000, ...(src ? { src } : {}) })
 
-function rig(local: Snap[], server: EncBlob | null, o: { mat?: string | null; backup?: boolean; hash?: string | null; onGet?: () => void; noPut?: boolean } = {}) {
+function rig(local: Snap[], server: EncBlob | null, o: { mat?: string | null; backup?: boolean; hash?: string | null; onGet?: () => void; onPut?: () => void; noPut?: boolean } = {}) {
   const st = { local, rec: {} as SnapRec, enc: server, gets: 0, puts: [] as EncBlob[], writes: 0 }
   const deps: SnapDeps = {
     hash: () => (o.hash === undefined ? HASH : o.hash), mat: () => (o.mat === undefined ? MAT : o.mat), backup: () => !!o.backup,
     get: async () => { st.gets++; o.onGet?.(); return { ok: true, status: 200, enc: st.enc } },
-    put: async (_h, e) => { if (o.noPut) return { ok: false, status: 503 }; st.puts.push(e); st.enc = e; return { ok: true, status: 200 } },
+    put: async (_h, e) => { if (o.noPut) return { ok: false, status: 503 }; st.puts.push(e); st.enc = e; o.onPut?.(); return { ok: true, status: 200 } },
     read: () => st.local, write: a => { st.local = a; st.writes++; return true },
     readRec: () => st.rec, writeRec: r => { st.rec = r },
     now: () => Date.parse('2026-10-28T00:00:00Z'),
@@ -182,6 +182,12 @@ test('받는 사이 로그아웃했으면 이 기기에 쓰지도 올리지도 �
   assert.deepEqual([st.writes, st.puts.length, st.rec], [0, 0, {}])
 })
 
+test('올리는 사이 나가면(이 기기 자료 지우기 포함) 맞춘 기록을 이 기기에 남기지 않는다 — 기록에는 날짜와 금액이 들어 있다', async () => {
+  const o = { hash: HASH as string | null, onPut: () => { o.hash = null } }, { st, sync } = rig([s('2026-10-01', 1, 'app')], null, o)
+  assert.equal((await sync.run()).pushed, true)
+  assert.deepEqual([st.puts.length, st.rec], [1, {}])
+})
+
 // sync.ts · snapDaily.ts 는 화면 모듈을 끌고 와 node 에서 못 불러온다 — 글로 확인한다.
 test('기다린 답 · 시세로 이 기기에 쓰기 전에 로그인이 그대로인지 다시 본다(설정 받기 · 오늘 기록)', () => {
   const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
@@ -192,7 +198,10 @@ test('기다린 답 · 시세로 이 기기에 쓰기 전에 로그인이 그대
 test('앱키 바꾸기: 하루 기록을 먼저 맞추고, 새 재료로 못 올리면 다음 맞춤에 맡긴다', () => {
   const src = readFileSync(new URL('./sync.ts', import.meta.url), 'utf8')
   const f = src.slice(src.indexOf('export async function changeKey'), src.indexOf('} finally { changing = false'))
-  const at = ['await syncSnaps()', 'await relockSnapBlob(', 'await syncKeyChange(', '(await snapsPut(nh, snapRelock)).ok) snaps.relockLater()'].map(x => f.indexOf(x))
+  const at = ['await syncSnaps()', 'await relockSnapBlob(', 'await syncKeyChange(', '(await snapsPut(nh, snapRelock)).ok) { snaps.relockLater(); await upTo3s(snaps.adopt(old)) }'].map(x => f.indexOf(x))
   assert.ok(at.every((x, i) => x > (i ? at[i - 1] : 0)), at.join())
-  assert.match(src, /await snaps\.adopt\(await holdKeyOf\(old\)\)[^\n]*\n *const r = await runHold\(\{ old \}\)\n *await syncSnaps\(\)/)
+  // 바꾸기 전 앱키를 넣으면 하루 기록을 먼저 읽어 두고 보유를 연다 · 새로 들어오면 표시한다(다른 기기가 남긴 옛 재료 판) · 지우기 전에 하루 기록도 올려 본다
+  assert.match(src, /const read = holdKeyOf\(old\)\.then\(snaps\.adopt\)[^\n]*\n *await upTo3s\(read\)\n *const r = await runHold\(\{ old \}\)\n *void read\.then\(syncSnaps/)
+  assert.match(src, /writePrefsRec\(\{\}\); resetHoldRec\(\); snaps\.relockLater\(\)\n/)
+  assert.match(src, /export async function flushEdits[\s\S]{0,200}? *await syncHoldings\(\)\n *await syncSnaps\(\)\n\}/)
 })

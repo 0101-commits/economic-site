@@ -365,8 +365,8 @@ export async function connectSync(key: string, perm?: Promise<unknown>): Promise
   set({ busy: false })
   try { sessionStorage.setItem(HASH_KEY, h) } catch { return fail('이 탭에 앱키 확인 기록을 남길 수 없어 로그인할 수 없습니다.') }
   try { localStorage.setItem(KEEP_KEY, h); localStorage.setItem(KEYS.holdKey, mat) } catch { /* 기억 못 하면 이 탭에서만 잇는다 */ }
-  // 새 입장: 맞춘 기록을 지워 서버 우선으로(syncRules 3)
-  writePrefsRec({}); resetHoldRec()
+  // 새 입장: 맞춘 기록을 지워 서버 우선으로(syncRules 3). 하루 기록은 지우지 않고 표시만 한다 — 다른 기기에서 앱키를 바꾸다 옛 재료로 남은 판을 이 기기 기록으로 되살린다.
+  writePrefsRec({}); resetHoldRec(); snaps.relockLater()
   prev = null; sent = ''; retryAt = 0; awayChecked = false
   set({ msg: '', hold: { kind: '', text: '' } })
   begin()
@@ -439,7 +439,8 @@ export async function changeKey(cur: string, next: string): Promise<string> {
       if (p.ok) await hold.noteUploaded(relock)
       else set({ hold: { kind: 'error', text: '보유를 새 앱키로 다시 잠그지 못했습니다. 내 자산에서 바꾸기 전 앱키를 한 번 넣으면 옮겨집니다.' } })
     }
-    if (!snapRelock || !(await snapsPut(nh, snapRelock)).ok) snaps.relockLater()   // 못 올렸으면 다음 맞춤이 새 재료로 올린다
+    // 못 올렸으면 다음 맞춤이 새 재료로 올린다. 그사이 서버 판이 달라졌을 수 있어, 옛 재료가 손에 있을 때 한 번 더 읽어 둔다.
+    if (!snapRelock || !(await snapsPut(nh, snapRelock)).ok) { snaps.relockLater(); await upTo3s(snaps.adopt(old)) }
     // 앱키가 바뀌면 서버가 이 사람 구독을 비운다 — 이 기기 것을 바로 다시 올리고, 못 올리면 12시간을 기다리지 않고 조금 뒤 다시.
     if (await pushSubscribed().catch(() => false)) { resyncPush(); await subscribePush(getKeyHash).catch(() => checkPushSoon(70_000)) }
     return ''
@@ -472,19 +473,23 @@ function runHold(o: { old?: string; drop?: boolean } = {}): Promise<HoldResult> 
 }
 /** 묻지 않고 하는 보유 맞춤. 받았으면 true. */
 export const syncHoldings = async (): Promise<boolean> => (getKeyHash() ? (await runHold()).pulled : false)
-/** 이 기기 자료를 지우기 전에 — 아직 못 올린 설정 · 보유를 한 번 올려 본다(account.signOut(true)). 서버 문서를 아직 못 본 탭은 설정을 올리지 않는다(tick 과 같은 규칙). */
+/** 이 기기 자료를 지우기 전에 — 아직 못 올린 설정 · 보유 · 하루 기록을 한 번 올려 본다(account.signOut(true)). 서버 문서를 아직 못 본 탭은 설정을 올리지 않는다(tick 과 같은 규칙). */
 export async function flushEdits(): Promise<void> {
   if (!getKeyHash()) return
   if (prev && fp() !== sent) await pushPrefs()
   await syncHoldings()
+  await syncSnaps()
 }
 /** 옛 형식 판을 예전 암호(예전 평단가 암호 · 바꾸기 전 앱키)로 풀어 맞추고 지금 앱키로 다시 잠근다(내 자산 한 줄 칸). */
 export async function unlockHoldings(old: string): Promise<HoldResult> {
-  await snaps.adopt(await holdKeyOf(old))   // 하루 기록도 바꾸기 전 앱키로 잠겨 있으면 함께 옮긴다 — 보유가 열리면 이 칸이 없어지므로 먼저 읽어 둔다
+  const read = holdKeyOf(old).then(snaps.adopt)   // 하루 기록도 바꾸기 전 앱키로 잠겨 있으면 함께 옮긴다 — 보유가 열리면 이 칸이 없어지므로 먼저 읽어 둔다
+  await upTo3s(read)
   const r = await runHold({ old })
-  await syncSnaps()
+  void read.then(syncSnaps, () => {})
   return r
 }
+/** 하루 기록 때문에 보유나 앱키 바꾸기가 늦어지지 않게 — 3초까지만 기다린다(일은 뒤에서 이어진다). */
+const upTo3s = (p: Promise<unknown>) => Promise.race([p.catch(() => {}), new Promise(ok => setTimeout(ok, 3_000))])
 /** 예전 암호를 모를 때: 못 여는 서버 판 대신 이 기기 보유를 지금 앱키로 잠가 둔다(서버 판은 이 기기 portfolioV1:prev 에 그대로). */
 export const replaceHoldings = () => runHold({ drop: true })
 

@@ -34,7 +34,7 @@ const sha = async (s: string) => hex(await crypto.subtle.digest('SHA-256', new T
 /**
  * 앱키 바꾸기 전: 서버 스냅샷 판을 옛 재료로 풀어 새 재료로 다시 잠근 덩어리(올리기는 앱키가 바뀐 뒤 새 해시로).
  * 서버에 판이 없거나(null) 못 풀면(null) 건너뛴다 — 스냅샷은 앱키를 바꾸는 일을 막지 않는다.
- * 못 푼 판은 그대로 두면 다음 맞춤(run)이 못 푸는 판으로 보고 덮지 않으니 지금과 같다(이 기기 목록이 있으면 다음에 새로 올린다).
+ * 못 푼 판은 그대로 두면 다음 맞춤(run)이 못 푸는 판으로 보고 덮지 않는다(그 판의 줄이 기록에 모두 있고 표시가 있을 때만 새 재료로 올린다).
  */
 export async function relockSnapBlob(g: { ok: boolean; enc?: EncBlob | null }, old: string, mat: string): Promise<EncBlob | null> {
   if (!g.ok || !g.enc) return null
@@ -80,7 +80,8 @@ export function makeSnapSync(d: SnapDeps) {
     const enc = await encryptJson(snapPlain(x.merged, new Date(d.now?.() ?? Date.now()).toISOString()), mat)
     const r = await d.put(h, enc)
     if (!r.ok) { if (r.status === 401) d.lost?.(h); return { pulled, pushed: false } }
-    d.writeRec({ srv: await sha(enc.ciphertext), fp: snapsKey(x.merged) })
+    const srv = await sha(enc.ciphertext)
+    if (d.hash() === h) d.writeRec({ srv, fp: snapsKey(x.merged) })   // 올리는 사이 나갔으면(이 기기 자료 지우기 포함) 금액이 든 기록을 이 기기에 남기지 않는다
     return { pulled, pushed: true }
   }
 
