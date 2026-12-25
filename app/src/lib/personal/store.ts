@@ -188,7 +188,7 @@ export function noteRecent(id: string) {
  * 최근 본 것 · 맞춘 기록 · 옛 범위 기록 · 진 쪽 한 벌 · 보유 시세 캐시(quotes.ts, sessionStorage — 종목 목록이 드러난다)는 사람별 이름이라 scopedWipeNames 에 든다.
  * 저장 이름을 새로 만들면 여기에 넣는다 — 빠지면 store.test.ts 가 알린다(남기는 것은 그 시험의 표에 이유와 함께).
  */
-export const wipeKeys = () => [...scopedWipeNames(), 'econMe_v1', KEYS.theme, KEYS.hk, KEYS.holdKey, KEYS.keyChange, KEYS.rail, KEYS.watchView,
+export const wipeKeys = () => [...scopedWipeNames(), 'econMe_v1', 'econLeaving_v1', KEYS.theme, KEYS.hk, KEYS.holdKey, KEYS.keyChange, KEYS.rail, KEYS.watchView,
   'econChartPrefs_v1', 'econHideLev_v1', 'econMarketTab_v1', 'econStockSeries_v2', 'econStockSeries5y_v1',
   'pfHoldingsPass', 'pfSyncKeyHash', 'pfSyncKey', 'econAlertsSeen_v1', 'econ_fold_v1', 'econ_usage_v1', 'econ_home_cache_v1']
 /** PIN 잊음 전용: 잠금 PIN 은 이 기기 모든 사람의 자료를 지켰으므로 모든 사람 것을 지운다(scoped.wipeAllPeople). 설정의 「이 기기 자료 지우기」는 wipeDevice(지금 사람만). */

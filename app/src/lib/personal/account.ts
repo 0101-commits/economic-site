@@ -9,10 +9,12 @@ import { useSyncExternalStore } from 'react'
 import { keyHash, meGet, type Me } from './remote.ts'
 import { normalizeEntryKey } from './entryKey.ts'
 import { keyTag, stalePage } from './who.ts'
-import { canStore } from './scoped.ts'
+import { canStore, write } from './scoped.ts'
 
 export type { Me }
 export const ME_KEY = 'econMe_v1'
+/** 「이 기기 자료도 지우기」로 나가는 중이라는 표시 { uid, by }(signOut). 남아 있으면 그사이 앱이 꺼진 것이라 sync.finishLeave 가 마저 지운다. by = 이때까지는 누른 탭에 맡긴다. */
+export const LEAVING_KEY = 'econLeaving_v1'
 export type SignInResult = 'ok' | 'bad' | 'paused' | 'rate' | 'offline' | 'storage'
 export type StoredMe = Me & { status?: 'paused'; k?: string }
 
@@ -149,11 +151,13 @@ export function makeAccount(deps: Deps) {
       if (mine) writeMe(null)
     }
     // 지우면 되돌릴 수 없으니 방금 고친 것부터 올려 본다. 못 올려도, 답이 늦어도 지운다 — 같이 쓰는 기기에 남기지 않는 쪽이 먼저다. 그래서 올리는 사이 창을 닫아도 지우고 나간다.
-    // 폰에서 다른 앱으로 넘어갈 때(hidden)도 — 그대로 앱이 꺼지면 pagehide 는 오지 않는다.
+    // 폰에서 다른 앱으로 넘어갈 때(hidden)도 — 그대로 앱이 꺼지면 pagehide 는 오지 않는다. 아무 신호 없이 꺼지면 적어 둔 표시를 보고 다음에 열 때 마저 지운다.
     if (wipe && deps.flush) {
+      const ms = deps.flushMs ?? 5_000
+      write(LEAVING_KEY, { uid: who, by: Date.now() + ms + 1_000 })
       const hide = () => { if (document.visibilityState === 'hidden') leave() }
       try { window.addEventListener('pagehide', leave); document.addEventListener('visibilitychange', hide) } catch { /* 화면 없음(시험) */ }
-      await Promise.race([deps.flush().catch(() => {}), new Promise(r => setTimeout(r, deps.flushMs ?? 5_000))])
+      await Promise.race([deps.flush().catch(() => {}), new Promise(r => setTimeout(r, ms))])
       try { window.removeEventListener('pagehide', leave); document.removeEventListener('visibilitychange', hide) } catch { /* 같음 */ }
     }
     leave()

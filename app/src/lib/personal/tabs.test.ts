@@ -173,6 +173,40 @@ test('로그아웃은 누른 그 순간 끝나고, 열린 다른 탭도 내려�
   for (const t of [t1, t2]) assert.equal(t.own.has('econSyncHash_v1'), false)
 })
 
+test('「이 기기 자료도 지우기」로 나가던 중에 앱이 아무 신호 없이 꺼지면 다음에 열 때, 다른 탭이 열려 있으면 그 탭이 마저 지운다', async () => {
+  const left = () => [...login(), ...['portfolioV1', 'econ_watch_v1', 'econLeaving_v1'].map(k => kept.has(k))], all = Array(6).fill(true), none = Array(6).fill(false)
+  for (const other of [false, true]) {
+    const [O, M] = await fresh()
+    const t = await open(); await signIn(t, O); await t.do(() => t.sync.openSyncDone()); own(3)
+    let t2 = other ? await open() : null
+    const [asked] = hold('GET /portfolio')                          // 마지막으로 올려 보는데 서버가 답하지 않는다
+    void t.do(() => t.account.signOut(true)); await asked()
+    t.close()                                                      // pagehide · hidden 없이 끝났다
+    assert.deepEqual(left(), all)
+    if (t2) { await pass(4); assert.deepEqual(left(), all); await pass(4) }   // 누른 탭이 아직 하고 있을 수 있는 동안은 기다린다
+    else t2 = await open()
+    assert.deepEqual([left(), t2.do(() => t2!.sync.getKeyHash())], [none, null])
+    slow = {}
+    await signIn(t2, M); await pass(10)
+    assert.deepEqual(login(), [true, true, true])
+  }
+})
+
+test('지우다 만 표시는 그 사람이 로그인해 있을 때만 쓴다 — 뒤에 로그인한 사람도, 다시 로그인한 그 사람도 내보내지 않는다', async () => {
+  const [O, M] = await fresh()
+  const t = await open(); await signIn(t, O); await t.do(() => t.sync.openSyncDone())
+  const t2 = await open(), [asked] = hold('GET /portfolio')
+  void t.do(() => t.account.signOut(true)); await asked(); t.close(); slow = {}
+  await t2.do(() => t2.account.signOut()); own(3); own(4, 'portfolioV1:u1')
+  for (const p of [M, O]) {
+    await signIn(t2, p); await pass(10)
+    assert.deepEqual([login(), t2.do(() => t2.sync.getKeyHash()), kept.has('portfolioV1'), kept.has('portfolioV1:u1')], [[true, true, true], p.hash, true, true])
+    await t2.do(() => t2.account.signOut())
+  }
+  await signIn(t2, O); await t2.do(() => t2.account.signOut(true))    // 끝까지 지우고 나가면 표시도 없다
+  assert.equal(kept.has('econLeaving_v1'), false)
+})
+
 test('로그아웃하자마자 창이 닫혀 못 끊은 폰 알림 연결은 다음에 열 때 끊는다 · 로그인돼 있으면 그대로 둔다', async () => {
   const [O] = await fresh()
   const t = await open(); await signIn(t, O); t.close()

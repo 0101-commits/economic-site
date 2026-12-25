@@ -29,9 +29,9 @@
 import { useSyncExternalStore } from 'react'
 import { samePin } from '../pin'
 import { dropLocalPush, ensurePush, pushSubscribed, pushUsable, resyncPush, subscribePush, unsubscribePush } from '../push'
-import { clearMe, markOwnKey, markPaused, readMe, refreshMe, saveMe, type StoredMe } from './account'
+import { clearMe, LEAVING_KEY, markOwnKey, markPaused, readMe, refreshMe, saveMe, type StoredMe } from './account'
 import { KEY_MIN, normalizeEntryKey, strongEntryKey } from './entryKey'
-import { applyUpdown, KEYS, quietIfAway, readPrefs, storeKey, writePrefs } from './store'
+import { applyUpdown, KEYS, quietIfAway, readPrefs, storeKey, wipeDevice, writePrefs } from './store'
 import { fromServer, ifMatchOf, keyChangeText, keyHash, portfolioGet, portfolioPost, prefsCall, prefsVersion, sameVersion, snapsGet, snapsPut, syncedOf, syncKeyChange, toServer, type Local, type PrefsDoc, type Reply } from './remote'
 import { normGroups } from '../watchGroups'
 import { holdKeyOf, relockBlob, type EncBlob } from './e2e'
@@ -302,7 +302,7 @@ export async function pushPrefs(keepalive = false, depth = 0): Promise<boolean> 
 }
 
 async function tick() {
-  if (!follow()) return
+  if (!follow() || finishLeave()) return
   if (!getKeyHash()) { stop(); if (st.linked) set({ linked: false, on: false }); return }
   const now = Date.now()
   if (!syncHash()) {   // 사람 기록이 없거나 이 앱키의 것이 아니다(예전 판이 남긴 기록) — 서버에 묻고, 알 때까지 맞추지 않는다
@@ -379,6 +379,7 @@ export function startSync() {
   window.addEventListener('focus', pollSoon)
   window.addEventListener('online', onOnline)
   follow()
+  finishLeave(true)
   setPage(currentPerson()?.uid ?? null)
   seen = fp()   // 열기 전에 고친 것은 그때 남긴 시각 그대로
   if (getKeyHash()) { begin(); void syncAll(); checkPushSoon(10_000) }
@@ -454,6 +455,20 @@ export function forgetDevice(): Promise<unknown> {
   const h = getKeyHash(), off = unsubscribePush(() => h).catch(() => {})
   disableSync()
   return Promise.race([off, new Promise(ok => setTimeout(ok, 5_000))])
+}
+
+/**
+ * 「이 기기 자료도 지우기」로 나가던 중에(방금 고친 것을 올려 보는 5초까지) 앱이 아무 신호 없이 꺼졌으면 마저 지우고 나간다(표시 = account.signOut).
+ * 앱을 열 때(opening)는 화면보다 먼저, 다른 탭이 열려 있으면 그 탭이 정한 때(by)를 넘긴 뒤에. 표시한 사람이 지금 사람이 아니면 표시만 지운다.
+ */
+function finishLeave(opening = false): boolean {
+  const m = read<{ uid?: string; by: number } | null>(LEAVING_KEY, null), mine = m?.uid === currentPerson()?.uid
+  if (!m || (mine && !opening && Date.now() < m.by)) return false
+  try { localStorage.removeItem(LEAVING_KEY) } catch { /* 막힌 저장소 = 없음 */ }
+  if (!mine) return false
+  const erase = wipeDevice()
+  void forgetDevice(); erase(); saveMe(null)
+  return true
 }
 
 /** 끊기: 이 브라우저의 로그인(기억 해시 · 보유 재료)을 지우고 이 탭을 내린다. 그사이 다른 탭에서 다른 사람이 들어왔으면 그 로그인은 두고 이 탭만. */
