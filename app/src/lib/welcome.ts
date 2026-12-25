@@ -7,15 +7,16 @@ export function safeNext(next: string | null): string {
   return next
 }
 
-/** 입장 화면으로 보낸 까닭 — paused = 서버가 멈춤(403)으로 답함 · lost = 키가 안 맞아(401) 끊김(재발급 · 삭제). */
-export type Why = 'paused' | 'lost'
+/** 입장 화면으로 보낸 까닭 — paused = 서버가 멈춤(403)으로 답함 · lost = 키가 안 맞아(401) 끊김(재발급 · 삭제) · wipe = 로그아웃하며 이 기기 자료를 못 지움(LeaveConfirm). */
+export type Why = 'paused' | 'lost' | 'wipe'
 const WHY_TEXT: Record<Why, string> = {
   paused: '이용이 정지된 앱키입니다. 모임 운영자에게 문의해 주세요.',
   lost: '앱키가 바뀌었거나 지워졌습니다. 운영자에게 새 앱키를 받으세요',
+  wipe: '로그아웃했지만 이 기기 자료를 지우지 못했습니다. 브라우저 설정에서 사이트 데이터를 직접 지워 주세요.',
 }
 /** 주소의 why → 입장 화면 첫 줄. 모르는 값 · 없음은 ''. */
 export function whyText(why: string | null): string {
-  return why === 'paused' || why === 'lost' ? WHY_TEXT[why] : ''
+  return why === 'paused' || why === 'lost' || why === 'wipe' ? WHY_TEXT[why] : ''
 }
 
 /**

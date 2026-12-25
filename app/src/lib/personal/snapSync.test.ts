@@ -2,6 +2,7 @@
 // 받아 합침 · 기기에만 있는 날짜 올림 · 이미 같으면 올리지 않음 · 예비 앱키 · 보유 열쇠 없음은 받지도 올리지도 않음 · 못 푸는 서버 판은 덮지 않음.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { decryptJson, encryptJson, type EncBlob } from './e2e.ts'
 import { makeSnapSync, relockSnapBlob, type SnapDeps, type SnapRec } from './snapSync.ts'
 import { parseSnapPlain, snapPlain, type Snap } from './snapRules.ts'
@@ -9,11 +10,11 @@ import { parseSnapPlain, snapPlain, type Snap } from './snapRules.ts'
 const MAT = 'a'.repeat(64), OTHER = 'b'.repeat(64), HASH = 'c'.repeat(64)
 const s = (d: string, ev: number, src?: 'close' | 'app'): Snap => ({ d, ev, ct: 1000, ...(src ? { src } : {}) })
 
-function rig(local: Snap[], server: EncBlob | null, o: { mat?: string | null; backup?: boolean; hash?: string | null } = {}) {
+function rig(local: Snap[], server: EncBlob | null, o: { mat?: string | null; backup?: boolean; hash?: string | null; onGet?: () => void } = {}) {
   const st = { local, rec: {} as SnapRec, enc: server, gets: 0, puts: [] as EncBlob[], writes: 0 }
   const deps: SnapDeps = {
     hash: () => (o.hash === undefined ? HASH : o.hash), mat: () => (o.mat === undefined ? MAT : o.mat), backup: () => !!o.backup,
-    get: async () => { st.gets++; return { ok: true, status: 200, enc: st.enc } },
+    get: async () => { st.gets++; o.onGet?.(); return { ok: true, status: 200, enc: st.enc } },
     put: async (_h, e) => { st.puts.push(e); st.enc = e; return { ok: true, status: 200 } },
     read: () => st.local, write: a => { st.local = a; st.writes++; return true },
     readRec: () => st.rec, writeRec: r => { st.rec = r },
@@ -117,4 +118,18 @@ test('앱키 바꾸기: 서버에 판이 없거나 · 못 가져오거나 · 못
   assert.equal(await relockSnapBlob({ ok: true, enc: null }, MAT, OTHER), null)
   assert.equal(await relockSnapBlob({ ok: false }, MAT, OTHER), null)
   assert.equal(await relockSnapBlob({ ok: true, enc: await lock([s('2026-10-01', 1)], 'd'.repeat(64)) }, MAT, OTHER), null)
+})
+
+test('받는 사이 로그아웃했으면 이 기기에 쓰지도 올리지도 않는다 — 지운 기록이 되살아나지 않게', async () => {
+  const o = { hash: HASH as string | null, onGet: () => { o.hash = null } }
+  const { st, sync } = rig([s('2026-10-03', 3, 'app')], await lock([s('2026-10-01', 1, 'close')]), o)
+  assert.deepEqual(await sync.run(), { pulled: false, pushed: false })
+  assert.deepEqual([st.writes, st.puts.length, st.rec], [0, 0, {}])
+})
+
+// sync.ts · snapDaily.ts 는 화면 모듈을 끌고 와 node 에서 못 불러온다 — 글로 확인한다.
+test('기다린 답 · 시세로 이 기기에 쓰기 전에 로그인이 그대로인지 다시 본다(설정 받기 · 오늘 기록)', () => {
+  const src = (f: string) => readFileSync(new URL(f, import.meta.url), 'utf8')
+  assert.match(src('./sync.ts'), /const r = await prefsCall\(h, put\)\n(?:.*\n){1,2}? *if \(getKeyHash\(\) !== h\) return null/)
+  assert.match(src('./snapDaily.ts'), /if \(getKeyHash\(\) !== h\) return false[^\n]*\n *saveTodaySnap\(/)
 })

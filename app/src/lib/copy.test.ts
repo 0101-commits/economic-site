@@ -91,12 +91,26 @@ test('모듈이 내보내는 글(카톡 글 · 저장 안내 · 오류 글)도 �
   const texts = [
     kakaoText('ECOM-AAAA-BBBB-CCCC'), STORAGE_NOTE, adminErrText({ status: 401 }), adminErrText({ status: 403 }),
     keyChangeText({ status: 0 }), keyChangeText({ status: 401 }), keyChangeText({ status: 503 }), keyChangeText({ status: 400, error: 'weak_new_key' }),
+    keyChangeText({ status: 503, error: 'sync_key_not_configured' }), keyChangeText({ status: 429, error: 'write_quota' }),
+    ...['pause_not_saved', 'delete_not_saved', 'prefs_unavailable'].map(error => adminErrText({ status: 502, error })),
     aiErrText({ status: 401, error: 'unauthorized' }), aiErrText({ status: 403, error: 'paused' }), aiErrText({ status: 503, error: 'sync_key_not_configured' }),
     whyText('paused'), whyText('lost'), savedNote({ on: false, at: null }, 1),
   ]
   for (const t of texts) for (const w of BANNED) assert.ok(!t.includes(w), `${w} — ${t}`)
   assert.match(kakaoText('ECOM-AAAA-BBBB-CCCC'), /앱키로 로그인하세요: ECOM-AAAA-BBBB-CCCC/)
   assert.match(STORAGE_NOTE, /앱키/)
+})
+
+test('보유 안내는 사실대로: 운영자가 보유를 못 연다고 단정하지 않고, 받은 앱키를 직접 바꾸라고 적는다', () => {
+  // 앱키를 만들어 준 사람은 그 앱키를 안다 — 앱키를 아는 사람은 보유를 열 수 있다.
+  const claim = /운영자[도는가]?[^.'"`]{0,12}(볼 수 없|열 수 없|읽을 수 없|읽지 못|열지 못|보지 못|못 (봅|엽|읽))/
+  const hits = files(SRC).flatMap(f => code(readFileSync(f, 'utf8')).split('\n').flatMap((l, i) => (claim.test(l) ? [`${f.slice(SRC.length)}:${i + 1}`] : [])))
+  assert.deepEqual(hits, [])
+  assert.match(STORAGE_NOTE, /앱키를 아는 사람은 열 수 있으니, 받은 앱키는 로그인한 뒤 직접 바꿔 주세요/)
+  const src = (p: string) => readFileSync(join(SRC, p), 'utf8')
+  assert.equal(src('screens/My.tsx').split('{HOLD_NOTE}').length - 1, 2)
+  assert.ok(src('components/personal/MyAccount.tsx').includes('{HOLD_NOTE}'))
+  for (const p of ['components/personal/MyAccount.tsx', 'components/personal/HoldNotice.tsx']) assert.match(src(p), /needsOwnKey\(me\)/, p)
 })
 
 test('화면 자리: 입장 「앱키」 · 멤버 관리 「앱키 발급 · 앱키 다시 만들기 · 예비 앱키」 · 내 계정 「앱키 바꾸기」 — 보유 동기화 시트 · 범위 스위치는 없다', () => {

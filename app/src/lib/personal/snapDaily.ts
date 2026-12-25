@@ -13,8 +13,8 @@ let doneDay = '', running = false
 
 /** 오늘 칸을 남겼으면 true. 이미 있거나 조건이 안 되면 false(다음 기회에 다시 본다). */
 export async function ensureTodaySnap(): Promise<boolean> {
-  const day = kstDate()
-  if (running || doneDay === day || !getKeyHash()) return false
+  const day = kstDate(), h = getKeyHash()
+  if (running || doneDay === day || !h) return false
   running = true
   try {
     await openSyncDone()
@@ -26,6 +26,7 @@ export async function ensureTodaySnap(): Promise<boolean> {
     const { totals } = evaluate(items, qs, md.fx)
     if (totals.missing > 0 || !(totals.basisValue > 0 && totals.cost > 0)) return false
     if (kstDate() !== day || readSnaps().some(s => s.d === day)) return false   // 기다리는 사이 날이 바뀌었거나 다른 곳이 남겼다
+    if (getKeyHash() !== h) return false   // 기다리는 사이 나갔거나 다른 앱키로 들어왔다
     saveTodaySnap(totals.basisValue, totals.cost)
     doneDay = day
     window.dispatchEvent(new StorageEvent('storage', { key: storeKey('pfSnapshotsV1') }))

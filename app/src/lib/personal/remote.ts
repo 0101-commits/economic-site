@@ -4,7 +4,7 @@
 import type { AlertCond, Settings } from './store'
 import { defaultSettings, normSettings, upgradePrefs } from './prefsV2.ts'
 import type { EncBlob } from './e2e'
-import { normalizeEntryKey } from './entryKey.ts'
+import { KEY_MIN, normalizeEntryKey } from './entryKey.ts'
 import { normGroups, type WatchGroup } from '../watchGroups.ts'
 
 /** Worker 주소. 배포 화면의 보안 정책(vite.config.ts connect-src)이 이 주소 하나만 열어 두므로 바꿔 끼우는 설정은 두지 않는다. */
@@ -166,7 +166,7 @@ export type KeyChange = { status: number; error?: string }
 
 /**
  * 동기화 키 바꾸기(명세 B5 계약) — 본문 { currentKey, newKey } 에 둘 다 원문을 싣는다(TLS 안, 해시 머리 없음).
- * 서버가 SHA-256(currentKey 앞뒤 공백 뺀 것)을 기대 해시와 견주고, 새 키(공백 뺀 것)가 12자 이상 · 지금 키와 다를 때만
+ * 서버가 SHA-256(currentKey 앞뒤 공백 뺀 것)을 기대 해시와 견주고, 새 키(공백 뺀 것)가 16자 이상 · 지금 키와 다를 때만
  * SHA-256(새 키)를 저장한다. 해시만 가진 사람은 바꿀 수 없다(옛 계약 newKeyHash 는 400 use_new_key).
  */
 export async function syncKeyChange(currentKey: string, newKey: string): Promise<KeyChange> {
@@ -186,20 +186,23 @@ const KEY_LOST_REPLY = 'ecom의 답을 확인하지 못했습니다. 앱키가 �
 const KEY_ERR: Record<number, string> = {
   401: '지금 앱키가 맞지 않습니다.',
   429: '요청이 많습니다. 1분 뒤 다시 시도하세요.',
-  503: '앱키가 아직 설정되지 않았습니다. 모임 운영자에게 문의해 주세요.',
   0: KEY_LOST_REPLY,
   [-1]: KEY_LOST_REPLY,
 }
 /** 키 바꾸기 결과 → 화면 글. '' = 바뀜. */
 export function keyChangeText(r: KeyChange): string {
   if (r.status === 200) return ''
-  if (r.error === 'weak_new_key') return '새 앱키를 받지 못했습니다. 12자 이상, 지금 앱키와 다른 앱키를 쓰세요.'
-  return KEY_ERR[r.status] ?? `요청을 처리하지 못했습니다(${r.error ?? r.status}).`
+  if (r.error === 'weak_new_key') return `새 앱키를 받지 못했습니다. ${KEY_MIN}자 이상, 지금 앱키와 다른 앱키를 쓰세요.`
+  if (r.error === 'write_quota') return '오늘은 앱키를 더 바꿀 수 없습니다. 오전 9시 뒤에 다시 시도하세요.'
+  if (r.error === 'sync_key_not_configured') return '앱키가 아직 설정되지 않았습니다. 모임 운영자에게 문의해 주세요.'
+  // 5xx 는 서버가 바꾸다 멈춘 것일 수 있다(prefs_unavailable · kv_write_failed) — 답을 잃은 때처럼 새 앱키부터 넣어 보게 한다.
+  return KEY_ERR[r.status] ?? (r.status >= 500 ? KEY_LOST_REPLY : `요청을 처리하지 못했습니다(${r.error ?? r.status}).`)
 }
 
 // ── /me · /admin/* · /fired (회원) ───────────────────────────
 // 모두 헤더 X-Sync-Key-Hash. status = HTTP 상태(401 키 틀림 · 403 멈춤 · 429 · 503), 네트워크 실패 0, 2xx 면 doc = 본문 JSON.
-export type Me = { uid: string; name: string; role: 'owner' | 'member'; viaBackup: boolean }
+/** keySelf = 앱키를 본인이 직접 바꿨는지(발급 · 재발급 그대로면 false). 서버가 안 주면 칸이 없다 = 모름. */
+export type Me = { uid: string; name: string; role: 'owner' | 'member'; viaBackup: boolean; keySelf?: boolean }
 export type MemberReply = { status: number; doc?: any; error?: string }   // eslint-disable-line @typescript-eslint/no-explicit-any
 
 async function memberCall(hash: string, method: string, path: string, body?: unknown): Promise<MemberReply> {
@@ -219,7 +222,7 @@ export async function meGet(hash: string): Promise<{ status: number; me?: Me; er
   const r = await memberCall(hash, 'GET', '/me')
   const j = r.doc
   const ok = r.status === 200 && j && typeof j.uid === 'string' && typeof j.name === 'string' && (j.role === 'owner' || j.role === 'member')
-  return ok ? { status: 200, me: { uid: j.uid, name: j.name, role: j.role, viaBackup: j.viaBackup === true } } : { status: r.status === 200 ? -1 : r.status, error: r.error }
+  return ok ? { status: 200, me: { uid: j.uid, name: j.name, role: j.role, viaBackup: j.viaBackup === true, ...(typeof j.keySelf === 'boolean' ? { keySelf: j.keySelf } : {}) } } : { status: r.status === 200 ? -1 : r.status, error: r.error }
 }
 export const adminList = (hash: string) => memberCall(hash, 'GET', '/admin/users')
 export const adminCreate = (hash: string, name: string) => memberCall(hash, 'POST', '/admin/users', { name })

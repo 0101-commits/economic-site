@@ -2,6 +2,7 @@
 // store.ts 는 화면 모듈을 끌고 와 node 에서 못 불러오므로, 읽고 쓰는 함수는 store.ts 가 다시 내보내는 scoped.ts 것을 그대로 쓴다.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync, readFileSync } from 'node:fs'
 import { currentPerson, setPendingPerson, storeKey, type ScopedBase } from './who.ts'
 import { read, readLedger, readPortfolio, readSnaps, scopedWipeNames, write, writeLedger, wipeAllPeople, writePortfolio, writeSnaps, type Portfolio } from './scoped.ts'
 import { makeAccount, ME_KEY } from './account.ts'
@@ -125,4 +126,27 @@ test('signIn 실패(offline)면 pending 을 풀어 이전 사람 이름으로 �
   assert.deepEqual(t.used, ['econ_watch_v1:uM9', 'econPrefsV1:uM9', 'econ_scenarios_v1:uM9', 'portfolioV1:uM9'])
   assert.equal(storeKey('portfolioV1'), 'portfolioV1')        // 마스터 그대로
   assert.equal(JSON.parse(store.get(ME_KEY)!).uid, 'u0')
+})
+
+// ── 「이 기기 자료 지우기」 목록(store.ts wipeKeys) — store.ts 는 node 에서 못 불러와 글로 읽는다 ──
+// 지우지 않는 이름은 여기에 이유와 함께 적는다. 새 저장 이름을 만들면 지우기 목록이나 이 표에 넣어야 한다.
+const KEPT: Record<string, string> = {
+  econLockPin_v2: '잠금 PIN — 지우기 화면이 남긴다고 말한다', econLockFail_v1: 'PIN 실패 횟수 — 지우면 대기가 풀린다',
+  econLockOk_v1: 'PIN 을 푼 표시(이 탭)', econLockAt_v1: 'PIN 을 푼 때(이 탭)',
+  econSyncHash_v1: '앱키 해시 — sync.ts disableSync 가 지운다', econSyncHashKeep_v1: '앱키 해시 — sync.ts disableSync 가 지운다',
+  econPushWant_v1: '폰 알림 — push.ts unsubscribePush 가 지운다', econPushSyncedAt_v1: '폰 알림 — 같음', econPushSyncedEp_v1: '폰 알림 — 같음',
+  econKeyLost_v1: '끊긴 표시(이 탭) — account.ts 가 지운다',
+}
+test('이 기기에 남기는 이름은 모두 지우기 목록에 있거나, 남기는 이유가 적혀 있다', () => {
+  store.clear(); as(OWNER)
+  const root = new URL('../../', import.meta.url)
+  const files = (readdirSync(root, { recursive: true }) as string[]).filter(f => /\.tsx?$/.test(f) && !f.includes('.test.'))
+  const src = readFileSync(new URL('lib/personal/store.ts', root), 'utf8')
+  const KEYS = Object.fromEntries([...src.match(/export const KEYS = \{([\s\S]*?)\n\} as const/)![1].matchAll(/(\w+): '(\w+)'/g)].map(m => [m[1], m[2]]))
+  const list = src.match(/export const wipeKeys = \(\) => \[([\s\S]*?)\]\n/)![1]
+  const wiped = new Set([...scopedWipeNames(), ...[...list.matchAll(/KEYS\.(\w+)/g)].map(m => KEYS[m[1]]), ...[...list.matchAll(/'(\w+)'/g)].map(m => m[1])])
+  const used = new Set(Object.values(KEYS))
+  for (const f of files) for (const m of readFileSync(new URL(f.replaceAll('\\', '/'), root), 'utf8').matchAll(/'((?:econ|pf|portfolio)\w*?(?:_v|V)\d+)'/g)) used.add(m[1])
+  assert.ok(used.size > 30 && used.has('econWatchView_v1'), `이름을 못 찾음: ${used.size}`)
+  assert.deepEqual([...used].filter(k => !wiped.has(k) && !(k in KEPT)).sort(), [])
 })

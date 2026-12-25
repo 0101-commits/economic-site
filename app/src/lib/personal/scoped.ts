@@ -33,6 +33,7 @@ const SCOPED_BASES: readonly ScopedBase[] = ['portfolioV1', 'pfSnapshotsV1', 'pf
 
 // ── 진 쪽 한 벌(…:prev) ─────────────────────────────────
 // 이 기기와 다른 기기가 둘 다 바꿔 한쪽을 골랐을 때(syncRules.settle) 진 쪽을 이 기기에 한 벌 남긴다. 한 칸 — 다음 진 쪽이 덮는다.
+// 보유는 다른 기기 것을 받기 직전에도 이 기기 것을 남긴다(holdSync.ts).
 // 모양 { side: 'device' | 'server', at: 진 쪽이 바뀐 때(모르면 null), savedAt, data | enc } — 보유는 portfolioV1 모양 그대로(data), 열 수 없는 덩어리는 enc.
 export type PrevBase = 'portfolioV1' | 'econPrefsV1'
 const PREV_BASES: readonly PrevBase[] = ['portfolioV1', 'econPrefsV1']

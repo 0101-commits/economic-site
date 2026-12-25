@@ -28,14 +28,15 @@
 //   쓰는 곳이 늘어 폴링이 무거워지면 저장 함수마다 알림을 쏘는 방식으로 바꾼다.
 import { useSyncExternalStore } from 'react'
 import { samePin } from '../pin'
-import { dropLocalPush, ensurePush, pushSubscribed, pushUsable, subscribePush, unsubscribePush } from '../push'
-import { clearMe, markPaused } from './account'
+import { dropLocalPush, ensurePush, pushSubscribed, pushUsable, resyncPush, subscribePush, unsubscribePush } from '../push'
+import { clearMe, markOwnKey, markPaused } from './account'
+import { KEY_MIN, normalizeEntryKey, strongEntryKey } from './entryKey'
 import { applyUpdown, KEYS, quietIfAway, readPrefs, storeKey, writePrefs } from './store'
 import { fromServer, ifMatchOf, keyChangeText, keyHash, portfolioGet, portfolioPost, prefsCall, prefsVersion, sameVersion, snapsGet, snapsPut, syncedOf, syncKeyChange, toServer, type Local, type PrefsDoc, type Reply } from './remote'
 import { normGroups } from '../watchGroups'
 import { holdKeyOf, relockBlob } from './e2e'
 import { prefsStep, type PrefsRec } from './syncRules'
-import { makeHoldSync, noteHoldEdit, noteHoldNames, resetHoldRec, type HoldResult, type HoldState } from './holdSync'
+import { makeHoldSync, nextHold, noteHoldEdit, noteHoldNames, resetHoldRec, type HoldResult, type HoldState } from './holdSync'
 import { keepPrev, read, readSnaps, write, writeSnaps } from './scoped'
 import { makeSnapSync, relockSnapBlob, type SnapRec } from './snapSync'
 import { currentPerson } from './who'
@@ -158,8 +159,9 @@ async function call(put?: Parameters<typeof prefsCall>[1]): Promise<Reply | null
   busy = true; set({ busy: true }); lastReq = Date.now()
   const r = await prefsCall(h, put)
   busy = false; set({ busy: false })
+  if (getKeyHash() !== h) return null   // 기다리는 사이 나갔거나 다른 앱키로 들어왔다 — 이 답으로 이 기기를 덮지 않는다
   if (r.status === 401) { lost(h); return null }
-  if (r.status === 403 && getKeyHash() === h) markPaused()   // 멈춤 — 앱키 · 연결은 그대로, 표시만(account.refreshMe 의 403 과 같다)
+  if (r.status === 403) markPaused()   // 멈춤 — 앱키 · 연결은 그대로, 표시만(account.refreshMe 의 403 과 같다)
   if (!r.doc && r.status !== 409) set({ msg: errText(r) })
   return r
 }
@@ -288,7 +290,7 @@ function stop() { if (timer) clearInterval(timer); timer = 0 }
 function adopt(h: string) {
   try { sessionStorage.setItem(HASH_KEY, h) } catch { disableSync(KEY_LOST); return }
   prev = null; sent = ''; retryAt = 0; awayChecked = false
-  set({ msg: '' })
+  set({ msg: '', hold: { kind: '', text: '' } })
   begin()
 }
 
@@ -366,7 +368,7 @@ export async function connectSync(key: string, perm?: Promise<unknown>): Promise
   // 새 입장: 맞춘 기록을 지워 서버 우선으로(syncRules 3)
   writePrefsRec({}); resetHoldRec()
   prev = null; sent = ''; retryAt = 0; awayChecked = false
-  set({ msg: '' })
+  set({ msg: '', hold: { kind: '', text: '' } })
   begin()
   await settlePrefs(r.doc, true)
   checkAway(r.doc)
@@ -400,7 +402,7 @@ export function disableSync(msg = '') {
 }
 
 /**
- * 앱키 바꾸기(명세 B5). '' = 바뀜. 새 앱키는 12자 이상 · 지금 앱키와 다름 · 잠금 PIN 과 다름(앞의 둘은 서버도 다시 본다).
+ * 앱키 바꾸기(명세 B5). '' = 바뀜. 새 앱키는 16자 이상(entryKey.strongEntryKey) · 지금 앱키와 다름 · 잠금 PIN 과 다름(앞의 둘은 서버도 다시 본다).
  * 지금 앱키는 이 탭 해시와 먼저 견준다(틀린 앱키로 서버를 두드리지 않게). 서버 보유를 확인하지 못하면 바꾸지 않는다.
  * 바뀌면 이 탭 해시 · 기억 해시 · 보유 재료를 새 앱키로 바꾸고, 서버 보유를 새 재료로 다시 잠가 올리고, 이 기기 폰 알림 구독을 새 공간으로 옮긴다.
  * /prefs 는 서버가 옛 공간 문서를 새 공간으로 옮겨 두므로 다음 맞춤이 그것을 받는다(옮기지 못해 비어 있으면 이 기기 것을 올린다).
@@ -409,9 +411,9 @@ export function disableSync(msg = '') {
 export async function changeKey(cur: string, next: string): Promise<string> {
   const h = getKeyHash()
   if (!h) return '먼저 앱키로 로그인해 주세요.'
-  const n = next.trim()
-  if (n.length < 12) return '새 앱키는 12자 이상이어야 합니다.'
-  if (n === cur.trim()) return '지금 앱키와 다른 앱키를 쓰세요.'
+  const n = normalizeEntryKey(next)
+  if (!strongEntryKey(next)) return `새 앱키는 ${KEY_MIN}자 이상이어야 합니다.`
+  if (n === normalizeEntryKey(cur)) return '지금 앱키와 다른 앱키를 쓰세요.'
   set({ busy: true, msg: '' })
   changing = true
   try {
@@ -429,6 +431,7 @@ export async function changeKey(cur: string, next: string): Promise<string> {
     const r = await syncKeyChange(cur, next)
     if (r.status !== 200) return keyChangeText(r)
     try { sessionStorage.setItem(HASH_KEY, nh); localStorage.setItem(KEEP_KEY, nh); localStorage.setItem(KEYS.holdKey, mat) } catch { /* 막힌 저장소 — 다음에 들어올 때 다시 */ }
+    markOwnKey()
     prev = null; sent = ''; retryAt = 0   // 다음 맞춤이 새 공간을 받는다(서버가 옮겨 둔 문서 — 비어 있으면 이 기기 것을 올린다)
     if (relock) {
       const p = await portfolioPost(nh, relock)
@@ -436,7 +439,8 @@ export async function changeKey(cur: string, next: string): Promise<string> {
       else set({ hold: { kind: 'error', text: '보유를 새 앱키로 다시 잠그지 못했습니다. 내 자산에서 바꾸기 전 앱키를 한 번 넣으면 옮겨집니다.' } })
     }
     if (snapRelock) await snapsPut(nh, snapRelock).catch(() => {})   // 실패해도 이 기기 목록이 다음 맞춤에서 새 재료로 올린다
-    if (await pushSubscribed().catch(() => false)) await subscribePush(getKeyHash).catch(() => {})
+    // 앱키가 바뀌면 서버가 이 사람 구독을 비운다 — 이 기기 것을 바로 다시 올리고, 못 올리면 12시간을 기다리지 않고 조금 뒤 다시.
+    if (await pushSubscribed().catch(() => false)) { resyncPush(); await subscribePush(getKeyHash).catch(() => checkPushSoon(70_000)) }
     return ''
   } finally { changing = false; set({ busy: false }) }
 }
@@ -458,7 +462,7 @@ function runHold(o: { old?: string; drop?: boolean } = {}): Promise<HoldResult> 
   if (auto && holdQueued) return holdQueued
   const p = holdTail.then(() => { if (auto) holdQueued = null; lastHold = Date.now(); return hold.run(o) })
     .then(r => {
-      set({ hold: r.state.kind === 'wait' ? st.hold : r.state, ...(r.pulled ? { holdRev: st.holdRev + 1 } : {}), ...(r.pulled || r.pushed ? { at: Date.now() } : {}) })
+      set({ hold: nextHold(st.hold, r), ...(r.pulled ? { holdRev: st.holdRev + 1 } : {}), ...(r.pulled || r.pushed ? { at: Date.now() } : {}) })
       return r
     }, () => ({ pulled: false, pushed: false, state: st.hold }))
   if (auto) holdQueued = p
@@ -467,6 +471,12 @@ function runHold(o: { old?: string; drop?: boolean } = {}): Promise<HoldResult> 
 }
 /** 묻지 않고 하는 보유 맞춤. 받았으면 true. */
 export const syncHoldings = async (): Promise<boolean> => (getKeyHash() ? (await runHold()).pulled : false)
+/** 이 기기 자료를 지우기 전에 — 아직 못 올린 설정 · 보유를 한 번 올려 본다(account.signOut(true)). 서버 문서를 아직 못 본 탭은 설정을 올리지 않는다(tick 과 같은 규칙). */
+export async function flushEdits(): Promise<void> {
+  if (!getKeyHash()) return
+  if (prev && fp() !== sent) await pushPrefs()
+  await syncHoldings()
+}
 /** 옛 형식 판을 예전 암호(예전 평단가 암호 · 바꾸기 전 앱키)로 풀어 맞추고 지금 앱키로 다시 잠근다(내 자산 한 줄 칸). */
 export const unlockHoldings = (old: string) => runHold({ old })
 /** 예전 암호를 모를 때: 못 여는 서버 판 대신 이 기기 보유를 지금 앱키로 잠가 둔다(서버 판은 이 기기 portfolioV1:prev 에 그대로). */

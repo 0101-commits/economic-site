@@ -24,6 +24,7 @@ test('safeNext: 입장 화면으로 되돌리지 않는다', () => {
 test('whyText: why → 입장 화면 첫 줄', () => {
   assert.equal(whyText('paused'), '이용이 정지된 앱키입니다. 모임 운영자에게 문의해 주세요.')
   assert.equal(whyText('lost'), '앱키가 바뀌었거나 지워졌습니다. 운영자에게 새 앱키를 받으세요')
+  assert.equal(whyText('wipe'), '로그아웃했지만 이 기기 자료를 지우지 못했습니다. 브라우저 설정에서 사이트 데이터를 직접 지워 주세요.')
   assert.equal(whyText(null), '')
   assert.equal(whyText('x'), '')
 })

@@ -64,6 +64,7 @@ export function makeSnapSync(d: SnapDeps) {
     if (g.enc) {
       try { server = parseSnapPlain(await decryptJson(g.enc, mat)) } catch { return none }   // 못 풀면 덮지 않는다
     }
+    if (d.hash() !== h) return none   // 받고 푸는 사이 나갔으면 이 기기에 쓰지도 올리지도 않는다(holdSync.ts 와 같다)
     const x = decideSnaps(local, server)
     let pulled = false
     if (x.writeLocal) { if (!d.write(x.merged)) return none; pulled = true }

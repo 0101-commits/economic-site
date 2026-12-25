@@ -1,5 +1,6 @@
 // 계정 — 앱키로 들어온 사람(Worker GET /me)을 이 기기가 기억하는 층. 저장소 로직은 sync.ts 가 갖고 있으므로 여기서 다시 만들지 않는다.
-//   econMe_v1 (localStorage) = { uid, name, role, viaBackup, status? } — 표시용 사본이다. 권한은 언제나 서버가 키 해시로 다시 본다.
+//   econMe_v1 (localStorage) = { uid, name, role, viaBackup, keySelf?, status? } — 표시용 사본이다. 권한은 언제나 서버가 키 해시로 다시 본다.
+//   keySelf:false = 운영자가 준 앱키를 본인이 바꾼 기록이 없다(내 계정 · 내 자산이 바꾸라고 한 줄 — members.ts needsOwnKey). 칸이 없으면 모름.
 //   status:'paused' = 서버가 403(멈춤)으로 답한 뒤 남기는 표시(키·연결은 그대로 둔다 — 다시 풀리면 곧 돌아온다).
 // sync.ts 는 화면 모듈(react · push · pin)을 끌고 와 node --test 로 못 불러오므로, 흐름은 makeAccount(deps) 에 두고
 // 실제 deps 는 첫 호출 때 import('./sync') 로 가져온다(시험은 가짜를 꽂는다).
@@ -18,7 +19,11 @@ export type Deps = {
   connectSync: (key: string, perm?: Promise<unknown>) => Promise<boolean>
   disableSync: (msg?: string) => void
   forgetDevice: () => Promise<void>
-  dropPush?: () => Promise<void>   // 401 때 이 브라우저 폰 알림 구독 끊기(push.dropLocalPush)
+  dropPush?: () => Promise<void>   // 401 때 · 다른 사람이 들어올 때 이 브라우저 폰 알림 구독 끊기(push.dropLocalPush)
+  wipeDevice?: () => Promise<boolean>   // 이 사람의 이 기기 자료 지우기(store.wipeDevice)
+  flush?: () => Promise<unknown>   // 지우기 전에 못 올린 것 올려 보기(sync.flushEdits)
+  flushMs?: number                 // 그 답을 기다리는 시간(기본 5초)
+  resyncPush?: () => void          // 이용 정지가 풀렸을 때 폰 알림 구독을 다시 올리게(push.resyncPush)
 }
 
 /** 저장된 글 → Me. 모양이 틀리면 null. */
@@ -28,6 +33,7 @@ export function parseMe(raw: string | null): StoredMe | null {
     const j = JSON.parse(raw)
     if (!j || typeof j.uid !== 'string' || typeof j.name !== 'string' || (j.role !== 'owner' && j.role !== 'member')) return null
     const me: StoredMe = { uid: j.uid, name: j.name, role: j.role, viaBackup: j.viaBackup === true }
+    if (typeof j.keySelf === 'boolean') me.keySelf = j.keySelf
     if (j.status === 'paused') me.status = 'paused'
     return me
   } catch { return null }
@@ -76,6 +82,9 @@ export const clearMe = (): void => writeMe(null, true)
 /** 멈춤(403)을 어디서 받았든 같은 뒷정리 — 표시만 남기고 키 · 연결은 그대로. */
 export function markPaused(): void { const cur = readMe(); if (cur && cur.status !== 'paused') writeMe({ ...cur, status: 'paused' }, keyWasLost()) }
 
+/** 앱키를 직접 바꾼 뒤(sync.ts changeKey) — 「앱키 바꾸기」 안내를 다음 열기까지 기다리지 않고 내린다. */
+export function markOwnKey(): void { const cur = readMe(); if (cur?.keySelf === false) writeMe({ ...cur, keySelf: true }, keyWasLost()) }
+
 export function makeAccount(deps: Deps) {
   /**
    * 앱키로 들어오기: 정규화 → 해시 → GET /me → ok 면 연결(connectSync — 설정 · 보유를 묻지 않고 맞춘다, 서버 우선)을 하고 me 를 저장한다.
@@ -89,6 +98,10 @@ export function makeAccount(deps: Deps) {
     if (r.status === 403) return 'paused'
     if (r.status === 429) return 'rate'
     if (r.status !== 200 || !r.me) return 'offline'   // 0 네트워크 · 503 서버 · 모양 틀림
+    // 한 브라우저는 한 사람 폰 알림만 받는다(구독은 브라우저에 하나) — 다른 사람 · 다른 앱키가 쓰던 구독은 끊고 시작한다.
+    // 연결(connectSync)이 새로 구독하므로 그보다 먼저. 못 끊어도 들어오기는 막지 않는다.
+    const had = deps.getKeyHash()
+    if (readMe()?.uid !== r.me.uid || (had && had !== h)) await deps.dropPush?.().catch(() => {})
     // 연결(connectSync)이 읽고 쓰는 기기 저장 이름이 이 사람 것이 되게, me 를 남기기 전에 들어오는 사람으로 알려 둔다(who.ts).
     // viaBackup(예비 앱키)도 같이 — 보유 맞춤이 이것을 보고 덮어쓰기를 막는다(holdSync.ts).
     setPendingPerson({ uid: r.me.uid, role: r.me.role, viaBackup: r.me.viaBackup })
@@ -106,17 +119,27 @@ export function makeAccount(deps: Deps) {
     const h = deps.getKeyHash()
     if (!h) return
     const r = await meGet(h)
-    // 기다리는 사이 다른 키로 들어왔으면(해시가 바뀜) 옛 키의 답으로 새 로그인을 지우지 않는다.
-    if ((r.status === 401 || r.status === 403) && deps.getKeyHash() !== h) return
+    // 기다리는 사이 다른 키로 들어왔거나 로그아웃했으면(해시가 바뀜) 옛 키의 답으로 이 기기의 로그인을 고치지 않는다.
+    if (deps.getKeyHash() !== h) return
     if (r.status === 401) { clearMe(); deps.disableSync(); await deps.dropPush?.().catch(() => {}) }   // 끊긴 표시를 먼저(관문이 why=lost 로 보낸다)
     else if (r.status === 403) markPaused()
-    else if (r.status === 200 && r.me) writeMe(r.me)
+    else if (r.status === 200 && r.me) {
+      if (readMe()?.status === 'paused') deps.resyncPush?.()   // 정지할 때 서버가 구독을 지웠다 — 풀린 것을 알면 바로 다시 올리게
+      writeMe(r.me)
+    }
   }
 
-  /** 나가기: 이 기기 연결을 잊고(폰 알림 구독 해제 · 해시 · 보유 열쇠 재료) me 를 지운다. */
-  async function signOut(): Promise<void> {
+  /**
+   * 나가기: 이 기기 연결을 잊고(폰 알림 구독 해제 · 해시 · 보유 열쇠 재료) me 를 지운다. wipe = 이 기기 자료도 지운다(같이 쓰는 기기).
+   * 지우기는 연결을 끊은 뒤(비운 자료를 올리지 않게), me 를 지우기 전(누구 것인지 아는 동안). 못 지웠으면 false — 로그아웃은 된다.
+   */
+  async function signOut(wipe = false): Promise<boolean> {
+    // 지우면 되돌릴 수 없으니 방금 고친 것부터 올려 본다. 못 올려도, 답이 늦어도 지운다 — 같이 쓰는 기기에 남기지 않는 쪽이 먼저다.
+    if (wipe && deps.flush) await Promise.race([deps.flush().catch(() => {}), new Promise(r => setTimeout(r, deps.flushMs ?? 5_000))])
     await deps.forgetDevice()
+    const ok = !wipe || (await deps.wipeDevice?.().catch(() => false)) === true
     writeMe(null)
+    return ok
   }
   return { signIn, refreshMe, signOut }
 }
@@ -125,9 +148,9 @@ export function makeAccount(deps: Deps) {
 let instance: ReturnType<typeof makeAccount> | null = null
 const lazy = async () => {
   if (instance) return instance
-  const [s, p] = await Promise.all([import('./sync'), import('../push')])
-  return (instance ??= makeAccount({ getKeyHash: s.getKeyHash, connectSync: (k, perm) => s.connectSync(k, perm), disableSync: s.disableSync, forgetDevice: s.forgetDevice, dropPush: p.dropLocalPush }))
+  const [s, p, d] = await Promise.all([import('./sync'), import('../push'), import('./store')])
+  return (instance ??= makeAccount({ getKeyHash: s.getKeyHash, connectSync: (k, perm) => s.connectSync(k, perm), disableSync: s.disableSync, forgetDevice: s.forgetDevice, flush: s.flushEdits, dropPush: p.dropLocalPush, resyncPush: p.resyncPush, wipeDevice: () => d.wipeDevice(s.getKeyHash) }))
 }
 export const signIn = async (raw: string, perm?: Promise<unknown>): Promise<SignInResult> => (await lazy()).signIn(raw, perm)
 export const refreshMe = async (): Promise<void> => (await lazy()).refreshMe()
-export const signOut = async (): Promise<void> => (await lazy()).signOut()
+export const signOut = async (wipe = false): Promise<boolean> => (await lazy()).signOut(wipe)

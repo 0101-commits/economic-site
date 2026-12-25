@@ -3,8 +3,9 @@
 // · 이름을 고치면 한 번 올림 · 이미 들어와 있던 기기(옛 기록)가 옛 판으로 새 판을 덮지 않음 · 옛 형식 덩어리.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { decrypt, encrypt, encryptJson, entriesOf, fingerprint, type EncBlob, type Entry } from './e2e.ts'
-import { HOLD_TEXT, makeHoldSync, noteHoldEdit, noteHoldNames, readHoldRec, resetHoldRec, type HoldDeps } from './holdSync.ts'
+import { HOLD_TEXT, makeHoldSync, nextHold, noteHoldEdit, noteHoldNames, readHoldRec, resetHoldRec, type HoldDeps } from './holdSync.ts'
 import { read, readPortfolio, writePortfolio } from './scoped.ts'
 import { setPendingPerson } from './who.ts'
 import type { Holding } from './calc.ts'
@@ -29,12 +30,13 @@ function fresh(viaBackup = false) {
   store.set('econMe_v1', JSON.stringify({ uid: 'u0', name: '나', role: 'owner', viaBackup }))
 }
 
-function fakeServer(init: EncBlob | null, opt: { mat?: string; backup?: boolean } = {}) {
-  const srv = { enc: init, posts: [] as EncBlob[] }
+function fakeServer(init: EncBlob | null, opt: { mat?: string; backup?: boolean; now?: () => number; onGet?: () => void } = {}) {
+  const srv = { enc: init, posts: [] as EncBlob[], hash: HASH as string | null }
   const deps: HoldDeps = {
-    hash: () => HASH, mat: () => opt.mat ?? MAT, backup: () => !!opt.backup,
-    get: async () => ({ ok: true, status: 200, enc: srv.enc }),
+    hash: () => srv.hash, mat: () => opt.mat ?? MAT, backup: () => !!opt.backup,
+    get: async () => { opt.onGet?.(); return { ok: true, status: 200, enc: srv.enc } },
     post: async (_h, e) => { srv.posts.push(e); srv.enc = e; return { ok: true, status: 200 } },
+    now: opt.now,
   }
   return { srv, sync: makeHoldSync(deps) }
 }
@@ -109,6 +111,103 @@ test('둘 다 바뀌면 나중에 바꾼 쪽: 서버가 나중이면 받고 기�
   const prev = read<{ side: string; data: { items: Holding[] } } | null>('portfolioV1:prev', null)
   assert.equal(prev?.side, 'device')
   assert.equal(prev?.data.items[0].qty, 5)
+})
+
+type Prev = { side: string; at: string | null; data: { items: Holding[] } } | null
+const prevHold = () => read<Prev>('portfolioV1:prev', null)
+
+test('ecom 판이 이 기기가 마지막에 본 판보다 옛것이면 받지 않는다 — 이 기기 것을 그 판의 바뀐 때 그대로 다시 올리고, 옛것은 portfolioV1:prev 에', async () => {
+  fresh()
+  const { srv, sync } = await agreed([row('005930', 5)], '2026-10-27T05:00:00.000Z')
+  srv.enc = await encrypt([ent('005930', 1)], MAT, '2026-10-27T01:00:00.000Z')
+  const r = await sync.run()
+  assert.equal(r.pulled, false)
+  assert.equal(qtyOf('005930'), 5)
+  assert.equal(srv.posts.length, 1)
+  const d = await decrypt(srv.posts[0], MAT)
+  assert.deepEqual([d.entries[0].q, d.at], [5, '2026-10-27T05:00:00.000Z'])
+  assert.equal(r.state.text, HOLD_TEXT.serverOld)
+  assert.deepEqual([prevHold()?.side, prevHold()?.at, prevHold()?.data.items[0].qty], ['server', '2026-10-27T01:00:00.000Z', 1])
+  await sync.run()
+  assert.equal(srv.posts.length, 1)                                       // 한 번으로 끝난다
+})
+
+test('옛것이 이 기기에서 바꾼 것과 겹쳐도 이 기기 것이 남는다', async () => {
+  fresh()
+  const { srv, sync } = await agreed([row('005930', 5)], '2026-10-27T05:00:00.000Z')
+  setLocal([row('005930', 6)])                                            // 바꾼 때를 모르는 변경
+  srv.enc = await encrypt([ent('005930', 1)], MAT, '2026-10-27T01:00:00.000Z')
+  await sync.run()
+  assert.equal(qtyOf('005930'), 6)
+  assert.deepEqual((await decrypt(srv.posts[0], MAT)).entries.map(e => e.q), [6])
+})
+
+test('내용이 같은 옛 판을 봐도 「마지막에 본 때」는 뒤로 가지 않는다', async () => {
+  fresh()
+  const { srv, sync } = await agreed([row('005930', 5)], '2026-10-27T05:00:00.000Z')
+  srv.enc = await encrypt([ent('005930', 5)], MAT, '2026-10-27T01:00:00.000Z')
+  await sync.run()
+  assert.equal(srv.posts.length, 0)
+  srv.enc = await encrypt([ent('005930', 1)], MAT, '2026-10-27T02:00:00.000Z')
+  await sync.run()
+  assert.equal(qtyOf('005930'), 5)
+})
+
+test('방금 올린 판보다 옛것이 보이면(저장이 늦게 퍼짐) 그냥 두고, 2분이 지나도 그러면 다시 올린다', async () => {
+  fresh()
+  let now = Date.parse('2026-10-27T06:00:00.000Z')
+  setLocal([row('005930', 5)]); resetHoldRec(); noteHoldEdit('2026-10-27T05:59:58.000Z')
+  const { srv, sync } = fakeServer(null, { now: () => now })
+  await sync.run()
+  assert.equal(srv.posts.length, 1)
+  srv.enc = await encrypt([ent('005930', 1)], MAT, '2026-10-27T05:58:00.000Z')
+  now += 30_000
+  const r = await sync.run()
+  assert.deepEqual([r.pulled, r.pushed, qtyOf('005930'), srv.posts.length], [false, false, 5, 1])
+  now += 120_000
+  await sync.run()
+  assert.deepEqual([qtyOf('005930'), srv.posts.length], [5, 2])
+})
+
+test('시계가 느린 기기가 올려도 바뀐 때는 앞 판보다 뒤다 — 다른 기기가 옛 판으로 보지 않고 받는다', async () => {
+  fresh()
+  const { srv, sync } = await agreed([row('005930', 1)], '2026-10-27T05:00:00.000Z')
+  const other = new Map(store)                                            // 같은 판까지 맞춘 다른 기기
+  setLocal([row('005930', 7)]); noteHoldEdit('2026-10-27T04:50:00.000Z')  // 이 기기 시계가 10분 느리다
+  await sync.run()
+  assert.equal(srv.posts.length, 1)
+  assert.ok(Date.parse((await decrypt(srv.posts[0], MAT)).at!) > Date.parse('2026-10-27T05:00:00.000Z'))
+  store.clear(); other.forEach((v, k) => store.set(k, v))
+  await sync.run()
+  assert.equal(qtyOf('005930'), 7)
+  assert.equal(srv.posts.length, 1)
+})
+
+test('다른 기기 것만 바뀌어 받을 때도 이 기기에 있던 것을 한 벌 남긴다', async () => {
+  fresh()
+  const { srv, sync } = await agreed([row('005930', 1)], '2026-10-27T00:00:00.000Z')
+  srv.enc = await encrypt([ent('005930', 9)], MAT, '2026-10-27T02:00:00.000Z')
+  const r = await sync.run()
+  assert.deepEqual([r.pulled, r.state.text, qtyOf('005930')], [true, '', 9])   // 고른 것이 아니라 안내 글은 없다
+  assert.deepEqual([prevHold()?.side, prevHold()?.at, prevHold()?.data.items[0].qty], ['device', '2026-10-27T00:00:00.000Z', 1])
+})
+
+test('받는 사이 · 푸는 사이 로그아웃했으면 이 기기에 아무것도 쓰지 않는다 — 지운 보유가 되살아나지 않게', async () => {
+  fresh()
+  const blob = await encrypt([ent('005930', 9)], MAT, '2026-10-27T01:00:00.000Z')
+  const leave = () => { a.srv.hash = null; store.clear() }
+  const a = fakeServer(blob, { onGet: () => leave() })
+  await a.sync.run()
+  assert.deepEqual([[...store.keys()], a.srv.posts.length], [[], 0])
+  // 이 기기가 나중에 바꿔 이기는 경우 — 암호를 푸는 동안 나갔으면 진 쪽(portfolioV1:prev)도 남기지 않는다
+  fresh()
+  const b = await agreed([row('005930', 1)], '2026-10-27T00:00:00.000Z')
+  setLocal([row('005930', 5)]); noteHoldEdit('2026-10-27T03:00:00.000Z')
+  b.srv.enc = blob
+  const run = b.sync.run()
+  setTimeout(() => { b.srv.hash = null; store.clear() }, 20)
+  await run
+  assert.deepEqual([[...store.keys()], b.srv.posts.length], [[], 0])
 })
 
 test('둘 다 같은 값으로 바뀌었으면 할 일 없음 — 「바꾼 때」 기록도 푼다(다음 판정에 낡은 시각이 끼지 않게)', async () => {
@@ -260,4 +359,20 @@ test('둘 다 바뀌었는데 서버 판에 바꾼 때(t)가 없으면(옛 빌�
   const prev = read<{ side: string; data: { items: Holding[] } } | null>('portfolioV1:prev', null)
   assert.equal(prev?.side, 'device')
   assert.equal(prev?.data.items[0].qty, 5)
+})
+
+test('nextHold: 알린 한 줄은 뒤이은 「할 일 없음」에 지워지지 않는다 — 새로 받거나 올리거나 다른 일이 생기면 바뀐다', () => {
+  const none = { kind: '', text: '' } as const, info = { kind: 'info', text: HOLD_TEXT.serverOld } as const, bad = { kind: 'error', text: HOLD_TEXT.saveFail } as const
+  const r = (state: typeof none | typeof info | typeof bad | { kind: 'wait'; text: '' }, pulled = false, pushed = false) => ({ pulled, pushed, state })
+  assert.deepEqual(nextHold(info, r(none)), info)                 // 앱을 열며 알린 것 — 내 자산을 열 때 또 맞춰도 남는다
+  assert.deepEqual(nextHold(info, r(none, true)), none)
+  assert.deepEqual(nextHold(info, r(none, false, true)), none)
+  assert.deepEqual(nextHold(info, r(bad)), bad)
+  assert.deepEqual(nextHold(bad, r(none)), none)                  // 풀린 문제는 지운다
+  assert.deepEqual(nextHold(bad, r({ kind: 'wait', text: '' })), bad)
+  assert.deepEqual(nextHold(none, r(info, false, true)), info)
+  // 화면 상태는 sync.ts 가 이 규칙으로만 정하고, 새로 들어올 때는 비운다(앞사람 것이 남지 않게)
+  const src = readFileSync(new URL('./sync.ts', import.meta.url), 'utf8')
+  assert.match(src, /set\(\{ hold: nextHold\(st\.hold, r\),/)
+  for (const f of ['function adopt', 'export async function connectSync']) assert.match(src.slice(src.indexOf(f)).split('\n}\n')[0], /set\(\{ msg: '', hold: \{ kind: '', text: '' \} \}\)/, f)
 })
