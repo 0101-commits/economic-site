@@ -266,9 +266,65 @@ def fred_alt(base, cc, name, against, family="price", scale="index"):
             "kind": "확정", "history": dict(base["history"])}
 
 
+def carry_us_curve(curve, old):
+    """직전 빌드 곡선(old)에만 있는 더 새 점을 이번 곡선 끝에 잇는다 — 재무부를 못 받은 런이 FRED 의 옛 날짜로 되돌리지 않게.
+    FRED 가 그 날짜를 따라잡으면 이을 점이 없어져 FRED 값으로 바뀐다. 바뀌면 True."""
+    dates = sorted({str(p.get("date")) for s in (old or {}).get("series") or [] for p in s.get("data") or []})[-10:]
+    changed = False
+    for d in dates:
+        vals = {s.get("tenor"): p["value"] for s in old["series"] for p in (s.get("data") or [])[-10:]
+                if str(p.get("date")) == d and isinstance(p.get("value"), (int, float))}
+        changed = extend_us_curve(curve, (d, vals)) or changed
+    return changed
+
+
+def _daily_from_curve(data, ei, rows, log):
+    for cc, name, curve, tenor in rows:
+        lp = _last_point((data.get("yieldCurve") or {}).get(curve), tenor)
+        if lp:
+            n = daily_rate_node(ei.get(cc, {}).get(name), lp[0], lp[1], f"일별 국채 금리(yieldCurve.{curve})", name)
+            if n:
+                ei.setdefault(cc, {})[name] = n
+
+
+def _apply_us_daily(data, ei, pei, prev, log, get):
+    """미국 일별 금리(재무부 곡선 · EFFR)와 TGA. 원천을 못 받은 런은 직전 빌드의 더 새 값을 잇는다(날짜가 뒤로 가지 않게)."""
+    yc, us, pus = (data.get("yieldCurve") or {}).get("us"), ei.get("us") or {}, pei.get("us") or {}
+    if carry_us_curve(yc, ((prev or {}).get("yieldCurve") or {}).get("us")):
+        log("[Treasury] FRED 보다 새 직전 곡선 점을 이음")
+    today = fetch_treasury_curve(get)
+    if extend_us_curve(yc, today):
+        log(f"[Treasury] 미국 곡선 당일분 {today[0]} 추가")
+    # 이번 런에 FRED 가 못 준 잎은 만들지 않는다 — 이력 없는 잎이 뒤 단계의 직전 값 보존을 막는다
+    _daily_from_curve(data, ei, [r for r in (("us", "us10y", "us", "10Y"), ("us", "us2y", "us", "2Y")) if us.get(r[1])], log)
+    if us.get("ff_rate"):
+        effr, old = fetch_effr(get), pus.get("ff_rate") or {}
+        pts = [(effr[-1][0], effr[-1][1], "NY Fed EFFR")] if effr else []
+        if old.get("kind") == "일별" and isinstance(old.get("value"), (int, float)):
+            pts.append((str(old.get("period")), old["value"], old.get("source")))
+        if pts:
+            d, v, src = max(pts, key=lambda p: p[0])
+            n = daily_rate_node(us["ff_rate"], d, v, src, "실효 기준금리")
+            if n:
+                us["ff_rate"] = n
+                log(f"[NYFed] EFFR {n['value']} ({n['period']})")
+    tga, old = dict(fetch_tga(get) or []), us.get("tga_us") or {}
+    kept = pus.get("tga_us") or {}
+    if kept.get("kind") == "일별":
+        tga = {**{d: v for d, v in (kept.get("history") or {}).items() if d > str(old.get("period") or "")}, **tga}
+    if tga and max(tga) > str(old.get("period") or ""):
+        d = max(tga)
+        ei.setdefault("us", {})["tga_us"] = {
+            "value": tga[d], "period": d, "desc": "미 재무부 일반계정 TGA (일별, 백만USD)",
+            "source": "fiscaldata DTS", "kind": "일별",
+            "history": dict(sorted({**(old.get("history") or {}), **tga}.items(), reverse=True))}
+        log(f"[DTS] TGA {tga[d]} ({d})")
+
+
 def apply_all(data, prev, macro, log=print, service_key="", get=requests.get):
     """data(수집 결과)에 직접 원천을 얹는다. 각 원천은 독립이고 실패하면 건너뛴다(기존 값 유지).
-    macro = 이번 런 거시 묶음 집합 — intl 이 아니면 외부 호출을 하지 않는다.
+    macro = 이번 런 거시 묶음 집합 — HICP · 일본 10년은 intl, 관세청은 ecos 일 때만. 미국 일별 금리 · TGA 는 묶음과 무관하게
+    늘 얹는다(FRED 미국 지표와 곡선을 매시 새로 받으므로, 건너뛰면 하루 이틀 옛 FRED 값이 새 값을 덮는다).
     → 덮어쓴 다른 원천 목록(규칙 4 두 원천 대조용, 같은 런에 둘 다 받은 것만). 같은 정의 · 같은 종류인 쌍은 HICP 지수
     (FRED Eurostat 중계 vs Eurostat 직접) 둘뿐이다 — 외환보유액(FRED 금 제외 vs 한은 합계)과 수출(관세청 잠정 vs 통관 확정)은
     종류가 달라 넣지 않는다."""
@@ -287,33 +343,8 @@ def apply_all(data, prev, macro, log=print, service_key="", get=requests.get):
                     alts.append(alt)
                 ei.setdefault(cc, {})[name] = node
                 log(f"[Eurostat] {name}: {node['value']} ({node['period']}) {node.get('kind', '확정')}")
-        yc = (data.get("yieldCurve") or {}).get("us")
-        today = fetch_treasury_curve(get)
-        if extend_us_curve(yc, today):
-            log(f"[Treasury] 미국 곡선 당일분 {today[0]} 추가")
-        for cc, name, curve, tenor in (("us", "us10y", "us", "10Y"), ("us", "us2y", "us", "2Y"),
-                                       ("jp", "bond10y_jp", "jp", "10Y")):
-            lp = _last_point((data.get("yieldCurve") or {}).get(curve), tenor)
-            if lp:
-                n = daily_rate_node(ei.get(cc, {}).get(name), lp[0], lp[1], f"일별 국채 금리(yieldCurve.{curve})",
-                                    name)
-                if n:
-                    ei.setdefault(cc, {})[name] = n
-        effr = fetch_effr(get)
-        if effr:
-            n = daily_rate_node(ei.get("us", {}).get("ff_rate"), effr[-1][0], effr[-1][1], "NY Fed EFFR", "실효 기준금리")
-            if n:
-                ei.setdefault("us", {})["ff_rate"] = n
-                log(f"[NYFed] EFFR {n['value']} ({n['period']})")
-        tga = fetch_tga(get)
-        old = ei.get("us", {}).get("tga_us")
-        if tga and (not old or str(tga[-1][0]) > str(old.get("period") or "")):
-            hist = dict((old or {}).get("history") or {})
-            hist.update({d: v for d, v in tga})
-            ei.setdefault("us", {})["tga_us"] = {
-                "value": tga[-1][1], "period": tga[-1][0], "desc": "미 재무부 일반계정 TGA (일별, 백만USD)",
-                "source": "fiscaldata DTS", "kind": "일별", "history": dict(sorted(hist.items(), reverse=True))}
-            log(f"[DTS] TGA {tga[-1][1]} ({tga[-1][0]})")
+        _daily_from_curve(data, ei, (("jp", "bond10y_jp", "jp", "10Y"),), log)
+    _apply_us_daily(data, ei, pei, prev, log, get)
     if "ecos" in macro and service_key:
         node = ei.get("kr", {}).get("exports_kr")
         if node:

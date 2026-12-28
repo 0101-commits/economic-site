@@ -29,11 +29,12 @@ def test_gold_is_judged_by_trading_day(now, close, state):
     assert it["state"] == state, it
 
 
-@pytest.mark.parametrize("hours,state", [(1, "ok"), (12, "ok"), (25, "ok"), (30, "stale"), (60, "stale")])
-def test_eurusd_is_judged_as_a_daily_value(hours, state):
-    now = at(2026, 12, 23, 9, 2) + dt.timedelta(hours=hours)
-    it = S.judge_spot("fx.EURUSD", {"srcAt": "2026-12-23T09:02:31+09:00"}, now)
-    assert it["state"] == state, it
+def test_eurusd_is_judged_like_other_fx():
+    """유로·달러도 Yahoo 현재가를 쓴다 — 하루 값 면제를 두면 다시 느려져도 감시가 못 잡는다."""
+    leaf = {"srcAt": "2026-12-23T09:02:00+09:00"}
+    now = at(2026, 12, 23, 11)
+    a, b = S.judge_spot("fx.EURUSD", leaf, now), S.judge_spot("fx.USDJPY", leaf, now)
+    assert a["state"] == "stale" and (a["state"], a["slaMin"]) == (b["state"], b["slaMin"])
 
 
 def test_other_fx_stays_on_the_minute_rule():
