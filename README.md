@@ -4,7 +4,7 @@
 
 - 사이트: <https://0101-commits.github.io/economic-site/>
 - 빌드 단계 없음: `index.html` + `js/app*.js` 를 직접 고치면 push 즉시 반영됩니다(`*.min.js` 는 CI 가 생성).
-- 개발 규칙 전체(디자인 토큰·게이트·데이터 신선도): **[CLAUDE.md](CLAUDE.md)**
+- 개발 규칙 전체(디자인 토큰·게이트·데이터 신선도): **[CLAUDE.md](CLAUDE.md)**(공통) + [.claude/rules/](.claude/rules/)(파일별)
 
 ## 구조
 
@@ -59,7 +59,7 @@ python scripts/check_seed_classes.py                  # 미정의 seed-* 클래�
 node tests/ui/shots.mjs --page=<id>                   # UI 16샷 게이트(npm i 필요)
 ```
 
-전체 게이트 목록은 [CLAUDE.md](CLAUDE.md) 「Gates」 절을 따릅니다.
+전체 게이트 목록은 [design-seed.md](.claude/rules/design-seed.md) 「Gates」 절을 따릅니다.
 
 ## 🔐 보안 고지
 - **`alerts_config.json` 은 공개 저장소에 의도적으로 포함됩니다.** 이 파일은 카카오톡 종목 알림의

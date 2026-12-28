@@ -1,5 +1,7 @@
 *.bak
-.claude/
+# 도구 설정은 올리지 않되 파일별 규칙(.claude/rules)은 저장소와 함께 간다
+.claude/*
+!.claude/rules/
 __pycache__/
 *.pyc
 .venv/
