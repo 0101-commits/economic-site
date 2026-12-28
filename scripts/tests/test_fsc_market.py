@@ -237,6 +237,12 @@ def test_dropped_connection_waits_and_asks_again(env, monkeypatch):
     assert waits == [fd.FSC_RETRY_WAIT] * 2
 
 
+def test_read_timeout_waits_and_asks_again(env, monkeypatch):
+    waits = _flaky(monkeypatch, [fd._requests.exceptions.ReadTimeout("no answer"), fd._requests.exceptions.ConnectionError("dropped")])
+    assert fd._fsc_rows("/idx/kospi_dd_trd", DAY)                      # 그날 표를 건너뛰지 않는다
+    assert waits == [fd.FSC_RETRY_WAIT] * 2
+
+
 def test_connect_timeout_is_not_waited_for(env, monkeypatch):
     waits = _flaky(monkeypatch, [fd._requests.exceptions.ConnectTimeout("no route")])
     assert fd._fsc_rows("/idx/kospi_dd_trd", DAY) is None
