@@ -30,6 +30,7 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
           fetch-depth: 1
+          persist-credentials: false # 올리는 자격은 아래 커밋 단계만 받는다
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -49,7 +50,12 @@ jobs:
       - name: Commit link_status.json
         # 검사 모드·브랜치 실행은 main 에 쓰지 않는다(브랜치 커밋이 main 으로 새지 않게).
         if: ${{ !inputs.probe && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # 올리는 자격은 이 단계의 git 에만 준다(디스크와 다른 단계에 남기지 않는다). 훅은 쓰지 않는다.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$auth"; unset GH_TOKEN
+          git() { GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=http.https://github.com/.extraheader GIT_CONFIG_VALUE_1="AUTHORIZATION: basic $auth" command git "$@"; }
           git config user.name  'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
           # 신규 파일(첫 실행)은 git diff 에 잡히지 않으므로 add 후 인덱스 기준으로 판정

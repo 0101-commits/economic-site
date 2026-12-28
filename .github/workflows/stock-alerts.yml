@@ -55,6 +55,7 @@ jobs:
         with:
           ref: ${{ github.ref_name || 'main' }}
           fetch-depth: 1
+          persist-credentials: false # 올리는 자격은 아래 커밋 단계만 받는다
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -304,7 +305,12 @@ jobs:
         #   (check_alerts.py 는 발송 전에 상태를 저장하고 전송 실패를 삼키므로 정상 시엔 exit 0.)
         #   halts_state.json 도 함께 커밋 — 서킷브레이커 발송 이력 소유권은 본 워크플로(fetch-data 는 미커밋).
         if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # 올리는 자격은 이 단계의 git 에만 준다(디스크와 다른 단계에 남기지 않는다). 훅은 쓰지 않는다.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$auth"; unset GH_TOKEN
+          git() { GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=http.https://github.com/.extraheader GIT_CONFIG_VALUE_1="AUTHORIZATION: basic $auth" command git "$@"; }
           git config user.name  'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
           branch="${GITHUB_REF_NAME:-main}"
