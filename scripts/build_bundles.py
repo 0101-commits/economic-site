@@ -44,6 +44,7 @@ import build_indicators as bi  # noqa: E402
 import value_rules
 import data_sla  # noqa: E402
 import market_dates as md  # noqa: E402
+import naver_kr  # noqa: E402
 import news_tags  # noqa: E402
 import nyse_calendar  # noqa: E402
 import read_values as rv  # noqa: E402
@@ -601,6 +602,11 @@ class Quotes:
                     state = "kept" if kept else "missing"
                 elif as_of:
                     state = "prev" if (self.clock.now.date() - dt.date.fromisoformat(as_of[:10])).days <= 4 else "stale"
+                    if leaf.get("src") == naver_kr.SRC:      # 장중 네이버 값 — 장이 열려 있는 동안만 체결 시각으로 잰다
+                        when = list_when(self.clock, as_of[:10], state, _iso_dt(leaf.get("srcAt")))
+                        as_of, state = when["asOf"], when["state"]
+                        if when.get("liveUntil"):
+                            out["liveUntil"] = when["liveUntil"]
                 else:
                     age = (self.clock.now - self.updated).total_seconds() / 60 if self.updated else None
                     state = freshness(age, False, off_day)
@@ -864,13 +870,15 @@ def movers_view(clock, data, health, side):
             "state": block_state(health, "stockMovers.kospi" + side, smv.get("kospi" + side)), "byMarket": by}
 
 
-def krx_rank_view(health, rk, key):
+def krx_rank_view(health, rk, key, clock=None):
     """KRX 순위(rankingsKr.<key> = {as_of, kospi, kosdaq[, count]}) → 화면 칸. 시장별 20행, 52주는 총수(count) 포함."""
     node = rk.get(key) if isinstance(rk.get(key), dict) else None
     v = {"asOf": (node or {}).get("as_of"), "state": block_state(health, "rankingsKr." + key, node),
          "kospi": stock_rows((node or {}).get("kospi")), "kosdaq": stock_rows((node or {}).get("kosdaq"))}
     if (node or {}).get("count"):
         v["count"] = node["count"]
+    if clock and (node or {}).get("src") == naver_kr.SRC:         # 장중 네이버 값 — 받은 시각으로 잰다
+        v.update(list_when(clock, v["asOf"], v["state"], _iso_dt(node.get("at"))))
     return v
 
 
@@ -1523,7 +1531,7 @@ def build_all(data, mer, now, toss=None, listed=None):
         "halts": {"active": halts.get("active") or [], "recent": (halts.get("history") or [])[:10],
                   "asOf": halts.get("asOf"), "state": block_state(H, "marketHalts", halts)},
         # KRX 보기 확장(기획 v4 9장 후보 2) — 시장별 20행. 화면 버튼은 후속(지금은 묶음 필드만)
-        **{k: krx_rank_view(H, data.get("rankingsKr") or {}, k) for k in ("marketCap", "volume", "high52", "low52")},
+        **{k: krx_rank_view(H, data.get("rankingsKr") or {}, k, clock) for k in ("marketCap", "volume", "high52", "low52")},
         # 배당·실적 일정(후보 3) — 최근 90일 공시 + 직전 결산 배당, 최신순
         "corpEvents": {"asOf": (data.get("corpEvents") or {}).get("asOf"), "from": (data.get("corpEvents") or {}).get("from"),
                        "state": block_state(H, "corpEvents", data.get("corpEvents")), "items": corp_events(data)},

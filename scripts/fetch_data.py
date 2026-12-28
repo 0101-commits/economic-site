@@ -34,6 +34,7 @@ import data_sla
 import intl_sources
 import net_count
 import direct_sources
+import naver_kr
 import flash_lifecycle
 import opinet_dubai
 import release_schedule
@@ -620,6 +621,9 @@ def _krx_gold_oil(data, prev, krx_available):
     휘발유(OilKR)는 읽는 곳이 없어 잇지 않는다(판정표 기대 목록에도 넣지 않는다 — 넣으면 상시 실종 경고).
     """
     gold = None
+    live = ((prev or {}).get("commodities") or {}).get("GoldKRW") or {}
+    if live.get("src") != naver_kr.SRC or live.get("stale"):
+        live = None
     if krx_available:
         gold = krx_commodity("/gen/gold_bydd_trd", "금 99.99_1Kg")
         if not gold:
@@ -630,6 +634,10 @@ def _krx_gold_oil(data, prev, krx_available):
                 "price": oil["price"], "change": oil["change"], "as_of": oil.get("as_of")
             }
             log(f"[KRX] 휘발유(원/L): {oil['price']} ({oil['change']}%)")
+    if live and gold and str(live.get("as_of")) > str(gold.get("as_of") or ""):
+        data["commodities"]["GoldKRW"] = dict(live)      # 경량 런이 받은 더 새 거래일 값 — 그날 확정치가 오면 아래로 간다
+        log(f"[KRX] Gold(KRW/g): 네이버 {live['as_of']} 값 유지(거래소 {gold.get('as_of')})")
+        return
     if gold:
         # as_of = KRX 기준일(전일 확정치) — 버리면 화면 묶음이 장중 '실시간'으로 오판한다(2026-10-01)
         data["commodities"]["GoldKRW"] = {
@@ -1844,6 +1852,10 @@ def _krx_rankings(data, prev, daily=False):
     for key, lists in got.items():
         pnode = prev_rk.get(key) if isinstance(prev_rk.get(key), dict) else {}
         node = {"as_of": day, **lists} if lists else None
+        if pnode.get("src") == naver_kr.SRC and naver_kr.newer(node, pnode) is pnode:
+            rk[key] = pnode                               # 경량 런이 받은 오늘 값 — 거래소 확정치가 그날 것으로 오면 바뀐다
+            data["sources"][f"rankingsKr.{key}"] = _NAVER_KR_SRC
+            continue
         for mk, _ in KRX_STOCK_EP:
             if mk in parsed_by or not pnode.get(mk):      # 받은 시장(52주 축적 중 포함)은 잇지 않는다
                 continue
@@ -11683,6 +11695,10 @@ def build_light_data():
         updated[0] += _light_flows(data)
     except Exception as e:                           # noqa: BLE001 — 수급이 실패해도 시세 갱신은 나간다
         log(f"[light-flows] 오류(무시): {e!r}")
+    try:
+        updated[0] += _light_kr_live(data)
+    except Exception as e:                           # noqa: BLE001 — 순위가 실패해도 시세 갱신은 나간다
+        log(f"[light-kr] 오류(무시): {e!r}")
     if news_due:
         try:
             updated[0] += _light_news(data, ahead)
@@ -11721,6 +11737,37 @@ def _keep_naver_index(ind, name, prev=None, now=None):
 
 
 _FLOW_EVERY_MIN = 8        # 장중 수급 화면 갱신 간격
+_KR_LIVE_EVERY_MIN = 8     # 장중 국내 순위 · 국내 금 갱신 간격(전 종목 목록 약 50쪽)
+_NAVER_KR_SRC = "네이버 증권 (장중 값, 다음 거래일 거래소 확정치로 교체)"
+
+
+def _light_kr_live(data, now=None):
+    """장중 시가총액 · 거래량 순위와 국내 금을 네이버에서 받는다 → 바꾼 칸 수. 못 받으면 직전 값 그대로."""
+    import market_dates
+    now = now or datetime.now(KST)
+    if not _kr_in_session(now):
+        return 0
+    rk, n = data.get("rankingsKr") if isinstance(data.get("rankingsKr"), dict) else {}, 0
+    at = market_dates.parse_ts((rk.get("marketCap") or {}).get("at"))
+    if not (at and 0 <= (now - at).total_seconds() < _KR_LIVE_EVERY_MIN * 60):
+        try:
+            for key, node in naver_kr.rankings(now, requests.get).items():
+                data.setdefault("rankingsKr", {})[key] = node
+                data.setdefault("sources", {})[f"rankingsKr.{key}"] = _NAVER_KR_SRC
+                n += 1
+        except Exception as e:                       # noqa: BLE001 — 한 시장이라도 못 받으면 순위는 직전 값
+            log(f"[light-kr] 순위 못 받음: {type(e).__name__} {str(e)[:80]}")
+    try:
+        g = naver_kr.gold(now, requests.get)
+    except Exception as e:                           # noqa: BLE001
+        g = None
+        log(f"[light-kr] 국내 금 못 받음: {type(e).__name__}")
+    old = (data.get("commodities") or {}).get("GoldKRW") or {}
+    if g and naver_kr.newer(old, g) is g and not (old.get("price") and abs(g["price"] / old["price"] - 1) > 0.20):
+        data.setdefault("commodities", {})["GoldKRW"] = g
+        n += 1
+    log(f"[light-kr] 국내 순위 · 금 {n}칸 갱신")
+    return n
 
 
 def _light_flows(data, now=None):
