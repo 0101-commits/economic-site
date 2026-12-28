@@ -36,6 +36,7 @@ import net_count
 import direct_sources
 import naver_kr
 import flash_lifecycle
+import kostat_flash
 import opinet_dubai
 import release_schedule
 import cnbc_quotes
@@ -9645,6 +9646,13 @@ def build_data():
     except Exception as e:
         log(f"[history-acc] 오류 (무시): {e}")
 
+    # 한국 물가 · 고용 · 산업활동 — 통계(ECOS)가 오기 전까지 보도자료 값을 「속보」로 싣는다
+    for _flash in (kostat_flash.apply, kostat_flash.apply_cn):
+        try:
+            _flash(data, prev, _cal_get, log=log)
+        except Exception as e:
+            log(f"[속보] {_flash.__name__} 오류 (무시): {e!r}")
+
     # ── 8단계: 장중 시장 폭 · 속보→확정 교체 기록 · 수정치 · 한 카드 두 기간 표식 ──
     flash_lifecycle.apply_all(data, prev, now=now, get=requests.get, log=log, alts=_alts)
 
@@ -10669,6 +10677,8 @@ def backfill_calendar_actuals(events, data, prev_events=None):
             path, fmt_id, _lower_pos = mp
             node = _get_by_path(data, path)
             if not node or not isinstance(node, dict):
+                continue
+            if kostat_flash.is_press(node):          # 새로 읽는 보도자료 값 — 두 번의 발표에서 맞는지 본 뒤 알림에 쓴다(결정 3)
                 continue
             history = node.get("history") or {}
             if not history:
