@@ -3,11 +3,15 @@
 import { Link } from 'react-router-dom'
 import { changeDir, fmtChange, fmtNumber, scaled, staleHours } from '../../lib/format'
 import type { StripItem } from '../../lib/bundle'
+import { overlayItem } from '../../lib/live'
+import { useLive } from '../../lib/liveStore'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 
 export function PcTicker({ items }: { items: StripItem[] }) {
-  const rows = items.filter(it => it.value != null && it.up == null)
+  // 다른 칸이 받아 둔 근실시간 값만 읽는다(on = false — 띠 때문에 /live 를 더 묻지 않는다). 위 카드와 띠의 값이 갈리지 않게.
+  const lv = useLive([], false)
+  const rows = items.map(it => overlayItem(it, lv.items.get(it.id), lv.at)).filter(it => it.value != null && it.up == null)
   if (!rows.length) return null
   return (
     <div role="region" aria-label="주요 지수"

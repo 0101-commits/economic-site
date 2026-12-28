@@ -3,8 +3,10 @@
 // 주소는 그대로다: a(자산군) · v(보기) · s(고른 지표) · m(범위) · t(뉴스, 일정). 새 보기 값은 v=main(지표 「주요」) 하나.
 // 이 파일은 폰(<980) 전용 — PC 는 Market.tsx 의 MarketPc(S3 가 다시 짠다). 옛 자산군 본문(Domestic · Global · …)은 그대로 재사용하고,
 // 폰에서 새 목록 셀로 옮기지 못한 칸(업종, 시장 폭, 수익률 곡선 …)은 「더 보기」 상자 안에 그대로 둔다.
-import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
+import { useMemo, useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { overlayBundle } from '../../lib/live'
+import { useLive } from '../../lib/liveStore'
 import { loadBundle, loadHome, useBundleRev, type HomeBundle, type StripItem } from '../../lib/bundle'
 import { changeDir, fmtNumber, mdHm } from '../../lib/format'
 import { briefFacts } from '../../lib/signals'
@@ -15,6 +17,7 @@ import { ChevronDown } from 'lucide-react'
 import type { BodyProps, MarketBundle } from './parts'
 import Domestic, { type DomesticBundle } from './Domestic'
 import Global from './Global'
+import { Market10y } from './Market10y'
 import FxRates, { type FxRatesBundle } from './FxRates'
 import Commodities, { type CommoditiesBundle } from './Commodities'
 import Macro from './Macro'
@@ -131,7 +134,8 @@ export default function MarketPhone() {
   })
 
   const b = got[a]
-  const ok = b && b !== 'err' && Array.isArray(b.strip) ? b : null
+  const lv = useLive()
+  const ok = useMemo(() => (b && b !== 'err' && Array.isArray(b.strip) ? overlayBundle(b, lv.items, lv.at) : null), [b, lv])
   const selId = s || ok?.strip[0]?.id || ''
   const line = (ok as (MarketBundle & { line?: { pc?: string; mobile?: string } }) | null)?.line
   const lineText = line?.mobile || line?.pc
@@ -245,7 +249,7 @@ export default function MarketPhone() {
       ))}
       {indTab === 'rates' && (a !== 'fxrate' || !ok ? wait : (
         <>
-          <Card top title="금리"><IndicatorList rows={rateRows} name="금리" /></Card>
+          <Card top title="금리"><IndicatorList rows={rateRows} name="금리" /><Market10y className="mt-6" /></Card>
           <OldBody title="수익률 곡선, 중앙은행" hint="더 보기" open={deep}>{body}</OldBody>
         </>
       ))}
