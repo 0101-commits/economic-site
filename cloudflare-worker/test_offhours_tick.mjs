@@ -28,6 +28,15 @@ check('평일 UTC 09:36 (장외, 백업 틱)', isOffHoursFetchTick(at(MON, 9, 36
 check('평일 UTC 09:37 (장외)', isOffHoursFetchTick(at(MON, 9, 37)), false);
 check('평일 UTC 12:35 (장외 끝)', isOffHoursFetchTick(at(FRI, 12, 35)), true);
 
+// 평일 07~09시 · 16~22시 KST 는 10분마다(2026-12-28 결정 4). :05 는 바로 뒤 :07 풀 런이, 08:55 · 21:55 는 개장 직전 런이 맡는다.
+const minutesOf = (date, h) => Array.from({ length: 60 }, (_, m) => m).filter((m) => m % 5 === 0 && isOffHoursFetchTick(at(date, h, m))).join();
+check('평일 17시 KST 틱', minutesOf(MON, 8), '15,25,35,45,55');
+check('평일 21시 KST 틱', minutesOf(MON, 12), '15,25,35,45');
+check('화요일 07시 KST(월 UTC 22시) 틱', minutesOf(MON, 22), '15,25,35,45,55');
+check('화요일 08시 KST 틱', minutesOf(MON, 23), '15,25,35,45');
+check('토요일 07시 KST(금 UTC 22시)는 한 번', minutesOf(FRI, 22), '35');
+check('주말 낮은 한 번', minutesOf(SAT, 8), '35');
+
 // 주말은 하루 전체가 장외 — 장중 시각대에도 발화해야 한다.
 check('토요일 UTC 02:35', isOffHoursFetchTick(at(SAT, 2, 35)), true);
 check('일요일 UTC 15:35', isOffHoursFetchTick(at(SUN, 15, 35)), true);
