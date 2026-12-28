@@ -2,11 +2,10 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { shownUnit, type Sched, type StripItem } from '../../lib/bundle'
 import { fmtNumber, mdHm, range52, scaled, scaledPts } from '../../lib/format'
-import { MARKET_10Y } from '../../lib/live'
-import { useLive } from '../../lib/liveStore'
 import { useViewParam } from '../../lib/useViewParam'
 import { AsOfBadge, SegBar, CELL_LINE, CELL_NAME, CELL_VALUE } from '../ui'
 import { Range52 } from '../charts'
+import { Market10y } from './Market10y'
 import { Panel, RankTable, type Col } from '../panels'
 import { BigChart, ChangeText, CurveChart, CurveTable, Empty, MarketGrid, poolOf, Toc, type Block, type BodyProps, type Curve } from './parts'
 
@@ -48,9 +47,6 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
   const curve = vw?.curves?.[cc]
   const curveOpts = curveKeys.map(k => ({ key: k, label: COUNTRY[k] ?? vw!.curves![k].label ?? k }))
 
-  const lv = useLive()
-  const m10 = MARKET_10Y.flatMap(([id, name]) => { const x = lv.items.get(id); return x ? [{ id, name, x }] : [] })
-
   const panels: Record<View, (cls: string, primary: boolean) => ReactNode> = {
     fx: (cls, primary) => (
       <Panel className={cls} title={`환율 ${fx.length}`} fold={!primary}>
@@ -60,22 +56,7 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
     rates: (cls, primary) => (
       <Panel className={cls} title={`금리 ${vw?.rates?.length ?? ''}`} fold={!primary}>
         {vw?.rates?.length ? <RankTable label="국채 금리" cols={rateCols} rows={vw.rates} rowKey={r => r.id} onPick={r => setS(r.id)} selectedKey={sel?.id} /> : <Empty>금리 자료가 없습니다.</Empty>}
-        {m10.length > 0 && (
-          <section className="mt-4" aria-label="10년 시장 금리">
-            <h3 className="m-0 text-15 font-bold text-ink-1">10년 시장 금리</h3>
-            <p className="m-0 text-13 text-ink-3">CNBC 시세, 공식 금리와 계산 기준이 다름</p>
-            <ul className="m-0 p-0 list-none">
-              {m10.map(({ id, name, x }) => (
-                <li key={id} className={`flex flex-wrap items-center gap-x-3 min-h-(--h-row) py-2 pc:min-h-(--h-tbl-row) pc:py-1.5 ${CELL_LINE}`}>
-                  <span className={`${CELL_NAME} flex-1`}>{name}</span>
-                  <span className={CELL_VALUE}>{fmtNumber(x.p, 2)}%</span>
-                  <ChangeText chg={x.c} decimals={2} suffix="%p" />
-                  <AsOfBadge asOf={x.t} state="prev" size={13} />
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
+        <Market10y className="mt-4" />
       </Panel>
     ),
     curves: (cls, primary) => (

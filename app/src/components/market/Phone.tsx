@@ -17,6 +17,7 @@ import { ChevronDown } from 'lucide-react'
 import type { BodyProps, MarketBundle } from './parts'
 import Domestic, { type DomesticBundle } from './Domestic'
 import Global from './Global'
+import { Market10y } from './Market10y'
 import FxRates, { type FxRatesBundle } from './FxRates'
 import Commodities, { type CommoditiesBundle } from './Commodities'
 import Macro from './Macro'
@@ -248,7 +249,7 @@ export default function MarketPhone() {
       ))}
       {indTab === 'rates' && (a !== 'fxrate' || !ok ? wait : (
         <>
-          <Card top title="금리"><IndicatorList rows={rateRows} name="금리" /></Card>
+          <Card top title="금리"><IndicatorList rows={rateRows} name="금리" /><Market10y className="mt-6" /></Card>
           <OldBody title="수익률 곡선, 중앙은행" hint="더 보기" open={deep}>{body}</OldBody>
         </>
       ))}
