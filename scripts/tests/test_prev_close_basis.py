@@ -226,6 +226,23 @@ def test_futures_evening_uses_settlement_not_two_days(monkeypatch):
     assert fd.fetch_yf("CL=F") is None                                                      # 정산가를 모르면 지어내지 않는다
 
 
+def test_futures_evening_with_old_contract_bar_keeps_bar_basis(monkeypatch):
+    """새 일봉이 비어 옛 만기 값이 남은 선물 — 새 만기 정산가로 나누지 않고 같은 일봉의 앞 종가를 쓴다(2026-12-28 알루미늄, 쌀 실측)."""
+    class Old(EveningOil):
+        def __init__(self, closes, live, settle):
+            super().__init__(settle)
+            self.days, self.closes = ["2026-12-23", "2026-12-24"], closes
+            self.history_metadata["regularMarketPrice"] = live
+    monkeypatch.setattr(fd, "_yf_src_at", lambda t, now=None: "2026-12-28T08:20:00+09:00")
+    for closes, live, settle, change in (([2756.25, 2735.5], 2644.5, 2644.5, -0.75), ([19.37, 19.58], 19.955, 20.06, 1.08)):
+        monkeypatch.setattr(fd.yf, "Ticker", lambda s, a=(closes, live, settle): Old(*a))
+        got = fd.fetch_yf("ALI=F")
+        assert (got["change"], got["baseDate"]) == (change, "2026-12-23")
+    # 끝 일봉이 지금 값이면(일요일 저녁, 금요일 봉이 덮인 때) 종전처럼 정산가가 기준이다
+    monkeypatch.setattr(fd.yf, "Ticker", lambda s: Old([80.0, 81.29], 81.29, 80.93))
+    assert fd.fetch_yf("CL=F")["base"] == 80.93
+
+
 # ── 2. 국내 지수 — 더 오래된 기준일은 덮지 못하고, 장 밖에서는 마감 값 하나만 ────────────────────────
 FINAL = {"price": 5064.32, "change": -5.36, "as_of": "2026-12-11", "srcAt": "2026-12-11T20:15:00+09:00"}   # 네이버 마감 뒤 값
 
