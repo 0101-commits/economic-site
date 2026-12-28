@@ -89,6 +89,13 @@ def test_locks_agree_on_versions():
             assert seen.setdefault(pkg, ver) == ver, f"{pkg}: {seen[pkg]} · {ver}({name})"
 
 
+def test_lock_python_is_the_full_version():
+    """「3.11」만 적으면 3.11.0 으로 읽는다 — 3.11.5 부터 되는 새 판(soupsieve 3.0.2 이후)을 건너뛰고 옛 판을 고른다."""
+    lock = re.search(r'"--python-version", "([\d.]+)"', _text(os.path.join(REQ, "lock.py"))).group(1)
+    used = {v for t in _all().values() for v in re.findall(r"python-version:\s*'([\d.]+)'", t)}
+    assert lock.count(".") == 2 and used == {lock.rsplit(".", 1)[0]}, (lock, used)
+
+
 @pytest.mark.parametrize("name", ["stock-alerts.yml", "alerts-v2.yml", "fetch-data.yml"])
 def test_event_alerts_step_has_no_kakao_values(name):
     """사건 알림은 폰 알림만 보낸다 — 카카오 값과 그 갱신 토큰은 briefing.yml 과 옛 발송 단계(ALERTS_V2 가 1이 아닐 때)만."""
