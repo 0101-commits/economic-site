@@ -683,6 +683,23 @@ def _krx_login_peek():
     return lambda: setattr(_rq.sessions.Session, "post", orig)
 
 
+def _krx_default_timeout(connect=5, read=30):
+    """pykrx 는 어떤 요청에도 제한 시간을 주지 않는다 — KRX 가 답을 끊으면 운영체제가 포기할 때까지 약 16분을 섰다
+    (2026-12-21 · 12-28 일일 런의 지수 이력, 952 · 953초). 제한 시간 없이 krx.co.kr 로 나가는 요청에만 기본값을 준다."""
+    import requests as _rq
+    from urllib.parse import urlsplit
+    orig = _rq.sessions.Session.request
+
+    def request(self, method, url, *a, **k):
+        host = urlsplit(str(url)).hostname or ""
+        if len(a) < 7 and k.get("timeout") is None and (host == "krx.co.kr" or host.endswith(".krx.co.kr")):
+            k["timeout"] = (connect, read)
+        return orig(self, method, url, *a, **k)
+    _rq.sessions.Session.request = request
+    return lambda: setattr(_rq.sessions.Session, "request", orig)
+
+
+_krx_default_timeout()
 _restore_post = _krx_login_peek()
 try:
     from pykrx import stock as _pykrx_stock
@@ -7249,6 +7266,11 @@ def _naver_change(symbol, price, day):
         return None
 
 
+def _px_digits(symbol):
+    """현재가를 남기는 소수 자릿수 — 1 안팎인 유로·달러를 2자리로 깎으면 0.5% 단위로만 움직인다."""
+    return 4 if symbol == "EURUSD=X" else 2
+
+
 def fetch_yf(symbol):
     """Yahoo 현재가 → {price, change(전일 종가 대비 %), base, baseDate, srcAt?, as_of?(국내 지수만)}. 못 받으면 None.
 
@@ -7273,13 +7295,13 @@ def fetch_yf(symbol):
             if nv:
                 import market_dates
                 log(f"[yfinance] {symbol} 직전 거래일 일봉이 비어 네이버 전일 대비를 씀({nv[1]:+.2f}%)")
-                return {"price": round(float(price), 2), "change": nv[1], "base": round(nv[0], 4),
+                return {"price": round(float(price), _px_digits(symbol)), "change": nv[1], "base": round(nv[0], 4),
                         "baseDate": market_dates.step_open_day(_YF_MARKET[symbol], day, -1).isoformat(), "srcAt": src_at}
             log(f"[yfinance] {symbol} 직전 거래일 종가를 확인하지 못함 — 등락률 보류")
             if symbol in _YF_PRICE_ONLY and src_at:      # 값은 새것이다 — 등락만 비운다
-                return {"price": round(float(price), 2), "change": None, "srcAt": src_at}
+                return {"price": round(float(price), _px_digits(symbol)), "change": None, "srcAt": src_at}
             return None
-        out = {"price": round(float(price), 2), "change": round((price - prev) / prev * 100, 2),
+        out = {"price": round(float(price), _px_digits(symbol)), "change": round((price - prev) / prev * 100, 2),
                "base": round(float(prev), 4), "baseDate": prev_day.isoformat()}
         if symbol in _YF_DAY:
             out["as_of"] = day.isoformat()
@@ -8141,15 +8163,16 @@ def build_data():
             q = fetch_yf(sym)
             chg = q["change"] if q else None
             # 라이브 환율 채택 — er-api 값 대비 ±5% 초과 차이는 심볼 이상치로 보고 유지.
-            # EURUSD 는 fetch_yf 가 소수 2자리로 반올림해 정밀도가 부족하므로 change 만 갱신.
-            if pair != "EURUSD" and q and q.get("price"):
+            # 자릿수는 fetch_yf 가 심볼별로 맞춘다(_px_digits — 유로·달러는 소수 4자리).
+            live = False
+            if q and q.get("price"):
                 old = data["fx"][pair].get("rate")
                 if old and abs(q["price"] / old - 1) < 0.05:
-                    data["fx"][pair]["rate"] = round(float(q["price"]), 2)
+                    data["fx"][pair]["rate"], live = q["price"], True
             data["fx"][pair]["change"] = chg
-            _put_base(data["fx"][pair], q if pair != "EURUSD" else None)
-            if q and q.get("srcAt") and q.get("price") and pair != "EURUSD" and data["fx"][pair].get("rate") == round(float(q["price"]), 2):
-                data["fx"][pair]["srcAt"] = q["srcAt"]   # 값을 Yahoo 로 바꾼 칸만 — er-api 값(EURUSD 는 change 만 갱신)이 남았으면 Yahoo 시각을 붙이지 않는다
+            _put_base(data["fx"][pair], q if live else None)
+            if live and q.get("srcAt"):
+                data["fx"][pair]["srcAt"] = q["srcAt"]   # 값을 Yahoo 로 바꾼 칸만 — er-api 값이 남았으면 Yahoo 시각을 붙이지 않는다
             elif _ERAPI_AT[0] and data["fx"][pair].get("rate") == spot.get(pair):
                 data["fx"][pair]["srcAt"] = _ERAPI_AT[0]   # er-api 값이 남은 칸 = er-api 시각(점검 판 3 6단계 — 원천 시각 없는 잎 해소)
             else:
@@ -11274,16 +11297,33 @@ def fill_bok_rate_act(events, prev_events=None, now=None, rows=None):
     return n
 
 
-def calendar_wake_times(data, now=None):
-    """data_meta.json releaseAt — Worker 가 발표 +1 · +3 · +6 · +12 · +29분에 풀 런을 깨운다(check_releases.wake_times)."""
+def _meta_wake_times(now, path="data_meta.json", back_min=185):
+    """직전 data_meta.json 의 발표 시각 가운데 아직 쓸 것(지난 지 back_min 분 안). 못 읽으면 []."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            old = json.load(f).get("releaseAt") or []
+        lo = (now - timedelta(minutes=back_min)).astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%MZ")
+        return [t for t in old if isinstance(t, str) and t >= lo]
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
+def calendar_wake_times(data, now=None, light=False):
+    """data_meta.json releaseAt — Worker 가 발표 +1 · +3 · +6 · +12 · +29분에 풀 런을 깨운다(check_releases.wake_times).
+    light(경량 런)면 잎별 일정을 원천에 다시 묻지 않고 직전 풀 런이 적은 목록을 잇는다 — 저장 직전에 FRED · 영국 통계청 · 연준을
+    차례로 불러 시세가 그만큼 늦게 나갔다(2026-12-28 15:00 런 105초)."""
     try:
         from check_releases import wake_times
         from consensus import CONSENSUS_MAP
         evs = ((data or {}).get("economicCalendar") or {}).get("events") or []
         base = wake_times(evs, now or datetime.now(KST), set(CALENDAR_INDICATOR_MAP) | set(CONSENSUS_MAP))
         try:                                         # 잎별 확실한 일정(FRED · ONS · 연준) — 일정 이름 표 밖의 거시 잎도 깨운다
-            import release_schedule
-            base = sorted(set(base) | set(release_schedule.leaf_wake_times(data, now or datetime.now(KST))))[:48]
+            if light:
+                more = _meta_wake_times(now or datetime.now(KST))
+            else:
+                import release_schedule
+                more = release_schedule.leaf_wake_times(data, now or datetime.now(KST))
+            base = sorted(set(base) | set(more))[:48]
         except Exception as e2:                      # noqa: BLE001
             log(f"[meta] 잎별 발표 시각 실패: {type(e2).__name__}")
         return base
@@ -11598,8 +11638,7 @@ def build_light_data():
     for key, sym in _LIGHT_INDICES:
         _apply(data.setdefault("indices", {}).setdefault(key, {}), "price", sym)
     for key, sym in _LIGHT_FX:
-        # EURUSD 는 fetch_yf 가 소수 2자리 반올림이라 rate 정밀도가 부족 — change 만 갱신(build_data 와 동일).
-        _apply(data.setdefault("fx", {}).setdefault(key, {}), "rate", sym, price_too=(key != "EURUSD"))
+        _apply(data.setdefault("fx", {}).setdefault(key, {}), "rate", sym)
     # 교차 환율(EURKRW/JPYKRW) 재계산 — build_data 와 동일 규칙(값 · 원천 시각 일관성 유지)
     _fx_cross(data.get("fx") or {}, fetch_yf("EURKRW=X"), fetch_yf("JPYKRW=X"))
     second = _cnbc_second()              # 풀 런이 바로잡은 월물을 5분마다 Yahoo 값으로 되덮지 않게
@@ -11796,7 +11835,7 @@ def run_light_build():
         f.write(_payload)
     import merge_newer
     merge_newer.write_part(d)                        # 경량 런 몫만 — 저장이 겹치면 이 몫을 원격 본 위에 얹는다
-    meta = {"lastUpdated": d["lastUpdated"], "bytes": os.path.getsize("data.json"), "releaseAt": calendar_wake_times(d)}
+    meta = {"lastUpdated": d["lastUpdated"], "bytes": os.path.getsize("data.json"), "releaseAt": calendar_wake_times(d, light=True)}
     with open("data_meta.json", "w", encoding="utf-8") as f:
         json.dump(meta, f, ensure_ascii=False)
     log(f"=== 경량 빌드 완료: 시세 {updated}건 갱신 → data.json ===")

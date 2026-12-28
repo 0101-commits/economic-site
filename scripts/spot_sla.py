@@ -32,7 +32,7 @@ except Exception:                                    # noqa: BLE001
 WARN_FAST_MIN, WARN_HOURLY_MIN, ERROR_MIN = 15, 90, 180
 # 5분 수집 대상(fetch_data._LIGHT_*) — 나머지는 매시 수집
 FAST = {"indices.KOSPI", "indices.KOSDAQ", "indices.SP500", "indices.NASDAQ",
-        "fx.USDKRW", "fx.USDJPY",
+        "fx.USDKRW", "fx.USDJPY", "fx.EURUSD",
         "commodities.WTI", "commodities.Gold", "commodities.Silver", "commodities.Copper",
         "commodities.NatGas", "commodities.Wheat", "commodities.Corn", "commodities.Soybean"}
 
@@ -55,9 +55,8 @@ MARKETS = {
 # 시각 없이 날짜만 있거나(GoldKRW · 두바이유) 원천 시각을 아직 안 싣는 칸(환율 3종) — 판정하지 않고 unknown 으로 드러낸다.
 
 
-# 하루에 한 번 나오는 값은 분 단위 잣대로 재면 날마다 늦음이 된다.
-# 유로/달러: 값은 하루 한 번 갱신되는 환율표(open.er-api)의 것이고 시각도 그 갱신 시각이다 — 하루 + 여유 2시간.
-DAILY_MIN = {"fx.EURUSD": 26 * 60}
+# 하루에 한 번 나오는 값은 분 단위 잣대로 재면 날마다 늦음이 된다(지금은 없음 — 유로/달러는 12-28 부터 다른 환율과 같은 Yahoo 현재가).
+DAILY_MIN = {}
 # 국내 금: 거래일 D 의 종가는 다음 영업일에 공개된다(늦은 쪽 원천 = 금융위 시세정보, 13시 이후) — 14시 전에는 전전 거래일까지 정상.
 GOLD_PUBLISHED_HOUR = 14
 
