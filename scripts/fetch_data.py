@@ -398,12 +398,14 @@ def _fsc_state():
 
 
 def _fsc_get(url, params):
-    """끊기면 쉬었다 두 번까지 다시 묻는다. 연결 시간초과는 포털이 통째로 안 되는 때라 바로 넘긴다."""
+    """끊기거나 답이 늦으면 쉬었다 두 번까지 다시 묻는다. 연결 시간초과는 포털이 통째로 안 되는 때라 바로 넘긴다."""
     st = _fsc_state()
     for _ in range(2):
         try:
             return _data_go_kr_get(url, params, timeout=KRX_TIMEOUT)
-        except _requests.exceptions.ConnectionError as e:
+        # 읽기 시간초과도 같은 끊김이다 — 포털이 끊는 때(20초쯤)와 우리가 기다리는 시간(20초)이 비슷해 어느 쪽이 먼저일지 모른다.
+        # 다시 묻지 않으면 그날 표를 건너뛰고 하루 이틀 앞 표를 쓰게 된다(2026-12-28 실측, 세 번 가운데 한 번).
+        except (_requests.exceptions.ConnectionError, _requests.exceptions.ReadTimeout) as e:
             if isinstance(e, _requests.exceptions.ConnectTimeout) or st["waits"] >= FSC_RETRY_MAX:
                 raise
             st["waits"] += 1
