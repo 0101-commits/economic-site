@@ -7549,18 +7549,21 @@ def split_history(d, prev, daily):
     got = {(c, k) for c, m in full.items() for k, v in m.items() if v}      # 이번 런이 실제로 받은 계열
     cats = set(full)
     hv = (prev or {}).get("historyVersion")
-    if full and (daily or not hv or not os.path.exists("history.json")):
+    rewrite = daily or not hv or not os.path.exists("history.json")
+    old = {}
+    if full:                              # 풀 런마다 읽는다 — 하루 한 번만 이으면 그 사이 런이 짧은 차트를 다시 내보낸다
         try:
             with open("history.json", encoding="utf-8") as f:
                 old = json.load(f).get("history") or {}
         except (OSError, ValueError):
-            old = {}
-        for c, m in old.items():          # 이번 런에 빠졌거나 크게 짧아진 계열은 직전 파일 유지(5년 차트 보존)
-            for k, ov in m.items():
-                nv = full.setdefault(c, {}).get(k)
-                if not nv or len(nv) < 0.9 * len(ov):
-                    last = ov[-1]["date"] if ov else ""
-                    full[c][k] = ov + [pt for pt in (nv or []) if pt["date"] > last]      # 짧게 온 것 가운데 새 날짜만 잇는다
+            pass
+    for c, m in old.items():              # 이번 런에 빠졌거나 크게 짧아진 계열은 직전 파일 유지(5년 차트 보존)
+        for k, ov in m.items():
+            nv = full.setdefault(c, {}).get(k)
+            if not nv or len(nv) < 0.9 * len(ov):
+                last = ov[-1]["date"] if ov else ""
+                full[c][k] = ov + [pt for pt in (nv or []) if pt["date"] > last]      # 짧게 온 것 가운데 새 날짜만 잇는다
+    if full and rewrite:
         hv = d["lastUpdated"]
         # 직렬화 먼저 → 쓰기(부분 기록 방지, data.json 과 같은 이유)
         payload = json.dumps({"lastUpdated": hv, "history": full},

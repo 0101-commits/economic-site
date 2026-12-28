@@ -116,6 +116,22 @@ def test_history_json_untouched_and_version_carried(tmp_path, monkeypatch, daily
     assert all(len(v) <= fd.HISTORY_TAIL for m in d["history"].values() for v in m.values())
 
 
+def test_short_series_is_joined_on_non_daily_run_without_rewriting(tmp_path, monkeypatch):
+    """코코아(2026-12-28) — 일일 런이 아니어도 점 2개짜리 차트를 내보내지 않고, history.json 은 건드리지 않는다."""
+    monkeypatch.chdir(tmp_path)
+    old = _series(1250)
+    raw = json.dumps({"lastUpdated": "v-old", "history": {"commodities": {"Cocoa": old, "Sugar": old}}})
+    with open("history.json", "w", encoding="utf-8") as f:
+        f.write(raw)
+    new = {"date": "2099-01-02", "close": 5692.0}
+    d = _run(commodities={"Cocoa": [old[-1], new]})
+    fd.split_history(d, {"historyVersion": "v-old"}, False)
+    assert d["history"]["commodities"] == {"Cocoa": (old + [new])[-fd.HISTORY_TAIL:]}
+    assert d["historyVersion"] == "v-old"
+    with open("history.json", encoding="utf-8") as f:
+        assert f.read() == raw
+
+
 def test_missing_history_json_is_rewritten_even_on_non_daily_run(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     d = _run(indices={"KOSPI": _series(1226)})
