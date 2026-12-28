@@ -38,12 +38,19 @@ concurrency:
 jobs:
   # 빌드 도구(npm 꾸러미)는 읽기 권한만 가진다 — 배포 권한은 아래 deploy 작업에만 있다.
   build:
+    # 완료 신호로 깨어날 때는 이 저장소에서 돈 것만 받는다(손 실행, 예약, push 는 그대로).
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event != 'pull_request')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false # 저장소에 올리지 않는다
       # 새 화면 층(app/, React) — 빌드 결과 app/dist 를 collect_site 가 _site/(첫 주소)와 _site/next/ 로 옮기고, 현행 index.html 은 legacy.html 로 둔다.
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
