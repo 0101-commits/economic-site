@@ -20,6 +20,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 import urllib.error
 import urllib.request
 
@@ -70,11 +71,11 @@ def changed():
         _git("rev-parse", "--verify", "-q", "HEAD^")
     except subprocess.CalledProcessError:
         return set()
-    return set(_git("diff", "--name-only", "HEAD^", "HEAD").decode().split())
+    return set(_git("-c", "core.quotepath=off", "diff", "--name-only", "HEAD^", "HEAD").decode().split())
 
 
 def _call(method, rel, body, account, key_id, secret, opener=net_count.urlopen):
-    host, path = f"{account}.r2.cloudflarestorage.com", f"/{BUCKET}/{rel}"
+    host, path = f"{account}.r2.cloudflarestorage.com", f"/{BUCKET}/{urllib.parse.quote(rel)}"
     head = signed(method, host, path, body, key_id, secret, dt.datetime.now(dt.timezone.utc))
     if method == "PUT":
         head["Content-Type"] = "application/json; charset=utf-8"
@@ -108,8 +109,19 @@ def stored(env, call=None):
 
 
 def differs(files, have):
-    """버킷 내용과 다른 파일만."""
-    return [f for f in files if have.get(f) != hashlib.md5(_git("show", f"HEAD:{f}"), usedforsecurity=False).hexdigest()]
+    """버킷 내용과 다른 파일만. 커밋에 없는 파일은 뺀다 — 하나 때문에 나머지까지 멈추지 않게(2026-12-28 16:15 풀 런이 통째로 멈춤)."""
+    out, missing = [], []
+    for f in files:
+        try:
+            body = _git("show", f"HEAD:{f}")
+        except subprocess.CalledProcessError:
+            missing.append(f)
+            continue
+        if have.get(f) != hashlib.md5(body, usedforsecurity=False).hexdigest():
+            out.append(f)
+    if missing:
+        print(f"::warning::[r2] 커밋에 없어 건너뜀 {len(missing)}개: {missing[:3]}")
+    return out
 
 
 def put(rel, account, key_id, secret, opener=net_count.urlopen):

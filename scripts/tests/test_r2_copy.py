@@ -175,3 +175,12 @@ def test_unreadable_or_cut_listing_means_upload_everything():
     def down(q):
         raise OSError
     assert R.stored(["a", "b", "c"], down) is None
+
+
+def test_differs_skips_uncommitted_file_and_keeps_going(monkeypatch):
+    def git(*a):
+        if a[1].endswith("없음.json"):
+            raise R.subprocess.CalledProcessError(128, a)
+        return b"new"
+    monkeypatch.setattr(R, "_git", git)
+    assert R.differs(["events/history/없음.json", "data.json"], {"data.json": "0" * 32}) == ["data.json"]
