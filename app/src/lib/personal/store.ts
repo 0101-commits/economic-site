@@ -17,13 +17,12 @@ import { upgradePrefs } from './prefsV2'
 import { autoQuiet, housekeep, lastUseOf, type Hk } from './housekeeping'
 import { addRecent, HIST_MAX, recentList, type Recent } from './recent'
 import { watchKind } from './remote'
-import { unsubscribePush, type GetKeyHash } from '../push'
 import { applyTheme, readTheme } from '../theme'
 import type { MyData } from './backup'
 import { storeKey } from './who'
 import { kstDate } from './snapRules'
 import { noteHoldEdit } from './holdSync'
-import { read, write, readPortfolio, writePortfolio, readSnaps, writeSnaps, readLedger, writeLedger, scopedWipeNames, wipeAllPeople } from './scoped'
+import { read, write, readPortfolio, writePortfolio, readSnaps, writeSnaps, readLedger, writeLedger, eraser, scopedWipeNames, wipeAllPeople } from './scoped'
 export { readPortfolio, writePortfolio, readSnaps, readLedger, writeLedger }
 export type { Portfolio, Ledger } from './scoped'
 import type { Portfolio } from './scoped'
@@ -37,6 +36,7 @@ export const KEYS = {
   hist: 'econSearchHist_v1',     // 최근 검색 칩(검색 첫 화면) — 검색에서 고른 것 10개
   hk: 'econAlertsHk_v1',         // 알림 자동 정리 기록(housekeeping.ts) — 조건 id · 시각만
   holdKey: 'econHoldKey_v1',     // 보유 재료(sync.ts) — 앱키에서 만든 hex
+  keyChange: 'econKeyChange_v1', // 앱키를 바꾸기 시작한 때(sync.ts keyChanging) — 끝나면 지운다
   rail: 'econRail_v1',           // 오른쪽 패널 펼침 · 탭(components/Rail.tsx)
   watchView: 'econWatchView_v1', // 관심 탭 정렬 · 숨긴 시스템 그룹(screens/Watch.tsx) — 이 기기 화면 설정
 } as const
@@ -186,18 +186,15 @@ export function noteRecent(id: string) {
  * 이 기기 데이터 지우기 대상. 잠금 PIN 은 남긴다(설정 화면이 그렇다고 적는다 — PIN 잊음에서 지울 때는 PinGate 가 따로 지운다).
  * 옛 화면(js/app2.js)의 앱키 해시 · 평단가 암호(pfSyncKey* · pfHoldingsPass)도 지운다 — 예전 판은 localStorage 에, 지금 판은 이 탭 sessionStorage 에 둔다.
  * 최근 본 것 · 맞춘 기록 · 옛 범위 기록 · 진 쪽 한 벌 · 보유 시세 캐시(quotes.ts, sessionStorage — 종목 목록이 드러난다)는 사람별 이름이라 scopedWipeNames 에 든다.
+ * 저장 이름을 새로 만들면 여기에 넣는다 — 빠지면 store.test.ts 가 알린다(남기는 것은 그 시험의 표에 이유와 함께).
  */
-export const wipeKeys = () => [...scopedWipeNames(), KEYS.theme, KEYS.hk, KEYS.holdKey, KEYS.rail,
+export const wipeKeys = () => [...scopedWipeNames(), 'econMe_v1', 'econLeaving_v1', KEYS.theme, KEYS.hk, KEYS.holdKey, KEYS.keyChange, KEYS.rail, KEYS.watchView,
+  'econChartPrefs_v1', 'econHideLev_v1', 'econMarketTab_v1', 'econStockSeries_v2', 'econStockSeries5y_v1',
   'pfHoldingsPass', 'pfSyncKeyHash', 'pfSyncKey', 'econAlertsSeen_v1', 'econ_fold_v1', 'econ_usage_v1', 'econ_home_cache_v1']
-/** PIN 잊음 전용: 잠금 PIN 은 이 기기 모든 사람의 자료를 지켰으므로 모든 사람 것을 지운다(scoped.wipeAllPeople). 설정의 「이 기기 데이터 지우기」는 그대로 wipeDevice(지금 사람만). */
-export async function wipeDeviceAll(getKeyHash: GetKeyHash): Promise<boolean> {
-  await unsubscribePush(getKeyHash).catch(() => {})
+/** PIN 잊음 전용: 잠금 PIN 은 이 기기 모든 사람의 자료를 지켰으므로 모든 사람 것을 지운다(scoped.wipeAllPeople). 설정의 「이 기기 자료 지우기」는 wipeDevice(지금 사람만). */
+export function wipeDeviceAll(): boolean {
   const mine = new Set(scopedWipeNames())
   return wipeAllPeople(wipeKeys().filter(k => !mine.has(k)))
 }
-/** 지우기 전에 이 기기 폰 알림 구독을 끊는다(서버 쪽 해지에 동기화 키 해시가 쓰인다 — 그래서 동기화는 이 뒤에 끈다). 못 끊어도 지우기는 계속. */
-export async function wipeDevice(getKeyHash: GetKeyHash): Promise<boolean> {
-  await unsubscribePush(getKeyHash).catch(() => {})
-  const keys = wipeKeys()   // 지금 사람의 이름뿐 — 다른 사람 것은 그대로
-  try { for (const s of [localStorage, sessionStorage]) keys.forEach(k => s.removeItem(k)); return true } catch { return false }
-}
+/** 지금 사람의 이 기기 자료 지우기(로그아웃 확인 · 설정) — account.signOut(true) 이 로그인을 지운 바로 그 자리에서 부른다. */
+export const wipeDevice = () => eraser(wipeKeys())

@@ -3,6 +3,7 @@
 // 관심 그룹(판 2 과제 3)은 econWatchGroups_v1 = [{ name, ids }] — 관심 목록의 부분집합(lib/watchGroups.ts). 칸이 없으면(그룹을 만든 적 없음) 서버 문서에도 안 싣는다.
 // 다른 기기와 맞추는 것(/prefs 로 올리고 받기)은 lib/personal/sync.ts 가 두 열쇠를 읽고 쓴다.
 import { useSyncExternalStore } from 'react'
+import { write as save } from './personal/scoped'
 import { storeKey } from './personal/who'
 import { addGroup, dropEverywhere, normGroups, removeGroup, renameGroup, setMember, type WatchGroup } from './watchGroups'
 
@@ -38,14 +39,14 @@ function readGroups(): WatchGroup[] {
 const notify = () => subs.forEach(f => f())
 function write(ids: string[], groups?: WatchGroup[]) {
   cache = ids; cacheKey = key()
-  try { localStorage.setItem(cacheKey, JSON.stringify(ids)) } catch { /* 저장 못 해도 이번 화면엔 남는다 */ }
+  save(cacheKey, ids)   // 저장 못 해도 이번 화면엔 남는다
   if (groups) writeGroupsOnly(groups)
   else gcache = null   // 관심에서 뺀 id 가 그룹 보기에서도 빠지게 다시 읽는다
   notify()
 }
 function writeGroupsOnly(groups: WatchGroup[]) {
   gcache = groups; gcacheKey = gkey()
-  try { localStorage.setItem(gcacheKey, JSON.stringify(groups)) } catch { /* 이번 화면엔 남는다 */ }
+  save(gcacheKey, groups)
 }
 const writeGroups = (groups: WatchGroup[]) => { writeGroupsOnly(groups); notify() }
 const hasGroupsSaved = () => { try { return localStorage.getItem(gkey()) != null } catch { return false } }

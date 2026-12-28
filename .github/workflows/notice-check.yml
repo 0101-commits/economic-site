@@ -30,7 +30,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests==2.34.2
+        run: pip install --require-hashes -r scripts/requirements/requests.txt
 
       - name: Run notice checker
         env:

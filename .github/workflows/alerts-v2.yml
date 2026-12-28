@@ -53,7 +53,7 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        run: pip install requests==2.34.2 pynacl==1.6.2 matplotlib==3.11.2
+        run: pip install --require-hashes -r scripts/requirements/alerts.txt
 
       - name: Korean fonts (cache)
         id: kofonts
@@ -66,10 +66,18 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p ~/kofonts
-          for w in Regular Bold; do
-            curl -fsSL --max-time 30 -o ~/kofonts/NotoSansKR-$w.otf \
-              "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/KR/NotoSansKR-$w.otf"
-          done
+          base="https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/SubsetOTF/KR"
+          while read -r w sum; do
+            f=~/kofonts/NotoSansKR-$w.otf
+            if ! { curl -fsSL --max-time 30 -o "$f" "$base/NotoSansKR-$w.otf" && echo "$sum  $f" | sha256sum -c --quiet -; }; then
+              echo "::warning::한글 글꼴 $w 를 받지 못했거나 확인값(sha256)이 다르다 — 글꼴 없이 돈다(캐시에도 남기지 않는다)"
+              rm -rf ~/kofonts
+              break
+            fi
+          done <<'SUMS'
+          Regular 69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68
+          Bold 5a6ceb287ed2fc6cfc6213144ebea68cbd94b20fc9eb873d8486493bf02d9bda
+          SUMS
 
       # 🧪 테스트 관문(G0) — stock-alerts.yml 과 같은 통과 마커 캐시.
       - name: Restore test pass marker
@@ -86,7 +94,7 @@ jobs:
         env:
           KO_FONT_PATH: ~/kofonts
         run: |
-          pip install pytest==9.2.0 PyYAML==6.0.5 "yfinance==1.9.0"
+          pip install --require-hashes -r scripts/requirements/alerts-test.txt
           rc=0
           python -m pytest scripts/tests -q -x -m "not live_data" || rc=$?
           git status --short
@@ -116,10 +124,7 @@ jobs:
         env:
           KO_FONT_PATH: ~/kofonts
           ALERTS_V2: ${{ vars.ALERTS_V2 || '0' }}
-          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
-          KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
           KAKAO_FRIENDS: ${{ vars.KAKAO_FRIENDS || '0' }}
-          GH_SECRETS_PAT: ${{ secrets.GH_SECRETS_PAT }}
           GITHUB_TOKEN: ${{ github.token }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_WEBHOOK_ALERTS: ${{ secrets.DISCORD_WEBHOOK_ALERTS }}
@@ -136,16 +141,20 @@ jobs:
           python scripts/alerts_v2/run.py --mode "$V2_MODE" $extra
 
       # 웹 푸시 — run.py 가 쌓은 scripts/push_queue.json 을 보낸다(stock-alerts.yml 과 같은 단계).
-      - name: Send web push
+      # 설치는 비밀값이 없는 단계에서 끝낸다. 실패하면 발송 단계만 건너뛴다.
+      - name: Install web push deps
+        id: pushdeps
         if: always() && steps.send.outputs.ok == '1'
+        continue-on-error: true
+        run: pip install --require-hashes -r scripts/requirements/push.txt
+      - name: Send web push
+        if: always() && steps.send.outputs.ok == '1' && steps.pushdeps.outcome == 'success'
         continue-on-error: true
         env:
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
-        run: |
-          pip install pywebpush==2.5.0
-          python scripts/send_push.py
+        run: python scripts/send_push.py
 
       - name: Commit events/ (사건 원장)
         if: always()

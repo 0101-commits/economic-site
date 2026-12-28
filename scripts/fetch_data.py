@@ -14,6 +14,7 @@
 API 키는 모두 GitHub Secrets 에서 환경변수로 주입됩니다.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -182,7 +183,7 @@ requests = _HostBreaker()
 net_count.set_sink(requests.note)
 stat_jp.requests = twelvedata.requests = release_schedule.requests = requests
 
-# KIS 토큰 영속 캐시 — GitHub Actions cache 액션이 보관해서 24시간 재사용
+# KIS 토큰 보관 파일 — 24시간 재사용(Actions 캐시에는 두지 않는다)
 KIS_TOKEN_FILE = os.environ.get("KIS_TOKEN_FILE", ".kis_token_cache.json")
 
 # ──────────────── API 키 (GitHub Secrets → 환경변수) ────────────────
@@ -6631,8 +6632,13 @@ def fetch_fx_spot():
 _KIS_TOKEN_CACHE = {"token": None, "expires_at": 0}
 
 
+def _kis_key_hash():
+    """키가 바뀌었는지만 알아보는 표시 — 키의 글자는 파일에 남기지 않는다."""
+    return hashlib.sha256(KIS_APP_KEY.encode()).hexdigest()[:16] if KIS_APP_KEY else ""
+
+
 def _load_kis_token_from_file():
-    """디스크에 저장된 KIS 토큰을 로드 (GitHub Actions cache로 런 간 공유)."""
+    """디스크에 저장된 KIS 토큰을 로드 (같은 컴퓨터의 다음 실행이 다시 쓴다)."""
     try:
         if not os.path.exists(KIS_TOKEN_FILE):
             return None
@@ -6642,7 +6648,7 @@ def _load_kis_token_from_file():
         exp = float(data.get("expires_at", 0))
         # 키 변경 감지 — 같은 키로 발급된 토큰만 재사용
         saved_key_hash = data.get("appkey_hash") or ""
-        cur_key_hash = (KIS_APP_KEY[:8] + KIS_APP_KEY[-4:]) if KIS_APP_KEY else ""
+        cur_key_hash = _kis_key_hash()
         if tok and exp > _time.time() + 60 and saved_key_hash == cur_key_hash:
             log(f"[KIS] 파일 캐시 토큰 재사용 (만료까지 {int(exp - _time.time())}초)")
             return {"token": tok, "expires_at": exp}
@@ -6658,7 +6664,7 @@ def _save_kis_token_to_file(token, expires_at):
             json.dump({
                 "token": token,
                 "expires_at": expires_at,
-                "appkey_hash": (KIS_APP_KEY[:8] + KIS_APP_KEY[-4:]) if KIS_APP_KEY else "",
+                "appkey_hash": _kis_key_hash(),
                 "saved_at": datetime.now(KST).isoformat(),
             }, f)
         log(f"[KIS] 토큰 디스크 저장 완료 ({KIS_TOKEN_FILE})")
@@ -6671,7 +6677,7 @@ def kis_get_token():
 
     캐시 우선순위:
       1) 메모리 캐시 (_KIS_TOKEN_CACHE)
-      2) 파일 캐시 (KIS_TOKEN_FILE)  ← GitHub Actions cache 액션이 보존
+      2) 파일 캐시 (KIS_TOKEN_FILE)
       3) 신규 발급 (한투에 POST /oauth2/tokenP)
 
     KIS_ENABLED=1 환경변수가 명시 설정되지 않으면 신규 발급을 건너뛴다.

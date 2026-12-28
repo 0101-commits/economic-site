@@ -26,6 +26,7 @@ import { newId, storeKey, readLedger, readPortfolio, readPrefs, readSnaps, saveT
 import { holdEdited, holdNamesFixed, syncHoldings, syncSnaps, useSyncStatus } from '../lib/personal/sync'
 import { fixHoldingNames } from '../lib/personal/nameLookup'
 import { needsName } from '../lib/personal/names'
+import { HOLD_NOTE } from '../lib/personal/members'
 
 const VIEWS = [
   { key: 'hold', label: '보유' }, { key: 'pnl', label: '손익 분해' }, { key: 'risk', label: '위험' },
@@ -157,7 +158,7 @@ function Holdings() {
         <p className="m-0 mb-3 text-15 text-ink-2">종목과 수량, 평단가를 넣으면 총평가액와 오늘 손익, 비중을 보여 드립니다.</p>
         <HoldingForm edit={null} onSave={saveHolding} onDelete={removeHolding} onCancel={() => setEdit(null)} />
         {msg && <p role="alert" className="mt-2 mb-0 text-13 text-warn">{msg}</p>}
-        <p className="mt-4 mb-0 pt-3 border-t border-line text-13 text-ink-3">저장할 때마다 앱키로 잠가 두고, 같은 앱키로 로그인한 기기끼리 자동으로 같아집니다. 운영자도 내용을 읽지 못합니다.</p>
+        <p className="mt-4 mb-0 pt-3 border-t border-line text-13 text-ink-3">같은 앱키로 로그인한 기기끼리 자동으로 같아집니다. {HOLD_NOTE}</p>
       </Panel>
     </div>
   )
@@ -204,7 +205,7 @@ function Holdings() {
         <Panel title="보유" unit={unitLabel}>
           <HoldTable rows={rows} unit={unit} onEdit={setEdit} />
           <HoldingForm key={edit?.id ?? 'new'} edit={edit} onSave={saveHolding} onDelete={removeHolding} onCancel={() => setEdit(null)} />
-          <p className="mt-4 mb-0 pt-3 border-t border-line text-13 text-ink-3">저장할 때마다 앱키로 잠가 두고, 같은 앱키로 로그인한 기기끼리 자동으로 같아집니다. 운영자도 내용을 읽지 못합니다.</p>
+          <p className="mt-4 mb-0 pt-3 border-t border-line text-13 text-ink-3">같은 앱키로 로그인한 기기끼리 자동으로 같아집니다. {HOLD_NOTE}</p>
         </Panel>
       )}
       {v === 'pnl' && (

@@ -5,7 +5,7 @@
 // 주소는 해시 방식(#/market?a=kr) — GitHub Pages 는 없는 경로를 index.html 로 돌려주지 않아서,
 // 경로 방식이면 /next/market 을 새로 고칠 때 404 가 난다.
 // 머리 아래 띠 둘(매매중단 · 새 화면 판) · 화면 단위 칸막이(오류가 나도 머리 · 탭은 남는다)도 여기.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { HashRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { ChevronRight, RotateCw } from 'lucide-react'
 import Home from './screens/Home'
@@ -119,14 +119,16 @@ function Shell() {
   }, [])
   // 입장 관문(lib/welcome.ts gateRedirect): 키 없는 기기는 입장 화면부터(주소를 그대로 next 로 넘겨 들어간 뒤 돌아온다).
   // 401 로 끊겼으면 why=lost, 멈춘 사람이면 why=paused — 키 해시 · me 가 바뀌는 순간 다시 그려 바로 보낸다(다음 이동을 기다리지 않는다).
-  // 입장 화면엔 머리줄 · 하단 탭 · 오른쪽 패널이 없다.
+  // 이 화면에서 로그아웃했으면(had) 보던 곳을 이어 주지 않는다. 입장 화면엔 머리줄 · 하단 탭 · 오른쪽 패널이 없다.
   const hasKey = useHasKey()
   // 오늘 스냅샷(한국 날짜)을 앱을 열 때 하루 한 번 — 어느 화면이든. 새 기기는 보유를 받은 뒤(holdRev)에 다시 본다. 하루에 한 번 남기면 더는 하지 않는다(snapDaily.ts).
   // note = 다른 기기에서 바꾼 내용을 받아 이 기기를 덮었을 때 화면 위 한 줄(sync.ts — 8초 뒤 저절로 닫힘)
   const { holdRev, note } = useSyncStatus()
   useEffect(() => { if (hasKey) void ensureTodaySnap() }, [hasKey, holdRev])
   const welcome = pathname === '/welcome'
-  const gate = gateRedirect({ path: pathname, query, hash: hasKey, paused: me?.status === 'paused', lost: keyWasLost() })
+  const had = useRef(false)
+  had.current ||= hasKey
+  const gate = gateRedirect({ path: pathname, query, hash: hasKey, paused: me?.status === 'paused', lost: keyWasLost(), had: had.current })
   if (gate) return <Navigate to={gate} replace />
   return (
     <div className={`min-h-dvh ${welcome ? '' : 'pc:pr-(--w-rail)'} ${rail.open && railPinned(pathname) ? 'min-[90rem]:pr-[calc(var(--w-rail)+300px)]' : ''}`}>

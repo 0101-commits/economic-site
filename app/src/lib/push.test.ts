@@ -3,7 +3,8 @@
 // 푸시 서비스가 410 으로 답해 발송기가 지운 구독을 앱이 다시 올리지 않았다. 여기서 가짜 브라우저 · 가짜 서버로 그 길을 막는다.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { ensurePush, subscribePush, unsubscribePush, RESYNC_MS, RETRY_MS, _resetPushForTest, WAIT_MS, STEP_MSG } from './push.ts'
+import { readFileSync } from 'node:fs'
+import { ensurePush, subscribePush, unsubscribePush, dropLocalPush, resyncPush, RESYNC_MS, RETRY_MS, _resetPushForTest, WAIT_MS, STEP_MSG } from './push.ts'
 
 type Sub = { endpoint: string; options: { applicationServerKey: ArrayBuffer }; unsubscribe: () => Promise<boolean>; toJSON: () => unknown }
 const KEY = new Uint8Array([1, 2, 3, 4])
@@ -150,6 +151,47 @@ test('올린 지 12시간 안 · 실패 뒤 1분 안에는 다시 두드리지 �
   assert.deepEqual(server, [local!.endpoint])
 })
 
+test('resyncPush: ecom에서 구독이 지워진 줄 아는 때(이용 정지 해제)는 12시간을 기다리지 않고 같은 주소를 다시 올린다', async () => {
+  await subscribePush(hash)
+  const ep = local!.endpoint
+  server = []                                   // 정지할 때 ecom 이 이 사람 구독을 지웠다
+  const soon = Date.now() + RETRY_MS + 1
+  assert.equal(await ensurePush(hash, soon), false)
+  resyncPush()
+  assert.equal(await ensurePush(hash, soon), true)
+  assert.deepEqual(server, [ep])
+  assert.equal(local!.endpoint, ep)
+})
+
+test('앱키를 바꾼 기기: 올린 기록을 바로 지우고(창이 닫혀도 다음에 열 때 다시 올리게) 다시 구독하며, 못 올리면 조금 뒤 다시 한다(sync.ts changeKey)', () => {
+  const src = readFileSync(new URL('./personal/sync.ts', import.meta.url), 'utf8')   // sync.ts 는 화면 모듈을 끌고 와 여기서 못 불러온다
+  const body = src.slice(src.indexOf('export async function changeKey('), src.indexOf('const hold = makeHoldSync('))
+  assert.match(body, /remember\(nh, mat, readMe\(\)\)\) \{[^}]*resyncPush\(\)[^}]*\}[\s\S]*await subscribePush\(getKeyHash\)\.catch\(\(\) => checkPushSoon\(/)
+})
+
+test('준비하는 사이 나갔거나 다른 사람이 들어왔으면 구독을 서버에 올리지 않는다 — 앞사람 알림이 이 브라우저로 계속 온다', async () => {
+  let h: string | null = 'h'.repeat(64)
+  const get = fetch
+  setGlobal('fetch', async (u: string, i: RequestInit) => { h = null; return get(u, i) })   // 공개키를 받는 사이 나갔다
+  await assert.rejects(subscribePush(() => h), { message: '앱키로 먼저 로그인해 주세요.' })
+  assert.deepEqual([server, puts], [[], 0])
+})
+
+test('unsubscribePush: 이 브라우저 구독은 서버 답을 기다리지 않고 끊는다 — 곧 들어온 다른 사람의 새 구독을 끊지 않게', async () => {
+  await subscribePush(hash)
+  setGlobal('fetch', () => never<Response>())                    // 서버가 답하지 않는다
+  void unsubscribePush(hash)
+  await new Promise(r => setTimeout(r, 5))
+  assert.equal(local, null)
+})
+
+test('dropLocalPush: 브라우저가 답하지 않아도 끝난다(들어오기가 이것을 기다린다)', () => quick(async () => {
+  await subscribePush(hash)
+  local!.unsubscribe = () => never<boolean>()
+  await dropLocalPush()
+  assert.equal(store.size, 0)
+}))
+
 test('앱키가 없으면 아무것도 안 한다', async () => {
   await subscribePush(hash)
   calls = []
@@ -162,7 +204,7 @@ test('앱키가 없으면 아무것도 안 한다', async () => {
 const never = <T,>() => new Promise<T>(() => {})
 const quick = async (fn: () => Promise<void>) => {
   const keep = { ...WAIT_MS }
-  Object.assign(WAIT_MS, { ask: 20, sw: 20, sub: 20 })
+  Object.assign(WAIT_MS, { ask: 20, sw: 20, sub: 20, drop: 20 })
   try { await fn() } finally { Object.assign(WAIT_MS, keep) }
 }
 

@@ -71,7 +71,7 @@ def npm_pack(dest):
     if not tgz:
         sys.exit("npm pack 산출물(.tgz)을 못 찾았다.")
     with tarfile.open(os.path.join(dest, tgz[0])) as tf:
-        tf.extractall(dest)
+        tf.extractall(dest, filter="data")
     pkg = os.path.join(dest, "package")
     with open(os.path.join(pkg, "package.json"), encoding="utf-8") as fp:
         got = json.load(fp)["version"]

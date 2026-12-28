@@ -166,8 +166,8 @@ console.log('새 경로 — /me · /admin/* · CI 복수 읽기 · /fired');
   check('멤버 /admin/users 403 owner_only', [m403.status, m403.j], [403, { error: 'owner_only' }]);
   check('멤버 /admin/users 생성 403', (await call('POST', '/admin/users', { hash: hM, body: { name: 'x' } })).status, 403);
   check('키 없이 /admin/users 401', (await call('GET', '/admin/users', { hash: null })).status, 401);
-  check('주인 /me', (await call('GET', '/me')).j, { uid: U, name: '마스터', role: 'owner', viaBackup: false });
-  check('멤버 /me', (await call('GET', '/me', { hash: hM })).j, { uid: A.user.uid, name: '갑', role: 'member', viaBackup: false });
+  check('주인 /me', (await call('GET', '/me')).j, { uid: U, name: '마스터', role: 'owner', viaBackup: false, keySelf: false });
+  check('멤버 /me · 본인이 바꾼 키 → keySelf true', (await call('GET', '/me', { hash: hM })).j, { uid: A.user.uid, name: '갑', role: 'member', viaBackup: false, keySelf: true });
   const cr = await ownerCall('POST', '/admin/users', { name: ' 정 ' });
   check('생성 200 · 이름 다듬음 · key 모양', [cr.status, cr.j.user.name, /^ECOM-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(cr.j.key)], [200, '정', true]);
   check('생성 응답 user 에 keyHash 없음', JSON.stringify(cr.j.user).includes('keyHash'), false);
@@ -181,6 +181,7 @@ console.log('새 경로 — /me · /admin/* · CI 복수 읽기 · /fired');
   const row2 = (await ownerCall('GET', '/admin/users')).j.users.find(u => u.uid === cr.j.user.uid);
   check('lastSeenDay 는 seen:<uid>, pushCount 는 push:<uid>', [row2.lastSeenDay, row2.pushCount], [kstDay, 2]);
   const nuid = cr.j.user.uid, nh = sha(normalizeEntryKey(cr.j.key));
+  check('운영자가 만들어 준 키 → keySelf false', (await call('GET', '/me', { hash: nh })).j.keySelf, false);
   check('PATCH 이름', (await ownerCall('PATCH', '/admin/users/' + nuid, { name: '정2' })).j.user.name, '정2');
   check('PATCH 이름 빈 값 400', (await ownerCall('PATCH', '/admin/users/' + nuid, { name: '' })).status, 400);
   check('PATCH 멈춤 → 그 사람 403', [(await ownerCall('PATCH', '/admin/users/' + nuid, { status: 'paused' })).status, (await call('GET', '/me', { hash: nh })).status], [200, 403]);
@@ -230,12 +231,15 @@ console.log('새 경로 — /me · /admin/* · CI 복수 읽기 · /fired');
   check('/prefs/all 모양', [pa.j.users.find(u => u.uid === A.user.uid).role, pa.j.users.find(u => u.uid === A.user.uid).prefs.watch.length], ['member', 1]);
   check('/prefs/all 읽기 키 없으면 401', (await call('GET', '/prefs/all', { hash: null })).status, 401);
   check('/prefs/all 틀린 키 401', (await call('GET', '/prefs/all', { hash: null, headers: { 'X-Push-Read-Key': 'bad' } })).status, 401);
-  kv.set('push:' + A.user.uid, JSON.stringify([{ endpoint: 'https://p/1', keys: {} }, { endpoint: 'https://p/2', keys: {} }]));
+  // A 는 앞에서 키를 바꿨다 — 바꾼 뒤의 등록에는 표식(r)이 붙고, 표식이 없는 옛 등록(p/0)은 목록에 남아 있어도 쓰지 않는다
+  const r = JSON.parse(kv.get('user:' + A.user.uid)).pushRev;
+  kv.set('push:' + A.user.uid, JSON.stringify([{ endpoint: 'https://p/0', keys: {} }, { endpoint: 'https://p/1', keys: {}, r }, { endpoint: 'https://p/2', keys: {}, r }]));
   const ps = await call('GET', '/push/subscriptions/all', { hash: null, headers: RK });
   const psA = ps.j.users.find(u => u.uid === A.user.uid);
   check('/push/subscriptions/all 모양 · 멈춘 B 제외', [psA.role, psA.subs.length, 'quiet' in psA, ps.j.users.some(u => u.uid === B.user.uid)], ['member', 2, true, false]);
   const prune = await call('PUT', '/push/prune', { hash: null, headers: RK, body: { uid: A.user.uid, endpoints: ['https://p/1'] } });
   check('prune uid 지정', [prune.j.removed, prune.j.count, JSON.parse(kv.get('push:' + A.user.uid)).length], [1, 1, 1]);
+  check('발송기에 나가는 칸은 그대로(표식은 안 나감)', psA.subs[0], { endpoint: 'https://p/1', keys: {} });
   check('prune 모르는 uid 404', (await call('PUT', '/push/prune', { hash: null, headers: RK, body: { uid: 'nobody0', endpoints: [] } })).status, 404);
   check('prune uid 없으면 주인 칸(옛 호환)', (await call('PUT', '/push/prune', { hash: null, headers: RK, body: { endpoints: ['x'] } })).j.removed, 0);
   const one = (await call('GET', '/push/subscriptions', { hash: null, headers: RK })).j;
@@ -278,6 +282,16 @@ console.log('새 경로 — /me · /admin/* · CI 복수 읽기 · /fired');
     kv.set('user:' + F.user.uid, JSON.stringify({ ...rF, keyHash: hF })); // 되돌림 — 같은 키면 쓰기 통과
     check('제 키 해시가 기록과 같으면 PUT 통과', (await putP(hF)).status, 200);
 
+    // 시험 발송은 워크플로를 깨운다 — 저장처럼 사람 기록을 새로 확인한다
+    const f0 = globalThis.fetch, sent = [], rU = JSON.parse(kv.get('user:' + U));
+    globalThis.fetch = async (u, init = {}) => { if (init.method === 'POST') sent.push(JSON.parse(init.body).event_type); return new Response(null, { status: 204 }); };
+    await call('GET', '/me');
+    kv.set('user:' + U, JSON.stringify({ ...rU, keyHash: 'e'.repeat(64) }));
+    check('방금 바뀐 옛 마스터 키로 시험 발송 401 · 안 깨움', [(await post('/portfolio/test', KEY, {})).status, sent], [401, []]);
+    kv.set('user:' + U, JSON.stringify(rU));
+    check('지금 마스터 키면 시험 발송이 나간다', [(await post('/portfolio/test', KEY, {})).status, sent.length], [200, 1]);
+    globalThis.fetch = f0;
+
     const mem = await createUser(env, { name: '권' });
     const pr = await call('PATCH', '/admin/users/' + mem.user.uid, { body: { role: 'owner', name: 'x' } });
     check('PATCH role 은 무시 — 멤버 그대로', [pr.status, pr.j.user.role, pr.j.user.name, JSON.parse(kv.get('user:' + mem.user.uid)).role], [200, 'member', 'x', 'member']);
@@ -291,6 +305,27 @@ console.log('새 경로 — /me · /admin/* · CI 복수 읽기 · /fired');
     env.PUSH_READ_KEY = savedRead;
   }
 
+  console.log('  저장이 안 되는 날에도 멈춤 · 지우기는 접속을 막는다');
+  {
+    const put0 = KV.put, noPut = async () => { throw new Error('kv put limit'); };
+    const G = await createUser(env, { name: '경' }), hG = sha(normalizeEntryKey(G.key)), path = '/admin/users/' + G.user.uid;
+    const me = async () => { _clearUserCache(); return (await call('GET', '/me', { hash: hG })).status; };
+    check('준비: 들어온다', await me(), 200);
+    KV.put = noPut;
+    let x = await ownerCall('PATCH', path, { status: 'paused' });
+    check('멈춤: 기록을 못 쓰면 502 와 안내 글', [x.status, x.j.error, /막았지만/.test(x.j.message || '')], [502, 'pause_not_saved', true]);
+    check('그래도 그 사람은 못 들어온다', await me(), 401);
+    KV.put = put0;
+    check('다시 누르면 멈춤이 저장된다', [(await ownerCall('PATCH', path, { status: 'paused' })).j.user, await me()], [{ uid: G.user.uid, name: '경', role: 'member', status: 'paused' }, 401]);
+    check('정지 해제하면 같은 키로 다시 들어온다', [(await ownerCall('PATCH', path, { status: 'active' })).status, await me()], [200, 200]);
+    KV.put = noPut;
+    x = await ownerCall('DELETE', path);
+    check('지우기: 명단을 못 고치면 502 와 안내 글', [x.status, x.j.error, /한 번 더/.test(x.j.message || '')], [502, 'delete_not_saved', true]);
+    check('그래도 그 사람은 못 들어온다(지우기)', await me(), 401);
+    KV.put = put0;
+    check('다시 누르면 지워지고 명단에도 없다', [(await ownerCall('DELETE', path)).j, JSON.parse(kv.get('users:index')).includes(G.user.uid)], [{ ok: true }, false]);
+  }
+
   console.log('  사람 표 이전 전(legacy) 모양');
   const snap = new Map(kv);
   kv.clear(); _clearUserCache();
@@ -301,7 +336,7 @@ console.log('새 경로 — /me · /admin/* · CI 복수 읽기 · /fired');
   check('legacy 목록 한 명', [lm.status, lm.j.users.length], [200, 1]);
   check('legacy 생성 409 not_migrated', (await call('POST', '/admin/users', { body: { name: 'x' } })).j, { error: 'not_migrated' });
   check('legacy rekey 409', (await call('POST', '/admin/users/abc/rekey')).status, 409);
-  check('legacy /me', (await call('GET', '/me')).j, { uid: h16, name: '마스터', role: 'owner', viaBackup: false });
+  check('legacy /me', (await call('GET', '/me')).j, { uid: h16, name: '마스터', role: 'owner', viaBackup: false, keySelf: false });
   check('legacy /fired 쓰기 uid=h16', (await fcall(WK, { uid: h16, item: { a: 1 } })).status, 200);
   check('legacy /fired 모르는 uid 404', (await fcall(WK, { uid: 'other', item: { a: 1 } })).status, 404);
   check('legacy GET /fired', (await call('GET', '/fired')).j.items.length, 1);

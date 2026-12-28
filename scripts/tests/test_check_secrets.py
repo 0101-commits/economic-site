@@ -6,6 +6,8 @@ import sys
 import tempfile
 import unicodedata
 
+import pytest
+
 SCRIPTS = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 CHECK = os.path.join(SCRIPTS, "check_secrets.py")
 INSTALL = os.path.join(SCRIPTS, "install_hooks.py")
@@ -88,6 +90,50 @@ def t_all_flag_and_staged_scope():
     assert check(d, "--all").returncode == 1
 
 
+def t_renamed_file_is_checked():
+    d = repo({"a.py": "x = 1\n" * 30})
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "i"],
+                   cwd=d, capture_output=True)
+    subprocess.run(["git", "mv", "a.py", "b.py"], cwd=d)
+    with open(os.path.join(d, "b.py"), "a") as f:
+        f.write(f'T = "{GH}"\n')
+    subprocess.run(["git", "add", "-A"], cwd=d)
+    r = check(d)
+    assert r.returncode == 1 and "b.py:31" in r.stdout, r.stdout
+
+
+def t_google_key_and_unquoted_values():
+    google = "AIza" + "Sy" + "a1B2c3D4e5F" * 3
+    r = check(repo({"a.txt": f"url?key={google}\n", "run.sh": f"export MY_API_KEY={HEX}\n", "c.yml": f"  db_password: {HEX[:24]}\n",
+                    "d.sh": f"export TOKEN={HEX}\n", "e.txt": f"PASSWORD: {HEX[:24]}\n"}))
+    assert r.returncode == 1 and all(x in r.stdout for x in ("a.txt:1", "run.sh:1", "c.yml:1", "d.sh:1", "e.txt:1")), r.stdout
+    assert google not in r.stdout and HEX not in r.stdout
+    fine = ("KEY: ${{ secrets.MY_API_KEY_2026_LONG_NAME }}\nTOKEN=$MY_TOKEN_2026_FROM_ENVIRONMENT\ntoken = os.environ.get('T2026')\n"
+            "MY_API_KEY=\nkey: noto-sans-kr-static-v1\nkey = make_key_from_value_2026(x)\n")
+    r = check(repo({"ok.txt": fine}))
+    assert r.returncode == 0, r.stdout
+
+
+def t_long_line_is_quick():
+    import time
+    sys.path.insert(0, SCRIPTS)
+    import check_secrets
+    t0 = time.monotonic()
+    assert check_secrets.scan_text("a.js", "a_key=" + "x_key=" * 60000) == []
+    assert time.monotonic() - t0 < 5
+
+
+def t_alert_file_rules():
+    """공개 조건 파일에 두지 않기로 한 것은 커밋 전에 막는다."""
+    import json
+    cfg = lambda **k: json.dumps({"alerts": [], "tracking": {"groups": [{"name": k.pop("name", "관심 ETF")}]}, **k}, ensure_ascii=False)
+    assert check(repo({"alerts_config.json": cfg()})).returncode == 0
+    for body in (cfg(name="내 보유 ETF"), cfg(encHoldings={"v": 1})):
+        r = check(repo({"alerts_config.json": body}))
+        assert r.returncode == 1 and "alerts_config.json" in r.stdout, r.stdout
+        assert check(repo({"other.json": body})).returncode == 0
+
+
 def t_install_idempotent_and_append():
     d = repo({"a.py": "x=1\n"})
     hook = os.path.join(d, ".git", "hooks", "pre-commit")
@@ -136,6 +182,11 @@ def t_hook_windows_py_launcher():
         r = hook_run({"python3": python3, "py": f'shift\nexec "{sys.executable}" "$@"'})
         assert r.returncode == 0 and "RAN scripts/check_secrets.py" in r.stdout, r.stdout + r.stderr
         assert "WRONG" not in r.stdout, r.stdout
+
+
+@pytest.mark.parametrize("name", [n for n in sorted(globals()) if n.startswith("t_")])
+def test_all(name):
+    globals()[name]()
 
 
 if __name__ == "__main__":

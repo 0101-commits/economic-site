@@ -14,6 +14,9 @@ export function adminErrText(r: { status: number; error?: string }): string {
     case 'bad_patch': return '입력한 내용을 확인한 뒤 다시 시도해 주세요.'
     case 'current_key_wrong': return '지금 마스터 앱키가 맞지 않습니다.'
     case 'owner_unpausable': return '마스터는 이용을 정지할 수 없습니다.'
+    case 'pause_not_saved': return '접속은 막았지만 기록을 저장하지 못했습니다. 잠시 뒤 이용 정지를 한 번 더 눌러 주세요.'
+    case 'delete_not_saved': return '접속은 막고 자료도 지웠지만 명단에서 빼지 못했습니다. 잠시 뒤 지우기를 한 번 더 눌러 주세요.'
+    case 'prefs_unavailable': return '지금은 저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'
   }
   if (r.status === 0) return 'ecom에 연결하지 못했습니다. 잠시 뒤 다시 시도해 보세요.'
   if (r.status === 404) return '그런 멤버가 없습니다. 목록을 다시 불러옵니다.'
@@ -32,8 +35,12 @@ export function lastSeenText(day: string | null | undefined, today: string): str
   return `${Number(m[1])}/${Number(m[2])}`
 }
 
+/** 보유 안내 한 벌(카톡 글 · 입장 · 내 계정 · 내 자산). 「운영자는 못 연다」고 단정하지 않는다 — 앱키를 발급한 사람은 그 앱키를 안다. */
+export const HOLD_NOTE = '보유는 앱키로 잠급니다. 앱키를 아는 사람은 열 수 있으니, 받은 앱키는 로그인한 뒤 직접 바꿔 주세요.'
 /** 어디에 무엇이 저장되는지(명세 8절) — 카톡에 보낼 글과 입장 화면이 같이 쓴다. */
-export const STORAGE_NOTE = '관심 종목·알림 조건은 ecom에 저장되며 운영자가 볼 수 있습니다. 보유는 본인 앱키로 잠겨 운영자도 볼 수 없습니다.'
+export const STORAGE_NOTE = `관심 종목·알림 조건은 ecom에 저장되며 운영자가 볼 수 있습니다. ${HOLD_NOTE}`
+/** 「앱키 바꾸기」 안내를 띄울 사람: 앱키를 직접 바꾼 기록이 없는 멤버. keySelf 가 없으면(아직 안 주는 서버) 모르는 것이라 띄우지 않는다. */
+export const needsOwnKey = (me: { role: string; keySelf?: boolean } | null | undefined): boolean => me?.role === 'member' && me.keySelf === false
 
 /** 카톡에 보낼 글 — 들어오는 길이 먼저, 저장 안내가 뒤에. */
 export const kakaoText = (key: string): string => `ECOM 시장 화면 ${SITE} 에서 이 앱키로 로그인하세요: ${key}\n${STORAGE_NOTE}`

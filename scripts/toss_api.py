@@ -59,7 +59,11 @@ def _token_cache_read():
 
 def _token_cache_write(value, exp):
     try:
-        with open(_TOKEN_CACHE, "w", encoding="utf-8") as f:
+        # 이 계정만 읽게(0600) — 전에 넓게 만든 파일도 좁힌다
+        fd = os.open(_TOKEN_CACHE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with open(fd, "w", encoding="utf-8") as f:
+            if os.name == "posix":
+                os.fchmod(fd, 0o600)
             json.dump({"cid": CLIENT_ID, "value": value, "exp": exp}, f)
     except Exception:                                        # noqa: BLE001
         pass

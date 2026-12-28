@@ -9,27 +9,29 @@ import { readPortfolio, readSnaps, saveTodaySnap, storeKey } from './store'
 import { kstDate } from './snapRules'
 import { getKeyHash, openSyncDone, syncSnaps } from './sync'
 
-let doneDay = '', running = false
+let done = '', running = ''   // 누구의(칸 이름) 어느 날 것인지 — 같은 화면에서 다른 사람이 이어 로그인하면 그 사람 것은 새로 남긴다
 
 /** 오늘 칸을 남겼으면 true. 이미 있거나 조건이 안 되면 false(다음 기회에 다시 본다). */
 export async function ensureTodaySnap(): Promise<boolean> {
-  const day = kstDate()
-  if (running || doneDay === day || !getKeyHash()) return false
-  running = true
+  const day = kstDate(), h = getKeyHash(), key = storeKey('pfSnapshotsV1'), id = `${key} ${day}`
+  if (running === id || done === id || !h) return false
+  const left = () => getKeyHash() !== h || storeKey('pfSnapshotsV1') !== key   // 기다리는 사이 나갔거나 다른 앱키 · 다른 사람이 됐다
+  running = id
   try {
     await openSyncDone()
-    if (readSnaps().some(s => s.d === day)) { doneDay = day; return false }
+    if (left()) return false   // 읽기 전에도 본다 — 로그아웃한 동안의 이름은 마스터 것이라, 다시 로그인한 뒤에 보면 남의 보유로 잰 값인 줄 모른다
+    if (readSnaps().some(s => s.d === day)) { done = id; return false }
     const items = readPortfolio().items
     if (!items.length) return false
     const md = await loadMarketData()
     const qs = await holdingQuotes(items, md.quotes)
     const { totals } = evaluate(items, qs, md.fx)
     if (totals.missing > 0 || !(totals.basisValue > 0 && totals.cost > 0)) return false
-    if (kstDate() !== day || readSnaps().some(s => s.d === day)) return false   // 기다리는 사이 날이 바뀌었거나 다른 곳이 남겼다
+    if (left() || kstDate() !== day || readSnaps().some(s => s.d === day)) return false   // 기다리는 사이 날이 바뀌었거나 다른 곳이 남겼다
     saveTodaySnap(totals.basisValue, totals.cost)
-    doneDay = day
-    window.dispatchEvent(new StorageEvent('storage', { key: storeKey('pfSnapshotsV1') }))
+    done = id
+    window.dispatchEvent(new StorageEvent('storage', { key }))
     void syncSnaps()
     return true
-  } catch { return false } finally { running = false }
+  } catch { return false } finally { if (running === id) running = '' }
 }

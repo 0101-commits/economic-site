@@ -121,7 +121,8 @@ async function mirror(request, u) {
       const l = new URL(loc, ORIGIN + u.pathname);
       const base = new URL(ORIGIN + '/');
       if (l.origin === base.origin && l.pathname.startsWith(base.pathname)) {
-        out.set('location', '/' + l.pathname.slice(base.pathname.length) + l.search + l.hash);
+        // 앞쪽 / 는 하나로 — 이 사이트 안의 경로로만 돌려보낸다
+        out.set('location', '/' + l.pathname.slice(base.pathname.length).replace(/^\/+/, '') + l.search + l.hash);
       }
     } catch (_) { /* 그대로 둔다 */ }
   }
@@ -151,6 +152,8 @@ async function route(request, env, ctx) {
     return new Response('Method Not Allowed', { status: 405, headers: { allow: 'GET, HEAD' } });
   }
   const u = new URL(request.url);
+  // 이 사이트에 없는 모양의 주소(/ 가 겹치거나 / · \ 를 바꿔 적은 것)는 원본에 묻지 않고 404
+  if (/%2f|%5c|\\|\/\//i.test(u.pathname)) return new Response('Not Found', { status: 404 });
   if (DATA.test(u.pathname)) return fromRepo(request, u.pathname, env, ctx);
   return mirror(request, u);
 }

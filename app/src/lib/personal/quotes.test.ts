@@ -300,6 +300,18 @@ test('holdingQuotes: 묶음 우선 · .KQ 로 넘어가기 · 실패는 비워 �
   } finally { s.restore() }
 })
 
+test('holdingQuotes: 시세를 기다리는 사이 다른 사람이 들어오면 저장본을 남기지 않는다 — 보유 종목 목록이 그 사람 칸에 적힌다', async () => {
+  const s = stubs({ 'MSFT': [50, 40] }), g = globalThis as { localStorage?: unknown }
+  let uid = 'uA'
+  g.localStorage = { getItem: () => JSON.stringify({ uid, name: 'x', role: 'member', viaBackup: false }) }   // econMe_v1 만 읽는다
+  try {
+    const p = holdingQuotes([H('MSFT', 'US')], new Map(), Date.parse('2026-10-03T01:00:00Z'))
+    uid = 'uB'
+    assert.equal((await p).get('MSFT')!.price, 50)
+    assert.deepEqual(['uA', 'uB'].map(u => sessionStorage.getItem(`econHoldQuotes_v1:${u}`)), [null, null])
+  } finally { s.restore(); delete g.localStorage }
+})
+
 test('parseSeries: 캔들 = 시가 · 고가 · 저가 · 종가가 모두 있는 봉만, 같은 날이면 뒤 것 · 고가 · 저가는 시가 · 종가를 감싼다', () => {
   const t = (d: string, hm = '09:00') => Date.parse(`${d}T${hm}:00+09:00`) / 1000
   const j = { chart: { result: [{ meta: { regularMarketPrice: 105, gmtoffset: 32400 },

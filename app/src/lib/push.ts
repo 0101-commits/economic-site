@@ -18,11 +18,12 @@ let triedAt = 0
  * 푸시 등록 중 하나가 영영 끝나지 않으면 스위치가 흐린 채 멈추고 아무 말도 없었다(2026-12-11 멤버 폰 「ON 이 안 켜짐」).
  * 안내 문구가 단계마다 달라 화면 캡처 한 장으로 어느 단계에서 멈췄는지 안다. 허락 창은 사람이 고르는 시간이라 길게 둔다.
  */
-export const WAIT_MS = { ask: 60_000, sw: 15_000, sub: 20_000 }
+export const WAIT_MS = { ask: 60_000, sw: 15_000, sub: 20_000, drop: 5_000 }
 export const STEP_MSG = {
   ask: '알림 허용 창이 뜨지 않았습니다. 브라우저 사이트 설정에서 알림을 「허용」으로 바꾼 뒤 다시 켜 주세요.',
   sw: '폰 알림 준비가 끝나지 않았습니다. 앱을 완전히 닫았다가 다시 연 뒤 켜 주세요.',
   sub: '이 브라우저가 폰 알림 등록에 답하지 않았습니다. 브라우저를 최신판으로 올린 뒤 다시 켜 주세요.',
+  drop: '이 브라우저가 폰 알림 끊기에 답하지 않았습니다. 앱을 완전히 닫았다가 다시 연 뒤 꺼 주세요.',
 }
 function within<T>(p: Promise<T>, ms: number, msg: string): Promise<T> {
   let t: ReturnType<typeof setTimeout> | undefined
@@ -36,6 +37,8 @@ const ls = {
 }
 function unsynced() { ls.del(SYNCED_KEY); ls.del(SYNCED_EP_KEY) }
 function forget() { ls.del(WANT_KEY); unsynced() }
+/** 서버가 이 기기 구독을 지운 줄 아는 때(이용 정지 해제 · 앱키 바꿈): 올린 기록을 지워 다음 ensurePush 가 RESYNC_MS 를 기다리지 않게 한다. */
+export function resyncPush() { unsynced() }
 /** 시험 전용 — 모듈 안 시각을 비운다. */
 export function _resetPushForTest() { triedAt = 0 }
 
@@ -176,8 +179,8 @@ async function call(method: string, path: string, hash: string | null, body?: un
   const headers: Record<string, string> = {}
   if (hash) headers['X-Sync-Key-Hash'] = hash
   if (body !== undefined) headers['content-type'] = 'application/json'
-  // 15초 상한 — 이 기기 지우기(store.wipeDevice)가 해지 응답을 기다리다 멈추지 않게
-  const r = await fetch(WORKER + path, { method, headers, cache: 'no-store', body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15_000) })
+  // 15초 상한. 끊기는 화면을 새로 열거나 닫아도 끝까지 보낸다(keepalive) — 로그아웃하며 지우면 화면을 바로 새로 연다
+  const r = await fetch(WORKER + path, { method, headers, cache: 'no-store', keepalive: method === 'DELETE', body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(15_000) })
   const j = await r.json().catch(() => ({}))
   if (!r.ok) throw new Error(MSG[r.status] ?? `폰 알림 설정을 처리하지 못했습니다(${r.status}).`)
   return j
@@ -217,6 +220,8 @@ export async function subscribePush(getKeyHash: GetKeyHash): Promise<{ endpoint:
     console.warn('[push] 구독 실패', e)   // 브라우저 원문(영문)은 콘솔에만
     throw new Error('이 브라우저에서 폰 알림을 켜지 못했습니다. 시크릿 창이면 일반 창에서 여세요.')
   }), WAIT_MS.sub, STEP_MSG.sub)
+  // 준비하는 사이 나갔거나 다른 사람이 들어왔으면 올리지 않는다 — 앞사람 알림이 이 브라우저로 계속 온다
+  if ((await getKeyHash()) !== hash) throw new Error('앱키로 먼저 로그인해 주세요.')
   const j = await call('PUT', '/push/subscribe', hash, sub.toJSON())
   ls.set(SYNCED_KEY, String(Date.now())); ls.set(SYNCED_EP_KEY, sub.endpoint)
   return { endpoint: sub.endpoint, known: typeof j?.known === 'boolean' ? j.known : undefined }
@@ -266,22 +271,27 @@ export async function pushCount(getKeyHash: GetKeyHash): Promise<number | null> 
 }
 
 /**
- * 키가 더는 안 맞을 때(401 — 운영자 재발급 · 삭제): 서버에 묻지 않고 이 브라우저의 구독만 끊는다(가능한 경우).
+ * 키가 더는 안 맞을 때(401 — 운영자 재발급 · 삭제) · 다른 사람이 이 브라우저로 들어올 때: 서버에 묻지 않고 이 브라우저의 구독만 끊는다(가능한 경우).
  * 서버 쪽 칸은 해시가 없어 지울 수 없지만, 재발급 · 삭제가 이미 지웠다(cloudflare-worker/users.js).
  */
 export async function dropLocalPush(): Promise<void> {
   forget()
   if (!pushSupported()) return
-  try { await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe() } catch { /* 못 끊어도 그만 */ }
+  const off = async () => { await (await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription())?.unsubscribe() }
+  try { await within(off(), WAIT_MS.drop, '') } catch { /* 못 끊어도 그만 — 들어오기(account.signIn)가 이것을 기다리므로 상한을 둔다 */ }
 }
 
-/** 이 기기 구독을 끊는다. 서버에서 못 지워도 끊긴 주소는 발송기가 410 을 받고 정리한다. */
+/**
+ * 이 기기 구독을 끊는다. 이 브라우저 것은 서버 답을 기다리지 않고 바로 끊는다 — 기다렸다 끊으면 로그아웃한 뒤 곧 들어온 다른 사람의 새 구독을 끊는다.
+ * 서버에서 못 지워도 끊긴 주소는 발송기가 410 을 받고 정리한다.
+ */
 export async function unsubscribePush(getKeyHash: GetKeyHash): Promise<void> {
   forget()
   if (!pushSupported()) return
+  const hash = await getKeyHash()
   const sub = await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription()
   if (!sub) return
-  const hash = await getKeyHash()
-  if (hash) await call('DELETE', '/push/subscribe', hash, { endpoint: sub.endpoint }).catch(() => {})
-  await sub.unsubscribe()
+  const off = within(sub.unsubscribe(), WAIT_MS.drop, STEP_MSG.drop)
+  if (hash) await Promise.allSettled([off, call('DELETE', '/push/subscribe', hash, { endpoint: sub.endpoint })])
+  await off
 }

@@ -1,0 +1,38 @@
+name: Token Expiry Check (GitHub 토큰 만료 예정)
+
+# 카카오 토큰 갱신용 GitHub 토큰의 만료 예정일만 하루 한 번 읽어 30일 · 7일 전에 #시스템으로 알린다.
+# 30분마다 도는 watchdog.yml 에는 이 비밀값을 주지 않는다. 직전 성공 런 뒤에 경계를 넘었을 때만 알리므로
+# 하루 빠져도 다음 런이 알린다(watchdog.py check_expiry).
+on:
+  schedule:
+    - cron: '25 1 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read          # 직전 성공 런 시각 조회
+
+concurrency:
+  group: token-expiry
+  cancel-in-progress: false
+
+jobs:
+  expiry:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      # 의존성 설치 없음 — 표준 라이브러리만 쓴다.
+      - name: 만료 예정 점검
+        env:
+          WATCHDOG_MODE: expiry
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_SECRETS_PAT: ${{ secrets.GH_SECRETS_PAT }}   # 만료 예정일만 읽는다(응답 머리글)
+          DISCORD_WEBHOOK_SYSTEM: ${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+        run: python scripts/watchdog.py

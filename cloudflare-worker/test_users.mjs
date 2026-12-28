@@ -154,18 +154,25 @@ console.log('createUser / patch / rekey / delete');
   check('새 키는 그대로 성공', r.user?.uid, user.uid);
   kv.delete(`ukey:${oldH}`); _clearUserCache();
 
-  // 본인 키 바꾸기(setUserKeyHash)는 구독을 그대로 둔다
+  // 본인 키 바꾸기(setUserKeyHash)도 구독을 비운다 — 옛 키로 넣은 등록이 남지 않게. 바꾼 기기는 스스로 다시 등록한다(test_revoke.mjs)
   kv.set(`push:${user.uid}`, '[{"endpoint":"e2"}]');
   const selfH = await sha256Hex('self-chosen-key-1234');
+  const keySelf = async () => (await KV.get(`user:${user.uid}`, 'json')).keySelf;
+  check('운영자가 만들어 준 키 → keySelf 없음', await keySelf(), undefined);
   await setUserKeyHash(env, user.uid, selfH);
-  check('본인 키 바꾸기는 push:<uid> 유지', kv.get(`push:${user.uid}`), '[{"endpoint":"e2"}]');
+  check('본인 키 바꾸기도 push:<uid> 를 지움', kv.has(`push:${user.uid}`), false);
+  check('본인이 정한 키 → keySelf', await keySelf(), true);
   const { key: k3 } = await rekeyUser(env, user.uid);
+  check('재발급하면 keySelf 를 지움', await keySelf(), undefined);
   check('재발급 뒤 본인 키 401', (await resolveUser(env, selfH, LEG)).status, 401);
   r = await resolveUser(env, await hash(k3), LEG);
   check('재발급 키 성공', r.user?.uid, user.uid);
 
+  const dayAgo = n => new Date(Date.now() + 9 * 3600e3 - n * 86400e3).toISOString().slice(0, 10);
+  for (const uid of [user.uid, 'someoneelse0']) for (const n of [0, 1, 15, 30]) kv.set(`hold:${uid}:prev:${dayAgo(n)}`, 'x');
   const d = await deleteUser(env, user.uid);
   check('삭제 ok', !!d && !d.error, true);
+  check('보유 이전 판(30일)도 지움 · 남의 것은 그대로', [user.uid, 'someoneelse0'].map(uid => [...kv.keys()].filter(k => k.startsWith(`hold:${uid}:prev:`)).length), [0, 4]);
   r = await resolveUser(env, await hash(k3), LEG);
   check('삭제 후 401', r.status, 401);
   check('칸 4종 없음', ['prefs', 'push', 'hold', 'fired'].map(p => kv.has(`${p}:${user.uid}`)), [false, false, false, false]);
@@ -231,6 +238,50 @@ console.log('getOwner · setUserKeyHash');
   check('user.keyHash 갱신', (await listUsers(env3)).find(u => u.uid === c.user.uid).keyHash, nh);
   check('새 키로 해석', (await resolveUser(env3, nh, LEG)).user?.uid, c.user.uid);
   check('옛 키는 401', (await resolveUser(env3, oldH, LEG)).status, 401);
+}
+
+console.log('지우기 다시 하기 — 명단 쓰기가 실패해도 이어서 끝낸다');
+{
+  const { user, key } = await createUser(env, { name: '을' });
+  const h = await sha256Hex(normalizeEntryKey(key)), put0 = KV.put, index = () => JSON.parse(kv.get('users:index'));
+  const del = uid => deleteUser(env, uid).catch(e => ({ error: 'throw: ' + e.message }));
+  KV.put = async (k, v, o) => { if (k === 'users:index') throw new Error('kv put failed'); return put0(k, v, o); };
+  let d = await del(user.uid);
+  check('명단을 못 고치면 502 · 화면에 보일 글', [d.status, d.error, /한 번 더/.test(d.message)], [502, 'delete_not_saved', true]);
+  _clearUserCache();
+  check('그래도 그 키는 끊겼다', (await resolveUser(env, h, LEG)).status, 401);
+  check('목록에 남아 다시 누를 수 있다', (await listUsers(env)).some(u => u.uid === user.uid), true);
+  KV.put = put0;
+  d = await del(user.uid);
+  check('다시 지우면 끝난다', [d, index().includes(user.uid), kv.has(`user:${user.uid}`)], [{ ok: true }, false, false]);
+  kv.set('users:index', JSON.stringify([...index(), 'ghost0000000']));   // 예전에 기록만 지워지고 명단에 남은 사람
+  check('기록 없이 명단에만 남은 사람도 지운다', [await del('ghost0000000'), index().includes('ghost0000000')], [{ ok: true }, false]);
+  check('명단에도 없으면 404', (await del('ghost0000000')).status, 404);
+  const owner = (await listUsers(env)).find(u => u.role === 'owner'), saved = kv.get(`user:${owner.uid}`);
+  kv.delete(`user:${owner.uid}`);
+  check('마스터 기록이 안 보일 때 마스터 번호를 지우려 하면 거절', [(await del(owner.uid)).error, index().includes(owner.uid)], ['owner_undeletable', true]);
+  kv.set(`user:${owner.uid}`, saved); _clearUserCache();
+}
+
+console.log('모르는 키 — 저장소를 되풀이해 읽지 않는다');
+{
+  let reads = [], legacyReads = 0;
+  const get0 = KV.get, leg = async () => { legacyReads++; return LEG; }, h = i => String(i).padStart(64, 'a');
+  KV.get = async (k, t) => { reads.push(k); return get0(k, t); };
+  _clearUserCache();
+  await resolveUser(env, h(1), leg);
+  check('첫 번은 명단 · 키 칸만(옛 키는 사람 표가 없을 때만 읽는다)', [reads, legacyReads], [['users:index', 'ukey:' + h(1)], 0]);
+  reads = []; await resolveUser(env, h(1), leg);
+  check('1분 안 같은 키는 읽지 않는다', reads, []);
+  for (let i = 2; i <= 501; i++) await resolveUser(env, h(i), leg);
+  check('다른 키는 키 칸 한 번씩 · 명단은 1분 동안 다시 안 읽는다', [reads.length, reads.includes('users:index')], [500, false]);
+  reads = []; await resolveUser(env, h(501), leg); await resolveUser(env, h(1), leg);
+  check('거절은 500개까지만 기억한다(오래된 것부터 잊음)', reads, ['ukey:' + h(1)]);
+  const real = Date.now; reads = [];
+  Date.now = () => real() + 61_000;
+  await resolveUser(env, h(501), leg);
+  check('1분 뒤에는 명단부터 다시 읽는다', reads, ['users:index', 'ukey:' + h(501)]);
+  Date.now = real; KV.get = get0; _clearUserCache();
 }
 
 if (fails) { console.log(`\n${fails}건 실패`); process.exit(1); }

@@ -7,6 +7,7 @@
 오탐 예외: 해당 줄 끝에 `# secret-ok` (또는 `// secret-ok`) 주석.
 """
 import fnmatch
+import json
 import re
 import subprocess
 import sys
@@ -34,10 +35,15 @@ LINE_RULES = [
     ("AWS 액세스 키", re.compile(r"AKIA[0-9A-Z]{16}")),
     ("Slack 토큰", re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}")),
     ("Discord 웹훅", re.compile(r"discord(?:app)?\.com/api/webhooks/\d+/[\w-]+")),
+    ("Google API 키", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
     ("Bearer 토큰 리터럴", re.compile(r"Bearer [A-Za-z0-9_-]{30,}")),
     # 이름 옆에 32자 이상 리터럴이 있고 숫자가 하나라도 섞인 경우 (hex/base64 근사)
     ("비밀 이름 옆 긴 리터럴", re.compile(
         r"""(?i)(?:key|secret|token|password|passphrase)\w*["']?\s*[:=]\s*["']((?=[^"']*\d)[A-Za-z0-9+/=_-]{32,})["']""")),
+    # 따옴표 없이 적은 값(.env · yml · 셸) — 글자와 숫자가 섞인 20자 이상이 줄 끝까지 이어질 때만
+    ("비밀 이름 옆 따옴표 없는 값", re.compile(
+        r"""(?i)(?:\b\w+(?:key|token|secret|password)|^\s*(?:export\s+)?(?-i:KEY|TOKEN|SECRET|PASSWORD))\s*[:=]\s*"""
+        r"""((?=\S{0,200}\d)(?=\S{0,200}[a-z])[A-Za-z0-9+/=_-]{20,})(?=\s*(?:$|[#;,]))""")),
 ]
 
 
@@ -65,6 +71,20 @@ def skip_content(path):
             or base in CONTENT_SKIP_NAMES or path.endswith(CONTENT_SKIP_EXT))
 
 
+def alert_config_violation(text):
+    """공개 조건 파일(alerts_config.json)에 두지 않기로 한 것이 있으면 그 이유."""
+    try:
+        cfg = json.loads(text)
+        groups = (cfg.get("tracking") or {}).get("groups") or []
+        if "encHoldings" in text:
+            return "encHoldings 는 공개 파일에 두지 않는다"
+        if any("보유" in str(g.get("name")) for g in groups):
+            return "묶음 이름은 「관심」 같은 말로 적는다"
+    except (ValueError, AttributeError, TypeError):
+        pass
+    return None
+
+
 def scan_text(path, text):
     out = []
     for n, line in enumerate(text.splitlines(), 1):
@@ -82,7 +102,7 @@ def main():
     if scan_all:
         names = git("ls-files", "-z").split(b"\0")
     else:
-        names = git("diff", "--cached", "--name-only", "--diff-filter=ACM", "-z").split(b"\0")
+        names = git("diff", "--cached", "--name-only", "--no-renames", "--diff-filter=ACM", "-z").split(b"\0")
     found = []
     for raw in names:
         if not raw:
@@ -99,7 +119,11 @@ def main():
             continue
         if b"\0" in data[:8192]:  # 바이너리
             continue
-        found += scan_text(path, data.decode("utf-8", "replace"))
+        text = data.decode("utf-8", "replace")
+        why = alert_config_violation(text) if path == "alerts_config.json" else None
+        if why:
+            found.append((path, 0, why, "-"))
+        found += scan_text(path, text)
     for path, n, kind, val in found:
         loc = f"{path}:{n}" if n else path
         print(f"[비밀 의심] {loc}  {kind}  {val}")

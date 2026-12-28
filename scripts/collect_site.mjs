@@ -40,6 +40,7 @@ const FORBIDDEN = [
   /(^|\/)\.(omc|github|claude|git|wrangler|env|dev\.vars)/i,
   /(^|\/)(docs|tests|scripts|node_modules|cloudflare-worker|cloudflare-pages|root-site)\//i,
   /(^|\/)(alerts_config|toss_snapshot|package(-lock)?)\.json$/i,
+  /(^|\/)(js|css\/seed)\//i,   // 옛 화면 파일 — 실수로 목록에 들어오면 배포를 멈춘다. 다시 올리려면 새 화면 기준으로 먼저 점검한다
 ];
 const SECRET = [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bgh[pousr]_[A-Za-z0-9]{36}\b/, /\bgithub_pat_\w{22,}/, /\bAKIA[0-9A-Z]{16}\b/];
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -96,7 +97,8 @@ function check() {
 
 // 자가 점검 — 금지 패턴이 실제로 막아야 할 것을 막고, 허용 목록은 통과시키는지.
 for (const r of ['CLAUDE.md', 'docs/IMPROVEMENTS.md', 'tests/ui/shots.mjs', 'scripts/check_alerts.py',
-                 '.omc/state/x.json', 'alerts_config.json', 'x.sql', '.env.local', 'js/README.md']) {
+                 '.omc/state/x.json', 'alerts_config.json', 'x.sql', '.env.local', 'js/README.md',
+                 'js/app1.js', 'js/app1.min.js', 'css/seed/seed.css', 'next/js/app1.js']) {
   if (!FORBIDDEN.some(re => re.test(r))) throw new Error(`자가 점검 실패 — 막혀야 함: ${r}`);
 }
 for (const r of [...FILES, 'legacy.html', 'css/fonts/pretendard/a.woff2', 'bundles/home.json', 'briefs/2026-10-14.json',

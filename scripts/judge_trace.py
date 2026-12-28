@@ -13,9 +13,13 @@ LIST_PATH = f"/actions/artifacts?name={NAME}&per_page=100"
 
 
 def times(listing):
-    """산출물 목록 응답 → 판정 끝 시각(오름차순). 한 건도 없으면 None = 알 수 없음(끊김으로 보지 않는다)."""
+    """산출물 목록 응답 → 판정 끝 시각(오름차순). 한 건도 없으면 None = 알 수 없음(끊김으로 보지 않는다).
+    이 저장소의 런이 올린 것만 센다."""
     out = []
     for a in (listing or {}).get("artifacts") or []:
+        run = a.get("workflow_run") or {}
+        if not run.get("repository_id") or run.get("head_repository_id") != run["repository_id"]:
+            continue
         try:
             out.append(dt.datetime.fromisoformat(str(a["created_at"]).replace("Z", "+00:00")))
         except (KeyError, ValueError):

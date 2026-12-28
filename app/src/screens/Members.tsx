@@ -73,7 +73,10 @@ export default function Members() {
     if (typeof key !== 'string') { setErr({ uid: m.uid, text: 'ecom의 답에 앱키가 없습니다.' }); return }
     setIssued({ title: `${m.name} 님의 새 앱키`, key, note: '이 화면을 닫으면 다시 볼 수 없습니다. 옛 앱키는 이미 막혔습니다.', kakao: true }); setStep(null)
   })
-  const del = (m: Member) => void run(m.uid, () => adminDelete(hash!, m.uid), () => setStep(null))
+  const del = (m: Member) => void run(m.uid, () => adminDelete(hash!, m.uid), r => {
+    setStep(null)
+    if (r.doc?.prefsLeft) setErr({ uid: '', text: `${m.name} 님을 지웠습니다. 관심 종목과 알림 조건 기록은 ecom에 남았을 수 있습니다. 그 앱키로는 다시 로그인할 수 없습니다.` })
+  })
   const backup = () => void run('', () => adminBackupKey(hash!, curKey), r => {
     setCurKey('')
     const key = r.doc?.key

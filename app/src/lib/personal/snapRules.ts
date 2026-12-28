@@ -45,6 +45,14 @@ const norm = (a: Snap[]) => mergeSnaps(a, [])
 /** 같은 목록인가(순서 · 칸 순서와 무관). */
 export const snapsKey = (a: Snap[]): string => JSON.stringify(norm(a).map(s => [s.d, s.ev, s.ct, s.src ?? '']))
 export const snapsEqual = (a: Snap[], b: Snap[]): boolean => snapsKey(a) === snapsKey(b)
+/** snapsKey 의 반대 — 그 안에 줄이 그대로 들어 있다(snapSync.ts 가 열 수 없는 판의 줄을 되살린다). 한 줄이라도 모양이 틀리면 null. */
+export function snapsFromKey(key?: string): Snap[] | null {
+  try {
+    const a = JSON.parse(key ?? '') as unknown[][]
+    const rows = norm(a.map(([d, ev, ct, src]) => ({ d, ev, ct, src }) as Snap))
+    return rows.length === a.length ? rows : null
+  } catch { return null }
+}
 
 /** 서버 평문으로 만들 문서. */
 export const snapPlain = (snaps: Snap[], at: string): { v: 1; at: string; snaps: Snap[] } => ({ v: 1, at, snaps: norm(snaps) })

@@ -145,25 +145,7 @@ jobs:
         #    matplotlib: 알림 카드 렌더(discord_card). 이 워크플로가 check_releases·
         #    check_mer_thresholds 를 돌리는데, 없으면 카드가 조용히 텍스트로 강등된다
         #    (두 스크립트의 렌더 실패는 예외를 삼키므로 로그를 봐야만 알 수 있다).
-        run: pip install requests==2.34.2 "yfinance==1.9.0" "pykrx==1.2.8" pypdf==7.4.2 beautifulsoup4==4.15.0 lxml==6.2.1 PyYAML==6.0.5 matplotlib==3.11.2 pynacl==1.6.2
-
-      # KIS 토큰 영속 캐시 — 한국투자증권 API 는 토큰 1일 1회 발급 권장 (24h 유효).
-      # 잦은 발급 시 카카오톡 알람·이용 제한이 발생하므로 GHA cache 액션으로
-      # 런 간 토큰 파일을 보존하여 매 시간 새 토큰을 발급하는 일을 막는다.
-      # ⚠ key 는 run_id 로 매 런 유일해야 한다 — 이전의 github.run_started_at 은 GHA 표현식
-      #   컨텍스트에 없는 속성이라 빈 문자열로 평가됐고, key 가 항상 'kis-token-' 으로
-      #   primary hit → actions/cache 가 갱신본을 절대 저장하지 않는 버그였다.
-      - name: Restore KIS token cache
-        # 경량 런은 KIS 를 쓰지 않는다 — 캐시 복원/저장(run_id 키라 매 런 새 엔트리)을 생략해
-        # 하루 ~100건의 불필요한 캐시 엔트리 적체(10GB 축출 가속)를 막는다.
-        if: env.FETCH_LIGHT != '1'
-        id: kis-cache
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: .kis_token_cache.json
-          key: kis-token-${{ github.run_id }}
-          restore-keys: |
-            kis-token-
+        run: pip install --require-hashes -r scripts/requirements/full.txt
 
       # 시험 통과 마커 복원 — 아래 한글 폰트 단계가 「시험이 도는 경량 런」을 알아야 해서 폰트보다 앞에 둔다(설명은 Run tests 위).
       - name: Restore test pass marker
@@ -191,16 +173,25 @@ jobs:
         continue-on-error: true
         run: |
           mkdir -p ~/kofonts
-          for w in Regular Bold; do
-            curl -fsSL --max-time 30 -o ~/kofonts/NotoSansKR-$w.otf               "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/KR/NotoSansKR-$w.otf"
-          done
+          base="https://raw.githubusercontent.com/notofonts/noto-cjk/f8d157532fbfaeda587e826d4cd5b21a49186f7c/Sans/SubsetOTF/KR"
+          while read -r w sum; do
+            f=~/kofonts/NotoSansKR-$w.otf
+            if ! { curl -fsSL --max-time 30 -o "$f" "$base/NotoSansKR-$w.otf" && echo "$sum  $f" | sha256sum -c --quiet -; }; then
+              echo "::warning::한글 글꼴 $w 를 받지 못했거나 확인값(sha256)이 다르다 — 글꼴 없이 돈다(캐시에도 남기지 않는다)"
+              rm -rf ~/kofonts
+              break
+            fi
+          done <<'SUMS'
+          Regular 69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68
+          Bold 5a6ceb287ed2fc6cfc6213144ebea68cbd94b20fc9eb873d8486493bf02d9bda
+          SUMS
 
       # 실 제조업 PMI(50기준) 웹 스크래핑 영속 캐시 — 스크래핑 성공값을 런 간 보존해
       # 소스 일시 차단 시에도 BCI 로 깜빡이지 않고 최신 PMI 를 유지한다.
-      # ⚠ key 는 run_id 로 매 런 유일해야 저장된다 (위 KIS 캐시와 동일한 버그 수정 —
-      #   이전엔 스크래핑이 성공해도 갱신된 .pmi_cache.json 이 저장된 적이 없었다).
+      # ⚠ key 는 run_id 로 매 런 유일해야 저장된다 (고정 키면 첫 저장 뒤
+      #   갱신본이 저장되지 않는다).
       - name: Restore PMI scrape cache
-        if: env.FETCH_LIGHT != '1'   # 경량 런은 PMI 스크래핑 없음 — 캐시 엔트리 적체 방지(위와 동일)
+        if: env.FETCH_LIGHT != '1'   # 경량 런은 PMI 스크래핑 없음 — 캐시 엔트리 적체 방지(run_id 키라 매 런 새로 생긴다)
         uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .pmi_cache.json
@@ -237,7 +228,7 @@ jobs:
         env:
           KO_FONT_PATH: ~/kofonts
         run: |
-          pip install pytest==9.2.0
+          pip install --require-hashes -r scripts/requirements/full-test.txt
           rc=0
           python -m pytest scripts/tests -q -x -m "not live_data" || rc=$?
           git status --short
@@ -290,7 +281,8 @@ jobs:
           # 한국투자증권 KIS API — Secrets 에 KIS_APP_KEY / KIS_APP_SECRET 설정 시 사용
           # KIS_ENABLED=0 (기본): 카카오톡 알람 차단을 위해 KIS 토큰 발급 비활성화.
           # pykrx 가 KOSPI/KOSDAQ 등락 데이터를 직접 가져오므로 KIS 가 없어도 정상 동작.
-          # KIS 사용을 원하면 워크플로우 변수에 KIS_ENABLED: '1' 설정.
+          # KIS 사용을 원하면 워크플로우 변수에 KIS_ENABLED: '1' 설정. 토큰은 Actions 캐시에 두지 않는다 — PR 작업도 읽는 자리다
+          # (켜면 풀 런마다 새로 발급되므로, 비공개 보관 자리를 먼저 마련할 것).
           KIS_APP_KEY:        ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET:     ${{ secrets.KIS_APP_SECRET }}
           KIS_ENABLED:        ${{ vars.KIS_ENABLED || '0' }}
@@ -487,10 +479,7 @@ jobs:
           ALERTS_V2: ${{ steps.send.outputs.ok == '1' && vars.ALERTS_V2 || '0' }}
           ALERTS_HOLD: ${{ steps.send.outputs.ok != '1' && '1' || '0' }}     # 관문이 닫히면 이력만 쌓고 원장은 그대로
           V2_MODE: ${{ (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily') && 'daily' || 'full' }}
-          KAKAO_REST_API_KEY: ${{ steps.send.outputs.ok == '1' && secrets.KAKAO_REST_API_KEY || '' }}
-          KAKAO_REFRESH_TOKEN: ${{ steps.send.outputs.ok == '1' && secrets.KAKAO_REFRESH_TOKEN || '' }}
           KAKAO_FRIENDS: ${{ vars.KAKAO_FRIENDS || '0' }}
-          GH_SECRETS_PAT: ${{ secrets.GH_SECRETS_PAT }}     # 카톡 메모 모드도 토큰을 받는다 — refresh_token 회전 저장
           GITHUB_TOKEN: ${{ github.token }}
           DISCORD_WEBHOOK_URL: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_URL || '' }}
           DISCORD_WEBHOOK_ALERTS: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_ALERTS || '' }}
@@ -507,16 +496,20 @@ jobs:
 
       # 웹 푸시 — 위 v2 단계가 쌓은 scripts/push_queue.json 을 구독한 기기에 보낸다(stock-alerts · alerts-v2 · briefing 과 같은 단계).
       #   이 단계가 없어 풀 · 일일 런의 푸시가 원장엔 「보냄」으로 적히고 폰엔 안 갔다(2026-10-13 발견).
-      - name: Send web push
+      # 설치는 비밀값이 없는 단계에서 끝낸다. 실패하면 발송 단계만 건너뛴다.
+      - name: Install web push deps
+        id: pushdeps
         if: always() && env.FETCH_LIGHT != '1' && hashFiles('scripts/push_queue.json') != '' && steps.send.outputs.ok == '1'
+        continue-on-error: true
+        run: pip install --require-hashes -r scripts/requirements/push.txt
+      - name: Send web push
+        if: always() && env.FETCH_LIGHT != '1' && hashFiles('scripts/push_queue.json') != '' && steps.send.outputs.ok == '1' && steps.pushdeps.outcome == 'success'
         continue-on-error: true
         env:
           PUSH_READ_KEY: ${{ secrets.PUSH_READ_KEY }}
           VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
           VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
-        run: |
-          pip install pywebpush==2.5.0
-          python scripts/send_push.py
+        run: python scripts/send_push.py
 
       # 🚨 시장중단(서킷브레이커) 카카오톡 발송 스텝은 stock-alerts.yml 로 이관됨(2026-07) —
       #    본 워크플로의 실효 주기(성공 런 소요 12~57분)로는 발동→알림 지연이 15분+ 이었기 때문.

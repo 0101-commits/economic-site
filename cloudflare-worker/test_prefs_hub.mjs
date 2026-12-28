@@ -314,8 +314,53 @@ check('멤버 판 확인', (await call('GET', '/prefs?v=1', { hash: hA })).j.ver
 check('DO 이름은 인증된 공간뿐', names.every(n => n === 'prefs:' + h16 || n === 'prefs:' + NH.slice(0, 16) || n === 'prefs:' + U || n === 'prefs:' + A.user.uid), true);
 r = await call('DELETE', '/admin/users/' + A.user.uid, { headers: { Origin: 'https://ecom-terminal.pages.dev' } });
 check('사람 지우기', r.status, 200);
-check('그 사람 DO 저장소도 비움', hubs.get('prefs:' + A.user.uid).st.data.size, 0);
+check('그 사람 DO 저장소도 비움(지움 표시만 남음)', [...hubs.get('prefs:' + A.user.uid).st.data].map(([k, v]) => [k, v.deleted]), [['auth', true]]);
 check('지운 키 401', (await call('GET', '/prefs?v=1', { hash: hA })).status, 401);
+
+console.log('자격 사본이 뒤처졌을 때 — 고쳐 쓰라는 알림(late)은 자격을 확인할 때만, 5분에 한 번');
+{
+  const hub = new PrefsHub(fakeState(), env), was = { rev: 0, status: 'active', keyHash: sha('앞 키') }, now = { ...was, rev: 1, keyHash: sha('새 키') };
+  const late = async (want, copy = was) => (await (await hub.fetch(new Request('https://prefs/auth', {
+    method: 'POST', headers: { 'X-Prefs-Space': 'prefs:latecopy' }, body: JSON.stringify({ kv: copy, ...want }) }))).json()).late;
+  const mine = { expect: now.keyHash };
+  await late({ set: { keyHash: now.keyHash } });
+  check('막 바꿨으면 알리지 않는다', await late(mine), undefined);
+  clock += 5 * 60_000 + 1;
+  check('확인이 아니면(기준만 볼 때) 알리지 않는다', await late({}), undefined);
+  const told = (await late(mine)) || {};
+  check('5분 뒤 확인할 때 한 번 알린다', [told.rev, told.keyHash === now.keyHash, await late(mine)], [1, true, undefined]);
+  clock += 5 * 60_000 + 1;
+  check('사본이 따라왔으면 알리지 않고, 아직이면 앞 키로 물어도 알린다', [await late(mine, now), !!(await late({ expect: was.keyHash }))], [undefined, true]);
+}
+
+console.log('설정 거울 하루 몫 — 멤버가 60번을 넘기면 저장은 그대로 받고 KV 는 한 시간에 한 번만');
+{
+  const M = await createUser(env, { name: '을' }), hM = sha(normalizeEntryKey(M.key)), space = 'prefs:' + M.user.uid;
+  const save = (i, hash = hM) => call('PUT', '/prefs', { hash, body: { watch: W([String(100000 + i)]) } });
+  const seen = (k = space) => JSON.parse(kv.get(k)).watch[0].id;
+  const fire = async () => { const { st, hub } = hubs.get(space); st.alarm = null; await hub.alarm(); };
+  await call('GET', '/me', { hash: hM });   // 마지막 접속일(하루 한 번)은 여기서 쓰고 끝낸다
+  kvPuts = 0;
+  for (let i = 1; i <= 60; i++) await save(i);
+  check('60번까지는 바로 KV 에도', [kvPuts, seen()], [60, '100060']);
+  r = await save(61);
+  check('61번째도 저장은 된다 · KV 에는 아직 앞 판', [r.status, r.j.version, kvPuts, seen()], [200, 61, 60, '100060']);
+  check('다른 기기는 바로 새 판을 받는다', (await call('GET', '/prefs', { hash: hM })).j.watch[0].id, '100061');
+  clock += 5 * 60_000; await fire();
+  check('걸려 있던 확인 때 마지막 판이 나간다', [kvPuts, seen()], [61, '100061']);
+  const t0 = clock;
+  for (let i = 62; i <= 90; i++) { clock += 60_000; await save(i); }
+  check('그 뒤 29번 더 저장해도 KV 쓰기 0 · 예약은 처음 것 그대로(1시간 뒤)', [kvPuts, hubs.get(space).st.alarm - (t0 + 60_000)], [61, 3_600_000]);
+  clock = t0 + 60_000 + 3_600_000; await fire();
+  check('한 시간 뒤 마지막 판 하나만', [kvPuts, seen()], [62, '100090']);
+  kvPuts = 0;
+  for (let i = 1; i <= 65; i++) await save(i, KEY);
+  check('마스터는 세지 않는다', [kvPuts, seen('prefs:' + U)], [65, '100065']);
+  clock = Date.parse(new Date(clock + DAY).toISOString().slice(0, 10) + 'T00:00:01Z');
+  await call('GET', '/me', { hash: hM }); kvPuts = 0;
+  await save(91);
+  check('다음 날(UTC)에는 다시 바로', [kvPuts, seen()], [1, '100091']);
+}
 
 Date.now = realNow;
 if (fails) { console.log(`\n${fails}건 실패`); process.exit(1); }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type Rea
 import { ChevronDown } from 'lucide-react'
 import { Card, Pill, SegBar } from '../components/ui'
 import { BTN, BTN2, Field, INPUT, Switch } from '../components/personal/bits'
+import { useLeave } from '../components/personal/LeaveConfirm'
 import { MyAccount } from '../components/personal/MyAccount'
 import { useMe } from '../lib/personal/account'
 import { UsageTable } from '../components/personal/UsageTable'
@@ -15,9 +16,9 @@ import { mdHm } from '../lib/format'
 import { kakaoToday, type Dict } from '../lib/alerts/v2'
 import { kstDay } from '../lib/personal/calc'
 import { loadRootJson } from '../lib/personal/data'
-import { applyUpdown, readMyData, readPrefs, wipeDevice, writeMyData, writePrefs, type Prefs, type Settings as S } from '../lib/personal/store'
+import { applyUpdown, readMyData, readPrefs, writeMyData, writePrefs, type Prefs, type Settings as S } from '../lib/personal/store'
 import { countOf, makeFile, MAX_BYTES, passIssue, readFile, type Loaded } from '../lib/personal/backup'
-import { disableSync, getKeyHash, queueHoldSync, useSyncStatus } from '../lib/personal/sync'
+import { queueHoldSync, useSyncStatus } from '../lib/personal/sync'
 import dictJson from '../lib/alerts/dict.json'
 
 const THEMES = [{ key: 'system', label: '기기 설정' }, { key: 'light', label: '밝게' }, { key: 'dark', label: '어둡게' }] as const
@@ -128,6 +129,8 @@ function MyData({ onRestored }: { onRestored: () => void }) {
   const [p2, setP2] = useState('')
   const [busy, setBusy] = useState(false)
   const [step, setStep] = useState(0)
+  const [going, setGoing] = useState(false)
+  const leave = useLeave()
   const download = async () => {
     setBusy(true)
     try {
@@ -181,8 +184,8 @@ function MyData({ onRestored }: { onRestored: () => void }) {
           <div className="flex flex-col gap-2">
             <p role="alert" className="m-0 text-13 font-bold text-warn">되돌릴 수 없습니다. 정말 지울까요?</p>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={BTN} onClick={async () => { if (await wipeDevice(getKeyHash)) { disableSync(); location.reload() } else setStep(0) }}>지우기</button>
-              <button type="button" className={BTN2} onClick={() => setStep(0)}>취소</button>
+              <button type="button" className={BTN} disabled={going} onClick={() => { setGoing(true); void leave(true).finally(() => setGoing(false)) }}>{going ? '지우는 중' : '지우기'}</button>
+              <button type="button" className={BTN2} disabled={going} onClick={() => setStep(0)}>취소</button>
             </div>
           </div>
         )}

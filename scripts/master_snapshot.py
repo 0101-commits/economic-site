@@ -206,18 +206,25 @@ def target_days(existing, today):
 
 
 # ── 시세(Yahoo 일봉) ──────────────────────────────────────────────
+def _checked(r):
+    """4xx · 5xx 와 함께 3xx 도 실패로 — 열쇠를 실은 요청은 다른 주소로 따라가지 않는다."""
+    r.raise_for_status()
+    if 300 <= r.status_code < 400:
+        raise RuntimeError(f"HTTP {r.status_code}")
+    return r
+
+
 def http_get_json(url, headers=None, timeout=20):
     import requests
-    r = requests.get(url, headers={"User-Agent": UA, **(headers or {})}, timeout=timeout)
-    r.raise_for_status()
-    return r.json()
+    r = requests.get(url, headers={"User-Agent": UA, **(headers or {})}, timeout=timeout, allow_redirects=not headers)
+    return _checked(r).json()
 
 
 def http_put_json(url, headers, body, timeout=30):
     import requests
-    r = requests.put(url, headers={"User-Agent": UA, "Content-Type": "application/json", **headers}, data=json.dumps(body), timeout=timeout)
-    r.raise_for_status()
-    return r.status_code
+    r = requests.put(url, headers={"User-Agent": UA, "Content-Type": "application/json", **headers}, data=json.dumps(body), timeout=timeout,
+                     allow_redirects=False)
+    return _checked(r).status_code
 
 
 def parse_chart(j):

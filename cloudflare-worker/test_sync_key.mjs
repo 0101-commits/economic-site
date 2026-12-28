@@ -49,7 +49,8 @@ console.log('바꾸기(원문)');
 check('해시만으로는 못 바꿈(헤더 맞아도 currentKey 없음)', await post(OLD, { newKey: NEWK }), [401, 'unauthorized']);
 check('currentKey 에 해시를 넣어도 못 바꿈', await post('', { currentKey: OLD, newKey: NEWK }), [401, 'unauthorized']);
 check('틀린 currentKey', await post('', { currentKey: 'wrong key', newKey: NEWK }), [401, 'unauthorized']);
-check('12자 미만 새 키', await post('', { currentKey: CUR, newKey: ' short key  ' }), [400, 'weak_new_key']);
+check('짧은 새 키', await post('', { currentKey: CUR, newKey: ' short key  ' }), [400, 'weak_new_key']);
+check('16자 미만 새 키(15자, 앞뒤 공백은 안 센다)', await post('', { currentKey: CUR, newKey: '  fifteen letters ' }), [400, 'weak_new_key']);
 check('지금 키와 같은 새 키', await post('', { currentKey: CUR, newKey: '  ' + CUR + ' ' }), [400, 'weak_new_key']);
 check('문자열 아닌 newKey', await post('', { currentKey: CUR, newKey: 123456789012345 }), [400, 'weak_new_key']);
 check('거부된 시도로 KV 안 바뀜', kv.has('auth:syncKeyHash'), false);
@@ -74,6 +75,14 @@ const broken = { ...env, ECON_PORTFOLIO: { get: async () => { throw new Error('k
 check('KV 오류 → 옛 시크릿으로 안 돌아감', await post(OLD, {}, broken), [503, 'kv_read_failed']);
 kv.clear();
 check('KV 키 삭제 → 시크릿 복귀', await post(OLD, {}), [200, 'ok']);
+
+console.log('이미 쓰는 짧은 키 · 만들어 주는 키');
+{
+  const short = { ...env, ALERTS_SYNC_KEY: 'old-key-13chr' };
+  check('16자가 안 되는 지금 키도 계속 통한다', await post(sha('old-key-13chr'), {}, short), [200, 'ok']);
+  check('그 키에서 만들어 주는 모양(ECOM-…)으로 바꾼다', await post('', { currentKey: 'old-key-13chr', newKey: 'ecom-7kq3-px9m-2hta' }, short), [200, 'changed']);
+  check('대문자로 다듬은 해시로 들어온다', await post(sha('ECOM-7KQ3-PX9M-2HTA'), {}, short), [200, 'ok']);
+}
 
 if (fails) { console.log(`\n${fails}건 실패`); process.exit(1); }
 console.log('\n전부 통과');

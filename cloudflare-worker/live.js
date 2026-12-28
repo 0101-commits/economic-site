@@ -20,7 +20,8 @@
 //   • 한 번 갱신의 하위 요청은 45개 상한(무료 요금제 50). 보통 19개 안쪽.
 //   • 저장(DO storage)은 1분에 한 번 이하 · 키 하나(행 하나). 시장 칸 · 원천 상태 · 그날 셈만 — 종목 코드와 종목 값은
 //     저장하지 않는다(누군가의 관심 · 보유 목록이 드러난다). 코드는 메모리에만 10분, 60개까지.
-//   • /live 응답에는 시장 칸 + 그 요청이 물은 코드만 싣는다(다른 사람이 물은 코드는 안 보인다). /live/health 는 셈 · 원천 상태만.
+//   • /live 응답에는 시장 칸 + 그 요청이 물은 코드만 싣는다(다른 사람이 물은 코드는 안 보인다). /live/health 는 셈 · 원천 상태만 —
+//     누가 무엇을 보든 같아야 하므로 종목 코드 수와 하위 요청 수는 싣지 않는다.
 //   • ?peek=1 = 사람 아닌 읽기(알림 light 런) — 시청자로 세지 않고(15초 간격으로 안 바꿈) 코드도 받지 않는다. 시장 칸만.
 //   • 즉시 깨움(데이터 신선도 4b, 사용자 결정 D2): 갱신마다 시장 칸을 알림 급변 단계(A1 지수 · A4 비트코인)에 대 보고, 그날 처음
 //     넘은 단계가 있으면 alerts-cron 을 한 번 깨운다(dispatch 는 worker.js 하위 클래스의 wakeAlerts — 매분 cron 과 같은 길).
@@ -752,14 +753,14 @@ export class LiveHub {
     return true;
   }
 
-  /** /live/health — 셈 · 원천 상태만(코드 · 비밀 없음). */
+  /** /live/health — 셈 · 원천 상태만(코드 · 비밀 없음). 바깥에는 종목 수와 하위 요청 수를 내보내지 않는다. */
   _health(now) {
     const ageSec = ms => (ms ? Math.round((now - ms) / 1000) : null);
     const w = this._open(now);
     return {
       at: iso(now),
       day: this.stats.day,
-      counts: { doRequests: this._doReq(), fetches: this.stats.req, alarms: this.stats.alarms, subrequests: this.stats.sub, errors: this.stats.err },
+      counts: { doRequests: this._doReq(), fetches: this.stats.req, alarms: this.stats.alarms, errors: this.stats.err },
       doRequestSoftLimit: LIVE_DO_REQ_SOFT,
       cadenceSec: Math.round(this._delay(now) / 1000),
       nextAlarmInSec: this.alarmAt ? Math.round((this.alarmAt - now) / 1000) : null,
@@ -767,7 +768,6 @@ export class LiveHub {
       lastOkAgeSec: ageSec(this.lastOk),
       viewerAgeSec: ageSec(this.lastSeen),
       marketOpen: { kr: !!w.kr, us: !!w.us },
-      codes: this.codes.size,
       marketItems: Object.keys(this.items).filter(isMarketKey).length,
       sources: Object.fromEntries(SOURCES.map(k => {
         const s = this.src[k];
