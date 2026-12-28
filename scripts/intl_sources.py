@@ -84,9 +84,8 @@ def fetch_ecb_many(key, n=60):
 _OECD_PRICES = "OECD.SDD.TPS,DSD_PRICES@DF_PRICES_ALL,1.0"
 
 OECD_SERIES = {
-    # FRED CHNCPIALLMINMEI / GBRCPIALLMINMEI 대체. GY = 전년동월비 %.
+    # FRED CHNCPIALLMINMEI 대체. GY = 전년동월비 %.
     "cpi_cn": (f"{_OECD_PRICES}/CHN.M.N.CPI.PA._T.N.GY", "중국 CPI 상승률 (전년동월비 %, OECD)"),
-    "cpi_uk": (f"{_OECD_PRICES}/GBR.M.N.CPI.PA._T.N.GY", "영국 CPI 상승률 (전년동월비 %, OECD)"),
     # 일본 CPI 는 OECD 도 2021-06 에서 끊겨 있다(FRED 와 같은 상류). 되살아나면 여기 추가.
     # 중국 실질GDP 성장률(분기, 계절조정, 전년동기비). 종전 FRED MKTGDPCNA646NWDB(세계은행 연간 명목 USD)는
     # 2025년 값 하나가 마지막이었다. OECD 직접 호출은 2026-11-04 에 3분기분까지 준다(DBnomics 중계본은 1분기).
@@ -119,6 +118,9 @@ def fetch_oecd(key, n=60):
 ONS_SERIES = {
     "unemployment_uk": ("employmentandlabourmarket/peoplenotinwork/unemployment/timeseries/mgsx/lms",
                         "영국 실업률 (16세+, 계절조정, 3개월 이동 %)"),
+    # 헤드라인 CPI(D7G7) 전년비. 종전 OECD 판은 다른 지수라 값이 어긋났다(2025-11: OECD 3.5 / ONS 3.2, 2026-12-28 실측).
+    # 두 지수를 한 이력에 섞지 않게 OECD 로 물러서지 않는다 — 실패하면 직전 값이 남는다.
+    "cpi_uk": ("economy/inflationandpriceindices/timeseries/d7g7/mm23", "영국 CPI 상승률 (전년동월비 %, ONS)"),
 }
 _MON = {m: i for i, m in enumerate(
     ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"), 1)}
@@ -361,7 +363,7 @@ def _demo():
     n = _node([("2026-05", 1.2), ("2026-06", 1.0)], "d", "s")
     assert n["value"] == 1.0 and n["period"] == "2026-06-01" and len(n["history"]) == 2
     assert _node([], "d", "s") is None
-    assert set(_CC_OF) == set(ECB_SERIES) | set(OECD_SERIES) | set(ONS_SERIES) | set(BOJ_SERIES)
+    assert set(_CC_OF) == {k for t in (ECB_SERIES, OECD_SERIES, ONS_SERIES, BOJ_SERIES, EUROSTAT_SERIES, DBNOMICS_SERIES) for k in t}
     assert _ons_period("2026 MAY-JUL") == "2026-07"
     assert _ons_period("2025 NOV-JAN") == "2026-01"
     assert _ons_period("2026 JUN") == "2026-06"
