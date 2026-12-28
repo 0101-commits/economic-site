@@ -3,6 +3,9 @@
   "name": "ecom-dashboard-proxy",
   "main": "cloudflare-worker/worker.js",
   "compatibility_date": "2026-05-29",
+  // 화면은 본 주소(workers.dev)만 부른다. 판마다 따로 생기는 주소는 쓰지 않으므로 끈다(줄을 지우면 앞 설정이 남는다).
+  "workers_dev": true,
+  "preview_urls": false,
   "observability": {
     "enabled": true
   },
