@@ -1,6 +1,6 @@
 # tests/ui 게이트 안내
 
-기존 게이트(shots · readability · structure · components 등)의 실행법은 각 파일 머리 주석과 루트 CLAUDE.md 에 있다.
+기존 게이트(shots · readability · structure · components 등)의 실행법은 각 파일 머리 주석과 `.claude/rules/design-seed.md` 에 있다.
 아래는 기획안 v4 10장 「화면 품질 게이트」 네 가지다. 한 번에 하나씩 순차로 돌린다(이 PC는 메모리가 적다).
 
 ## 공통 인자 (T1·T3·T5)
