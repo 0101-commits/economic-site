@@ -7241,7 +7241,10 @@ def _yf_fill_last(symbol, ticker, hist, bars, src_at):
     return bars + [(day, price)] if price and day > bars[-1][0] else bars
 
 
-def _yf_base(symbol, ticker, hist, src_at, prev, prev_day, day):
+_FUT_LIVE_TOL_PCT = 0.3        # 선물 끝 일봉이 지금 값으로 덮였다고 볼 차이
+
+
+def _yf_base(symbol, ticker, hist, src_at, prev, prev_day, day, price=None):
     """일봉으로 고른 기준(prev · prev_day)을 자산별 거래일 규칙(quote_base)으로 확정한다 → (기준가, 기준일) 또는 (None, None).
 
     일봉 앞 봉이 기준이 아닌 자산만 한 번 더 묻는다: 선물은 새 거래일 저녁(미 동부 18~24시)에 1일 조회의 직전 정산가,
@@ -7264,6 +7267,11 @@ def _yf_base(symbol, ticker, hist, src_at, prev, prev_day, day):
         return quote_base.pick_krw(traded, [t.timestamp() for t in half.index], list(half["Close"]))
     traded = traded.astimezone(hist.index.tz)
     if not quote_base.needs_day_range(symbol, traded):
+        return prev, prev_day
+    # 정산가를 기준으로 쓰는 것은 끝 일봉이 지금 값으로 덮였을 때뿐이다. 거래가 드문 선물은 새 일봉이 비어 옛 만기 값이 남는데,
+    # 1일 조회는 새 만기의 정산가라 서로 다른 상품을 나누게 된다(2026-12-28 ALI=F: 일봉 2735.5 ↔ 정산가 2644.5 → +3.44%, 실제 −0.75%).
+    live = quote_base._pos((ticker.history_metadata or {}).get("regularMarketPrice"))
+    if price and live and day < traded.date() and abs(live / float(price) - 1) * 100 > _FUT_LIVE_TOL_PCT:
         return prev, prev_day
     ticker.history(period="1d", interval="1d", auto_adjust=False)
     return quote_base.pick(kind, traded, [], ticker.history_metadata.get("chartPreviousClose"))
@@ -7316,7 +7324,7 @@ def fetch_yf(symbol):
             return None
         price, prev, day = got
         requests.note("query1.finance.yahoo.com", True)
-        prev, prev_day = _yf_base(symbol, ticker, hist, src_at, prev, bars[-2][0], day)
+        prev, prev_day = _yf_base(symbol, ticker, hist, src_at, prev, bars[-2][0], day, price)
         if not prev:
             nv = _naver_change(symbol, price, day) if src_at else None
             if nv:
@@ -7538,7 +7546,8 @@ def split_history(d, prev, daily):
     """d["history"](5년)를 history.json(전체) 과 data.json(끝 HISTORY_TAIL점) 으로 나눈다.
     직렬화 직전에 부른다. history.json 은 일일 런·파일 없음·버전 없음일 때만 다시 쓴다."""
     full = d.get("history") or {}
-    d["history"] = {c: {k: v[-HISTORY_TAIL:] for k, v in m.items()} for c, m in full.items()}
+    got = {(c, k) for c, m in full.items() for k, v in m.items() if v}      # 이번 런이 실제로 받은 계열
+    cats = set(full)
     hv = (prev or {}).get("historyVersion")
     if full and (daily or not hv or not os.path.exists("history.json")):
         try:
@@ -7550,13 +7559,18 @@ def split_history(d, prev, daily):
             for k, ov in m.items():
                 nv = full.setdefault(c, {}).get(k)
                 if not nv or len(nv) < 0.9 * len(ov):
-                    full[c][k] = ov
+                    last = ov[-1]["date"] if ov else ""
+                    full[c][k] = ov + [pt for pt in (nv or []) if pt["date"] > last]      # 짧게 온 것 가운데 새 날짜만 잇는다
         hv = d["lastUpdated"]
         # 직렬화 먼저 → 쓰기(부분 기록 방지, data.json 과 같은 이유)
         payload = json.dumps({"lastUpdated": hv, "history": full},
                              ensure_ascii=False, separators=(",", ":"))
         with open("history.json", "w", encoding="utf-8") as f:
             f.write(payload)
+    # 자르기는 짧아진 계열을 직전 파일과 이은 뒤에 — 먼저 자르면 data.json 에 점 두어 개만 남는다(2026-12-28 코코아).
+    # 이번 런에 아예 빠진 계열은 종전대로 data.json 에 되살리지 않는다.
+    tail = {c: {k: v[-HISTORY_TAIL:] for k, v in m.items() if (c, k) in got} for c, m in full.items()}
+    d["history"] = {c: m for c, m in tail.items() if m or c in cats}
     if hv:
         d["historyVersion"] = hv
 

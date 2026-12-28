@@ -92,10 +92,11 @@ def test_missing_or_shrunk_series_keeps_old_history_json_not_tail(tmp_path, monk
     fd.split_history(d, {"historyVersion": "v-old"}, True)
     h = _read_hist()["history"]
     assert h["crypto"]["BTC"] == old["crypto"]["BTC"]                    # 빠진 계열 = 직전 파일
-    assert h["commodities"]["Gold"] == old["commodities"]["Gold"]        # 0.9 미만으로 짧아짐 = 직전 파일
+    joined = old["commodities"]["Gold"] + [p for p in short_gold if p["date"] > old["commodities"]["Gold"][-1]["date"]]
+    assert h["commodities"]["Gold"] == joined                            # 0.9 미만으로 짧아짐 = 직전 파일 + 새 날짜
     assert h["indices"]["KOSPI"] == kospi                                # 0.9 이상 = 이번 런
     assert "crypto" not in d["history"]                                  # 꼬리엔 되살리지 않는다(날조 금지)
-    assert d["history"]["commodities"]["Gold"] == short_gold
+    assert d["history"]["commodities"]["Gold"] == joined[-fd.HISTORY_TAIL:]   # 점 두어 개만 온 계열도 차트가 이어진다
     assert d["historyVersion"] == d["lastUpdated"]
 
 
