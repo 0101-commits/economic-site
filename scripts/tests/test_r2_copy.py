@@ -146,3 +146,41 @@ def test_main_sends_nothing_when_not_allowed(monkeypatch):
     monkeypatch.setattr(R, "reserve", lambda n, env: True)
     monkeypatch.setattr(R, "MAX_BYTES", 1)
     assert R.main([]) == 0
+
+
+def _listing(items, truncated="false"):
+    rows = "".join(f"<Contents><Key>{k}</Key><ETag>&quot;{e}&quot;</ETag></Contents>" for k, e in items.items())
+    return f"<ListBucketResult><IsTruncated>{truncated}</IsTruncated>{rows}</ListBucketResult>"
+
+
+def test_full_run_uploads_only_files_whose_content_differs(monkeypatch, capsys):
+    import hashlib
+    for k in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"):
+        monkeypatch.setenv(k, "x")
+    files, sent, counted = R.allowed()[:4], [], []
+    body = {f: f.encode() for f in files}
+    have = {files[0]: hashlib.md5(body[files[0]]).hexdigest(), files[1]: "0" * 32, files[2]: hashlib.md5(body[files[2]]).hexdigest()}
+    monkeypatch.setattr(R, "allowed", lambda: files)
+    monkeypatch.setattr(R, "_git", lambda *a: body[a[1].split(":", 1)[1]])
+    listed, real = _listing(have), R.stored
+    monkeypatch.setattr(R, "stored", lambda env: real(env, lambda q: listed))
+    monkeypatch.setattr(R, "put", lambda rel, *a: sent.append(rel))
+    monkeypatch.setattr(R, "reserve", lambda n, env: counted.append(n) or True)
+    assert R.main([]) == 0 and sorted(sent) == sorted([files[1], files[3]]) and counted == [3]     # 다른 것 + 새 것, 목록 조회 1
+
+
+def test_unreadable_or_cut_listing_means_upload_everything():
+    assert R.stored(["a", "b", "c"], lambda q: _listing({"x": "0" * 32}, "true")) is None
+
+    def down(q):
+        raise OSError
+    assert R.stored(["a", "b", "c"], down) is None
+
+
+def test_differs_skips_uncommitted_file_and_keeps_going(monkeypatch):
+    def git(*a):
+        if a[1].endswith("없음.json"):
+            raise R.subprocess.CalledProcessError(128, a)
+        return b"new"
+    monkeypatch.setattr(R, "_git", git)
+    assert R.differs(["events/history/없음.json", "data.json"], {"data.json": "0" * 32}) == ["data.json"]

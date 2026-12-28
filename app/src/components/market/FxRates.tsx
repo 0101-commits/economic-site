@@ -5,6 +5,7 @@ import { fmtNumber, mdHm, range52, scaled, scaledPts } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
 import { AsOfBadge, SegBar, CELL_LINE, CELL_NAME, CELL_VALUE } from '../ui'
 import { Range52 } from '../charts'
+import { Market10y } from './Market10y'
 import { Panel, RankTable, type Col } from '../panels'
 import { BigChart, ChangeText, CurveChart, CurveTable, Empty, MarketGrid, poolOf, Toc, type Block, type BodyProps, type Curve } from './parts'
 
@@ -55,6 +56,7 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
     rates: (cls, primary) => (
       <Panel className={cls} title={`금리 ${vw?.rates?.length ?? ''}`} fold={!primary}>
         {vw?.rates?.length ? <RankTable label="국채 금리" cols={rateCols} rows={vw.rates} rowKey={r => r.id} onPick={r => setS(r.id)} selectedKey={sel?.id} /> : <Empty>금리 자료가 없습니다.</Empty>}
+        <Market10y className="mt-4" />
       </Panel>
     ),
     curves: (cls, primary) => (

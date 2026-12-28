@@ -107,8 +107,12 @@ export const YAHOO_MACRO = [
 // 원자재 둘째 원천 — Yahoo 연속 선물은 월물이 바뀌는 무렵 지금 값과 전일 종가가 다른 월물이라 등락률이 틀어진다
 // (2026-12-23 천연가스 -11.5%, 실제 -1.1%). CNBC 는 한 월물의 값과 전일 종가를 함께 준다. 규칙 = scripts/cnbc_quotes.py pick.
 export const CNBC_SYM = { '@CL.1': 'wti', '@GC.1': 'gold', '@SI.1': 'silver', '@HG.1': 'copper', '@NG.1': 'natgas', '@LCO.1': 'brent' };
+// CNBC 로만 채우는 칸(2026-12-28 갱신 속도 4단계) — 위와 같은 요청 하나에 이름만 더한다. 종전엔 매시 풀 런 값뿐이었다.
+export const CNBC_ONLY = { '@PL.1': 'platinum', '@PA.1': 'palladium', '@RB.1': 'gasoline', '@HO.1': 'heatingoil', '@KC.1': 'coffee' };
+// 10년 시장 금리(사용자 결정 2) — 공식 곡선과 계산 방식이 달라 묶음 칸(us10y …)에 얹지 않고 따로 보인다.
+export const CNBC_10Y = { US10Y: 'm10y_us', 'KR10Y-KR': 'm10y_kr', 'JP10Y-JP': 'm10y_jp', 'DE10Y-DE': 'm10y_de', 'GB10Y-GB': 'm10y_uk' };
 const CNBC_URL = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?requestMethod=itv&noform=1&output=json&symbols='
-  + Object.keys(CNBC_SYM).map(encodeURIComponent).join('%7C');
+  + [...Object.keys(CNBC_SYM), ...Object.keys(CNBC_ONLY), ...Object.keys(CNBC_10Y)].map(encodeURIComponent).join('%7C');
 const CNBC_BASE = 0.003, CNBC_PRICE = 0.005, CNBC_GAP = 1.0;
 const CNBC_EVERY_MS = 60_000, CNBC_KEEP_MS = 10 * 60_000;   // 1분에 한 번만 묻고, 못 받으면 10분까지 앞 값으로 견준다
 
@@ -124,6 +128,29 @@ export function parseCnbc(j, now) {
     // 전일 종가가 어느 날 정산가인지 아는 줄만 — 기준일이 같을 때만 Yahoo 와 견준다(정산 뒤 저녁에는 바뀌는 때가 다를 수 있다)
     const s = num(q.settlePrice), bd = /^\d{4}-\d\d-\d\d$/.test(String(q.settleDate)) ? q.settleDate : null;
     if (Math.abs(cp) <= 25 && bd && s > 0 && Math.abs(s - b) / b < 1e-4) out[key] = { p, b, bd, c: r6(p - b), cp: r6(cp), t: iso(t) };
+  }
+  return out;
+}
+
+/** CNBC 로만 채우는 칸 — 원자재(월물 하나의 값과 전일 정산가)와 10년 금리(변화 %p). */
+export function parseCnbcOnly(j, now) {
+  const rows = j && j.FormattedQuoteResult && j.FormattedQuoteResult.FormattedQuote;
+  const out = {};
+  for (const q of Array.isArray(rows) ? rows : rows ? [rows] : []) {
+    const fut = CNBC_ONLY[q && q.symbol], bond = CNBC_10Y[q && q.symbol];
+    if (!fut && !bond) continue;
+    const pct = v => num(typeof v === 'string' ? v.replace(/%$/, '') : v);
+    const p = pct(q.last), b = pct(q.previous_day_closing);
+    const m = /^(\d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d):?(\d\d)$/.exec(String(q.last_time));
+    const t = m ? Date.parse(m[1] + ':' + m[2]) : NaN;
+    if (p == null || b == null || !(t <= now + 10 * 60_000) || now - t > 100 * 3600_000) continue;   // 연휴 뒤 첫 거래 전까지는 앞 값
+    if (bond) {
+      if (p > 0 && p < 30 && Math.abs(p - b) <= 1) out[bond] = { p, c: r6(p - b), cp: null, t: iso(t), src: 'cnbc' };
+      continue;
+    }
+    const s = num(q.settlePrice);
+    if (!(p > 0) || !(b > 0) || !(s > 0) || Math.abs(s - b) / b >= 1e-4 || Math.abs(p / b - 1) > 0.25) continue;
+    out[fut] = { p, c: r6(p - b), cp: r6((p / b - 1) * 100), t: iso(t), src: 'cnbc', delayMin: 10 };
   }
   return out;
 }
@@ -610,8 +637,8 @@ export class LiveHub {
     const had = this.cnbc;
     if (had && now - had.at < CNBC_EVERY_MS) return had.items;
     try {
-      const items = parseCnbc(await this._get(CNBC_URL, budget, YAHOO_HEAD), now);
-      if (Object.keys(items).length) this.cnbc = { at: now, items };
+      const j = await this._get(CNBC_URL, budget, YAHOO_HEAD), items = parseCnbc(j, now), only = parseCnbcOnly(j, now);
+      if (Object.keys(items).length || Object.keys(only).length) this.cnbc = { at: now, items, only };
     } catch (_) { /* 둘째 원천 — 없어도 Yahoo 로 그대로 간다 */ }
     return this.cnbc && now - this.cnbc.at < CNBC_KEEP_MS ? this.cnbc.items : {};
   }
@@ -679,7 +706,7 @@ export class LiveHub {
       this._run('upbit', now, async () => parseUpbit(await this._get(UPBIT_URL, budget, { 'Accept': 'application/json' }))),
       this._run('yahoo', now, async () => {
         const [got, second] = await Promise.all([this._yahooMany(YAHOO_MACRO, now, budget), this._cnbc(now, budget)]);
-        return fixRoll(got, second);
+        return { ...fixRoll(got, second), ...((this.cnbc && this.cnbc.at === now && this.cnbc.only) || {}) };
       }),
     ];
     if (due('naverKr', w.kr)) jobs.push(this._naver('naverKr', now,

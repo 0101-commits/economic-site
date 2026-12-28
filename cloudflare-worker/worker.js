@@ -2210,8 +2210,17 @@ export function inMarketHours(d) {
 //   :36 까지 받는 이유는 매분 cron 의 :35 틱이 드롭돼도 다음 분이 보강하기 때문이고,
 //   슬롯 dedup(_lastHeavySlot)이 두 분에 걸친 중복 발화를 막는다.
 //   자가 점검: node cloudflare-worker/test_offhours_tick.mjs
-export const isOffHoursFetchTick = (d) =>
-  !inMarketHours(d) && d.getUTCMinutes() >= 35 && d.getUTCMinutes() <= 36;
+//   평일 07~09시 · 16~22시(KST)는 10분마다(:15 · :25 … :55, 2026-12-28 사용자 결정 4) — 앞 정각대는 :07 풀 런이 맡는다.
+export const isOffHoursFetchTick = (d) => {
+  if (inMarketHours(d)) return false;
+  const kst = new Date(d.getTime() + 9 * 3600e3);
+  const h = kst.getUTCHours(), dow = kst.getUTCDay(), m = d.getUTCMinutes();
+  if (dow >= 1 && dow <= 5 && ((h >= 7 && h < 9) || (h >= 16 && h < 22))) {
+    if (m >= 55 && (h === 8 || h === 21)) return false;      // 08:55 · 21:55 은 개장 직전 런(preOpenKey)이 맡는다
+    return m >= 15 && (m % 10 === 5 || m % 10 === 6);
+  }
+  return m === 35 || m === 36;
+};
 
 // ⏱ 장중 경량 fetch-data 틱 — 5분 주기 안 :0 · :3 분(결정적, 공유 상태 없음). 평균 간격 2.5분, 하루 런 수는 종전과 같다.
 //   자가 점검: node cloudflare-worker/test_offhours_tick.mjs
@@ -2441,7 +2450,7 @@ async function triggerMarketAlerts(env, includeFetch, now = new Date()) {
     console.log('[market-cron] GH_DISPATCH_TOKEN 미설정 — dispatch 생략. (README 참고)');
     return false;
   }
-  // 🌙 장외·주말 저빈도 공급 — 매시 :35(UTC) 한 번만 경량 fetch-data 를 깨운다.
+  // 🌙 장외·주말 저빈도 공급 — 매시 :35(UTC) 한 번, 평일 아침 · 저녁은 10분마다 경량 fetch-data 를 깨운다(isOffHoursFetchTick).
   //   왜: 장외의 유일한 공급원이던 GHA schedule('0 * * * *')의 실측 미발화율이 42%였고
   //   (19.3h 창에서 정각 런이 잡힌 시각 11개), 깨어나도 풀 런이 44~62분 걸려 data.json 나이가
   //   쉽게 120분을 넘겼다 — 10일간 120분 초과 공백 28건·최장 324분이 전부 장외·주말이었다

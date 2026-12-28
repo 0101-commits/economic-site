@@ -29,7 +29,8 @@ SNAP = {"stockFlows": "generatedAt", "rankingsKr": "as_of",
         "marketCalendarKr": "generatedAt", "investorTrading": "lastFetched",
         "stockNews": "asOf", "stockReasons": "asOf",
         # AI 요약 — 경량 런 재시도가 풀 런의 새 회차를 옛 요약으로 되돌리면 briefs/ 와 home.brief 가 갈린다(PR #170 검토)
-        "aiBriefing": "generatedAt"}
+        "aiBriefing": "generatedAt",
+        "news": "lastFetched"}          # 풀 런과 장중 경량 런(20분마다)이 함께 쓴다 — 더 새로 받은 쪽
 # rankingsKr 안의 KRX 4목록(2026-10) — 토스 칸과 원천·날짜가 달라 맨 위 as_of(토스 거래일)로 같이 고르면 안 된다
 KRX_RANK = ("marketCap", "volume", "high52", "low52")
 # 잎 주인 표(점검 판 3 6단계) — 시세 잎마다 주인 수집 하나 + 보조 하나. 경량 런(5분)이 주인인 잎 = 아래(fetch_data._LIGHT_* 와
@@ -140,6 +141,9 @@ def light_part(d):
     for k, mine in SHARED.items():
         part[k] = {e: v for e, v in (d.get(k) or {}).items() if mine(e)}
     inv = d.get("investorTrading") or {}
+    news = d.get("news")
+    if isinstance(news, dict) and news.get("by") == "light":      # 풀 런이 받은 뉴스는 싣지 않는다(파일만 커진다)
+        part["news"] = news
     if inv.get("portalFetchedAt") and inv.get("daily"):
         part["investorTrading"] = {"portalFetchedAt": inv["portalFetchedAt"], "daily": inv["daily"][-1:],
                                    "kosdaq": {"daily": ((inv.get("kosdaq") or {}).get("daily") or [])[-1:]}}
@@ -163,6 +167,8 @@ def with_light(base, part):
             out[k] = {**{e: v for e, v in (out.get(k) or {}).items() if not mine(e)}, **part[k]}
     if isinstance(out.get("investorTrading"), dict) and isinstance(part.get("investorTrading"), dict):
         out["investorTrading"] = fresher_flow_today(out["investorTrading"], part["investorTrading"])
+    if isinstance(part.get("news"), dict) and _newer(part["news"].get("lastFetched"), (out.get("news") or {}).get("lastFetched")):
+        out["news"] = part["news"]
     if part.get("at"):
         out["lastUpdated"] = part["at"]
     return out

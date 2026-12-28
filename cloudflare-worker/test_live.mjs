@@ -7,7 +7,7 @@
 // 실행: node cloudflare-worker/test_live.mjs
 import worker, { LiveHub } from './worker.js';
 import { liveWho, liveNet,
-  naverTime, parseNaver, parseNaverRow, parseUpbit, parseYahoo, parseCnbc, fixRoll, asiaWindow, LIVE_WEEKDAY_MS, liveNextDelay, liveCodes, NAVER_KR, NAVER_US,
+  naverTime, parseNaver, parseNaverRow, parseUpbit, parseYahoo, parseCnbc, parseCnbcOnly, fixRoll, asiaWindow, LIVE_WEEKDAY_MS, liveNextDelay, liveCodes, NAVER_KR, NAVER_US,
   LIVE_FAST_MS, LIVE_FAST_SLOW_MS, LIVE_OPEN_MS, LIVE_IDLE_MS,
   liveCrossings, btcWakeLevel, LIVE_WAKE_TIERS, LIVE_WAKE_DAY_MAX, LIVE_WAKE_GAP_MS,
 } from './live.js';
@@ -99,6 +99,14 @@ console.log('CNBC — 원자재 월물 어긋남');
   check('쓸 수 있는 줄만', Object.keys(c), ['natgas', 'copper', 'wti']);
   check('값 · 시각', [c.natgas.p, c.natgas.cp, c.natgas.t], [3.541, -1.061749, '2026-12-23T13:17:48.000Z']);
   check('빈 응답', parseCnbc(null, at), {});
+  const only = (...rows) => parseCnbcOnly({ FormattedQuoteResult: { FormattedQuote: rows } }, at);
+  const o = only(row('@PL.1', '1,390.10', '1,383.30'), row('@CL.1', '81.90', '84.34'), { ...row('@PA.1', '932', '929.6'), settlePrice: '900' },
+    { symbol: 'GB10Y-GB', last: '5.0325%', previous_day_closing: '5.036%', last_time: '2026-12-23T12:01:23.000+0000' },
+    { symbol: 'DE10Y-DE', last: '9.2%', previous_day_closing: '3.2%', last_time: '2026-12-23T12:01:23.000+0000' },
+    { symbol: 'JP10Y-JP', last: '2.7%', previous_day_closing: '2.7%', last_time: '2026-12-10T12:01:23.000+0900' });
+  check('CNBC 단독 칸 — 정산가 다른 줄 · 크게 튄 금리 · 옛 시각은 버림', Object.keys(o), ['platinum', 'm10y_uk']);
+  check('백금', [o.platinum.p, o.platinum.c, o.platinum.delayMin], [1390.1, 6.8, 10]);
+  check('영국 10년 — 변화 %p 만', [o.m10y_uk.p, o.m10y_uk.c, o.m10y_uk.cp, o.m10y_uk.t], [5.0325, -0.0035, null, '2026-12-23T12:01:23.000Z']);
   const y = { natgas: { p: 3.169, cp: -11.46, b: 3.579, bd: '2026-12-22', src: 'yahoo', delayMin: 10 }, copper: { p: 5.449, cp: 1.12, b: 5.3885, bd: '2026-12-22', src: 'yahoo' },
     wti: { p: 81.92, cp: -2.87, b: 84.34, bd: '2026-12-22', src: 'yahoo' }, brent: { p: 88.96, cp: -5.26, b: 93.9, src: 'yahoo' } };
   const f = fixRoll(y, c);

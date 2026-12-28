@@ -4,7 +4,8 @@
 
 비밀 셋(R2_ACCOUNT_ID · R2_ACCESS_KEY_ID · R2_SECRET_ACCESS_KEY)이 모두 있을 때만 돈다. 올리는 파일 = 화면이 읽는
 목록(cloudflare-pages/_worker.js 의 DATA_FILES · DATA_DIRS), 내용 = 커밋된 것(HEAD). 인자 --changed 면 이 런이 만든 커밋이
-바꾼 것만 올린다 — 커밋이 없던 런은 옛 내용으로 새 사본을 덮지 않게 아무것도 안 올린다.
+바꾼 것만 올린다 — 커밋이 없던 런은 옛 내용으로 새 사본을 덮지 않게 아무것도 안 올린다. 인자가 없으면(풀 런) 버킷 목록을 한 번
+읽어 내용이 다른 파일만 올린다. 종전엔 157개를 다 올렸는데 바뀐 것은 14개쯤이었다(2026-12-28 실측). 목록을 못 읽으면 다 올린다.
 
 요금이 나오지 않게(2026-12-23 사용자 지시): R2 무료 한도는 한 달 쓰기 100만 · 읽기 1,000만 · 저장 10GB 다. 이번 달 쓰기 수를
 버킷의 _usage-YYYY-MM.json 에 먼저 적고 올리며, 상한(MONTH_PUTS)에 닿거나 수를 확인하지 못하면 올리지 않는다. 읽기는 사이트
@@ -19,6 +20,7 @@ import os
 import re
 import subprocess
 import sys
+import urllib.parse
 import urllib.error
 import urllib.request
 
@@ -69,17 +71,57 @@ def changed():
         _git("rev-parse", "--verify", "-q", "HEAD^")
     except subprocess.CalledProcessError:
         return set()
-    return set(_git("diff", "--name-only", "HEAD^", "HEAD").decode().split())
+    return set(_git("-c", "core.quotepath=off", "diff", "--name-only", "HEAD^", "HEAD").decode().split())
 
 
 def _call(method, rel, body, account, key_id, secret, opener=net_count.urlopen):
-    host, path = f"{account}.r2.cloudflarestorage.com", f"/{BUCKET}/{rel}"
+    host, path = f"{account}.r2.cloudflarestorage.com", f"/{BUCKET}/{urllib.parse.quote(rel)}"
     head = signed(method, host, path, body, key_id, secret, dt.datetime.now(dt.timezone.utc))
     if method == "PUT":
         head["Content-Type"] = "application/json; charset=utf-8"
     req = urllib.request.Request(f"https://{host}{path}", data=body if method == "PUT" else None, method=method, headers=head)
     with opener(req, timeout=20) as r:
         return r.read() if method == "GET" else True
+
+
+def stored(env, call=None):
+    """버킷에 있는 파일의 {이름: 내용 MD5}. 한 번에 올린 파일의 ETag 는 내용의 MD5 다. 못 읽으면 None(→ 다 올린다)."""
+    account, key_id, secret = env
+    host, query = f"{account}.r2.cloudflarestorage.com", "list-type=2&max-keys=1000"
+    try:
+        if call:
+            text = call(query)
+        else:
+            head = signed("GET", host, f"/{BUCKET}", b"", key_id, secret, dt.datetime.now(dt.timezone.utc), query=query)
+            with net_count.urlopen(urllib.request.Request(f"https://{host}/{BUCKET}?{query}", headers=head), timeout=20) as r:
+                text = r.read().decode("utf-8")
+        if "<IsTruncated>false</IsTruncated>" not in text:        # 천 개를 넘거나 다른 응답 — 빠진 파일을 「없음」으로 읽지 않는다
+            return None
+        out = {}
+        for block in re.findall(r"<Contents>(.*?)</Contents>", text, re.S):
+            k, e = re.search(r"<Key>(.*?)</Key>", block), re.search(r"<ETag>(?:&quot;|\")?([0-9a-f]{32})(?:&quot;|\")?</ETag>", block)
+            if k and e:
+                out[k.group(1)] = e.group(1)
+        return out
+    except Exception as e:                           # noqa: BLE001
+        print(f"[r2] 목록을 못 읽어 모두 올린다: {type(e).__name__} {getattr(e, 'code', '')}")
+        return None
+
+
+def differs(files, have):
+    """버킷 내용과 다른 파일만. 커밋에 없는 파일은 뺀다 — 하나 때문에 나머지까지 멈추지 않게(2026-12-28 16:15 풀 런이 통째로 멈춤)."""
+    out, missing = [], []
+    for f in files:
+        try:
+            body = _git("show", f"HEAD:{f}")
+        except subprocess.CalledProcessError:
+            missing.append(f)
+            continue
+        if have.get(f) != hashlib.md5(body, usedforsecurity=False).hexdigest():
+            out.append(f)
+    if missing:
+        print(f"::warning::[r2] 커밋에 없어 건너뜀 {len(missing)}개: {missing[:3]}")
+    return out
 
 
 def put(rel, account, key_id, secret, opener=net_count.urlopen):
@@ -117,6 +159,11 @@ def main(argv=None):
     if "--changed" in (sys.argv[1:] if argv is None else argv):
         mine = changed()
         files = [f for f in files if f in mine]
+    else:
+        have = stored(env)                           # 목록 조회도 쓰기로 세는 요청이라 reserve 의 여유(+1)와 함께 아래에서 센다
+        if have is not None:
+            total, files = len(files), differs(files, have)
+            print(f"[r2] {total}개 가운데 내용이 다른 {len(files)}개")
     if not files:
         print("[r2] 바뀐 파일 없음")
         return 0
@@ -124,7 +171,7 @@ def main(argv=None):
     if size > MAX_BYTES:
         print(f"::warning::[r2] 합계 {size}바이트 — 상한을 넘어 올리지 않는다")
         return 0
-    if not reserve(len(files), env):
+    if not reserve(len(files) + 1, env):              # +1 = 목록 조회
         return 0
     bad = {}
 

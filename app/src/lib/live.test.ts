@@ -2,7 +2,7 @@
 // 시각 쌍은 실제 묶음 · Worker 모양 그대로다(미국 지수 묶음 asOf = 날짜만, 국내 지수 묶음 asOf = 수집 시각, 네이버 장 마감 값 = 마감 시각).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isLiveKey, liveBadge, liveCodesOf, liveWins, overlayItem, overlayMap, overlayQuotes, parseLive, pollPlan, type LiveItem } from './live.ts'
+import { isLiveKey, liveBadge, liveCodesOf, liveWins, overlayItem, overlayMap, overlayQuotes, parseLive, pollPlan, type LiveItem, overlayBundle } from './live.ts'
 import type { StripItem } from './bundle.ts'
 import type { Quote } from './personal/calc.ts'
 
@@ -140,6 +140,18 @@ test('liveCodesOf · isLiveKey: 국내 종목 꼴만, 중복 없이 정렬, 60�
   assert.equal(liveCodesOf(many)[0], '100000')
   for (const k of ['kospi', 'kosdaq', 'sp500', 'nasdaq', 'sox', 'usdkrw', 'wti', 'gold', 'vix', 'btc', 'us10y', 'dxy_idx', 'nikkei', 'hsi', 'shanghai', 'brent', '005930']) assert.equal(isLiveKey(k), true, k)
   for (const k of ['cpi_us', 'dxy', 'AAPL', 'breadth_kospi', '']) assert.equal(isLiveKey(k), false, k)
+})
+
+test('overlayBundle: 띠와 시세 표에만 얹고 공식 금리 표는 그대로, 바뀐 것이 없으면 같은 묶음', () => {
+  const cell = (id: string, value: number) => ({ id, label: id, value, change: 0, changePct: 0, decimals: 2, asOf: '2026-12-28T10:00:00+09:00', state: 'live' }) as never
+  const b = { strip: [cell('gold', 1)], views: { items: [cell('platinum', 2), cell('wheat', 3)], rates: [cell('us10y', 5)], freight: { items: [] } } }
+  const lv = (p: number) => ({ p, c: 1, cp: 1, t: '2026-12-28T10:05:00+09:00', src: 'cnbc' })
+  const at = Date.parse('2026-12-28T10:06:00+09:00')
+  const o = overlayBundle(b, new Map([['platinum', lv(20)], ['us10y', lv(50)]]), at) as unknown as typeof b
+  const vals = (xs: unknown[]) => xs.map(x => (x as { value: number }).value)
+  assert.deepEqual([vals(o.views.items), vals(o.views.rates), o.strip === b.strip], [[20, 3], [5], true])
+  assert.equal(overlayBundle(b, new Map([['btc', lv(9)]]), at), b)
+  assert.equal(overlayBundle(b, new Map(), at), b)
 })
 
 test('pollPlan: 2번 실패까지는 10초마다 얹기 켬, 3번 내리 실패하면 끄고 60초마다', () => {

@@ -52,7 +52,11 @@ async function open(own = new Map<string, string>()): Promise<Tab> {
 }
 /** 이 탭에 지금 열린 화면(새로 열렸으면 그것). */
 const shown = async (t: Tab): Promise<Tab> => (t.page ? shown(await t.page) : t)
-const settle = async () => { for (let i = 0; i < 12; i++) await turn() }
+/** 하던 일이 가라앉을 때까지 — 암호 계산이 남아 있으면 다시 센다. 횟수로만 세면 바쁜 서버에서 계산보다 먼저 지나가 버린다. */
+let busy = 0
+const settle = async () => { for (let i = 0; i < 12; i++) { await turn(); if (busy) i = -1 } }
+/** ok 가 될 때까지 — 끝내 안 되면 멈춰 있지 않고 실패한다. */
+async function until(ok: () => unknown) { for (const end = performance.now() + 20_000; !ok(); await turn()) assert.ok(performance.now() < end, '기다리던 일이 오지 않았다') }
 async function pass(sec: number) {
   for (; sec > 0; sec--) {
     now += 1000
@@ -71,9 +75,12 @@ Object.assign(globalThis, { StorageEvent, setTimeout: (f: () => void, ms?: numbe
 Object.defineProperty(globalThis, 'localStorage', { value: localStorage, configurable: true })
 for (const k of ['window', 'document', 'location', 'sessionStorage'] as const) Object.defineProperty(globalThis, k, { get: () => at.getStore()?.[k], configurable: true })
 
-// 앱키로 재료 · 열쇠를 만드는 60만 번 계산은 시험에서 몇 번만
+// 앱키로 재료 · 열쇠를 만드는 60만 번 계산은 시험에서 몇 번만. 하는 중인 계산 수(busy)는 settle 이 본다
 const subtle = Object.getPrototypeOf(crypto.subtle)
-for (const m of ['deriveBits', 'deriveKey']) { const f = subtle[m]; subtle[m] = function (a: { iterations?: number }, ...r: unknown[]) { return f.call(this, a.iterations ? { ...a, iterations: 5 } : a, ...r) } }
+for (const m of ['digest', 'importKey', 'encrypt', 'decrypt', 'deriveBits', 'deriveKey']) {
+  const f = subtle[m]
+  subtle[m] = async function (a: { iterations?: number }, ...r: unknown[]) { busy++; try { return await f.call(this, a.iterations ? { ...a, iterations: 5 } : a, ...r) } finally { busy-- } }
+}
 
 // ── 서버 ──
 type Person = { key: string; hash: string; me: Me; doc: PrefsDoc; hold?: EncBlob; snaps?: EncBlob }
@@ -85,7 +92,7 @@ let slow: Record<string, { at: number; wait: Promise<void> } | undefined> = {}  
 function hold(what: string): [() => Promise<void>, () => void] {
   let go = () => {}
   const s = slow[what] = { at: 0, wait: new Promise<void>(ok => { go = ok }) }
-  return [async () => { while (!s.at) await turn() }, () => { slow[what] = undefined; go() }]
+  return [() => until(() => s.at), () => { slow[what] = undefined; go() }]
 }
 const stopped = async (what: string) => { const s = slow[what]; if (s) { s.at++; await s.wait } }
 globalThis.fetch = (async (url: string, init: RequestInit) => {
@@ -322,7 +329,7 @@ test('앱키가 바뀐 바로 그때 창이 닫혀도, 다시 열면 서버의 �
   assert.deepEqual(await has(FIRST), [[['005930', 3]], ['2026-12-01']])
   cut = 1
   void t.do(() => t.sync.changeKey(FIRST, NEXT))
-  while (cut < 2) await turn()                                     // 앱키는 바뀌었고, 다시 잠근 보유는 아직 닿지 않았다
+  await until(() => cut === 2)                                     // 앱키는 바뀌었고, 다시 잠근 보유는 아직 닿지 않았다
   t.close(); cut = 0
   const t2 = await open()
   await t2.do(() => t2.sync.openSyncDone())
@@ -497,7 +504,7 @@ test('로그아웃한 사이 다른 기기에서 보유를 고쳤으면, 다시 
   now += 60_000
   O.hold = await encrypt([{ m: 'KR', s: '005930', a: 1000, q: 100, fx: null }], await holdKeyOf(O.key), new Date(now).toISOString())
   const p = signIn(t, O)
-  while (!t.do(() => t.sync.getKeyHash())) await turn()
+  await until(() => t.do(() => t.sync.getKeyHash()))
   const q = t.do(() => t.daily.ensureTodaySnap())                  // 화면은 로그인되자마자 부른다(App.tsx)
   await p; await pass(5)
   assert.equal(await q, true)

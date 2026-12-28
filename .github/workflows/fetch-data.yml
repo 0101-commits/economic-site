@@ -545,6 +545,7 @@ jobs:
           ARTIFACTS="data.json data_meta.json history.json merblog.json fundamentals.json mer_signals.json mer_series.json mer_extract_cache.jsonl releases_state.json source_probe.json bundles events briefs parts"
           # 왜: 이번 런이 실제로 바꾼 산출물만 백업·재적용한다 — 안 바뀐 파일까지 되돌려 쓰면
           #   재시도 때 다른 런(풀/경량)이 방금 올린 merblog·mer_series·fundamentals 가 옛것으로 돌아간다.
+          git config core.quotepath off   # 한글 이름을 "\354…" 로 바꿔 내보내면 아래 [ -f ] 에서 빠진다(events/history/sector_it_서비스.json 이 한 번도 안 올라갔다)
           CHANGED=$( (git diff --name-only -- $ARTIFACTS; git ls-files --others --exclude-standard -- $ARTIFACTS) | sort -u )
           # bundles/x.json 은 하위 폴더라 /tmp 쪽에도 폴더를 먼저 만든다
           for f in $CHANGED; do [ -f "$f" ] && mkdir -p "/tmp/$(dirname "$f")" && cp "$f" "/tmp/$f.run" || true; done

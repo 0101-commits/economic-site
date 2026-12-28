@@ -11594,6 +11594,31 @@ def _cnbc_second():
         return {}
 
 
+_NEWS_EVERY_MIN = 20       # 장중 뉴스 간격(2026-12-28 갱신 속도 4단계) — 종전엔 매시 풀 런만 받았다
+
+
+def _news_due(data, now=None):
+    """평일 08:30~16:00(KST)이고 받은 지 20분이 지났으면 True."""
+    import market_dates
+    now = now or datetime.now(KST)
+    if now.weekday() >= 5 or not (8, 30) <= (now.hour, now.minute) < (16, 0):
+        return False
+    at = market_dates.parse_ts((data.get("news") or {}).get("lastFetched"))
+    return at is None or (now - at).total_seconds() / 60 >= _NEWS_EVERY_MIN
+
+
+def _light_news(data, ahead):
+    """미리 받기 시작한 뉴스를 싣는다. 주제가 하나라도 줄면(원천 일부 실패) 싣지 않고 직전 뉴스를 둔다. → 실었으면 1."""
+    got = ahead.take(fetch_news_all_feeds)
+    topics = lambda n: {k for k, v in (n or {}).items() if isinstance(v, list) and v}     # noqa: E731
+    if not got or topics(data.get("news")) - topics(got):
+        log("[light-news] 받지 못한 주제가 있어 직전 뉴스 유지")
+        return 0
+    data["news"] = {**got, "by": "light"}
+    log(f"[light-news] 주제 {len(topics(got))}개 갱신")
+    return 1
+
+
 def build_light_data():
     """직전 data.json 위에 라이브 시세만 갱신 → (data, 갱신 건수). prev 없으면 (None, 0).
 
@@ -11604,6 +11629,10 @@ def build_light_data():
     if not prev:
         return None, 0
     data = prev
+    ahead = Ahead(log)
+    news_due = bool(NAVER_CLIENT_ID and NAVER_CLIENT_SECRET) and _news_due(data)
+    if news_due:                                     # 시세와 동시에 받는다 — 시세 저장이 뉴스를 기다리는 것은 길어야 40초
+        ahead.start("news", [fetch_news_all_feeds], 40)
     updated, hub, from_hub = [0], _hub_items(), []
 
     def _apply(node, field, sym, price_too=True, second=None):
@@ -11670,6 +11699,11 @@ def build_light_data():
         updated[0] += _light_kr_live(data)
     except Exception as e:                           # noqa: BLE001 — 순위가 실패해도 시세 갱신은 나간다
         log(f"[light-kr] 오류(무시): {e!r}")
+    if news_due:
+        try:
+            updated[0] += _light_news(data, ahead)
+        except Exception as e:                       # noqa: BLE001 — 뉴스가 실패해도 시세 갱신은 나간다
+            log(f"[light-news] 오류(무시): {e!r}")
     if quotes:                                       # 시각은 시세가 움직였을 때만 — 묶음 · 화면이 이 시각으로 지수 · 환율 · 원자재를 「실시간」으로 잰다
         data["lastUpdated"] = datetime.now(KST).isoformat()
     # KRX 로그인은 import 때 경량 런도 한다 — 직전 빌드 값을 그대로 이으면 계정을 고친 뒤에도 몇 런 동안 「실패」로 보였다(2026-11-04)
