@@ -21,7 +21,7 @@ def main():
     done = []
     for name in ORDER:
         cmd = ["uv", "pip", "compile", f"{name}.in", "-o", f"{name}.txt", "--upgrade", "--generate-hashes", "--no-annotate",
-               "--python-version", "3.11", "--python-platform", "x86_64-manylinux_2_28", "--only-binary", ":all:", "--emit-build-options",
+               "--python-version", "3.11.18", "--python-platform", "x86_64-manylinux_2_28", "--only-binary", ":all:", "--emit-build-options",
                "--exclude-newer", until, "--custom-compile-command", "python scripts/requirements/lock.py", "-q"]
         for d in done:
             cmd += ["-c", f"{d}.txt"]

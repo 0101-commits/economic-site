@@ -420,7 +420,7 @@ data.json + js/app1.js(macroIndicators) + mer_signals.json
 | `link-check.yml` | Periodic | none |
 | `notice-check.yml` (Notice Check) | Mon 09:20 KST | `DISCORD_WEBHOOK_SYSTEM`, `GEMINI_API_KEY`(없으면 키워드만) — 제공기관 공지판 새 글 중 주소·종료·한도 관련만 #시스템 |
 | `health-report.yml` (Health Report) | 월요일 09:30 KST(주간, 2026-12-03 월 → 주) | `DISCORD_WEBHOOK_SYSTEM` — 지표 상태·발표 틈(gap)·원천별 실패·10번 넘게 이어진 실패·거시 묶음 수집·교차검증·지난주 대비 한 통 |
-| `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체 + 서버 시험(worker = `cloudflare-worker/test_*.mjs` · `cloudflare-pages/test_proxy.mjs`). 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
+| `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체 + 새 화면 시험 · 빌드(app = 화면 배포와 같은 명령) + 서버 시험(worker = `cloudflare-worker/test_*.mjs` · `cloudflare-pages/test_proxy.mjs`). 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
 | `token-expiry.yml` (Token Expiry Check) | 매일 10:25 KST | `GH_SECRETS_PAT`(만료 예정일만 읽음), `DISCORD_WEBHOOK_SYSTEM` — 30일 · 7일 전에 한 번씩. 조회에 실패하면 런이 실패로 끝나고 watchdog 이 알린다. 30분마다 도는 watchdog 에는 이 비밀값을 주지 않는다 |
 
 **파이썬 꾸러미는 잠금 파일로만 설치한다**(`scripts/requirements/*.txt` — 딸린 꾸러미까지 판 · 해시, 2026-12-25). 바꾸거나 새로 고칠 때(한 달에 한 번쯤 · 보안 공지가 있을 때):

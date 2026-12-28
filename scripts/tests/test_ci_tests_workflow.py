@@ -76,6 +76,14 @@ def test_ci_runs_whole_suite_on_pull_requests():
     assert not any(re.match(r"^\s*if\s*:", x) for x in run), "시험이 조건부로 건너뛰어진다"
 
 
+def test_app_runs_before_merge_as_in_the_deploy():
+    """화면 배포(pages.yml)의 시험 · 빌드를 병합 전에도 같은 node 판, 같은 명령으로."""
+    want = re.findall(r"^\s+(node-version: \d+|check-latest: true|run: npm ci --prefix app .+)$", _read("pages.yml"), re.M)
+    job = _read("tests.yml").split("\n  app:\n", 1)[1].split("\n  worker:\n", 1)[0]
+    assert len(want) == 3 and all(x in job for x in want), want
+    assert not re.search(r"^\s*(continue-on-error|if)\s*:", job, re.M)
+
+
 def test_ci_python_matches_production():
     ver = lambda t: set(re.findall(r"python-version:\s*'([\d.]+)'", t))
     want = set().union(*(ver(_read(wf)) for wf in PROD))
