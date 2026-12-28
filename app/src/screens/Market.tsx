@@ -1,10 +1,12 @@
 // 시장 — 폰 = MarketPhone(components/market/Phone.tsx, 네이버 판 m03 · m04), PC = MarketPc(네이버 판 p03: 왼쪽 메뉴 + 제목 · 작은 지표 카드 · 한 줄 상자 · 표 카드 · 자산군 본문).
 // 위 탭(t=) 뉴스 · 일정은 PC 에서 메뉴 없이 넓은 한 칸. 국내는 「순위」 + 「오늘 시황 한 장」(components/market/Today) 두 칸.
 // 자산군마다 묶음 하나(bundles/market-<이름>.json)만 받는다. 한 번 받은 묶음은 bundle.ts 가 기억해 다시 고르면 그 자리에서 바뀐다.
-import { useEffect, useState, type ComponentType } from 'react'
+import { useEffect, useMemo, useState, type ComponentType } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { loadBundle, loadHome, shownUnit, useBundleRev, type HomeBundle, type StripItem } from '../lib/bundle'
 import { fmtNumber, scaled } from '../lib/format'
+import { overlayBundle } from '../lib/live'
+import { useLive } from '../lib/liveStore'
 import { useViewParam } from '../lib/useViewParam'
 import { KR_MENU } from '../lib/nav'
 import { useIsPc } from '../lib/useIsPc'
@@ -123,7 +125,8 @@ function MarketPc() {
   const title = group === 'kr' ? (cur === 'flow' ? '수급' : '국내') : group === 'global' ? '해외' : cur === 'main' ? '지표' : menu.find(o => o.key === cur)!.label
 
   const b = got[a]
-  const ok = b && b !== 'err' && Array.isArray(b.strip) ? b : null
+  const lv = useLive()
+  const ok = useMemo(() => (b && b !== 'err' && Array.isArray(b.strip) ? overlayBundle(b, lv.items, lv.at) : null), [b, lv])
   const selId = s || ok?.strip[0]?.id || ''
   const Body = def.Body as ComponentType<BodyProps<never>>
   const line = (ok as (MarketBundle & { line?: { pc?: string; mobile?: string } }) | null)?.line

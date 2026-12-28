@@ -19,7 +19,9 @@ export type LiveItem = { p: number; c: number | null; cp: number | null; t: stri
 export const LIVE_KR = /^\d[0-9A-Z]{5}$/
 /** Worker 가 늘 주는 띠 칸(묶음 id) — cloudflare-worker/live.js NAVER_KR · NAVER_US · YAHOO_MACRO · 업비트와 같은 이름. */
 export const LIVE_MARKET_KEYS: ReadonlySet<string> = new Set(['kospi', 'kosdaq', 'kospi200f', 'sp500', 'nasdaq', 'dji', 'sox', 'usdkrw', 'wti', 'gold', 'vix', 'dxy_idx', 'us10y', 'btc', 'btc_krw',
-  'nikkei', 'hsi', 'shanghai', 'silver', 'copper', 'natgas', 'brent'])
+  'nikkei', 'hsi', 'shanghai', 'silver', 'copper', 'natgas', 'brent', 'platinum', 'palladium', 'gasoline', 'heatingoil', 'coffee'])
+/** 10년 시장 금리 칸(Worker live.js CNBC_10Y) — 공식 곡선 값과 기준이 달라 묶음 칸에 얹지 않고 따로 보인다. */
+export const MARKET_10Y: readonly (readonly [string, string])[] = [['m10y_us', '미국'], ['m10y_kr', '한국'], ['m10y_jp', '일본'], ['m10y_de', '독일'], ['m10y_uk', '영국']]
 /** 근실시간 값이 올 수 있는 칸인가(띠 칸 · 국내 종목 코드). 아니면 그 화면은 /live 를 묻지 않는다. */
 export const isLiveKey = (id: string): boolean => LIVE_MARKET_KEYS.has(id) || LIVE_KR.test(id)
 export const LIVE_MAX_CODES = 60
@@ -83,6 +85,24 @@ export function overlayItem(it: StripItem, lv: LiveItem | undefined, now: number
     liveBadge: badge ?? undefined,
     ...(it.flag === '검증 필요' || it.flag === '기준일 없음' ? { flag: null } : {}),   // 묶음 값의 표시 — 허브 값은 기준가를 따로 확인했다
   }
+}
+
+/** 시장 묶음의 띠와 시세 표(원자재 items · 해외 indices · 환율 fx)에 얹는다. 금리 표(rates)는 공식 값이라 그대로 둔다. 바뀐 칸이 없으면 같은 묶음. */
+export function overlayBundle<B extends { strip: StripItem[]; views?: unknown }>(b: B, live: Map<string, LiveItem>, now: number): B {
+  if (!live.size) return b
+  const list = (xs: StripItem[]): StripItem[] => {
+    const ys = xs.map(x => overlayItem(x, live.get(x.id), now))
+    return ys.some((y, i) => y !== xs[i]) ? ys : xs
+  }
+  const strip = list(b.strip)
+  let views = b.views as Record<string, unknown> | undefined
+  for (const k of ['items', 'indices', 'fx']) {
+    const xs = views?.[k]
+    if (!Array.isArray(xs)) continue
+    const ys = list(xs as StripItem[])
+    if (ys !== xs) views = { ...views, [k]: ys }
+  }
+  return strip === b.strip && views === b.views ? b : { ...b, strip, views }
 }
 
 /** id → 칸 지도 전체에 얹는다(관심 · 최근 본 · 검색 행). 바뀐 칸이 없으면 같은 지도. */
