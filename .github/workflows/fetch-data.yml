@@ -124,6 +124,7 @@ jobs:
         with:
           ref: ${{ github.ref_name || 'main' }}
           fetch-depth: 1
+          persist-credentials: false # 올리는 자격은 아래 커밋 단계만 받는다
 
       - name: Set up Python
         uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
@@ -469,6 +470,18 @@ jobs:
           KO_FONT_PATH: ~/kofonts
         run: python scripts/check_mer_thresholds.py
 
+      # 이 런이 시작한 뒤 매분 알림 런이 보낸 것을 알고 판정한다(같은 발표를 두 번 알리지 않게). 못 받으면 시작할 때의 원장으로.
+      - name: 원장 새로 받기
+        if: env.FETCH_LIGHT != '1'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 받는 자격은 이 단계의 git 에만 준다(디스크와 다른 단계에 남기지 않는다). 훅은 쓰지 않는다.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$auth"; unset GH_TOKEN
+          git() { GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=http.https://github.com/.extraheader GIT_CONFIG_VALUE_1="AUTHORIZATION: basic $auth" command git "$@"; }
+          git fetch -q --depth=1 origin "${GITHUB_REF_NAME:-main}" && git checkout -q FETCH_HEAD -- events && git reset -q -- events || echo "원장 새로 받기 실패 — 그대로 진행"
+
       # 🔔 알림 v2 — 풀 런 끝: C 임계 · 단계 · E2 발표 결과 · G 렌즈 · A4 BTC, 일일 런이면 daily(F 공시 · G1 국면 · H 월간 · 이력 적재).
       #    원장(events/)은 늘 쓰고 발송은 ALERTS_V2=1 일 때만. 위 현행 「발표 결과」·「메르 임계」 단계는 그때 건너뛴다.
       - name: Alerts v2 — full/daily (사건 추출 · 발송 · 이력 적재)
@@ -490,8 +503,6 @@ jobs:
           PUSH_WRITE_KEY: ${{ steps.send.outputs.ok == '1' && secrets.PUSH_WRITE_KEY || '' }}
           ALERTS_STATE_SALT: ${{ secrets.ALERTS_STATE_SALT }}
         run: |
-          # 이 런이 시작한 뒤 매분 알림 런이 보낸 것을 알고 판정한다(같은 발표를 두 번 알리지 않게). 못 받으면 시작할 때의 원장으로.
-          git fetch -q --depth=1 origin "${GITHUB_REF_NAME:-main}" && git checkout -q FETCH_HEAD -- events && git reset -q -- events || echo "원장 새로 받기 실패 — 그대로 진행"
           python scripts/alerts_v2/run.py --mode "$V2_MODE"
 
       # 웹 푸시 — 위 v2 단계가 쌓은 scripts/push_queue.json 을 구독한 기기에 보낸다(stock-alerts · alerts-v2 · briefing 과 같은 단계).
@@ -517,7 +528,12 @@ jobs:
       #    fetch_data.py 의 marketHalts 생성(data.json)은 프론트 배너용으로 그대로 유지한다.
 
       - name: Commit and push data.json
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # 올리는 자격은 이 단계의 git 에만 준다(디스크와 다른 단계에 남기지 않는다). 훅은 쓰지 않는다.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0); echo "::add-mask::$auth"; unset GH_TOKEN
+          git() { GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.hooksPath GIT_CONFIG_VALUE_0=/dev/null GIT_CONFIG_KEY_1=http.https://github.com/.extraheader GIT_CONFIG_VALUE_1="AUTHORIZATION: basic $auth" command git "$@"; }
           git config user.name  'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
           branch="${GITHUB_REF_NAME:-main}"
