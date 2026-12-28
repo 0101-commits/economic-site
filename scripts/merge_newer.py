@@ -20,6 +20,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 
 import market_dates
+import naver_kr
 
 SPOT = ("indices", "fx", "commodities")
 HIST_SPOT = ("indices", "fx", "commodities")
@@ -118,6 +119,14 @@ PART = os.path.join("parts", "light.json")     # 경량 런 몫만 담은 파일
 _LIGHT_BLOCKS = ("stockFlows", "marketCalendarKr", *sorted(LIGHT_TOP))      # 경량 런이 통째로 쓰는 칸
 
 
+def _kr_live(d):
+    """경량 런이 네이버로 채운 국내 순위 · 국내 금(naver_kr) — 거래소 칸과 섞이지 않게 따로 싣는다."""
+    rk = d.get("rankingsKr") if isinstance(d.get("rankingsKr"), dict) else {}
+    out = {k: rk[k] for k in naver_kr.KEYS if (rk.get(k) or {}).get("src") == naver_kr.SRC}
+    g = (d.get("commodities") or {}).get("GoldKRW") or {}
+    return {**out, **({"GoldKRW": g} if g.get("src") == naver_kr.SRC and not g.get("stale") else {})}
+
+
 def light_part(d):
     """data.json 에서 경량 런이 주인인 것만 → 작성자별 파일(parts/light.json) 내용. with_light 의 반대."""
     part = {"at": d.get("lastUpdated")}
@@ -126,6 +135,8 @@ def light_part(d):
     part.update({k: d[k] for k in _LIGHT_BLOCKS if k in d})
     if isinstance(d.get("rankingsKr"), dict):
         part["rankingsKr"] = {k: v for k, v in d["rankingsKr"].items() if k not in KRX_RANK}
+    if _kr_live(d):
+        part["krLive"] = _kr_live(d)
     for k, mine in SHARED.items():
         part[k] = {e: v for e, v in (d.get(k) or {}).items() if mine(e)}
     inv = d.get("investorTrading") or {}
@@ -144,6 +155,9 @@ def with_light(base, part):
     if isinstance(part.get("rankingsKr"), dict):
         krx = {k: v for k, v in (out.get("rankingsKr") or {}).items() if k in KRX_RANK}
         out["rankingsKr"] = {**part["rankingsKr"], **krx}
+    for k, v in (part.get("krLive") or {}).items():          # 기준일이 늦은 쪽, 같은 날이면 거래소 확정치
+        blk = out.setdefault("commodities" if k == "GoldKRW" else "rankingsKr", {})
+        blk[k] = naver_kr.newer(blk.get(k), v)
     for k, mine in SHARED.items():
         if k in part:
             out[k] = {**{e: v for e, v in (out.get(k) or {}).items() if not mine(e)}, **part[k]}
@@ -314,8 +328,7 @@ def merge(run, origin, this_run=None, now=None):
                 o = {x: v for x, v in o.items() if x not in KRX_RANK}
                 for x in KRX_RANK:
                     if isinstance(r.get(x), dict):
-                        ox = origin[k].get(x)
-                        o[x] = ox if isinstance(ox, dict) and _newer(ox.get("as_of"), r[x].get("as_of")) else r[x]
+                        o[x] = naver_kr.newer(r[x], origin[k].get(x))
             run[k] = o
     return run
 
