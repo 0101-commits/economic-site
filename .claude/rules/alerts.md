@@ -27,4 +27,5 @@ paths:
 - **브리핑 카드는 `alerts_v2/cards.brief_card_png`**(기획서 5장 목업 — 아침 목록 · 마감 칸+하루 흐름+수급 · 주간 칸+행, 값은 `cards.quote` = 번들 띠). 옛 `_build_kakao_card`·`close_report` 는 현행(ALERTS_V2=0) 경로 전용이다. 카톡 업로드(`kakao_upload_image`)는 PNG bytes · 경로 둘 다 받는다 — 경로만 받던 때 v2 카톡이 전부 텍스트로 떨어졌다(2026-10-08).
 - **워크플로**: light = `stock-alerts.yml`(매분, 테스트 통과 마커 캐시 `pytest-ok-<hash>`), full/daily = `fetch-data.yml` 끝, settle 18:05 · eve 21:00 = `alerts-v2.yml`, 브리핑 = `briefing.yml`. 원장은 각 워크플로의 커밋 단계가 `events/` 를 함께 올린다.
 - **게이트**: `test_v2_*.py`(사전 · 원장 · 문구 · 구독 · 편성 · 발송 · 카드 · 판정 · 파리티 · 재생). `python scripts/alerts_v2/replay.py --days 400 --watch …` 가 400일 재생 표(`docs/alerts_v2_replay.md`)를 만든다 — 사전 임계를 바꾸면 다시 돌려 하루 평균 ≤4 를 확인할 것.
+- **멤버 자료는 공개되는 곳에 남기지 않는다**: 멤버의 번호 · 조건 · 종목 · 발송 오류 글을 `events/` · `alerts_state.json` · Actions 로그에 쓰지 말 것(기록 = Worker `/fired`, 공개 기록의 키 = HMAC, 로그 = 수와 오류 종류만). 전문은 `.claude/rules/worker.md` 「멤버 · 입장 키」, 시험 `test_v2_members.py`.
 - **함정**: 격리 워크트리 에이전트는 main 에서 시작하므로 `alerts-v2` 로 올리지 못하면 커밋을 cherry-pick 한다 · 테스트는 `mer_signals.json` 을 더럽히므로 `git checkout -- mer_signals.json` · Windows 콘솔은 `PYTHONIOENCODING=utf-8`.
