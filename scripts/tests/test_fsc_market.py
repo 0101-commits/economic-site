@@ -215,3 +215,37 @@ def test_unpublished_day_is_checked_again(env, monkeypatch):
     monkeypatch.setattr(fd, "_krx_api", lambda ep, dd: None)
     got = fd._fsc_check({}, datetime(2026, 12, 21, 9, 0, tzinfo=fd.KST))       # 월요일 오전 — 금요일 자료가 아직 없다
     assert got["day"] == "2026-12-18" and got["pending"]
+
+
+def _flaky(monkeypatch, errors):
+    """처음 몇 번은 errors 를 차례로 내고 그 뒤로는 답하는 포털. 쉰 초를 돌려준다."""
+    waits, left, real = [], list(errors), fd._data_go_kr_get
+
+    def get(url, params, timeout=None):
+        if left:
+            raise left.pop(0)
+        return real(url, params, timeout=timeout)
+
+    monkeypatch.setattr(fd, "_data_go_kr_get", get)
+    monkeypatch.setattr(fd._time, "sleep", waits.append)
+    return waits
+
+
+def test_dropped_connection_waits_and_asks_again(env, monkeypatch):
+    waits = _flaky(monkeypatch, [fd._requests.exceptions.ConnectionError("dropped")] * 2)
+    assert fd._fsc_rows("/idx/kospi_dd_trd", DAY)
+    assert waits == [fd.FSC_RETRY_WAIT] * 2
+
+
+def test_connect_timeout_is_not_waited_for(env, monkeypatch):
+    waits = _flaky(monkeypatch, [fd._requests.exceptions.ConnectTimeout("no route")])
+    assert fd._fsc_rows("/idx/kospi_dd_trd", DAY) is None
+    assert waits == []
+
+
+def test_waiting_has_a_limit_per_run(env, monkeypatch):
+    waits = _flaky(monkeypatch, [fd._requests.exceptions.ConnectionError("dropped")] * 99)
+    for _ in range(20):
+        with pytest.raises(fd._requests.exceptions.ConnectionError):
+            fd._fsc_get("https://apis.data.go.kr/x/getStockMarketIndex_V3", {"basDt": DAY, "pageNo": 1})
+    assert len(waits) == fd.FSC_RETRY_MAX

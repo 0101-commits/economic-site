@@ -384,16 +384,30 @@ def _krx_api(endpoint, bas_dd):
 # KRX 가 답하지 못하면(종료 · 거부 · 장애) 같은 날을 금융위에 묻는다. 행 모양이 같아 소비처는 원천을 모른다 — 원천 이름은 _kr_src 로.
 KRX_API_OFF = os.environ.get("KRX_API_OFF", "").strip() == "1"      # 종료 대비 시험 — 켜면 오늘부터 금융위 길만으로 모은다
 KRX_API_END = date_cls(2027, 1, 29)       # KRX OpenAPI 마지막 날(2026-12-14 공지) — 뒤로는 부르지 않는다
-_FSC = {"of": None, "denied": set(), "keys": set(), "streak": 0, "cut": None, "src": set(), "admin": None, "last": {}}
+_FSC = {"of": None, "denied": set(), "keys": set(), "streak": 0, "cut": None, "src": set(), "admin": None, "last": {}, "waits": 0}
+# 포털은 한 곳에서 10초 남짓 잇달아 물으면 20초쯤 답 없이 끊는다(2026-12-28 실측 — 2초 뒤 다시 물으면 또 끊긴다).
+# 묻는 차례가 늘 주식 세 쪽 다음 지수라, 그냥 두면 지수 표만 런마다 같은 자리에서 실패해 업종 등락과 VKOSPI 가 멈춘다.
+FSC_RETRY_WAIT = 15      # 끊기면 이만큼 쉬고 다시 묻는다(초)
+FSC_RETRY_MAX = 8        # 한 런에 쉬는 횟수 상한(2분) — 포털 장애 때 런이 길어지지 않게
 
 
 def _fsc_state():
     if _FSC["of"] is not _KRX_ROWS:       # 수명은 런 캐시와 같다(_krx_fail_state 와 같은 규칙)
-        _FSC.update(of=_KRX_ROWS, denied=set(), keys=set(), streak=0, cut=None, src=set(), admin=None, last={})
+        _FSC.update(of=_KRX_ROWS, denied=set(), keys=set(), streak=0, cut=None, src=set(), admin=None, last={}, waits=0)
     return _FSC
 
 
 def _fsc_get(url, params):
+    """끊기면 쉬었다 두 번까지 다시 묻는다. 연결 시간초과는 포털이 통째로 안 되는 때라 바로 넘긴다."""
+    st = _fsc_state()
+    for _ in range(2):
+        try:
+            return _data_go_kr_get(url, params, timeout=KRX_TIMEOUT)
+        except _requests.exceptions.ConnectionError as e:
+            if isinstance(e, _requests.exceptions.ConnectTimeout) or st["waits"] >= FSC_RETRY_MAX:
+                raise
+            st["waits"] += 1
+            _time.sleep(FSC_RETRY_WAIT)
     return _data_go_kr_get(url, params, timeout=KRX_TIMEOUT)
 
 
