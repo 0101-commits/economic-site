@@ -400,7 +400,10 @@ npx wrangler deploy
   - **Build command**: 비움
 - 배포 URL: `https://ecom-dashboard-proxy.e-hcg.workers.dev`
 
-CLI 로 직접 배포하려면 저장소 루트에서 `npx wrangler deploy` (루트 `wrangler.jsonc` 사용).
+배포 도구 `wrangler` 는 루트 `package.json` 에 정해 둔 버전을 씁니다. 딸린 부품까지 `package-lock.json` 에 적힌 것만 받습니다. 올릴 때는
+`npm install -D --save-exact --ignore-scripts wrangler@<새 버전>` 으로 두 파일을 함께 바꿉니다(`test_workflow_installs.py` 가 확인).
+
+CLI 로 직접 배포하려면 저장소 루트에서 `npm ci --ignore-scripts` 를 한 뒤 `npx wrangler deploy` (루트 `wrangler.jsonc` 사용).
 
 ## 프론트엔드 연결 — 이미 설정됨
 

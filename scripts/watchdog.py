@@ -522,7 +522,7 @@ def check_expiry(now, prev, expires):
 # 화면 오류(2026-12-29 사용자 결정) — 화면 칸막이가 받은 오류를 Worker 가 화면 이름과 횟수로만 센다(오류 내용 · 사람 · 기기 없음).
 SCREEN_ERR_URL = ca.WORKER + "/screen-error"
 SCREEN_ERR_MAX = 5                                # 서버가 화면마다 하루에 적는 횟수(worker.js SCREEN_ERR_MAX) — 여기 닿으면 「이상」
-SCREEN_ERR_LAG = datetime.timedelta(minutes=2)    # 방금 난 오류가 저장소(KV)에 퍼지는 1분 — 그만큼 늦춘 창으로 나눠야 빠지거나 두 번 알리지 않는다
+SCREEN_ERR_LAG = datetime.timedelta(minutes=2)    # 감시가 도는 사이에 난 오류를 다음 창으로 넘기는 여유 — 그만큼 늦춘 창으로 나눠야 빠지거나 두 번 알리지 않는다
 
 
 def _screen_errors():

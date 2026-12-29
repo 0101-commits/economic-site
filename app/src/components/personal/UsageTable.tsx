@@ -38,7 +38,7 @@ export function UsageTable() {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <p className="m-0 text-13 text-ink-2">
-          {u.since ? <>기록 시작 <span className="num">{u.since}</span> · </> : '아직 기록이 없습니다 · '}이 기기에만, 횟수만 남깁니다(값 · 종목 · 시각 없음). 화면 오류가 나면 화면 이름만 ecom에 보냅니다.
+          {u.since ? <>기록 시작 <span className="num">{u.since}</span> · </> : '아직 기록이 없습니다 · '}이 기기에만, 횟수만 남깁니다(값 · 종목 · 시각 없음). 화면 오류가 나면 화면 이름만 ecom에 보내고, ecom은 횟수와 시각을 다음 날까지만 남깁니다.
         </p>
         <button type="button" className={BTN2} onClick={() => { clearUsage(); setU(readUsage()) }}>기록 지우기</button>
       </div>
