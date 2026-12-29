@@ -1,10 +1,15 @@
 // 시장 화면 계산 — 묶음 값에서 화면용 시계열·집계를 만든다. 화면 부품과 떼어 두어 node --test 로 바로 돈다.
 //   node --test src/components/market/calc.test.ts
 // 이 파일은 타입 표기 외의 TypeScript 전용 문법을 쓰지 않는다(node 가 타입만 지우고 실행한다).
-import type { Pt } from '../../lib/format'
+import { shortDate, type Pt } from '../../lib/format.ts'
 
 /** 기준 시각 한 벌(묶음 칸의 asOf · state · liveUntil). late = 이번에 못 받아 앞 값을 이은 시장 — 그 날짜 뒤에 사유를 적는다. */
 export type At = { asOf?: string | null; state?: string; liveUntil?: string | null; late?: boolean }
+/** byMarket = 시장별 기준(코스피와 코스닥이 다른 때 받은 목록일 수 있다). 없는 시장은 보기 asOf · state. */
+export type ByMarket = At & { byMarket?: { kospi?: At; kosdaq?: At } }
+
+/** 보기에서 시장 하나의 기준 = byMarket 의 그 시장, 없으면 보기 asOf · state. */
+export const marketAt = (v: ByMarket | undefined) => (k: 'kospi' | 'kosdaq'): At => v?.byMarket?.[k] ?? { asOf: v?.asOf, state: v?.state, liveUntil: v?.liveUntil }
 
 /**
  * 시장별 기준 → 범위의 기준. 한 시장이면 그 시장 것, 전체면 둘이 같을 때 하나 · 다르면 시장마다 하나씩([이름, 기준] 둘) —
@@ -14,6 +19,13 @@ export function atIn(of: (k: 'kospi' | 'kosdaq') => At, scope: 'all' | 'kospi' |
   if (scope !== 'all') return of(scope)
   const a = of('kospi'), b = of('kosdaq')
   return a.asOf === b.asOf && a.state === b.state && !a.late === !b.late ? a : [['코스피', a], ['코스닥', b]]
+}
+
+/** 두 시장을 합친 목록의 기준을 글자로만 적는 자리: 「12/28」, 시장마다 다르면 「코스피 12/24 거래소 응답 늦음 · 코스닥 12/28」. */
+export function dayLine(v: ByMarket | undefined): string {
+  const at = atIn(marketAt(v), 'all')
+  return (Array.isArray(at) ? at : [['', at] as [string, At]]).filter(([, x]) => x.asOf)
+    .map(([name, x]) => `${name} ${shortDate(x.asOf!)}${x.late ? ' 거래소 응답 늦음' : ''}`.trim()).join(' · ')
 }
 
 /** 날짜 → 달 번호(연×12+월). 'YYYY-MM' · 'YYYY-MM-DD' · 'YYYYQn'(분기 첫 달). 못 읽으면 null. */

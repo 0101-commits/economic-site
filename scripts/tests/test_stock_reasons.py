@@ -140,6 +140,10 @@ def test_52week_high_low_from_krx_lists():
     assert got[0] == "10/13 52주 신고가" and got[1] == [{"kind": "신고가", "label": "10/13 52주 신고가", "at": "2026-10-13"}]
     lo = _data(); lo["rankingsKr"]["low52"] = krx(TODAY, "028670")
     assert sr.reason_for("028670", row, lo, [], TODAY)[0] == "52주 신저가"
+    # 코스피만 며칠 늦어도 코스닥 종목은 제 날짜로 적는다(보기 as_of 는 두 시장 가운데 이른 날)
+    mix = _data(); mix["rankingsKr"]["high52"] = {"as_of": "2026-10-01", "kospi": [_row("005930", "x", 3.0, as_of="2026-10-01")],
+                                                 "kosdaq": [_row("028670", "x", 3.0, as_of="2026-10-13")]}
+    assert sr.reason_for("028670", row, mix, [], TODAY)[0] == "10/13 52주 신고가"
     old = _data(); old["rankingsKr"]["high52"] = krx("2026-10-01", "028670")          # 13일 전 목록
     assert sr.reason_for("028670", row, old, [], TODAY) is None
 

@@ -19,6 +19,11 @@ on:
       - "Briefing v2 (아침 · 마감 · 주간 · 선택 3)"
       - "Alerts v2 (settle · eve)"
       - "Token Expiry Check (GitHub 토큰 만료 예정)"
+      - "Master Daily Snapshot"
+      - "Health Report"
+      - "Notice Check"
+      - "Link Check (외부 링크 주간 점검)"
+      - "Build Frontend (minify js)"
     types: [completed]
   # 주 경로 = Worker 매분 cron 이 30분마다(:03·:33) 깨운다(cloudflare-worker/worker.js 'watchdog').
   # GHA schedule 은 실측 3~5시간에 한 번만 발화해(2026-09-28) 주 경로가 될 수 없다 — Worker 가

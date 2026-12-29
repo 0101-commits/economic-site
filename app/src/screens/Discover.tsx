@@ -23,6 +23,7 @@ import { SubTabs } from '../components/market/Phone'
 import { KR_MENU } from '../lib/nav'
 import { useIsPc } from '../lib/useIsPc'
 import { movers, type DomesticBundle, type Mover } from '../components/market/Domestic'
+import { dayLine } from '../components/market/calc'
 import type { FlowsBundle } from '../components/market/Flows'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
@@ -91,7 +92,7 @@ export default function Discover() {
   }).sort((a, b) => b.x - a.x)
   const CONDS: { key: Cond; title: string; note: string; n: number | null }[] = [
     { key: 'both', title: '외국인과 기관이 함께 산 종목', note: `수급을 모으는 ${Object.keys(fs?.items ?? {}).length}종목 가운데${fs?.asOf ? ` · ${shortDate(fs.asOf)}` : ''}`, n: fs ? both.length : null },
-    { key: 'high', title: '52주 신고가를 낸 종목', note: `시가총액 큰 순${vw?.high52?.asOf ? ` · ${shortDate(vw.high52.asOf)}` : ''}`, n: vw?.high52 ? highs.length : null },
+    { key: 'high', title: '52주 신고가를 낸 종목', note: ['시가총액 큰 순', dayLine(vw?.high52)].filter(Boolean).join(' · '), n: vw?.high52 ? highs.length : null },
     { key: 'vol', title: `거래량이 평소 ${VOL_X}배 넘는 종목`, note: '거래대금 상위 20 가운데 · 직전 20일 평균 대비', n: volOn && many.total > 0 && many.done === many.total ? volHits.length : null },
     { key: 'corp', title: '실적 · 배당 공시가 난 관심 종목', note: '최근 7일 · OpenDART', n: vw?.corpEvents ? corp.length : null },
   ]
