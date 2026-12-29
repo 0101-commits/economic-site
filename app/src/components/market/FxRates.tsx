@@ -3,6 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { shownUnit, type Sched, type StripItem } from '../../lib/bundle'
 import { fmtNumber, mdHm, range52, scaled, scaledPts } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
+import { useIsPc } from '../../lib/useIsPc'
 import { AsOfBadge, SegBar, CELL_LINE, CELL_NAME, CELL_VALUE } from '../ui'
 import { Range52 } from '../charts'
 import { Market10y } from './Market10y'
@@ -37,7 +38,9 @@ const rateCols: Col<StripItem>[] = [
 ]
 
 export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
-  const [, setV] = useViewParam<View>('v', 'fx', VIEWS.map(o => o.key))
+  // 기본값을 비워 둔다 — 시장 화면은 v 가 없으면 지표 홈으로 읽어서, 환율을 기본값으로 삼아 주소에서 지우면 「환율」 칩이 지표 홈으로 튕긴다
+  const [v, setV] = useViewParam<View | ''>('v', '', VIEWS.map(o => o.key))
+  const pc = useIsPc()
   const vw = b.views
   const pool = poolOf(b.strip, vw?.fx, vw?.rates)
   const sel = pool.get(selId) ?? b.strip[0]
@@ -94,7 +97,8 @@ export default function FxRates({ b, selId, setS }: BodyProps<FxRatesBundle>) {
 
   return (
     <>
-      <Toc where="환율 · 금리" items={VIEWS} onPick={setV} />
+      {/* 폰은 v 가 위 탭도 고른다(fx = 환율 탭, 나머지 = 금리 탭). 목차는 탭을 바꾸지 않고 이 본문 안에서만 옮겨 가므로, 탭이 바뀌는 v 는 적지 않는다 */}
+      <Toc where="환율 · 금리" items={VIEWS} onPick={k => { if (pc || (k === 'fx') === (v === 'fx')) setV(k) }} />
       <MarketGrid blocks={[['big', cls => <BigChart className={cls} item={sel} />], ...VIEWS.map((o): [string, Block] => [o.key, panels[o.key]])]} />
     </>
   )
