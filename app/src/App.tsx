@@ -38,7 +38,9 @@ import { keyWasLost, useMe } from './lib/personal/account'
 import { gateRedirect } from './lib/welcome'
 import { publicLedger } from './lib/alerts/v2'
 import { showTopTabs } from './lib/nav'
+import { useIsPc } from './lib/useIsPc'
 import { AppBar } from './components/shell/AppBar'
+import { useHeadHide } from './components/shell/useHeadHide'
 import { TopTabBar } from './components/shell/TopTabBar'
 import { BottomNav } from './components/shell/BottomNav'
 import { MenuSheet } from './components/shell/MenuSheet'
@@ -104,6 +106,8 @@ function Shell() {
   const alertDot = unseen ? '안 읽은 알림 있음' : undefined
   // 오른쪽 레일(components/Rail.tsx): 980 이상 56px 줄, 1440 이상 펼치면 패널 300px 더 — 본문은 그만큼 오른쪽을 비운다(가로 넘침 0)
   const rail = useRail()
+  // 폰에서 머리가 두 줄인 화면은 아래로 내리는 동안 로고 줄을 숨긴다(위로 조금 올리면 다시 보인다)
+  useHeadHide(!useIsPc() && showTopTabs(pathname), pathname)
   // `/` = 검색 열기(입력 칸에서 치는 / 는 그대로 둔다)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -134,7 +138,7 @@ function Shell() {
     <div className={`min-h-dvh ${welcome ? '' : 'pc:pr-(--w-rail)'} ${rail.open && railPinned(pathname) ? 'min-[90rem]:pr-[calc(var(--w-rail)+300px)]' : ''}`}>
       {/* 폰 머리: 앱 바 + (시장 화면이면) 위 탭 바. 화면 위에 붙어 있다 */}
       {!welcome && (
-        <header className="pc:hidden sticky top-0 z-20 bg-card">
+        <header className="pc:hidden sticky top-[calc(var(--sticky-top)-var(--h-appbar)-var(--h-toptab))] z-20 bg-card motion-safe:transition-[top] motion-safe:duration-200">
           <AppBar menuOpen={menu} onMenu={() => setMenu(true)} dot={gearDot} />
           {showTopTabs(pathname) && <TopTabBar />}
         </header>

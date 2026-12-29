@@ -383,7 +383,7 @@ export default function StockDetail({ id }: { id: string }) {
           {facts && <div className="mt-3">{facts}</div>}
           <div className="mt-4">{chartBare}</div>
         </Card>
-        <div className="sticky top-(--sticky-top) z-10 bg-card max-pc:-mx-5 max-pc:px-(--pad-x)">
+        <div className="sticky top-(--sticky-top) z-10 bg-card max-pc:-mx-5 max-pc:px-(--pad-x) motion-safe:transition-[top] motion-safe:duration-200">
           <TopTabs label="종목 화면" options={tabsOf(SUBTABS, sub)} value={sub} onChange={setTab} />
         </div>
         {body}

@@ -12,6 +12,7 @@ import { useIsPc } from '../../lib/useIsPc'
 import { foldId } from '../../lib/fold'
 import { countUse } from '../../lib/usage'
 import { currentToc, inPageOrder, TOC_LINE } from '../../lib/toc'
+import { tuckHead } from '../shell/useHeadHide'
 import { CELL, CELL_LINE, CELL_NAME, CELL_SUB, CHIP, CHIP_OFF, CHIP_ON, NumBlock } from '../ui'
 import { LineChart, Range52 } from '../charts'
 import { More, MORE_BTN, Panel } from '../panels'
@@ -246,6 +247,7 @@ export function Toc<K extends string>({ where, items, onPick, on, alias }: {
   const align = () => {
     const h = held.current
     if (!h || h.hand) return
+    tuckHead()
     goTo(h.to, 'auto')
     h.y = scrollY
   }
@@ -260,6 +262,7 @@ export function Toc<K extends string>({ where, items, onPick, on, alias }: {
     held.current = { to, y: null }
     setSpy(p => ({ ...p, now: to }))
     settle()
+    tuckHead()
     goTo(to, behavior)
   }
   // 그리기 전에 한 번 재서 칩 차례와 켜진 칩이 처음부터 맞게 나온다
@@ -318,7 +321,7 @@ export function Toc<K extends string>({ where, items, onPick, on, alias }: {
   }, [cur])
   return (
     // 칩 = 순위 · 범위 칩과 같은 값(ui.tsx CHIP — 34 · 알약 · 15/500, 사이 6). 폰은 줄이 화면 끝까지 차서 붙어 있을 때 아래 구역이 옆으로 비치지 않는다.
-    <nav ref={bar} aria-label="목차" className="sticky top-(--sticky-top) z-10 py-2 -my-2 max-pc:-mx-5 max-pc:px-(--pad-x) bg-bg flex flex-nowrap gap-1.5 overflow-x-auto [scrollbar-width:thin]">
+    <nav ref={bar} aria-label="목차" className="sticky top-(--sticky-top) motion-safe:transition-[top] motion-safe:duration-200 z-10 py-2 -my-2 max-pc:-mx-5 max-pc:px-(--pad-x) bg-bg flex flex-nowrap gap-1.5 overflow-x-auto [scrollbar-width:thin]">
       {shown.map(o => {
         const m = o.key === cur
         return (

@@ -81,6 +81,11 @@
      화면 안에서 sticky 로 붙이는 것(목차 줄 · PC 왼쪽 칸)은 top-(--sticky-top) 아래에 붙인다 — 머리 밑으로 숨지 않게. 앵커 · scrollIntoView 도 같은 값. */
   :root { --sticky-top: calc(var(--h-appbar) + var(--h-toptab)); }
   @media (min-width: 61.25rem) { :root { --sticky-top: calc(var(--h-pc-head) + var(--h-pc-gnb)); } }
+  /* 폰에서 아래로 내리는 동안 로고 줄(앱 바)을 숨긴 상태(components/shell/useHeadHide.ts): 붙는 자리에 위 탭 40 만 남고, 머리는 그 차이만큼 위로 밀린다.
+     로고 줄 안에 키보드 초점이 있으면 숨기지 않는다. */
+  @media not all and (min-width: 61.25rem) {
+    html[data-appbar-off]:not(:has(.app-bar :focus-visible)) { --sticky-top: var(--h-toptab); }
+  }
   html { scroll-padding-top: var(--sticky-top); }
   body {
     margin: 0;
