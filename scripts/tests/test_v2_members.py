@@ -249,7 +249,7 @@ def test_member_quiet_hours_held_records_fired_without_push(env):
     assert _mk(MEMBER, "@day") not in sides                                   # 울림 수엔 안 든다
 
 
-def test_one_member_error_does_not_break_owner_or_others(env, monkeypatch, capsys):
+def test_one_member_error_does_not_break_owner_or_others(env, monkeypatch, capsys, caplog):
     """마스터 발송이 끝난 뒤 멤버 판정이 터지면 원장이 저장되지 않아 다음 런이 마스터에게 또 보낸다 — 멤버 오류는 그 사람만."""
     people = [(OWNER, "owner", _prefs(_u("c1", value=100))), (MEMBER, "member", _prefs(_u("m1", value=105))),
               (MEMBER2, "member", _prefs(_u("x1", value=105)))]
@@ -260,14 +260,15 @@ def test_one_member_error_does_not_break_owner_or_others(env, monkeypatch, capsy
     def flaky(rows, prefs, *a, **k):
         calls.append(1)
         if len(calls) == 1:
-            raise RuntimeError("boom")
+            raise RuntimeError(f"{MEMBER} m1")   # 판정 오류 글에도 사람 번호 · 조건이 들어 있을 수 있다
         return fresh(rows, prefs, *a, **k)
     monkeypatch.setattr(subscribe, "member_fresh", flaky)
     sides = env(people, _at("2026-10-02", "10:00"), value=106)
     assert [(u, c) for u, c, _k in env.rec.owner] == [(OWNER, "c1")] and sides["c1"]["ts"]
     assert [u for u, _i in env.rec.fired] == [MEMBER2]                         # 다른 멤버는 그대로
-    out = capsys.readouterr().out
-    assert "RuntimeError" in out and MEMBER not in out
+    cap = capsys.readouterr()
+    out = cap.out + cap.err + caplog.text
+    assert "RuntimeError" in cap.out and MEMBER not in out and "m1" not in out
 
 
 def test_dry_run_member_sends_nothing(env):
@@ -283,6 +284,21 @@ def test_member_logs_have_no_uid_or_condition(env, capsys):
     env(people, _at("2026-10-02", "10:00"), value=106)
     out = capsys.readouterr().out
     assert len(env.rec.fired) == 1
+    assert MEMBER not in out and "005930" not in out and "m1" not in out
+
+
+def test_member_send_error_log_has_only_the_type(env, monkeypatch, capsys, caplog):
+    """발송이 터졌을 때의 오류 글에도 사람 번호 · 조건 · 종목이 들어 있을 수 있다 — 공개 로그에는 오류 종류만 적는다."""
+    people = [(OWNER, "owner", _prefs()), (MEMBER, "member", _prefs(_u("m1", value=105, target="005930")))]
+    env(people, _at("2026-10-02", "09:30"), value=99, sides={})
+
+    def boom(s, uid, *a, **k):
+        raise RuntimeError(f"{uid} m1 005930")
+    monkeypatch.setattr(deliver, "send_member", boom)
+    env(people, _at("2026-10-02", "10:00"), value=106)
+    cap = capsys.readouterr()
+    out = cap.out + cap.err + caplog.text   # Actions 로그에는 오류 출력도 함께 남는다
+    assert "RuntimeError" in cap.out
     assert MEMBER not in out and "005930" not in out and "m1" not in out
 
 

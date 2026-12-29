@@ -37,49 +37,32 @@ def test_guard_marks_without_deleting_and_is_idempotent():
         "kospiLosers": [_row("한창", 112.0, -91.07), _row("부산주공", 27.0, -32.5), _row("정상", 15000.0, -8.9)],
         "kospiGainers": [_row("티엠씨", 18440.0, 29.95)],
     }}
-    got = fd._guard_movers(data, DAY)
+    got = fd._guard_movers(data)
     assert [(k, r["name"]) for k, r in got] == [("kospiLosers", "한창"), ("kospiLosers", "부산주공")]
     losers = data["stockMovers"]["kospiLosers"]
     assert len(losers) == 3 and [bool(r.get("suspect")) for r in losers] == [True, True, False]   # 지우지 않는다
     assert "suspect" not in data["stockMovers"]["kospiGainers"][0]
     snap = copy.deepcopy(data)
-    fd._guard_movers(data, DAY)
+    fd._guard_movers(data)
     assert data == snap                                                # 두 번 돌려도 같다
-    assert fd._guard_movers({}, DAY) == [] and fd._guard_movers({"stockMovers": None}, DAY) == []
+    assert fd._guard_movers({}) == [] and fd._guard_movers({"stockMovers": None}) == []
 
 
-def test_asof_unified_per_market_never_across_markets():
+def test_asof_stays_what_the_source_gave():
+    """같은 시장의 두 목록이 다른 날이어도 옛 목록에 새 날짜를 붙이지 않는다(2026-12-29 — 어제 값이 오늘 것으로 보였다)."""
     data = {"stockMovers": {
         "kospiGainers": [_row("A", 9100.0, 16.8, PREV)],      # KRX 대체(전일) — 실측 4a20eb27c
         "kospiLosers": [_row("B", 15000.0, -9.0, DAY)],       # 토스(당일)
         "kosdaqGainers": [_row("C", 5000.0, 20.0, PREV, market="KOSDAQ")],
         "kosdaqLosers": [_row("D", 7000.0, -9.0, PREV, market="KOSDAQ")],
     }}
-    fd._guard_movers(data, DAY)
+    fd._guard_movers(data)
     sm = data["stockMovers"]
-    assert {r["as_of"] for k in ("kospiGainers", "kospiLosers") for r in sm[k]} == {DAY}      # 시장 안은 하나
-    assert sm["kospiGainers"][0]["srcAsOf"] == PREV and "srcAsOf" not in sm["kospiLosers"][0]   # 원래 날짜는 남긴다
-    assert {r["as_of"] for k in ("kosdaqGainers", "kosdaqLosers") for r in sm[k]} == {PREV}     # 시장 사이는 맞추지 않는다
+    assert {k: sm[k][0]["as_of"] for k in sm} == {"kospiGainers": PREV, "kospiLosers": DAY,
+                                                   "kosdaqGainers": PREV, "kosdaqLosers": PREV}
     snap = copy.deepcopy(data)
-    fd._guard_movers(data, DAY)
+    fd._guard_movers(data)
     assert data == snap
-
-
-def test_asof_unify_leaves_preserved_old_and_future_rows_alone():
-    data = {"stockMovers": {
-        "kospiGainers": [_row("묵은 보존", 9100.0, 16.8, "2026-09-25", preserved=True)],    # 보존 행은 건드리지 않는다
-        "kospiLosers": [_row("당일", 15000.0, -9.0, DAY)],
-        "kosdaqGainers": [_row("닷새 묵음", 5000.0, 20.0, "2026-09-26", market="KOSDAQ")],   # 4일 넘게 묵은 목록은 둔갑 금지
-        "kosdaqLosers": [_row("당일", 7000.0, -9.0, DAY, market="KOSDAQ")],
-    }}
-    fd._guard_movers(data, DAY)
-    sm = data["stockMovers"]
-    assert sm["kospiGainers"][0]["as_of"] == "2026-09-25" and "srcAsOf" not in sm["kospiGainers"][0]
-    assert sm["kosdaqGainers"][0]["as_of"] == "2026-09-26" and "srcAsOf" not in sm["kosdaqGainers"][0]
-    # 거래일(session)보다 늦은 날짜는 기준일로 뽑지 않는다
-    fut = {"stockMovers": {"kospiGainers": [_row("A", 9100.0, 5.0, PREV)], "kospiLosers": [_row("B", 9100.0, -5.0, "2026-10-09")]}}
-    fd._guard_movers(fut, DAY)
-    assert fut["stockMovers"]["kospiGainers"][0]["as_of"] == PREV
 
 
 # ── 2) BTC 번들 ─────────────────────────────────────────────────────────────

@@ -1,6 +1,6 @@
 // 사용 기록 — 이 기기에만, 횟수만. 어느 화면을 열고 어느 보기를 누르고 어느 패널을 접는지 세어 2주 뒤 화면 정리(P3)의 근거로 쓴다.
 // localStorage econ_usage_v1 = { since, screens:{화면:n}, views:{키:n}, folds:{키:{open, close}}, more:{키:n}, errors:{자리:n} }.
-// 값 · 종목 · 시각은 적지 않는다(시작일만). errors = 칸막이(ui.tsx Boundary)가 받은 그리기 오류 횟수만 — 오류 내용은 적지 않는다. 서버로 보내지 않는다. 저장소가 막혀 있으면 조용히 건너뛴다.
+// 값 · 종목 · 시각은 적지 않는다(시작일만). errors = 칸막이(ui.tsx Boundary)가 받은 그리기 오류 횟수만 — 오류 내용은 적지 않는다. 이 기록은 서버로 보내지 않는다(화면 오류가 났다는 것만 화면 이름 하나로 lib/screenError.ts 가 따로 알린다). 저장소가 막혀 있으면 조용히 건너뛴다.
 // 이 파일은 타입 표기 외의 TypeScript 전용 문법을 쓰지 않는다(node --test 로 바로 돈다 — usage.test.ts).
 
 export const USAGE_KEY = 'econ_usage_v1'

@@ -1466,6 +1466,64 @@ async function _readJsonBody(request, maxBytes) {
   catch { return { err: jsonResponse({ error: 'invalid_json' }, 400) }; }
 }
 
+// ── 화면 오류 횟수(2026-12-29) ─────────────────────────────────────────────
+// POST /screen-error {s} — 화면 칸막이(app ui.tsx Boundary)가 오류를 받으면 화면 이름 하나만 보낸다(app/src/lib/screenError.ts).
+//   오류 내용 · 사람 · 기기 · 종목은 받지도 적지도 않는다(사용자 결정). 아래 목록에 있는 이름만 센다.
+// GET /screen-error — 어제 · 오늘 횟수(공개해도 되는 값). 감시(scripts/watchdog.py check_screen_errors)가 30분마다 읽어 #시스템에 알린다.
+// KV screrr:<KST 날짜> = { 화면: [횟수, 처음 시각, 마지막 시각] }, 3일 뒤 사라짐. KV 쓰기는 계정 전체가 하루 1,000번이라
+//   인증 없는 이 길은 화면마다 하루 SCREEN_ERR_MAX 번까지만 적는다(모두 합쳐 80번 — 한 화면이나 꾸민 요청이 몫을 다 먹지 못한다).
+//   같은 때 겹쳐 오면 하나가 빠질 수 있다(횟수는 어림이면 된다).
+const SCREEN_ERR_MAX = 5;
+// app/src/lib/usage.ts SCREENS 와 같은 목록(test_screen_error.mjs 가 대조) + 목록 밖 화면 「그 밖」
+const SCREEN_NAMES = new Map([
+  ['/', '홈'],
+  ['/market?a=kr', '시장 · 국내'], ['/market?a=global', '시장 · 해외'], ['/market?a=fxrate', '시장 · 환율 · 금리'], ['/market?a=commod', '시장 · 원자재'],
+  ['/market?a=macro', '시장 · 거시'], ['/market?a=flow', '시장 · 수급'], ['/market?a=realestate', '시장 · 부동산'],
+  ['/watch', '관심'], ['/discover', '종목 찾기'],
+  ['/lens', '렌즈'], ['/my', '내 자산'], ['/alerts', '알림'], ['/i', '지표 상세'], ['/settings', '설정'],
+  ['그 밖', '그 밖의 화면'],
+]);
+const _screenErrKey = ms => 'screrr:' + new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+
+async function handleScreenError(request, env) {
+  if (request.method === 'GET') {
+    const rl = await _rateLimited(env, 'PROXY_LIMITER', request, false);
+    if (rl) return rl;
+    const days = {};
+    for (const key of [_screenErrKey(Date.now() - 86400e3), _screenErrKey(Date.now())]) {
+      let doc;
+      try { doc = await env.ECON_PORTFOLIO.get(key, 'json'); } catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503); }
+      days[key.slice(7)] = Object.entries(doc || {}).map(([s, [n, first, last]]) => ({ s, name: SCREEN_NAMES.get(s) || s, n, first, last }));
+    }
+    const out = jsonResponse({ days });
+    out.headers.set('Cache-Control', 'no-store');
+    return out;
+  }
+  if (request.method !== 'POST') return jsonResponse({ error: 'method_not_allowed', allow: ['GET', 'POST'] }, 405);
+  const cors = postCors(request, env);
+  // 우리 화면에서 온 것만 — 출처가 없거나(스크립트) 개발 화면이면 받지 않는다(시험이 낸 오류가 알림으로 가지 않게)
+  if (!ALLOWED_ORIGINS.has(request.headers.get('Origin') || '')) return jsonResponse({ error: 'forbidden_origin' }, 403, cors);
+  const rl = await _rateLimited(env, 'ERR_LIMITER', request, true);
+  if (rl) return _withCors(rl, cors);
+  const { body, err } = await _readJsonBody(request, 256);
+  if (err) return _withCors(err, cors);
+  const s = body && body.s;
+  if (!SCREEN_NAMES.has(s)) return jsonResponse({ error: 'unknown_screen' }, 400, cors);
+  const now = Date.now(), key = _screenErrKey(now), at = new Date(now).toISOString();
+  try {
+    const doc = (await env.ECON_PORTFOLIO.get(key, 'json')) || {};
+    const [n, first] = doc[s] || [0, at];
+    if (n < SCREEN_ERR_MAX) {
+      doc[s] = [n + 1, first, at];
+      await env.ECON_PORTFOLIO.put(key, JSON.stringify(doc), { expirationTtl: 3 * 86400 });
+    }
+  } catch (e) {
+    console.log('[screen-error] 적지 못함:', String((e && e.message) || e));
+    return jsonResponse({ error: 'kv_write_failed' }, 503, cors);
+  }
+  return new Response(null, { status: 204, headers: cors });
+}
+
 // GET /prefs — 없으면 빈 기본값 200. PUT /prefs — 전체 교체.
 //   If-Match: <판 번호 version> 또는 <updatedAt>(옛 화면) 이 저장본과 다를 때 409(다른 기기가 먼저 저장함) + 지금 문서(doc).
 //   저장본이 없을 때는 If-Match 가 "" 또는 "null"(또는 판 0) 이어야 통과한다.
@@ -2300,6 +2358,20 @@ export const v2Ticks = (d) => {
 };
 const _v2Done = new Set();
 
+// 🧹 하루 · 주 한 번 도는 작업 깨움(2026-12-29) — GHA schedule 로만 돌던 넷이 2~6시간 늦었다(마스터 스냅샷 07:10 → 13:10 KST).
+//   표는 UTC, 각 워크플로의 cron 과 같다(scripts/tests/test_slot_schedule.py 가 대조). schedule 은 이 깨움이 빠진 날의 백업이다 —
+//   둘 다 돌아도 괜찮다: 스냅샷은 빠진 날만 채우고, 공지 · 링크는 바뀐 것만 남기고, 건강 보고는 같은 날 두 번 보내지 않는다.
+export const CHORE_DISPATCH = [
+  // [분, 시, cron 요일(0=일), event_type = 워크플로 파일 이름]
+  [10, 22, '1-5', 'master-snapshot'],
+  [0, 21, '0', 'link-check'],
+  [20, 0, '1', 'notice-check'],
+  [30, 0, '1', 'health-report'],
+];
+export const choreTicks = (d) => CHORE_DISPATCH
+  .filter(([mi, hr, dow]) => d.getUTCHours() === hr && d.getUTCMinutes() >= mi && d.getUTCMinutes() <= mi + 1 && _dowMatch(dow, d.getUTCDay()))
+  .map(([, , , event]) => ({ event, payload: {}, key: `${d.toISOString().slice(0, 10)}-${event}` }));
+
 // 🔔 발표 직후 풀 런 깨움(알림 개편 P4, 2026-11-06) — 발표 결과(E2) · 큰 차이(E3)는 풀 런만 판정하는데 풀 런은 매시 :07 이라
 //   21:30 발표가 37분 뒤에 왔다. fetch-data 가 data_meta.json 에 실어 두는 releaseAt(★★ 이상 · 실제 값을 채울 길이 있는 일정의
 //   발표 시각, UTC 「YYYY-MM-DDTHH:MMZ」)을 읽어 발표 +1 · +3 · +6 · +12 · +29 · +40분에 풀 런을 깨운다(+1분은 틱 드롭 보강, 키 = 깨우는 분).
@@ -2741,8 +2813,8 @@ export default {
           if (await ghDispatch(env, 'alerts-cron', {}, 'ecom-alert-cron') === false) _lastEveAlerts = prevEve;
         })());
       }
-      // 🔔 알림 v2 정시 깨움(브리핑 · settle · eve) — 표는 V2_DISPATCH. 실패하면 마커를 지워 다음 분(+1 보강)이 재시도한다.
-      for (const t of v2Ticks(now)) {
+      // 🔔 정시 깨움 — 알림 v2(브리핑 · settle · eve, V2_DISPATCH)와 하루 · 주 한 번 도는 작업(CHORE_DISPATCH). 실패하면 마커를 지워 다음 분(+1 보강)이 재시도한다.
+      for (const t of [...v2Ticks(now), ...choreTicks(now)]) {
         if (_v2Done.has(t.key)) continue;
         if (_v2Done.size > 64) _v2Done.clear();   // 아이솔레이트 수명 동안만 — 하루 8건이라 상한은 넉넉
         _v2Done.add(t.key);
@@ -2784,7 +2856,7 @@ export default {
     if (request.method === 'OPTIONS') {
       const _p = new URL(request.url).pathname;
       const _isPost = (_p === '/ai' || _p === '/portfolio' || _p === '/portfolio/test' || _p === '/sync-key' ||
-                       _p === '/prefs' || _p === '/push/subscribe' || _p === '/snaps' ||
+                       _p === '/prefs' || _p === '/push/subscribe' || _p === '/snaps' || _p === '/screen-error' ||
                        _p === '/me' || _p === '/fired' || _p === '/admin/migrate' || _p.startsWith('/admin/'));
       return new Response(null, { status: 204, headers: _isPost ? postCors(request, env) : GET_CORS });
     }
@@ -2801,6 +2873,7 @@ export default {
         return vapid ? jsonResponse({ vapidPublicKey: vapid })
           : jsonResponse({ error: 'push_not_configured', message: 'Worker 시크릿 VAPID_PUBLIC_KEY 가 없습니다.' }, 503);
       }
+      if (_p === '/screen-error') return handleScreenError(request, env);
       if (_p === '/push/subscriptions' || _p === '/push/prune') return handlePushSender(request, env, _p);
       if (_p === '/prefs/all' || _p === '/push/subscriptions/all') return handlePushAll(request, env, _p);
       // 사람 관리 · 내 정보 · 발송 기록. 서버 간 호출(/admin/migrate · POST /fired)은 Origin 없이 시크릿으로 인증한다.

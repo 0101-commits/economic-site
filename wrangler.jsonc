@@ -12,6 +12,8 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  // 웹 푸시 공개 키. GET /push/key 가 누구에게나 주는 값이라 비밀이 아니다(짝인 개인 키는 GitHub 비밀값 VAPID_PRIVATE_KEY).
+  "vars": { "VAPID_PUBLIC_KEY": "BE3xw-EztQo-eYKRb-BcRxM8VMmVefoPLiDnCrtPDofjuVspHPhYnZEcrUWVVv47zdFZtfkR_arPgeyD0491GTU" },
   // 🔐 [이슈4] GitHub 토큰 최소 권한 — 시크릿은 여기(평문 config)에 두지 않고 `wrangler secret put` 로만 보관한다.
   //   • GH_ALERTS_TOKEN  : alerts_config.json 커밋 전용. fine-grained PAT, 0101-commits/economic-site 의
   //                        Contents = Read and write 만(다른 권한/저장소 금지). ← Contents RW 전용으로 분리 권장.
@@ -47,7 +49,9 @@
     // PREFS_LIMITER: GET /prefs?v=1(설정 판 확인 — 앱이 보이는 동안 15초마다) 분당 60회(한 집 공유기 뒤 기기 여럿), fail-open.
     //   키 대입은 따로 막는다 — 이 isolate 가 모르는 키 해시는 인증 전에 AI_LIMITER 도 쓴다(worker.js handlePrefsVersion).
     { "name": "PREFS_LIMITER", "namespace_id": "1003", "simple": { "limit": 60,  "period": 60 } },
-    { "name": "USER_LIMITER",  "namespace_id": "1004", "simple": { "limit": 60,  "period": 60 } }
+    { "name": "USER_LIMITER",  "namespace_id": "1004", "simple": { "limit": 60,  "period": 60 } },
+    // ERR_LIMITER: POST /screen-error(화면 오류 횟수, 인증 없음) 분당 6회, fail-closed — 알림만 멈추고 화면에는 영향이 없다.
+    { "name": "ERR_LIMITER",   "namespace_id": "1005", "simple": { "limit": 6,   "period": 60 } }
   ],
   // 📡 근실시간 값(단계 3) — Durable Object LiveHub 하나(idFromName('main')). 본체 cloudflare-worker/live.js,
   //   클래스는 worker.js 가 내보낸다(장 창만 덧씌운 하위 클래스). GET /live · /live/health 가 이 바인딩으로 넘긴다.

@@ -84,3 +84,16 @@ def test_worker_v2_dispatch_matches_crons():
         want.update((cron, ev, name) for cron, name in found)
         assert re.search(r"repository_dispatch:\s*\n\s*types:\s*\[\s*%s\s*\]" % re.escape(ev), yml), f"{yml_name} 가 {ev} 를 안 받는다"
     assert got == want
+
+
+def test_worker_chore_dispatch_matches_crons():
+    """하루 · 주 한 번 도는 작업 넷(worker.js CHORE_DISPATCH)도 GHA schedule 로는 2~6시간 늦게 돌았다(2026-12-29 실측: 마스터 스냅샷
+    07:10 → 13:10). 표의 시각은 각 워크플로의 cron 과 같고, 그 워크플로가 event_type 을 받아야 한다. schedule 은 백업으로 남긴다."""
+    worker = open(os.path.join(ROOT, "cloudflare-worker", "worker.js"), encoding="utf-8").read()
+    block = worker.split("export const CHORE_DISPATCH = [", 1)[1].split("];", 1)[0]
+    got = {ev: f"{mi} {hr} * * {dow}" for mi, hr, dow, ev in re.findall(r"\[(\d+), (\d+), '([\d,*-]+)', '([\w-]+)'\]", block)}
+    assert set(got) == {"master-snapshot", "link-check", "notice-check", "health-report"}
+    for ev, cron in got.items():
+        yml = open(os.path.join(ROOT, ".github", "workflows", ev + ".yml"), encoding="utf-8").read()
+        assert re.findall(r"- cron: '([^']+)'", yml) == [cron], ev
+        assert re.search(r"repository_dispatch:\s*\n\s*types:\s*\[\s*%s\s*\]" % re.escape(ev), yml), f"{ev}.yml 가 {ev} 를 안 받는다"

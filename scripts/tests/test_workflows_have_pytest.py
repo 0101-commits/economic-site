@@ -41,13 +41,15 @@ _CONTINUE = re.compile(r"^\s*continue-on-error\s*:")
 
 
 def split_steps(text):
-    """`- name:` 마다 한 단계. 반환 = [(이름, 주석 뺀 줄 목록)]."""
+    """`- name:` 마다 한 단계(이름 없는 단계는 이름 ""). 반환 = [(이름, 주석 뺀 줄 목록)]."""
     steps = []
     for raw in text.splitlines():
         m = _STEP_START.match(raw)
         if m:
             steps.append((m.group(1).strip("'\""), []))
             continue
+        if steps and re.match(r"      - ", raw):
+            steps.append(("", []))   # 앞 단계의 줄로 세지 않는다
         if steps and not raw.lstrip().startswith("#"):
             steps[-1][1].append(raw)
     return steps

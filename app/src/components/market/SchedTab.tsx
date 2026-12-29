@@ -5,6 +5,7 @@ import { ChevronRight } from 'lucide-react'
 import type { HomeBundle, Sched } from '../../lib/bundle'
 import { Card } from '../ui'
 import { More } from '../panels'
+import { schedNote } from './calc'
 
 const WEEK = ['일', '월', '화', '수', '목', '금', '토']
 /** 나라 글자(원 안). 모르는 나라 · 종목 공시는 이름 첫 글자. */
@@ -20,12 +21,12 @@ function dayText(date: string, time?: string | null): string {
   return `${+m[2]}. ${+m[3]}.(${wd})${time ? ` ${time}` : ''}`
 }
 
-/** 일정 목록 셀(m02): 높이 58. 둘째 줄 = 날짜 · 시각, 예상(없으면 이전). */
+/** 일정 목록 셀(m02): 높이 58. 둘째 줄 = 날짜 · 시각, 컨센서스(없으면 직전, 둘 다 없으면 「컨센서스 없음」 — schedNote). */
 export function SchedCells({ rows }: { rows: Sched[] }) {
   return (
     <ul className="m-0 p-0 list-none">
       {(rows as SchedRow[]).map((e, i) => {
-        const ref = e.fore ? `컨센서스 ${e.fore}` : e.prev ? `직전 ${e.prev}` : ''
+        const ref = schedNote(e)
         const circle = (e.kind && CORP_KIND[e.kind]?.charAt(0)) || (e.cc && CC[e.cc]) || e.name.trim().charAt(0)
         return (
           <li key={`${e.date}-${e.name}-${i}`} className="flex items-center gap-3 min-h-(--h-row) py-2">

@@ -14,18 +14,17 @@ import { isLevInv } from '../../lib/signals'
 import { DivergingBars, Heatmap } from '../charts'
 import { More, Panel, RankTable, type Col } from '../panels'
 import { BigChart, ChangeText, counted, Empty, MarketGrid, poolOf, Toc, type Block, type BodyProps } from './parts'
-import { derivedSeries } from './calc'
+import { atIn, derivedSeries, type At } from './calc'
 
 export type Mover = Stock & { volume?: number | null; isEtf?: boolean }
-type Breadth = { up?: number; down?: number; flat?: number; limitUp?: number; limitDown?: number; as_of?: string }
+type Breadth = { up?: number; down?: number; flat?: number; limitUp?: number; limitDown?: number; as_of?: string; preserved?: boolean }
 type Halt = { id: string; type: string; market?: string; stage?: number; direction?: string; reason?: string; triggeredAt?: string; resumeAt?: string | null; endOfDay?: boolean; resolvedAt?: string | null }
-/** 기준 시각 한 벌(묶음 칸의 asOf · state · liveUntil). */
-type At = { asOf?: string | null; state?: string; liveUntil?: string | null }
-/** 상승 · 하락: byMarket = 시장별 기준(코스피와 코스닥이 다른 때 받은 목록일 수 있다). 없으면 보기 asOf · state. */
-type Movers = At & { kospi?: Mover[]; kosdaq?: Mover[]; byMarket?: { kospi?: At; kosdaq?: At } }
+/** byMarket = 시장별 기준(코스피와 코스닥이 다른 때 받은 목록일 수 있다). 없는 시장은 보기 asOf · state. */
+type ByMarket = At & { byMarket?: { kospi?: At; kosdaq?: At } }
+type Movers = ByMarket & { kospi?: Mover[]; kosdaq?: Mover[] }
 /** KRX 순위 한 목록(시가총액·거래량 상위 · 52주 신고가·신저가): 시장별 20행. 52주 둘은 count = 해당 종목 총수(축적이 끝난 시장만). */
 type KrxRow = Stock & { volume?: number | null; marketCap?: number | null; high?: number | null; low?: number | null }
-type KrxRank = { asOf?: string | null; state?: string; kospi?: KrxRow[]; kosdaq?: KrxRow[]; count?: { kospi?: number; kosdaq?: number } }
+type KrxRank = ByMarket & { kospi?: KrxRow[]; kosdaq?: KrxRow[]; count?: { kospi?: number; kosdaq?: number } }
 /** 배당·실적 공시 한 줄(OpenDART). date = 공시 접수일·결산기준일, rcpNo = 접수번호(원문 주소). */
 type CorpEvent = { date: string; code?: string; name?: string; kind?: string; title?: string; detail?: string; rcpNo?: string | null }
 export type DomesticBundle = {
@@ -180,8 +179,7 @@ export default function Domestic({ b, selId, setS, today }: BodyProps<DomesticBu
         : cnt != null ? `오늘 ${title} 종목이 없습니다.`
           : krxOn ? '52주 최고·최저를 모으는 중(약 3일 뒤 표시)' : '거래소 자료 수집 대기 · 들어온 뒤 약 3일이면 52주 목록이 실립니다.'
     return (
-      <Panel className={cls} title={`${title} · ${scopeName}`} source={cnt != null ? `해당 ${fmtNumber(cnt)}종목` : undefined} sourceBelow
-        asOf={r?.asOf} state={r?.state} fold={!primary}>
+      <Panel className={cls} title={`${title} · ${scopeName}`} {...headAt(m === 'etf' ? {} : atIn(marketAt(r), m), cnt != null ? `해당 ${fmtNumber(cnt)}종목` : undefined)} fold={!primary}>
         {seg}
         {rows.length ? <RankTable label={`${title} 종목`} cols={cols} rows={rows.slice(0, primary ? 20 : 10)} rowKey={x => x.code} onPick={toStock} rank={!is52} />
           : <Empty>{empty}</Empty>}
@@ -245,8 +243,8 @@ export default function Domestic({ b, selId, setS, today }: BodyProps<DomesticBu
     volume: krxPanel('volume'),
     high52: krxPanel('high52'),
     low52: krxPanel('low52'),
-    gainers: (cls, primary) => moverPanel({ head: seg, cls, primary, all: m === 'all', title: `상승 · ${scopeName}`, rows: lev(movers(vw, 'gainers', m)), at: moverAt(vw, 'gainers', m), toStock }),
-    losers: (cls, primary) => moverPanel({ head: seg, cls, primary, all: m === 'all', title: `하락 · ${scopeName}`, rows: lev(movers(vw, 'losers', m)), at: moverAt(vw, 'losers', m), toStock }),
+    gainers: (cls, primary) => moverPanel({ head: seg, cls, primary, all: m === 'all', title: `상승 · ${scopeName}`, rows: lev(movers(vw, 'gainers', m)), at: m === 'etf' ? vw?.etf ?? {} : atIn(marketAt(vw?.gainers), m), toStock }),
+    losers: (cls, primary) => moverPanel({ head: seg, cls, primary, all: m === 'all', title: `하락 · ${scopeName}`, rows: lev(movers(vw, 'losers', m)), at: m === 'etf' ? vw?.etf ?? {} : atIn(marketAt(vw?.losers), m), toStock }),
     sectors: (cls, primary) => (
       <Panel className={cls} title={`업종 ${vw?.sectors?.items.length ?? ''}`} asOf={vw?.sectors?.asOf} state={vw?.sectors?.state} fold={!primary}>
         {vw?.sectors?.items.length ? (
@@ -287,8 +285,10 @@ export default function Domestic({ b, selId, setS, today }: BodyProps<DomesticBu
     ),
     breadth: (cls, primary) => {
       const br = vw?.breadth
+      // 시장마다 제 날짜로 — 코스피 날짜 하나로 덮으면 한 시장이 늦은 날 옛 값에 새 날짜가 붙는다
+      const at = atIn(k => ({ asOf: br?.[k]?.as_of, state: br?.state === 'kept' ? 'prev' : br?.state, late: br?.[k]?.preserved }), m === 'etf' ? 'all' : m)
       return (
-        <Panel className={cls} title="등락 종목 수" asOf={br?.kospi?.as_of ?? br?.kosdaq?.as_of} state={br?.state} fold={!primary}>
+        <Panel className={cls} title="등락 종목 수" {...headAt(at)} fold={!primary}>
           <ul className="m-0 p-0 list-none flex flex-col">
             {m !== 'kosdaq' && <BreadthRow name="코스피" b={br?.kospi} />}
             {m !== 'kospi' && <BreadthRow name="코스닥" b={br?.kosdaq} />}
@@ -344,27 +344,23 @@ function useToStock() {
 }
 
 /**
- * 상승 · 하락 표의 기준 시각. 코스피 · 코스닥 = byMarket 의 그 시장(없으면 보기 asOf · state), ETF = etf 보기.
- * 전체 = 두 시장 기준이 같으면 하나, 다르면 시장마다 하나씩([이름, 기준] 둘) — 한 화면에 다른 날 목록이 섞여도 표마다 기준이 보이게.
+ * 보기에서 시장 하나의 기준 = byMarket 의 그 시장, 없으면 보기 asOf · state. 범위(전체 · 한 시장)는 calc.ts atIn 이 고른다.
  */
-function moverAt(v: DomesticBundle['views'], kind: 'gainers' | 'losers', scope: Scope): At | [string, At][] {
-  if (scope === 'etf') return v?.etf ?? {}
-  const mv = v?.[kind]
-  const of = (k: 'kospi' | 'kosdaq'): At => mv?.byMarket?.[k] ?? { asOf: mv?.asOf, state: mv?.state, liveUntil: mv?.liveUntil }
-  if (scope !== 'all') return of(scope)
-  const a = of('kospi'), b = of('kosdaq')
-  return a.asOf === b.asOf && a.state === b.state ? a : [['코스피', a], ['코스닥', b]]
+const marketAt = (v: ByMarket | undefined) => (k: 'kospi' | 'kosdaq'): At => v?.byMarket?.[k] ?? { asOf: v?.asOf, state: v?.state, liveUntil: v?.liveUntil }
+
+/** 기준 시각 → 패널 머리 칸. 시장마다 다르면 이름을 달아 둘 다 적고, 늦은 시장은 날짜 뒤에 사유를 적는다. note = 그 앞에 둘 글(해당 종목 수). */
+function headAt(at: At | [string, At][], note?: string) {
+  if (!Array.isArray(at) && !at.late) return { asOf: at.asOf, state: at.state, liveUntil: at.liveUntil, source: note, sourceBelow: true }
+  const each = (Array.isArray(at) ? at : [['', at] as [string, At]]).filter(([, x]) => x.asOf)
+  return { source: <span className="inline-flex flex-wrap items-center justify-end gap-x-3">{note && <span>{note}</span>}{each.map(([name, x]) => (
+    <span key={name} className="inline-flex items-center gap-1">{name} <AsOfBadge asOf={x.asOf} state={x.state} liveUntil={x.liveUntil} size={13} />{x.late && ' 거래소 응답 늦음'}</span>
+  ))}</span> }
 }
 
 // 부품이 아니라 함수로 부른다 — 부품이면 순위를 바꿀 때 세그먼트가 새로 만들어져 키보드 초점이 사라진다
 function moverPanel({ head, cls, primary, all, title, rows, at, toStock }: { toStock: ReturnType<typeof useToStock>; head: ReactNode; cls: string; primary: boolean; all: boolean; title: string; rows: Mover[]; at: At | [string, At][] }) {
-  const one = Array.isArray(at) ? undefined : at
-  const each = Array.isArray(at) ? at.filter(([, x]) => x.asOf) : []
   return (
-    <Panel className={cls} title={title} asOf={one?.asOf} state={one?.state} liveUntil={one?.liveUntil} fold={!primary}
-      source={each.length ? <>{each.map(([name, x], i) => (
-        <span key={name} className="inline-flex items-center gap-1">{i > 0 && <span aria-hidden className="ml-1">·</span>}{name} <AsOfBadge asOf={x.asOf} state={x.state} liveUntil={x.liveUntil} /></span>
-      ))}</> : undefined}>
+    <Panel className={cls} title={title} {...headAt(at)} fold={!primary}>
       {head}
       {rows.length ? <RankTable label={title} cols={moverCols(all)} rows={rows.slice(0, primary ? 20 : 10)} rowKey={r => r.code} onPick={toStock} rank />
         : <Empty>이 범위의 종목이 목록에 없습니다.</Empty>}

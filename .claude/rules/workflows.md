@@ -13,15 +13,20 @@ paths:
 | `fetch-data.yml` | Every 10 min (market hours), hourly (off-hours), daily KST 09/16/22 | `KRX_ID`, `KRX_PW`, `FRED_API_KEY`, `ECOS_API_KEY`, `REALESTATE_API_KEY`, `KOSIS_API_KEY`, `DATA_GO_KR_API_KEY`, `TWELVEDATA_API_KEY` (optional, 해외지수 2순위), `KIS_APP_KEY`/`KIS_APP_SECRET` (optional), `NAVER_CLIENT_ID`/`NAVER_CLIENT_SECRET` (optional), `GEMINI_API_KEY`/`OPENAI_API_KEY` (for AI briefing) |
 | `kakao-daily.yml` | Weekdays 07–22 KST hourly, weekends **and KR public holidays** 11 & 17 KST (Sunday 17h = weekly report mode; holiday detection = gate step via Nager.Date API, fail-open to weekday, `KR_HOLIDAY` env → script) | `KAKAO_REST_API_KEY`, `KAKAO_REFRESH_TOKEN` |
 | `stock-alerts.yml` | Every 5 min during KR/US market hours | same Kakao secrets |
-| `link-check.yml` | Periodic | none |
+| `link-check.yml` | Mon 06:00 KST | none |
 | `notice-check.yml` (Notice Check) | Mon 09:20 KST | `DISCORD_WEBHOOK_SYSTEM`, `GEMINI_API_KEY`(없으면 키워드만) — 제공기관 공지판 새 글 중 주소·종료·한도 관련만 #시스템 |
-| `health-report.yml` (Health Report) | 월요일 09:30 KST(주간, 2026-12-03 월 → 주) | `DISCORD_WEBHOOK_SYSTEM` — 지표 상태·발표 틈(gap)·원천별 실패·10번 넘게 이어진 실패·거시 묶음 수집·교차검증·지난주 대비 한 통 |
+| `health-report.yml` (Health Report) | 월요일 09:30 KST(주간, 2026-12-03 월 → 주) | `DISCORD_WEBHOOK_SYSTEM` — 지표 상태·발표 틈(gap)·원천별 실패·10번 넘게 이어진 실패·거시 묶음 수집·교차검증·지난주 대비 한 통. 맨 위는 「먼저 볼 것」 = 열 번 넘게 이어진 실패 + 7일 넘은 병합 요청(공개 저장소만 — 열쇠 없이 묻는다). 같은 날 두 번 보내지 않는다(손으로 켠 것은 늘 보낸다) |
+| `master-snapshot.yml` | 화~토 07:10 KST | `MASTER_HOLD_KEY`, `PUSH_READ_KEY`, `PUSH_WRITE_KEY` |
 | `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체 + 새 화면 시험 · 빌드(app = 화면 배포와 같은 명령) · 화면 옮기기 시험(`app/tests/move.mjs`, 앱 안에서 메뉴를 옮길 때만 깨지는 것) + 서버 시험(worker = `cloudflare-worker/test_*.mjs` · `cloudflare-pages/test_proxy.mjs`). 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
 | `token-expiry.yml` (Token Expiry Check) | 매일 10:25 KST | `GH_SECRETS_PAT`(만료 예정일만 읽음), `DISCORD_WEBHOOK_SYSTEM` — 30일 · 7일 전에 한 번씩. 조회에 실패하면 런이 실패로 끝나고 watchdog 이 알린다. 30분마다 도는 watchdog 에는 이 비밀값을 주지 않는다 |
 
 **파이썬 꾸러미는 잠금 파일로만 설치한다**(`scripts/requirements/*.txt` — 딸린 꾸러미까지 판 · 해시, 2026-12-25). 바꾸거나 새로 고칠 때(한 달에 한 번쯤 · 보안 공지가 있을 때):
 `scripts/requirements/*.in` 의 판을 고치고 `python scripts/requirements/lock.py`(uv 필요, 닷새 전까지 올라온 판만 씀)를 돌린 뒤 `.in` · `.txt` 를 함께 PR 로 올린다. Tests 가 같은 파일로 전부 설치해 본다 — `.txt` 는 손으로 고치지 말 것.
 설치 단계에는 비밀값을 두지 않는다(`scripts/tests/test_workflow_installs.py`).
+
+**하루 · 주 한 번 도는 작업은 서버가 깨운다**(2026-12-29) — `master-snapshot` · `link-check` · `notice-check` · `health-report` 는 GitHub 예약만으로는 2~6시간 늦었다
+(마스터 스냅샷 07:10 → 13:10). `worker.js` 의 `CHORE_DISPATCH`(UTC)가 그 시각에 `repository_dispatch` 로 깨우고, `schedule` 은 깨움이 빠진 날의 백업이다. 시각을 바꾸면
+표와 cron 을 함께 고친다(`test_slot_schedule.py` 가 대조). 새로 더하는 작업은 하루 두 번 돌아도 괜찮아야 한다.
 
 **#시스템 회복 한 줄**(2026-11-10): watchdog silence 감시가 알림이 나간 실패 · 끊김이 풀리면 「✅ 회복」을 무음으로 남긴다
 (`check_recovered`) — 채널의 마지막 글 = 지금 상태. 그 전엔 마지막 글이 늘 옛 오류라 「계속 실패 중」으로 읽혔다.

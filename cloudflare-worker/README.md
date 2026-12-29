@@ -215,7 +215,7 @@ curl -X PUT -H "X-Sync-Key-Hash: $H" -H "content-type: application/json" -H "If-
 ### `/push/subscribe` — 웹 푸시 구독 보관
 
 브라우저(새 화면 `app/src/lib/push.ts`)가 이 경로로 구독을 맡기고, 발송은 `scripts/send_push.py` 가 아래 「발송기 경로」로 읽어 합니다.
-Worker 시크릿 `VAPID_PUBLIC_KEY` 가 없으면 인증(401)을 통과한 요청은 세 메서드 모두 503 입니다. 그 밖의 메서드는 405 입니다.
+`VAPID_PUBLIC_KEY`(공개 값이라 wrangler.jsonc 의 `vars` 에 둠)가 없으면 인증(401)을 통과한 요청은 세 메서드 모두 503 입니다. 그 밖의 메서드는 405 입니다.
 
 | 메서드 | 본문 | 응답 |
 |---|---|---|
@@ -365,7 +365,6 @@ npx wrangler kv key put --binding ECON_PORTFOLIO --remote portfolio:encHoldings 
 
 ```sh
 # 저장소 루트에서(설정 파일 wrangler.jsonc 가 루트에 있다). 실행은 담당자.
-npx wrangler secret put VAPID_PUBLIC_KEY   # /push/key·/push/subscribe 용. 없으면 그 경로만 503
 npx wrangler secret put PUSH_READ_KEY      # 발송기 경로 용. 없으면 그 경로만 503
 npx wrangler deploy
 ```
