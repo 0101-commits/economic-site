@@ -271,6 +271,7 @@ jobs:
           # 토스 값은 PC 스냅샷(toss_snapshot.json) 경유, 라이브 지수는 Yahoo.
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
           KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}   # 발송 토큰을 서버에서 받는다(/kakao/token)
           KAKAO_SLOT: ${{ steps.gate.outputs.slot }}
           # 공휴일 플래그 — 게이트(Nager.Date)가 단일 진실원. 1이면 스크립트가 주말과
           # 동일 패턴(11·17시 슬롯, 사진 달러원·금)으로 발송(카카오·디스코드 공통).

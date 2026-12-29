@@ -471,6 +471,7 @@ jobs:
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
           KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}   # 발송 토큰을 서버에서 받는다(/kakao/token)
           KO_FONT_PATH: ~/kofonts
         run: python scripts/check_releases.py
 
