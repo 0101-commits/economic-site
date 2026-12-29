@@ -11,7 +11,7 @@ import { useViewParam } from '../../lib/useViewParam'
 import { AsOfBadge, Pill, SegBar } from '../ui'
 import { More, Panel, RankTable, type Col } from '../panels'
 import { BigChart, counted, Empty, EventList, MarketGrid, poolOf, type Block, type BodyProps } from './parts'
-import { addMonth, derivedSeries, monthCells, yearAgo } from './calc'
+import { addMonth, derivedSeries, monthCells, noFore, yearAgo } from './calc'
 import { kstDay } from '../../lib/personal/calc'
 
 type MacroItem = StripItem & { country?: string; topic?: string; source?: string }
@@ -80,7 +80,8 @@ const calCols = (today: string): Col<CalEv>[] => [
     </>
   ) },
   { key: 'prev', label: '직전', get: e => e.prev, num: true },
-  { key: 'fore', label: '컨센서스', get: e => e.fore, num: true, role: 'change', render: e => (e.fore == null ? null : <><span className="md:hidden text-ink-3">컨센서스 </span>{e.fore}</>) },
+  { key: 'fore', label: '컨센서스', get: e => e.fore, num: true, role: 'change', render: e => (noFore(e) ? <span className="text-ink-3"><span className="md:hidden">컨센서스 </span>없음</span>
+    : e.fore == null ? null : <><span className="md:hidden text-ink-3">컨센서스 </span>{e.fore}</>) },
   { key: 'act', label: '발표값', get: e => e.act, num: true, role: 'value', render: e => (e.act != null ? <span className={`font-bold ${BEAT[String(e.beat)] ?? 'text-ink-1'}`}>{e.act}</span>
     : uncollected(e, today) ? <span className="text-13 text-ink-3">자료 없음</span> : null) },
 ]

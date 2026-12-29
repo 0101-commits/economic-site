@@ -14,7 +14,7 @@ import { countUse } from '../../lib/usage'
 import { CELL, CELL_LINE, CELL_NAME, CELL_SUB, CHIP, CHIP_OFF, CHIP_ON, NumBlock } from '../ui'
 import { LineChart, Range52 } from '../charts'
 import { More, MORE_BTN, Panel } from '../panels'
-import { spans } from './calc'
+import { noFore, spans } from './calc'
 
 /** 자산군 본문이 받는 것: 묶음 하나 + 고른 띠 지표(s). */
 export type BodyProps<B> = { b: B; selId: string; setS: (id: string) => void }
@@ -274,14 +274,14 @@ export function Toc<K extends string>({ where, items, onPick, on }: {
 }
 
 type Ev = Sched & { prev?: unknown; fore?: unknown; act?: unknown }
-/** 경제 일정 목록(홈 일정과 같은 모양). 이전·예측·실제가 있으면 오른쪽에 붙인다. 길면 「더 보기」. tag = 이름 앞 꼬리표(거시의 나라). */
+/** 경제 일정 목록(홈 일정과 같은 모양). 이전·예측·실제가 있으면 오른쪽에 붙이고, 컨센서스를 못 받았으면 「없음」으로 적는다. 길면 「더 보기」. tag = 이름 앞 꼬리표(거시의 나라). */
 export function EventList({ events, today, tag }: { events: Ev[]; today?: string; tag?: (e: Ev) => ReactNode }) {
   if (!events.length) return <Empty>다가오는 일정이 없습니다.</Empty>
   const s = (x: unknown) => (x == null || x === '' ? null : String(x))
   return <More rows={events} name="일정">{shown => (
     <ul className="m-0 p-0 list-none">
       {shown.map((e, i) => {
-        const nums = [['직전', s(e.prev)], ['컨센서스', s(e.fore)], ['발표값', s(e.act)]].filter(([, x]) => x)
+        const nums = [['직전', s(e.prev)], ['컨센서스', s(e.fore) ?? (noFore(e) ? '없음' : null)], ['발표값', s(e.act)]].filter(([, x]) => x)
         return (
           // 목록 셀 값(ui.tsx CELL): 이름 17/500 → 날짜 · 시각 13 ink-3 → 지난 값 · 컨센서스 · 발표 13, 중요도 별은 오른쪽
           <li key={`${e.date}-${e.name}-${i}`} className={`${CELL} ${CELL_LINE}`}>

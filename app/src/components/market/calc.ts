@@ -145,12 +145,17 @@ export function addMonth(ym: string, k: number): string {
 
 const NO_NUMBER = /연설|의사록|회의록|기자회견|발언/
 
+/** 숫자가 나오는 일정인데 컨센서스가 없나. 숫자가 안 나오는 일정(연설 · 의사록)과 종목 공시(kind)는 아니다. */
+export function noFore(e: { name: string; fore?: unknown; kind?: string | null }): boolean {
+  return !e.fore && !e.kind && !NO_NUMBER.test(e.name)
+}
+
 /** 일정 한 줄의 숫자 말: 컨센서스 → 직전 → 「컨센서스 없음」. 빈칸으로 두면 못 받은 것인지 원래 없는 일정인지 모른다.
  *  숫자가 안 나오는 일정(연설 · 의사록)과 종목 공시(kind)는 비운다. */
 export function schedNote(e: { name: string; fore?: string | null; prev?: string | null; kind?: string | null }): string {
   if (e.fore) return `컨센서스 ${e.fore}`
   if (e.prev) return `직전 ${e.prev}`
-  return e.kind || NO_NUMBER.test(e.name) ? '' : '컨센서스 없음'
+  return noFore(e) ? '컨센서스 없음' : ''
 }
 
 /**
