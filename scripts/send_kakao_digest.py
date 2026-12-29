@@ -287,8 +287,13 @@ def refresh_access_token(rest_key, refresh_token):
     j = j if isinstance(j, dict) else {}
     token = j.get("access_token")
     if status == 200 and isinstance(token, str) and token:
-        if j.get("saved") is False:
-            print("::warning title=카카오 갱신 토큰::서버가 새 갱신 토큰을 저장하지 못했습니다. 다음 발송 때 다시 합니다.")
+        if j.get("lost"):                                    # 새 갱신 토큰을 받고도 저장하지 못했다 — 앞 토큰은 더 안 될 수 있다
+            _gh_issue_notify(
+                "⚠️ 카카오 새 갱신 토큰을 저장하지 못함 — 카톡이 멈추면 재발급 필요",
+                "카카오가 새 갱신 토큰을 줬지만 서버가 저장하지 못했습니다. 이번 카톡은 나갔고, 앞 토큰이 더는 안 되면 다음 카톡부터 멈춥니다.\n\n"
+                "**복구 방법**: 카톡이 멈추면 `docs/KAKAO_SETUP.md` ③ 절차로 refresh_token 을 다시 받아 저장소 Secret `KAKAO_REFRESH_TOKEN` 을 교체하세요.")
+        elif j.get("saved") is False:
+            print("::warning title=카카오 갱신 토큰::서버가 갱신 토큰을 맡지 못했습니다. 토큰은 바뀌지 않아 다음 발송 때 다시 맡깁니다.")
         return token
     ecode = str(j.get("error_code") or "")[:20]
     why = " ".join(x for x in (f"HTTP {status}", str(j.get("error") or "")[:40], ecode) if x)

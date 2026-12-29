@@ -102,9 +102,15 @@ for (const [event, payload] of SENT) {
   const health = async (env, i) => { const w = (await import('./worker.js?health=' + i)).default; return (await w.fetch(new Request('https://w.test/health'), env, { waitUntil() {} })).json(); };
   const answer = (status, exp) => { globalThis.fetch = async (u, o) => { ask = [String(u), o.headers.Authorization]; return new Response('{}', { status, headers: exp ? { 'github-authentication-token-expiration': exp } : {} }); }; };
   try {
-    answer(200, '2027-12-29 03:00:00 UTC');
+    const inDays = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+    const soon = inDays(30.5);
+    answer(200, soon);
     let h = await health({ GH_ACTIONS_TOKEN: 'AAA' }, 1);
-    check('만료일이 실림', [h.ghTokenValid, h.ghTokenExpires, ask, JSON.stringify(h).includes('AAA')], [true, '2027-12-29 03:00:00 UTC', ['https://api.github.com/rate_limit', 'Bearer AAA'], false]);
+    check('만료일이 실림', [h.ghTokenValid, h.ghTokenExpires, ask, JSON.stringify(h).includes('AAA')], [true, soon, ['https://api.github.com/rate_limit', 'Bearer AAA'], false]);
+    answer(200, inDays(32)); h = await health({ GH_ACTIONS_TOKEN: 'AAA' }, 6);
+    check('아직 멀면 날짜는 안 나감', [h.ghTokenValid, h.ghTokenExpires], [true, 'later']);
+    answer(200, soon.replace('UTC', '+0900')); h = await health({ GH_ACTIONS_TOKEN: 'AAA' }, 7);
+    check('시간대가 다른 꼴도 읽음', h.ghTokenExpires, soon.replace('UTC', '+0900'));
     answer(200); h = await health({ GH_DISPATCH_TOKEN: 'D' }, 2);
     check('만료가 없는 토큰', [h.ghTokenValid, h.ghTokenExpires], [true, null]);
     answer(401); h = await health({ GH_ACTIONS_TOKEN: 'A' }, 3);

@@ -61,9 +61,7 @@ def build(now=None):
         ok = False
 
     # 알림 경로 자체의 설정 상태 — 시크릿이 빠지면 알림이 통째로 조용해진다.
-    missing = [n for n in ("KAKAO_REST_API_KEY", "KAKAO_REFRESH_TOKEN")
-               if not os.environ.get(n, "").strip()]
-    if missing:
+    if os.environ.get("KAKAO_READY") != "true":
         parts.append("카카오 미설정")
         ok = False
     if not os.environ.get("DISCORD_WEBHOOK_URL", "").strip():

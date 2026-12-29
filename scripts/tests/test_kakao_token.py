@@ -64,6 +64,13 @@ def test_token_comes_from_the_server(box, capsys):
 
 def test_unsaved_token_still_sends_but_is_told(box, capsys):
     assert box({**GOOD, "saved": False}) == "ACCESS-S" and "::warning" in capsys.readouterr().out
+    assert box.issues == []
+
+
+def test_a_lost_new_token_calls_a_person(box):
+    """카카오가 새 갱신 토큰을 줬는데 서버가 저장하지 못했다 — 이번 것은 나가지만 다음부터 멈출 수 있다."""
+    assert box({**GOOD, "saved": False, "lost": True}) == "ACCESS-S"
+    assert len(box.issues) == 1 and "KAKAO_SETUP" in box.issues[0] and "ACCESS-S" not in box.issues[0]
 
 
 @pytest.mark.parametrize("hiccup", [http_error(503), urllib.error.URLError("x"), TimeoutError(), b"<html>"])
@@ -137,7 +144,9 @@ def test_every_step_that_sends_kakao_can_ask_the_server():
         for job in jobs.values():
             for s in job.get("steps", []):
                 env = s.get("env") or {}
-                if "KAKAO_REFRESH_TOKEN" in env and any(re.search(rf"\b{re.escape(x)}\b", s.get("run", "")) for x in scripts):
-                    seen.append((name, s["name"]))
-                    assert env.get("PUSH_WRITE_KEY") == "${{ secrets.PUSH_WRITE_KEY }}", f"{name}: {s['name']}"
+                if "KAKAO_REFRESH_TOKEN" not in env:
+                    continue
+                assert any(re.search(rf"\b{re.escape(x)}\b", s.get("run", "")) for x in scripts), f"{name}: {s['name']} — 값은 보내는 단계에만 준다"
+                seen.append((name, s["name"]))
+                assert env.get("PUSH_WRITE_KEY") == "${{ secrets.PUSH_WRITE_KEY }}", f"{name}: {s['name']}"
     assert len(seen) == 7, seen

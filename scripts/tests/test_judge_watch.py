@@ -107,7 +107,7 @@ def _health(monkeypatch, answer):
 def test_expiry_comes_from_the_server(monkeypatch):
     _health(monkeypatch, {"ghTokenExpires": "2027-12-29 03:00:00 UTC"})
     assert W._token_expiry() == dt.datetime(2027, 12, 29, 3, 0, tzinfo=dt.timezone.utc)
-    for answer in ({"ok": True}, {"ghTokenExpires": None}):    # 기한이 없거나 서버가 모르면 지어내지 않는다
+    for answer in ({"ok": True}, {"ghTokenExpires": None}, {"ghTokenExpires": "later"}):    # 아직 멀거나 서버가 모르면 지어내지 않는다
         _health(monkeypatch, answer)
         assert W._token_expiry() is None
 

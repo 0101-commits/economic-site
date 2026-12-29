@@ -319,6 +319,6 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_WEBHOOK_SYSTEM: ${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
           DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
-          KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
-          KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          # 값은 필요 없고 넣어 뒀는지만 본다
+          KAKAO_READY: ${{ secrets.KAKAO_REST_API_KEY != '' && secrets.KAKAO_REFRESH_TOKEN != '' }}
         run: python scripts/heartbeat.py

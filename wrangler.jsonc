@@ -13,13 +13,11 @@
     "nodejs_compat"
   ],
   // 웹 푸시 공개 키. GET /push/key 가 누구에게나 주는 값이라 비밀이 아니다(짝인 개인 키는 GitHub 비밀값 VAPID_PRIVATE_KEY).
-  "vars": { "VAPID_PUBLIC_KEY": "BE3xw-EztQo-eYKRb-BcRxM8VMmVefoPLiDnCrtPDofjuVspHPhYnZEcrUWVVv47zdFZtfkR_arPgeyD0491GTU" },
-  // 🔐 [이슈4] GitHub 토큰 최소 권한 — 시크릿은 여기(평문 config)에 두지 않고 `wrangler secret put` 로만 보관한다.
-  //   • GH_ALERTS_TOKEN  : alerts_config.json 커밋 전용. fine-grained PAT, 0101-commits/economic-site 의
-  //                        Contents = Read and write 만(다른 권한/저장소 금지). ← Contents RW 전용으로 분리 권장.
-  //   • GH_DISPATCH_TOKEN: repository_dispatch(kakao-send/alerts-test) 전용. 권한을 최대한 낮춘다. ← dispatch 전용 권장.
-  //   하위호환: GH_ALERTS_TOKEN 미설정 시 커밋도 GH_DISPATCH_TOKEN 사용(이 경우 과권한 — 분리 권장).
-  //   설정 예) npx wrangler secret put GH_ALERTS_TOKEN   /   npx wrangler secret put GH_DISPATCH_TOKEN
+  "vars": { "VAPID_PUBLIC_KEY": "BE3xw-EztQo-eYKRb-BcRxM8VMmVefoPLiDnCrtPDofjuVspHPhYnZEcrUWVVv47zdFZtfkR_arPgeyD0491GTU" },   // 공개 열쇠(브라우저에 그대로 준다) # secret-ok
+  // 🔐 GitHub 토큰 최소 권한 — 시크릿은 여기(평문 config)에 두지 않는다. 넣기 = `npx wrangler secret put 이름`.
+  //   • GH_ACTIONS_TOKEN : 작업 깨우기 전용. fine-grained PAT, 이 저장소 하나, Actions = Read and write 만. 이것이 있으면 이것만 쓴다.
+  //   • GH_DISPATCH_TOKEN: 앞 방식(repository_dispatch)용. 코드 쓰기 권한이 있어야 해서, 위 토큰을 넣은 뒤 폐기한다.
+  //   관심종목과 알림 설정은 KV 에만 저장한다(2026-12-29) — 저장소에 쓰는 토큰은 필요 없다.
   // Cloudflare Workers AI 바인딩 — AI 시황 요약을 '무료(키 불필요)' 로 Worker 안에서 직접 실행.
   // 무료 플랜 일 10,000 Neurons 제공(개인용 충분). 외부 API 키·비용 없이 env.AI.run() 으로 LLM 호출.
   "ai": {
@@ -98,7 +96,7 @@
   //   평일 KST 07·08시 = UTC 화~금 22~23시 = 월~목 → "2 22,23 * * 1-4"
   //   평일 KST 월요일 07·08시 = UTC 일요일 22~23시 → "2 22,23 * * 7"
   //   주말 KST 11·17시 = UTC 토·일 02·08시        → "2 2,8 * * 6,7"
-  // 동작에는 Worker 시크릿 GH_DISPATCH_TOKEN(저장소 dispatch 권한 PAT) 이 필요하다(README 참고).
+  // 동작에는 Worker 시크릿 GH_ACTIONS_TOKEN(없으면 앞 방식의 GH_DISPATCH_TOKEN)이 필요하다(README 참고).
   // ⚠️ cron 변경은 Worker 재배포(main 머지 → 자동 배포 또는 `npx wrangler deploy`) 후에 적용된다.
   "triggers": {
     "crons": ["2 0-13 * * 1-5", "2 22,23 * * 1-4", "2 22,23 * * 7", "2 2,8 * * 6,7", "* * * * *"]

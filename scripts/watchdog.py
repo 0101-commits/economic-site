@@ -501,11 +501,11 @@ def _expiry_time(raw):
 
 
 def _token_expiry():
-    """작업을 깨우는 GitHub 토큰의 만료 시각 — 서버 상태에 실려 온다(모르면 None, 날짜를 지어내지 않는다). 못 물으면 예외."""
+    """작업을 깨우는 GitHub 토큰의 만료 시각 — 서버 상태에 실려 온다(아직 멀거나 모르면 None, 날짜를 지어내지 않는다). 못 물으면 예외."""
     req = urllib.request.Request(ca.WORKER + "/health", headers={"User-Agent": "ecom-watchdog"})
     with urllib.request.urlopen(req, timeout=20) as r:
         raw = json.load(r).get("ghTokenExpires")
-    return _expiry_time(raw) if raw else None
+    return _expiry_time(raw) if raw and raw != "later" else None
 
 
 def check_expiry(now, prev, expires):

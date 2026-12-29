@@ -30,7 +30,7 @@ paths:
 **실행 실패 알림은 watchdog 한 곳**(2026-12-29) — GitHub 의 실행 실패 알림은 꺼 두었다(안 읽은 461건에 묻혀 아무도 안 봤다). 예약 · 서버 깨움 · 푸시로 스스로 도는
 작업을 새로 만들면 `watchdog.py` 의 `WATCH` 와 `watchdog.yml` 의 `workflow_run` 목록에 함께 넣는다(`test_every_unattended_workflow_is_watched`).
 
-**토큰 만료 예정도 30분 감시가 본다**(2026-12-29): 서버 상태(`GET /health` 의 `ghTokenExpires`)에서 자동 작업을 깨우는 GitHub 토큰의 만료일을 읽어 30일 · 7일 전에 한 번씩 알린다. 비밀값이 필요 없다(따로 있던 `token-expiry.yml` 은 없앴다)
+**토큰 만료 예정도 30분 감시가 본다**(2026-12-29): 서버 상태(`GET /health` 의 `ghTokenExpires`. 누구나 볼 수 있어 31일보다 많이 남았으면 날짜 대신 `later`)에서 자동 작업을 깨우는 GitHub 토큰의 만료일을 읽어 30일 · 7일 전에 한 번씩 알린다. 비밀값이 필요 없다(따로 있던 `token-expiry.yml` 은 없앴다)
 
 **#시스템 회복 한 줄**(2026-11-10): watchdog silence 감시가 알림이 나간 실패 · 끊김이 풀리면 「✅ 회복」을 무음으로 남긴다
 (`check_recovered`) — 채널의 마지막 글 = 지금 상태. 그 전엔 마지막 글이 늘 옛 오류라 「계속 실패 중」으로 읽혔다.
