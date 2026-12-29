@@ -2,7 +2,7 @@
 // 공유 부품(components/ui·charts·panels)은 고치지 않고 그 위에 얹는다.
 import { asRead, refLabel } from '../../lib/read'
 import { ReadBig, ReadLines } from './read'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { loadBundle, loadIndicator, loadNews, shownUnit, useBundleRev, type MarketState, type NewsBundle, type Sched, type StripItem } from '../../lib/bundle'
@@ -11,6 +11,8 @@ import { useViewParam } from '../../lib/useViewParam'
 import { useIsPc } from '../../lib/useIsPc'
 import { foldId } from '../../lib/fold'
 import { countUse } from '../../lib/usage'
+import { currentToc, inPageOrder, TOC_LINE } from '../../lib/toc'
+import { tuckHead } from '../shell/useHeadHide'
 import { CELL, CELL_LINE, CELL_NAME, CELL_SUB, CHIP, CHIP_OFF, CHIP_ON, NumBlock } from '../ui'
 import { LineChart, Range52 } from '../charts'
 import { More, MORE_BTN, Panel } from '../panels'
@@ -219,51 +221,112 @@ const goTo = (to: string, behavior = smooth()) => {
 
 /**
  * 목차: 칩을 누르면 그 격자 칸으로 부드럽게 내려간다(주소 v 에 남겨 공유 · 새로 고침이 같은 자리로 온다).
- * 화면에 보이는 칸의 칩은 테두리로 표시한다(여럿일 수 있다). 화면 위에 붙는다 — 부모가 화면 세로 줄이어야 끝까지 붙는다.
+ * 켜진 칩은 늘 하나다 — 붙은 줄 바로 아래 선에 걸린 칸(lib/toc.ts). 누른 칩은 손으로 다시 움직일 때까지 켜 둔다.
+ * 칩 차례는 화면에 놓인 칸 차례를 따른다(격자가 칸을 높이순으로 놓아 폰과 PC 가 다르다).
+ * 화면 위에 붙는다 — 부모가 화면 세로 줄이어야 끝까지 붙는다.
  * items[].to = 칩이 가리키는 칸 키(MarketGrid blocks 의 키, 없으면 칩 키). 여러 칩이 한 칸을 가리키면(수급 일별·주별·월별)
  * onPick 이 그 칸의 내용을 바꾸고 on 이 지금 내용인 칩만 고른다. 주소에 v 가 있으면 첫 진입 때 한 번 그 칸으로 간다.
+ * alias = 칩은 없앴지만 옛 주소로 들어올 수 있는 v → 칸 키.
  */
-export function Toc<K extends string>({ where, items, onPick, on }: {
+export function Toc<K extends string>({ where, items, onPick, on, alias }: {
   where: string
   items: readonly { key: K; label: string; to?: string }[]
   onPick: (k: K) => void
   on?: (k: K) => boolean
+  alias?: Readonly<Record<string, string>>
 }) {
   const [params] = useSearchParams()
   const bar = useRef<HTMLElement>(null)
-  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set())
-  const target = (k: K) => items.find(o => o.key === k)?.to ?? k
-  const targets = items.map(o => o.to ?? o.key).join(',')
-  useEffect(() => {
-    // 목차 띠 아래로 조금이라도 보이는 칸
-    const io = new IntersectionObserver(es => setSeen(prev => {
-      const next = new Set(prev)
-      for (const e of es) { const k = (e.target as HTMLElement).dataset.toc ?? ''; if (e.isIntersecting) next.add(k); else next.delete(k) }
-      return next
-    }), { rootMargin: `-${bar.current?.offsetHeight ?? 0}px 0px 0px 0px` })
-    document.querySelectorAll('[data-toc]').forEach(el => io.observe(el))
-    return () => io.disconnect()
+  // cells = 화면에 놓인 칸 차례, now = 지금 칸
+  const [spy, setSpy] = useState<{ cells: string; now: string | null }>({ cells: '', now: null })
+  // 칩을 눌러 옮겨 가는 칸. y = 다 옮겨 간 자리(가는 동안 null) — 거기서 24 넘게 움직이면 놓는다. hand = 그 뒤 손을 댔다(자리를 더 맞추지 않는다)
+  const held = useRef<{ to: string; y: number | null; hand?: boolean; wait?: ReturnType<typeof setTimeout> } | null>(null)
+  const target = (o: { key: string; to?: string }) => o.to ?? o.key
+  const targets = items.map(target).join(',')
+  // 손을 대기 전까지는 칸 머리를 제자리에 둔다 — 자료가 늦게 와 위 칸이 자라거나, 뛸 때 아래가 짧아 끝까지 못 간 경우
+  const align = () => {
+    const h = held.current
+    if (!h || h.hand) return
+    tuckHead()
+    goTo(h.to, 'auto')
+    h.y = scrollY
+  }
+  const settle = () => {
+    const h = held.current
+    if (!h) return
+    clearTimeout(h.wait)
+    h.wait = setTimeout(align, 150)
+  }
+  const jump = (to: string, behavior?: ScrollBehavior) => {
+    clearTimeout(held.current?.wait)
+    held.current = { to, y: null }
+    setSpy(p => ({ ...p, now: to }))
+    settle()
+    tuckHead()
+    goTo(to, behavior)
+  }
+  // 그리기 전에 한 번 재서 칩 차례와 켜진 칩이 처음부터 맞게 나온다
+  useLayoutEffect(() => {
+    const el = bar.current
+    if (!el) return
+    const chips = new Set(targets.split(','))
+    let raf = 0
+    const read = () => {
+      raf = 0
+      const spots = [...document.querySelectorAll<HTMLElement>('[data-toc]')].map(c => ({ key: c.dataset.toc ?? '', top: c.getBoundingClientRect().top }))
+      const atEnd = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 2
+      const to = held.current?.to
+      const now = to && chips.has(to) ? to : currentToc(spots, chips, el.getBoundingClientRect().bottom + TOC_LINE, atEnd)
+      const cells = spots.map(s => s.key).join(',')
+      setSpy(p => (p.cells === cells && p.now === now ? p : { cells, now }))
+    }
+    const later = () => { raf ||= requestAnimationFrame(read) }
+    const onScroll = () => {
+      const h = held.current
+      if (h?.y == null) settle()
+      else if (Math.abs(scrollY - h.y) > 24) held.current = null
+      later()
+    }
+    // 옮겨 가는 도중에 손으로 멈춰 세우면 거기서부터 센다
+    const byHand = () => { const h = held.current; if (!h) return; clearTimeout(h.wait); h.hand = true; h.y ??= scrollY }
+    const ro = new ResizeObserver(() => { if (held.current?.y != null) align(); later() })     // 자료가 늦게 와 칸이 자라거나 차례가 바뀔 때
+    read()
+    ro.observe(document.body)
+    addEventListener('scroll', onScroll, { passive: true })
+    el.addEventListener('transitionend', later)
+    const hands = ['wheel', 'pointerdown', 'keydown'] as const
+    hands.forEach(t => addEventListener(t, byHand, { passive: true }))
+    return () => {
+      cancelAnimationFrame(raf)
+      ro.disconnect()
+      removeEventListener('scroll', onScroll)
+      el.removeEventListener('transitionend', later)
+      hands.forEach(t => removeEventListener(t, byHand))
+    }
   }, [targets])
   useEffect(() => {
-    const v = params.get('v') as K | null
-    // 단번에 간다 — 부드럽게 가는 동안 위 칸(큰 차트 시계열)이 자라면 자리가 어긋나고, 단번에 간 뒤엔 브라우저 스크롤 고정이 자리를 지킨다
-    if (v && items.some(o => o.key === v)) goTo(target(v), 'auto')
+    const v = params.get('v') ?? ''
+    const o = items.find(x => x.key === v)
+    const to = o ? target(o) : alias?.[v]
+    // 단번에 간다 — 그 뒤 칸이 자라면 align 이 다시 맞춘다
+    if (to) jump(to, 'auto')
+    return () => clearTimeout(held.current?.wait)
   }, [])   // 첫 진입 때 한 번만 — 그 뒤 v 는 칩을 누를 때 바뀐다
-  const marked = (k: K) => seen.has(target(k)) && (on?.(k) ?? true)
-  const first = items.find(o => marked(o.key))?.key
-  // 좁은 화면: 표시된 첫 칩이 목차 줄 안에 보이게 줄만 가로로 민다
+  const shown = inPageOrder(items, target, spy.cells.split(','))
+  const cur = shown.find(o => target(o) === spy.now && (on?.(o.key) ?? true))?.key
+  // 좁은 화면: 켜진 칩이 목차 줄 안에 보이게 줄만 가로로 민다
   useEffect(() => {
     const el = bar.current, b = el?.querySelector<HTMLElement>('[aria-current=true]')
     if (el && b && el.scrollWidth > el.clientWidth) el.scrollTo({ left: b.offsetLeft - 8 })
-  }, [first])
+  }, [cur])
   return (
     // 칩 = 순위 · 범위 칩과 같은 값(ui.tsx CHIP — 34 · 알약 · 15/500, 사이 6). 폰은 줄이 화면 끝까지 차서 붙어 있을 때 아래 구역이 옆으로 비치지 않는다.
-    <nav ref={bar} aria-label="목차" className="sticky top-(--sticky-top) z-10 py-2 -my-2 max-pc:-mx-5 max-pc:px-(--pad-x) bg-bg flex flex-nowrap gap-1.5 overflow-x-auto [scrollbar-width:thin]">
-      {items.map(o => {
-        const m = marked(o.key)
+    <nav ref={bar} aria-label="목차" className="sticky top-(--sticky-top) motion-safe:transition-[top] motion-safe:duration-200 z-10 py-2 -my-2 max-pc:-mx-5 max-pc:px-(--pad-x) bg-bg flex flex-nowrap gap-1.5 overflow-x-auto [scrollbar-width:thin]">
+      {shown.map(o => {
+        const m = o.key === cur
         return (
           <button key={o.key} type="button" aria-current={m || undefined}
-            onClick={() => { countUse('views', `${where} 목차 · ${o.label}`); onPick(o.key); goTo(target(o.key)) }}
+            onClick={() => { countUse('views', `${where} 목차 · ${o.label}`); onPick(o.key); jump(target(o)) }}
             className={`shrink-0 ${CHIP} ${m ? CHIP_ON : CHIP_OFF}`}>
             {o.label}
           </button>

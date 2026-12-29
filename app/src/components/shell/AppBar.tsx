@@ -7,7 +7,7 @@ import { openSearch } from '../../lib/search'
 
 export function AppBar({ menuOpen, onMenu, dot }: { menuOpen: boolean; onMenu: () => void; /** 메뉴 안 설정에 볼 것이 있다(자료 실패) */ dot?: string }) {
   return (
-    <div className="h-(--h-appbar) flex items-center gap-2 pl-(--pad-x) pr-3">
+    <div className="app-bar h-(--h-appbar) flex items-center gap-2 pl-(--pad-x) pr-3">
       <Link to="/" aria-label="ECOM 홈" className="shrink-0 inline-flex items-center text-brand-logo no-underline"><BrandLockup className="h-6 w-auto" /></Link>
       <button type="button" onClick={openSearch}
         className="ml-auto min-w-0 h-[34px] pl-3 pr-3.5 inline-flex items-center gap-1.5 rounded-chip border-0 bg-fill text-14 font-medium text-ink-3 text-left cursor-pointer">

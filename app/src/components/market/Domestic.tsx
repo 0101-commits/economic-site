@@ -53,6 +53,7 @@ const VIEWS = [
   { key: 'amount', label: '거래대금' }, { key: 'toss', label: '체결 상위 20' }, { key: 'marketCap', label: '시가총액' }, { key: 'volume', label: '거래량' },
   { key: 'gainers', label: '상승' }, { key: 'losers', label: '하락' }, { key: 'high52', label: '52주 신고가' }, { key: 'low52', label: '52주 신저가' },
   { key: 'sectors', label: '업종' }, { key: 'flows', label: '수급' }, { key: 'breadth', label: '등락 종목 수' }, { key: 'halts', label: '매매 중단' },
+  { key: 'big', label: '지수' }, { key: 'corp', label: '일정' },
 ] as const
 /** 한 패널에서 세그먼트로 바꿔 보는 순위. 주소 v 는 그대로라 옛 주소도 그 순위를 편다. */
 const RANKS: readonly View[] = ['amount', 'gainers', 'losers', 'volume', 'marketCap', 'high52', 'low52', 'toss']
@@ -162,8 +163,8 @@ export default function Domestic({ b, selId, setS, today }: BodyProps<DomesticBu
   if (RANKS.includes(v) && v !== lastRank) setLastRank(v)      // 옛 주소(v=gainers 등)로 바로 들어온 순위도 기억한다
   const want = RANKS.includes(v) ? v : lastRank
   const rank: View = ranks.some(o => o.key === want) ? want : 'amount'
-  // 시장 폭은 업종과 한 칸에 위아래로 둔다(둘 다 낮은 패널이라 한 줄씩 차지하면 빈 자리가 남는다)
-  const rest = views.filter(o => !RANKS.includes(o.key)).map(o => ({ ...o, to: o.key === 'breadth' ? 'sectors' : o.key }))
+  // 시장 폭은 업종과 한 칸에 위아래로 둔다(둘 다 낮은 패널이라 한 줄씩 차지하면 빈 자리가 남는다) — 그래서 칩도 「업종」 하나다. 옛 주소 v=breadth 는 그 칸으로 간다(Toc alias)
+  const rest = views.filter(o => !RANKS.includes(o.key) && o.key !== 'breadth')
   const seg = <div className="mb-2"><SegBar scroll label="순위" options={ranks} value={rank} onChange={counted('국내 순위', ranks, setV)} /></div>
   const flow20 = (inv?.rows || []).slice(-20)
   // KRX 순위가 하나라도 들어왔는지 — 52주가 비었을 때 「축적 중」인지 「KRX 자체가 아직」인지 가른다
@@ -214,6 +215,8 @@ export default function Domestic({ b, selId, setS, today }: BodyProps<DomesticBu
   )
 
   const panels: Record<View, (cls: string, primary: boolean) => ReactNode> = {
+    big: cls => <BigChart className={cls} item={sel} />,
+    corp: corpPanel,
     amount: (cls, primary) => {
       const items = vw?.amount?.items ?? []
       const rows = lev(items.filter(x => (m === 'etf' ? x.isEtf : !MARKET[m] || x.market === MARKET[m])))
@@ -326,10 +329,10 @@ export default function Domestic({ b, selId, setS, today }: BodyProps<DomesticBu
         <SegBar label="범위" options={SCOPES} value={m} onChange={counted('국내 범위', SCOPES, setM)} />
         <Switch on={hideLev} onChange={setHideLev} label="레버리지 · 인버스 숨김" />
       </div>
-      <Toc where="국내" items={[{ key: rank, label: '순위', to: 'rank' }, ...rest]} onPick={setV} />
+      <Toc where="국내" items={[{ key: rank, label: '순위', to: 'rank' }, ...rest]} onPick={setV} alias={{ breadth: 'sectors' }} />
       {m === 'etf' && <p className="m-0 text-13 text-ink-3">ETF는 시가총액, 거래량, 52주 신고가·신저가 순위가 없습니다(거래소 주식 기준).</p>}
-      <MarketGrid blocks={[['big', cls => <BigChart className={cls} item={sel} />], ['rank', panels[rank]], ...(today ? [['today', today] as [string, Block]] : []),
-        ...rest.filter(o => o.key !== 'breadth').map((o): [string, Block] => [o.key, o.key === 'sectors' ? both : panels[o.key]]), ['corp', corpPanel]]} />
+      <MarketGrid blocks={[['big', panels.big], ['rank', panels[rank]], ...(today ? [['today', today] as [string, Block]] : []),
+        ...rest.flatMap((o): [string, Block][] => (o.key === 'big' || o.key === 'corp' ? [] : [[o.key, o.key === 'sectors' ? both : panels[o.key]]])), ['corp', panels.corp]]} />
     </>
   )
 }
