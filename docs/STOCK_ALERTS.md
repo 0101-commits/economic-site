@@ -62,16 +62,16 @@
 
 ```
 [투자 현황 페이지] ──(☁ 서버에 저장)──▶ [Cloudflare Worker /portfolio]
-                                              │ GitHub Contents API
+                                              │ 서버 저장소(KV)
                                               ▼
-                                    alerts_config.json (저장소 커밋)
+                 매시 수집 작업이 받아 alerts_config.json 에 옮김(저장소 커밋)
                                               │
 [GitHub Actions stock-alerts.yml — 장중 5분마다]
    scripts/check_alerts.py 가 시세 조회(네이버/야후) → 조건 평가
    → 충족 시 카카오톡 발송 → alerts_state.json 에 발송 이력 커밋(도배 방지)
 ```
 
-- 알림 조건만 저장소에 저장됩니다(공개 저장소 주의 — **평단가/수량은 전송 안 됨**).
+- 저장소에는 관심종목과 전역 설정만 옮깁니다(공개 저장소 주의. **알림 조건과 평단가/수량은 옮기지 않음**).
 - 발송 모드(나에게 보내기/친구에게 보내기)는 시황 다이제스트와 동일하게 자동 판별 — `KAKAO_SETUP.md` 참고.
 
 ## 3. 설정 (1회)
@@ -80,9 +80,9 @@
 
 1. **카카오 시크릿** — `KAKAO_REST_API_KEY`, `KAKAO_REFRESH_TOKEN`
    (GitHub Secrets, 시황 다이제스트와 공용 — 미설정 시 `KAKAO_SETUP.md` ①~④ 수행)
-2. **Worker 시크릿 `GH_DISPATCH_TOKEN`** — 알림 설정을 저장소에 커밋하는 데 사용
+2. **Worker 시크릿 `GH_ACTIONS_TOKEN`** — 자동 작업을 깨우는 데 사용
    (kakao cron 용으로 이미 등록했다면 그대로 공용. `KAKAO_SETUP.md` 하단 참고 —
-   fine-grained PAT, 이 저장소 Contents: Read and write)
+   fine-grained PAT, 이 저장소 Actions: Read and write)
 3. **Worker 재배포** — `/portfolio` 엔드포인트 반영:
    ```bash
    npx wrangler deploy
@@ -93,7 +93,7 @@
 
    > ⚠ **fail-closed**: 시크릿 미설정 시 저장이 503 으로 **비활성화**됩니다.
    > 과거에는 '미설정 시 무인증 쓰기 허용'이었으나, 인터넷상 누구나 알림 설정을
-   > 덮어쓰고 GitHub 커밋을 유발할 수 있는 경로(OWASP API2)라 차단으로 전환했습니다.
+   > 덮어쓸 수 있는 경로(OWASP API2)라 차단으로 전환했습니다.
 
    > 🔐 **보안**: 브라우저는 입력된 키를 **SHA-256 해시로 변환해서만 보관·전송**합니다
    > (localStorage·네트워크 어디에도 평문 키가 남지 않음). Worker 는 자기 시크릿의
@@ -104,9 +104,9 @@
 
 ### 프라이버시 주의
 
-알림 조건(종목·조건값)은 이 저장소의 `alerts_config.json` 에 커밋됩니다. **저장소가
-Public 이면 어떤 종목을 어떤 가격대에 모니터링하는지 누구나 볼 수 있습니다**
-(평단가·수량은 전송되지 않음). 관심 종목 노출이 부담스럽다면:
+관심종목 이름은 이 저장소의 `alerts_config.json` 에 커밋됩니다. **저장소가
+Public 이면 어떤 종목을 보고 있는지 누구나 볼 수 있습니다**
+(알림 조건은 2026-12-23 부터 서버에만 있고, 평단가·수량은 전송되지 않음). 관심 종목 노출이 부담스럽다면:
 
 - 저장소를 **Private 으로 전환**하는 것을 권장합니다 — GitHub Pages 는 무료 플랜에선
   Public 전용이므로, Private 전환 시 호스팅을 Cloudflare Pages/Netlify 등으로 옮기거나
@@ -145,7 +145,7 @@ TIGER 미국S&P500 21,840원(+0.8%) 52주 신고가
 
 ## 전역 알림 설정 (`settings` 블록) — 3차 고도화
 
-사이트의 **설정 페이지**(사이드바 ⚙)에서 저장하면 `alerts_config.json` 에 다음 블록이 추가된다:
+사이트의 **설정 페이지**(사이드바 ⚙)에서 저장하면 다음 수집 때 `alerts_config.json` 에 다음 블록이 들어간다:
 
 ```json
 "settings": { "enabled": true, "defaultLimit": "daily" }

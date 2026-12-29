@@ -18,11 +18,9 @@
  * ──────────────────────────────────────────────────────────────────
  * 🔐 토큰 최소 권한 가이드 (GitHub PAT 분리 운영 — 과권한 축소)
  * ──────────────────────────────────────────────────────────────────
- *  이 Worker 는 GitHub 에 두 가지 작업을 한다:
- *    (1) 작업 깨우기                    → GH_ACTIONS_TOKEN. fine-grained PAT, 0101-commits/economic-site 하나,
- *                                         Actions = Read and write 만(작업 파일을 바로 부르는 workflow_dispatch).
- *    (2) alerts_config.json 커밋        → Contents: Read and write 권한 필요(GH_ALERTS_TOKEN 또는 GH_DISPATCH_TOKEN)
- *  GH_ACTIONS_TOKEN 이 없으면 (1)도 GH_DISPATCH_TOKEN 으로 한다(repository_dispatch). 이 방식은 코드 쓰기 권한이 있어야 하고,
+ *  이 Worker 가 GitHub 에 하는 일은 작업 깨우기 하나다 → GH_ACTIONS_TOKEN. fine-grained PAT, 0101-commits/economic-site 하나,
+ *    Actions = Read and write 만(작업 파일을 바로 부르는 workflow_dispatch). 저장소에는 아무것도 쓰지 않는다.
+ *  GH_ACTIONS_TOKEN 이 없으면 GH_DISPATCH_TOKEN 으로 한다(repository_dispatch). 이 방식은 코드 쓰기(Contents) 권한이 있어야 하고,
  *    그 권한이면 main 에 바로 올려 이 서버까지 바꿀 수 있어 권한이 지나치다(2026-12-29).
  *  모든 토큰은 Worker 시크릿(wrangler secret put …)에만 보관하며, 코드/저장소에 하드코딩 금지.
  */
@@ -735,47 +733,20 @@ async function _testGemini(key) {
 // ──────────────────────────────────────────────────────────────────
 // 📲 투자 현황 알림 설정 동기화 — GET/POST /portfolio
 // ──────────────────────────────────────────────────────────────────
-// 프론트('투자 현황' 페이지)가 카카오 알림 조건을 POST 하면, GitHub Contents API 로
-// 저장소 alerts_config.json 에 커밋한다(브라우저엔 GitHub 토큰을 노출할 수 없어 Worker 가 중계).
-// 그 파일을 GitHub Actions(stock-alerts.yml)가 장중 5분마다 평가해 카카오톡으로 발송한다.
-//   필요한 시크릿: GH_DISPATCH_TOKEN (Contents: Read and write — kakao cron 과 공용)
+// 프론트('투자 현황' 페이지)가 보낸 관심종목과 알림 설정을 KV 에 저장한다. 매시 수집 작업(fetch-data.yml)이 자기 권한으로 받아
+// 저장소 alerts_config.json 에 옮기고(scripts/pull_alerts_config.py), 읽는 스크립트들은 그 파일을 읽는다.
+// 종전에는 이 서버가 그 파일을 직접 커밋해서, 공개 서버에 코드 쓰기 토큰이 있어야 했다(2026-12-29).
 //   필수 시크릿: ALERTS_SYNC_KEY — body.keyHash(SHA-256) 가 일치해야 저장 허용.
 //     미설정 시 쓰기 자체가 비활성화된다(fail-closed — 무인증 쓰기 개방 방지).
 //   주의: 평단가/수량은 프론트가 보내지 않는다(공개 저장소) — 알림 조건만 저장.
 //   암호화 보유정보(encHoldings)는 공개 파일에 넣지 않고 KV(ECON_PORTFOLIO)에만 둔다(2026-09-29).
 //   공개 저장소에 있으면 누구나 오프라인 대입을 할 수 있었다(감사: 잠금 PIN 과 같은 암호 → 복호화 성공).
-const ALERTS_CONFIG_PATH = 'alerts_config.json';
+const CONFIG_KV_KEY = 'portfolio:config';       // 관심종목과 알림 설정 — alerts_config.json 과 같은 모양(조건은 늘 빈 목록)
 const ENC_HOLDINGS_KV_KEY = 'portfolio:encHoldings';
 const OLD_ALERTS_KV_KEY = 'portfolio:alerts';   // 옛 화면 알림 조건 — 공개 파일에는 싣지 않는다(2026-12-23)
 const ENC_HOLDINGS_PREV_KV_KEY = 'portfolio:encHoldings:prev';   // + ':YYYY-MM-DD'(한국 날짜) — 그날 처음 덮기 직전의 판
 const ALERT_TYPES = ['price_above', 'price_below', 'pct_change', 'high52', 'low52',
                      'vol_surge', 'golden_cross', 'dead_cross'];
-
-// 토큰 과권한 축소(선택 운영) — GH_ALERTS_TOKEN(Contents RW 전용)을 별도 시크릿으로 두면
-// Contents 커밋에는 그것만 쓰고, GH_DISPATCH_TOKEN 은 dispatch(Read-only) 로 권한을 낮출 수 있다.
-// 미설정 시에는 기존처럼 GH_DISPATCH_TOKEN 공용 — 동작 변화 없음.
-function _ghContentsToken(env) {
-  return (env && (env.GH_ALERTS_TOKEN || env.GH_DISPATCH_TOKEN)) || '';
-}
-
-async function _ghContents(env, method, bodyObj) {
-  const url = `https://api.github.com/repos/${GH_REPO}/contents/${ALERTS_CONFIG_PATH}` +
-              (method === 'GET' ? '?ref=main' : '');
-  const r = await fetch(url, {
-    method,
-    headers: {
-      'Authorization': 'Bearer ' + _ghContentsToken(env),
-      'Accept': 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'User-Agent': 'ecom-portfolio-sync',
-      ...(bodyObj ? { 'Content-Type': 'application/json' } : {}),
-    },
-    body: bodyObj ? JSON.stringify(bodyObj) : undefined,
-    signal: AbortSignal.timeout(15000),
-  });
-  const j = await r.json().catch(() => null);
-  return { status: r.status, json: j };
-}
 
 function _sanitizeAlerts(raw) {
   // 임의 JSON 이 저장소에 커밋되지 않도록 알려진 필드만 골라 담는다.
@@ -870,36 +841,27 @@ function _sanitizeEncBlob(raw, maxField = 60000) {
   return { alg: 'AES-256-GCM', kdf: 'PBKDF2-SHA256', iter, salt: raw.salt, iv: raw.iv, ciphertext: raw.ciphertext };
 }
 
-// alerts_config.json 읽기 — 공개 저장소이므로 토큰 없이도 읽을 수 있다.
-//   1순위: 인증 Contents API(레이트리밋 5000/h·항상 최신).
-//   2순위: 공개 raw CDN(무인증). ⚠ 근본 복원력: GH 토큰이 만료/권한부족/레이트리밋이면
-//     인증 GET 이 GitHub 에서 401/403 을 받아(공개 파일이라도 '잘못된 토큰'이면 401) 과거엔
-//     502 'github_read_failed' 로 '불러오기'가 통째로 끊겼다. 읽기는 토큰이 필요 없으므로
-//     인증 경로 실패 시 raw 로 폴백해 조회를 끊기지 않게 한다(쓰기/POST 는 여전히 토큰 필요).
-//   반환: { found, cfg }  — found=false 면 파일 없음(빈 설정), cfg=null+throw 없음.  읽기 자체가
-//     양쪽 다 실패하면 예외를 던진다(호출부가 502 로 변환).
+// 저장된 관심종목과 알림 설정. KV 에 없으면(아직 저장한 적 없음) 공개 파일의 것을 준다 — 읽기에는 토큰이 필요 없다.
+//   둘 다 없으면 null. 읽지 못하면 예외를 던진다 — 없는 것으로 보고 덮어쓰면 관심종목을 잃는다.
 async function _readAlertsConfig(env) {
-  // 1순위: 인증 Contents API
-  try {
-    const { status, json } = await _ghContents(env, 'GET');
-    if (status === 404) return { found: false, cfg: null };
-    if (status === 200 && json && json.content) {
-      // GitHub 는 base64 본문을 개행 포함으로 준다. UTF-8(한글 종목명) 안전 디코드.
-      const bin = atob(String(json.content).replace(/\n/g, ''));
-      const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
-      return { found: true, cfg: JSON.parse(new TextDecoder().decode(bytes)) };
-    }
-    // 그 외(401 만료토큰·403 권한/레이트리밋·5xx) → raw 폴백으로
-  } catch (_) { /* 네트워크/파싱 실패 → raw 폴백으로 */ }
-  // 2순위: 공개 raw CDN — 토큰과 무관하게 읽힌다(저장 직후 ~수십초 캐시 지연 가능, 인증 경로 정상 시엔 미사용).
-  const rawUrl = `https://raw.githubusercontent.com/${GH_REPO}/main/${ALERTS_CONFIG_PATH}`;
-  const rr = await fetch(rawUrl, {
+  const kv = env.ECON_PORTFOLIO ? await env.ECON_PORTFOLIO.get(CONFIG_KV_KEY, 'json') : null;
+  if (kv) return kv;
+  const r = await fetch(`https://raw.githubusercontent.com/${GH_REPO}/main/alerts_config.json`, {
     headers: { 'User-Agent': 'ecom-portfolio-sync', 'Accept': 'application/json' },
     signal: AbortSignal.timeout(15000),
   });
-  if (rr.status === 404) return { found: false, cfg: null };
-  if (!rr.ok) throw new Error('raw_read_failed_' + rr.status);
-  return { found: true, cfg: JSON.parse(await rr.text()) };
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error('raw_read_failed_' + r.status);
+  return r.json();
+}
+
+// 수집 작업이 받아 가는 길 — 발송기와 같은 읽기 열쇠. 알림 조건과 보유는 싣지 않는다(받는 쪽이 공개 파일에 옮긴다).
+async function handleConfigRead(request, env) {
+  const nc = { 'Cache-Control': 'no-store' };
+  const a = await _pushReadSpace(request, env, nc);
+  if (a.denied) return a.denied;
+  try { return jsonResponse({ ok: true, config: await env.ECON_PORTFOLIO.get(CONFIG_KV_KEY, 'json') }, 200, nc); }
+  catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503, nc); }
 }
 
 // 옛 화면 알림 조건(종목 · 기준값)은 비공개 KV 에만 둔다. 없으면 null, 못 읽으면 undefined(이때 파일의 옛 값으로 KV 를 덮지 않는다).
@@ -910,26 +872,7 @@ async function _oldAlerts(env) {
   } catch (_) { return undefined; }
 }
 
-function _b64Json(o) {
-  const bytes = new TextEncoder().encode(JSON.stringify(o, null, 2) + '\n');
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 8192) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));   // 스프레드 인자 한도 회피
-  return btoa(bin);
-}
-
-// 공개 파일에 남은 조건을 비운다 — KV 에서 조건이 실제로 읽힌 요청만 부른다. 실패하면 다음 읽기 때 다시 한다.
-async function _clearFileAlerts(env) {
-  try {
-    const cur = await _ghContents(env, 'GET');
-    if (cur.status !== 200 || !cur.json || !cur.json.content || !cur.json.sha) return;
-    const cfg = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(String(cur.json.content).replace(/\n/g, '')), c => c.charCodeAt(0))));
-    if (!Array.isArray(cfg.alerts) || !cfg.alerts.length) return;
-    await _ghContents(env, 'PUT', { message: 'sync: 알림 조건을 비공개 저장소로 옮김', content: _b64Json({ ...cfg, alerts: [] }), branch: 'main', sha: cur.json.sha });
-  } catch (_) { /* 위 주석 */ }
-}
-
 async function handlePortfolioGet(request, env, ctx) {
-  if (!env || !env.GH_DISPATCH_TOKEN) return jsonResponse({ error: 'no_github_token' }, 503);
   // [이슈1] 무인증 조회 차단 — POST 와 동일한 ALERTS_SYNC_KEY 검증 적용. 키 미설정→503,
   //   불일치→401 (_verifySyncKey 동일 패턴).
   // [보안] keyHash 는 커스텀 헤더 X-Sync-Key-Hash 로만 받는다 — 쿼리스트링(?keyHash=…)은
@@ -937,24 +880,16 @@ async function handlePortfolioGet(request, env, ctx) {
   const auth = await _authUser(request, env, request.headers.get('X-Sync-Key-Hash'), ctx);
   if (auth.resp) return auth.resp;
   const user = auth.user;
-  let cfgRes = { found: false, cfg: null };
-  // 알림 설정은 주인의 공개 파일이라 멤버에겐 GitHub 읽기 자체를 하지 않는다(GitHub 장애가 멤버에게 번지지 않게).
-  if (_isOwnerLike(user)) try { cfgRes = await _readAlertsConfig(env); }
-  catch (e) { return jsonResponse({ error: 'github_read_failed', detail: String((e && e.message) || e) }, 502); }
-  const { found, cfg } = cfgRes;
+  let cfg = null;
+  // 관심종목과 알림 설정은 주인의 것이라 멤버에겐 읽기 자체를 하지 않는다(원천 장애가 멤버에게 번지지 않게).
+  if (_isOwnerLike(user)) try { cfg = await _readAlertsConfig(env); }
+  catch (e) { return jsonResponse({ error: 'github_read_failed', detail: String((e && e.message) || e) }, 502); }   // 이름은 옛 화면이 안다
   let encHoldings = null;
   try { encHoldings = env.ECON_PORTFOLIO ? _sanitizeEncHoldings(await env.ECON_PORTFOLIO.get(_holdKey(user), 'json')) : null; }
   catch (_) { /* KV 장애 → 보유정보만 빠지고 알림 설정은 그대로 준다 */ }
-  // 알림 조건·관심목록은 주인 한 사람의 공개 저장소 파일 하나뿐이라 멤버에게는 내주지 않는다(보유정보만).
-  if (!_isOwnerLike(user) || !found || !cfg) return jsonResponse({ ok: true, alerts: [], settings: null, tracking: null, encHoldings, updatedAt: null });
-  const inFile = Array.isArray(cfg.alerts) ? cfg.alerts : [];
-  const priv = await _oldAlerts(env);
-  if (inFile.length && env.ECON_PORTFOLIO && priv !== undefined) {
-    // 옮기기 — 첫 읽기는 KV 에 넣기만, 다음 읽기에서 KV 값이 읽히면 그때 파일을 비운다(넣은 것을 확인하기 전에는 지우지 않는다)
-    const job = priv ? _clearFileAlerts(env) : env.ECON_PORTFOLIO.put(OLD_ALERTS_KV_KEY, JSON.stringify(inFile)).catch(() => {});
-    if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
-  }
-  return jsonResponse({ ok: true, alerts: priv || inFile, settings: cfg.settings || null, tracking: cfg.tracking || null, encHoldings, updatedAt: cfg.updatedAt || null });
+  // 알림 조건·관심목록은 주인 한 사람 것뿐이라 멤버에게는 내주지 않는다(보유정보만).
+  if (!cfg) return jsonResponse({ ok: true, alerts: [], settings: null, tracking: null, encHoldings, updatedAt: null });
+  return jsonResponse({ ok: true, alerts: (await _oldAlerts(env)) || [], settings: cfg.settings || null, tracking: cfg.tracking || null, encHoldings, updatedAt: cfg.updatedAt || null });
 }
 
 // SHA-256 hex — 동기화 키 해시 검증용
@@ -1140,7 +1075,6 @@ async function handleSyncKey(request, env, ctx) {
 }
 
 async function handlePortfolioPost(request, env, ctx) {
-  if (!env || !env.GH_DISPATCH_TOKEN) return jsonResponse({ error: 'no_github_token' }, 503);
   const raw = await _readText(request, 360000);
   if (raw === null || raw.length > 120000) return jsonResponse({ error: 'payload_too_large' }, 413);
   let body;
@@ -1150,7 +1084,7 @@ async function handlePortfolioPost(request, env, ctx) {
   const user = auth.user;
   // 🔔 알림 조건 — body.alerts 가 배열로 '있을 때만' 갱신, 없으면 기존 저장본을 보존(settings·tracking 과 같은 원칙).
   //   종전엔 미동봉을 빈 배열로 바꿔 커밋해, 보유 암호문만 올리는 요청이 알림 조건을 전부 지웠다(2026-10-02 검토).
-  // 멤버는 공개 파일(주인 한 사람의 알림 설정)을 건드릴 수 없다 — 보유 암호문만 받는다.
+  // 멤버는 주인의 관심종목과 알림 설정을 건드릴 수 없다 — 보유 암호문만 받는다.
   if (!_isOwnerLike(user)) { body.alerts = undefined; body.settings = undefined; body.tracking = undefined; }
   const alertsGiven = Array.isArray(body.alerts);
   let alerts = alertsGiven ? _sanitizeAlerts(body.alerts) : null;
@@ -1161,7 +1095,7 @@ async function handlePortfolioPost(request, env, ctx) {
   // 📋 관심목록 — body.tracking 이 있으면 갱신, 없으면 기존 저장본을 보존(부분 저장 시 유실 방지).
   let tracking = _sanitizeTracking(body.tracking);
   // 🔐 암호화 보유정보 — 동봉됐을 때만 KV 에 덮어쓴다. 미동봉이면 KV 기존본을 건드리지 않는다(부분 저장 시 보존).
-  //   공개 파일(alerts_config.json)에는 절대 쓰지 않는다. 파일 커밋보다 먼저 써서, KV 실패가 조용히 묻히지 않게 한다.
+  //   공개 파일로 옮겨지는 칸(portfolio:config)에는 절대 넣지 않는다.
   const encHoldings = _sanitizeEncHoldings(body.encHoldings);
   if (encHoldings) {
     if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503);
@@ -1180,9 +1114,8 @@ async function handlePortfolioPost(request, env, ctx) {
       await env.ECON_PORTFOLIO.put(_holdKey(user), next);
     } catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502); }
   }
-  // 보유 암호문만 온 요청(alerts·settings·tracking 전부 미동봉)은 공개 파일을 건드리지 않는다 —
-  //   내용이 안 바뀌는 커밋이었고, 커밋 시각이 「보유를 맞춘 때」로 공개 이력에 남았다(2026-10-02 검토).
-  // 알림 조건은 KV 에만 쓴다 — 조건만 온 요청도 커밋하지 않는다.
+  // 보유 암호문이나 알림 조건만 온 요청은 관심종목 칸을 건드리지 않는다 —
+  //   그 칸은 공개 파일로 옮겨져, 시각이 「보유를 맞춘 때」로 공개 이력에 남는다(2026-10-02 검토).
   if (alertsGiven) {
     if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503);
     try { await env.ECON_PORTFOLIO.put(OLD_ALERTS_KV_KEY, JSON.stringify(alerts)); }
@@ -1191,45 +1124,18 @@ async function handlePortfolioPost(request, env, ctx) {
   if (settings === null && tracking === null) {
     return jsonResponse({ ok: true, count: alertsGiven ? alerts.length : null, trackingCount: null, committed: false, encHoldings: !!encHoldings });
   }
-  // 기존 파일 sha 조회(업데이트 시 필수) → PUT 커밋
-  const cur = await _ghContents(env, 'GET');
-  const sha = (cur.status === 200 && cur.json && cur.json.sha) ? cur.json.sha : undefined;
-  let inFile = [];      // 공개 파일에 아직 남은 조건
-  if (cur.status === 200 && cur.json && cur.json.content) {
-    try {
-      const _bin = atob(String(cur.json.content).replace(/\n/g, ''));
-      const _bytes = Uint8Array.from(_bin, c => c.charCodeAt(0));
-      const _prev = JSON.parse(new TextDecoder().decode(_bytes));
-      if (_prev && Array.isArray(_prev.alerts)) inFile = _sanitizeAlerts(_prev.alerts);
-      if (tracking === null && _prev && _prev.tracking) tracking = _sanitizeTracking(_prev.tracking);
-      if (settings === null && _prev && _prev.settings) settings = _sanitizeSettings(_prev.settings);
-    } catch (_) { /* 이전 본 파싱 실패 시 보존 생략 */ }
-  }
-  if (!alertsGiven) {
-    alerts = await _oldAlerts(env);
-    if (alerts === undefined && inFile.length) return jsonResponse({ error: 'kv_read_failed' }, 502);   // 파일을 비우면 조건을 잃을 수 있다
-    if (!alerts && inFile.length) {                             // 아직 안 옮겼다 — 파일을 비우기 전에 KV 에 먼저 넣는다
-      if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503);
-      try { await env.ECON_PORTFOLIO.put(OLD_ALERTS_KV_KEY, JSON.stringify(inFile)); alerts = inFile; }
-      catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502); }
-    }
-    if (!alerts) alerts = [];
-  }
-  if (settings === null) settings = _sanitizeSettings(null);   // 기존 본도 없음 → 기본값(ON/daily)
+  // 온 것만 바꾸고 나머지는 저장본을 잇는다. 저장본을 못 읽으면 저장하지 않는다(덮으면 나머지를 잃는다).
+  if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503);
+  let prev;
+  try { prev = await _readAlertsConfig(env); }
+  catch (e) { return jsonResponse({ error: 'github_read_failed', detail: String((e && e.message) || e) }, 502); }
+  if (tracking === null && prev && prev.tracking) tracking = _sanitizeTracking(prev.tracking);
+  if (settings === null) settings = _sanitizeSettings((prev && prev.settings) || null);   // 저장본도 없음 → 기본값(ON/daily)
   const cfg = { version: 1, updatedAt: new Date().toISOString(), settings, alerts: [], ...(tracking ? { tracking } : {}) };
-  const b64 = _b64Json(cfg);
-  const trackCount = tracking && Array.isArray(tracking.items) ? tracking.items.length : 0;
-  const put = await _ghContents(env, 'PUT', {
-    message: `sync: 관심종목 ${trackCount}개 동기화 (전역 ${settings.enabled ? 'ON' : 'OFF'}, web)`,
-    content: b64,
-    branch: 'main',
-    ...(sha ? { sha } : {}),
-  });
-  if (put.status !== 200 && put.status !== 201) {
-    return jsonResponse({ error: 'github_write_failed', status: put.status,
-                          detail: put.json && put.json.message }, 502);
-  }
-  return jsonResponse({ ok: true, count: alerts.length, trackingCount: trackCount });
+  try { await env.ECON_PORTFOLIO.put(CONFIG_KV_KEY, JSON.stringify(cfg)); }
+  catch (e) { return jsonResponse({ error: 'kv_write_failed', detail: String((e && e.message) || e) }, 502); }
+  if (!alertsGiven) alerts = (await _oldAlerts(env)) || [];
+  return jsonResponse({ ok: true, count: alerts.length, trackingCount: tracking && Array.isArray(tracking.items) ? tracking.items.length : 0 });
 }
 
 // 🔔 알림 테스트 발송 — POST /portfolio/test
@@ -2155,7 +2061,7 @@ let _lastDispatchFail = null;
 
 // 🔑 [토큰 만료 무감지 해소] GH 토큰 프로브 결과 60초 캐시(모듈 전역) — 프론트의 헬스 폴링이
 //   GitHub 을 두들기지 않게 한다(캐시 역시 isolate 비영속이지만 프로브는 저비용이라 무방).
-let _ghTokenHealth = { t: 0, dispatch: null, alerts: null };
+let _ghTokenHealth = { t: 0, dispatch: null };
 
 // GET /rate_limit 프로브 — GitHub 레이트리밋을 소모하지 않는 엔드포인트.
 //   200 = 토큰 유효, 401/403 등 = 만료·폐기·권한없음(false). 네트워크 예외 등 판정 불가는
@@ -2928,7 +2834,7 @@ export default {
       if (purl.pathname === '/ai' || purl.searchParams.get('ai') === '1') {
         resp = await handleAiSummary(request, env, ctx);
       } else if (purl.pathname === '/portfolio') {
-        // 📲 투자 현황 — 카카오 알림 설정 저장 (저장소 alerts_config.json 커밋)
+        // 📲 투자 현황 — 관심종목과 알림 설정 저장(KV)
         resp = await handlePortfolioPost(request, env, ctx);
       } else if (purl.pathname === '/portfolio/test') {
         // 🔔 알림 테스트 발송 — stock-alerts 워크플로 즉시 1회 실행
@@ -2950,6 +2856,7 @@ export default {
       // 온라인 대입 창구가 된다 — POST 와 같은 분당 10회(fail-closed)를 건다.
       const rl = await _rateLimited(env, 'AI_LIMITER', request, true);
       if (rl) return rl;
+      if (request.headers.has('X-Push-Read-Key')) return handleConfigRead(request, env);   // 수집 작업(pull_alerts_config.py)
       return handlePortfolioGet(request, env, ctx);   // [이슈1] request 전달 — X-Sync-Key-Hash 헤더 검증에 필요
     }
     // AI 헬스체크 (GET /ai) — Workers AI 바인딩/Anthropic 키 설정 여부를 즉시 확인.
@@ -3014,15 +2921,9 @@ export default {
         const nowMs = Date.now();
         if (nowMs - _ghTokenHealth.t > 60000) {
           const dTok = _ghToken(env);
-          const aTok = env && env.GH_ALERTS_TOKEN;    // 별도 설정 시에만 프로브(_ghContentsToken 참고)
-          const [d, a] = await Promise.all([
-            dTok ? _probeGhToken(dTok) : Promise.resolve(null),
-            aTok ? _probeGhToken(aTok) : Promise.resolve(null),
-          ]);
-          _ghTokenHealth = { t: nowMs, dispatch: d, alerts: a };
+          _ghTokenHealth = { t: nowMs, dispatch: dTok ? await _probeGhToken(dTok) : null };
         }
         out.ghTokenValid = _ghTokenHealth.dispatch;
-        if (env && env.GH_ALERTS_TOKEN) out.ghAlertsTokenValid = _ghTokenHealth.alerts;
       } catch (_) { out.ghTokenValid = null; }
       // [가시화] 마지막 repository_dispatch 실패(모듈 전역·isolate 비영속 best-effort) — 없으면 null.
       // 오류 원문(GitHub 응답 일부)은 공개 헬스에 싣지 않는다 — 화면은 시각(t)만 본다. 원문은 console.error 로그에.

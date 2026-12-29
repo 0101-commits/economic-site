@@ -102,8 +102,9 @@ Yahoo VIX/MOVE, Stooq 시계열, CNN 공포·탐욕, 환율, 뉴스)를 안정�
 - **작업을 깨우는 토큰** — `GH_ACTIONS_TOKEN` 시크릿(fine-grained, 이 저장소 하나, Actions 읽기와 쓰기만)이 있으면
   작업 파일을 바로 부릅니다(`workflow_dispatch`). 없으면 `GH_DISPATCH_TOKEN`(Contents 쓰기)으로 앞 방식(`repository_dispatch`)을 씁니다.
   이벤트마다 부르는 작업 파일과 입력은 `worker.js` 의 `START` 표에 있고, 두 방식이 같은 일을 하는지는 `node cloudflare-worker/test_start.mjs` 가 봅니다.
-- **토큰 권한 분리(선택)** — `GH_ALERTS_TOKEN` 시크릿(Contents RW, 이 저장소 한정)을
-  추가하면 `alerts_config.json` 커밋에는 그것만 쓰입니다. 없으면 `GH_DISPATCH_TOKEN` 을 씁니다.
+- **저장소에는 쓰지 않습니다**(2026-12-29). 관심종목과 알림 설정은 KV `portfolio:config` 에 저장하고, 매시 수집 작업이
+  `GET /portfolio`(머리 `X-Push-Read-Key`)로 받아 `alerts_config.json` 에 옮깁니다(`scripts/pull_alerts_config.py`).
+  저장한 적이 없으면 공개 파일의 것을 읽습니다. 저장본을 못 읽으면 저장하지 않습니다(덮으면 나머지를 잃습니다).
 
 ## 1층 사용자 데이터 — `/prefs` · `/push/subscribe`
 
@@ -378,7 +379,7 @@ npx wrangler deploy
 ### 현행 `/portfolio` 와의 관계(과도기)
 
 - 현행 화면(`index.html`)은 지금처럼 `/portfolio` 를 씁니다. 새 화면은 `/prefs` 만 읽고 씁니다.
-- 그래서 관심 종목이 두 곳에 있을 수 있습니다. 하나는 `/portfolio` 의 `tracking`(공개 `alerts_config.json`)이고, 하나는 `/prefs` 의 `watch` 입니다. 둘을 자동으로 맞추지 않습니다.
+- 그래서 관심 종목이 두 곳에 있을 수 있습니다. 하나는 `/portfolio` 의 `tracking`(KV `portfolio:config`, 사본은 공개 `alerts_config.json`)이고, 하나는 `/prefs` 의 `watch` 입니다. 둘을 자동으로 맞추지 않습니다.
 - 알림 파이프라인(`check_alerts.py`)은 `alerts_config.json` 을 먼저 보내고, 그 뒤 `/prefs` 의 `alerts` 를 받아 평가합니다(`_check_prefs`). 알림 종류 이름은 두 벌입니다. 현행은 `price_above`·`price_below`·`pct_change` 등이고, 새것은 `price`·`pct` 등입니다.
 - `/prefs` 조건 평가에는 GitHub 시크릿이 둘 필요합니다. `PUSH_READ_KEY` 는 `GET /prefs` 읽기용(발송기와 같은 값)이고, `ALERTS_STATE_SALT` 는 공개 `alerts_state.json` 의 `_prefs` 발생 키를 HMAC 하는 비밀입니다(`python -c "import secrets;print(secrets.token_hex(32))"` 로 만든 값). 둘은 반드시 달라야 합니다. 같으면 공개 해시가 동기화 키를 오프라인으로 대입해 볼 창구가 됩니다. 워크플로는 더 이상 `ALERTS_SYNC_KEY` 를 넘기지 않습니다(`prefs_client` 는 `PUSH_READ_KEY` 가 없을 때만 그것을 씁니다 — 전환기 호환). GitHub 시크릿 `ALERTS_SYNC_KEY` 는 지워도 됩니다. `ALERTS_STATE_SALT` 가 없으면 `/prefs` 조건 평가를 통째로 건너뜁니다. Worker 시크릿이 아닙니다.
 - 2층 보유정보는 두 경로 어디에도 평문으로 두지 않습니다. 암호문은 `/portfolio` 의 `encHoldings` 하나뿐입니다.

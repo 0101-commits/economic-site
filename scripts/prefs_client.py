@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Worker /prefs 읽기 — 새 화면(app/)에서 만든 알림 조건을 알림 파이프라인이 받는 창구.
+"""Worker 읽기 — 새 화면(app/)의 알림 조건(/prefs)과 서버에 저장한 관심종목(/portfolio)을 자동 작업이 받는 창구.
 
 인증: 환경변수 PUSH_READ_KEY(발송기 읽기 키) → 헤더 X-Push-Read-Key. Worker 가 지금 유효한 동기화 키 공간을 읽기 전용으로
      내준다 — CI 는 동기화 키를 갖지 않는다(B6). GitHub 시크릿 ALERTS_SYNC_KEY 는 2026-10-09 삭제했고 그 폴백(동기화 키 해시)도 지웠다.
@@ -36,23 +36,29 @@ def auth_header():
     return ("X-Push-Read-Key", read) if read else None
 
 
-def fetch(base_url):
-    """GET {base_url}/prefs → 문서(dict) 또는 None."""
+def _get(base_url, path, what):
+    """GET {base_url}{path} → JSON 또는 None(로그 한 줄). what = 로그에 적을 이름."""
     auth = auth_header()
     if not auth:
-        _log("PUSH_READ_KEY 없음 — 새 화면 조건을 건너뜁니다")
+        _log(f"PUSH_READ_KEY 없음 — {what}을 건너뜁니다")
         return None
     req = urllib.request.Request(
-        base_url.rstrip("/") + "/prefs",
+        base_url.rstrip("/") + path,
         headers={auth[0]: auth[1], "Accept": "application/json", "User-Agent": "econ-alerts/1"})
     try:
         with _OPENER.open(req, timeout=TIMEOUT) as r:
-            doc = json.loads(r.read().decode("utf-8"))
+            return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        _log(f"조건을 받지 못함 — HTTP {e.code}")
-        return None
+        _log(f"{what}을 받지 못함 — HTTP {e.code}")
     except Exception as e:                                    # noqa: BLE001 — 네트워크·JSON 전부 같은 처리
-        _log(f"조건을 받지 못함 — {type(e).__name__}")
+        _log(f"{what}을 받지 못함 — {type(e).__name__}")
+    return None
+
+
+def fetch(base_url):
+    """GET {base_url}/prefs → 문서(dict) 또는 None."""
+    doc = _get(base_url, "/prefs", "새 화면 조건")
+    if doc is None:
         return None
     if not isinstance(doc, dict) or not isinstance(doc.get("alerts"), list):
         _log("조건 문서 모양이 다름 — 건너뜁니다")
@@ -60,24 +66,17 @@ def fetch(base_url):
     return doc
 
 
+def fetch_config(base_url):
+    """GET {base_url}/portfolio → 서버에 저장한 관심종목과 알림 설정(dict) 또는 None(받지 못함 · 아직 저장한 적 없음)."""
+    doc = _get(base_url, "/portfolio", "관심종목")
+    return doc.get("config") if isinstance(doc, dict) else None
+
+
 def fetch_all(base_url):
     """GET {base_url}/prefs/all → 사람별 목록 [{uid, role, prefs}](활성 사용자만) 또는 None.
     사람이 없으면 [] — None(실패)과 구분한다."""
-    auth = auth_header()
-    if not auth:
-        _log("PUSH_READ_KEY 없음 — 사람별 조건을 건너뜁니다")
-        return None
-    req = urllib.request.Request(
-        base_url.rstrip("/") + "/prefs/all",
-        headers={auth[0]: auth[1], "Accept": "application/json", "User-Agent": "econ-alerts/1"})
-    try:
-        with _OPENER.open(req, timeout=TIMEOUT) as r:
-            doc = json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        _log(f"사람별 조건을 받지 못함 — HTTP {e.code}")
-        return None
-    except Exception as e:                                    # noqa: BLE001 — 네트워크·JSON 전부 같은 처리
-        _log(f"사람별 조건을 받지 못함 — {type(e).__name__}")
+    doc = _get(base_url, "/prefs/all", "사람별 조건")
+    if doc is None:
         return None
     users = doc.get("users") if isinstance(doc, dict) else None
     if not isinstance(users, list):

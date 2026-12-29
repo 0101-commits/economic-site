@@ -43,4 +43,4 @@ paths:
 | `cloudflare-worker/worker.js` | CORS proxy + rate limiting + KakaoTalk cron dispatch |
 | `data.json` | Market data artifact — committed by bot, never edit by hand |
 | `data_meta.json` | Lightweight `lastUpdated` mirror of `data.json` |
-| `alerts_config.json` | Stock alert rules (committed by bot via Worker `/portfolio`) |
+| `alerts_config.json` | 관심종목과 알림 설정의 사본. 원본은 Worker KV `portfolio:config` 이고 매시 수집이 옮긴다 — 손으로 고치면 다음 옮기기에서 되돌아간다 |
