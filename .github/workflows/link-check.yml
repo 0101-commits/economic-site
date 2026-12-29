@@ -5,6 +5,9 @@ name: Link Check (외부 링크 주간 점검)
 # 주 1회로 충분한 이유: 링크 부패(link rot)는 일 단위 사건이 아니고,
 # 대상 기관 서버에 불필요한 트래픽을 만들지 않기 위함.
 on:
+  # 본선 = 서버 매분 cron 이 그 시각에 깨움(worker.js CHORE_DISPATCH). schedule 은 백업 — GitHub 예약은 2~6시간 늦게 온다
+  repository_dispatch:
+    types: [link-check]
   schedule:
     - cron: '0 21 * * 0'   # 매주 월요일 06:00 KST (UTC 일요일 21:00)
   workflow_dispatch:        # 수동 실행 허용 (최초 1회 수동 실행 권장)
