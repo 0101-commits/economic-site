@@ -17,7 +17,7 @@ The one exception is the **design-token block**, which is generated — see *Des
 **PR 은 Tests 가 초록일 때만 병합한다**(`gh pr checks <번호> --watch`). 시험 관문이 운영 워크플로 안에만 있던 동안
 깨진 시험은 병합 뒤 매분 런을 멈추고서야 드러났다 — 2026-10-27 ~ 11-04 #시스템 「워크플로 실패 › Run tests」 8건이 전부 그것
 (pykrx · cryptography 없는 환경, 날짜 지나면 깨지는 단언). main 에 직접 올리는 코드 커밋도 먼저 PR 로 돌려 볼 것.
-Deploy: `npx wrangler deploy` (config = repo-root `wrangler.jsonc`). Pushes to main are also auto-deployed by Workers Builds (deploy times track bot commits ~1 min later, 2026-09-29 실측), so a manual deploy of unpushed code is overwritten by the next bot commit.
+Deploy (Worker): merging to main deploys it by itself (Workers Builds), but only when a commit in the merge touches `cloudflare-worker/` or `wrangler.jsonc` (Build watch paths, 2026-10-19 — data commits do not deploy; a branch that merged main in may deploy once more, 2026-12-28~29 실측). A manual `npx wrangler deploy` (config = repo-root `wrangler.jsonc`, `npm ci --ignore-scripts` first) of unmerged code stays live until the next such merge.
 ## 파일별 규칙 (`.claude/rules/`)
 
 아래 규칙은 그 파일을 Read 나 Edit 로 열 때만 실린다. `sed`, 파이썬 같은 명령으로만 고치면 실리지 않으니, 고치기 전에 고칠 파일을 Read 로 한 번 연다. Claude Code 가 아닌 도구는 아래 표를 보고 맞는 규칙 파일을 직접 열어 읽는다.
@@ -39,7 +39,7 @@ Deploy: `npx wrangler deploy` (config = repo-root `wrangler.jsonc`). Pushes to m
 ## Important Constraints
 
 - **Never hardcode API keys** — this is a public repository. All keys via GitHub Secrets only. The guard pattern is `if not API_KEY: skip/return`.
-  커밋 전 비밀값 검사: 클론 후 한 번 `python scripts/install_hooks.py` 로 pre-commit 훅을 설치한다(`scripts/check_secrets.py`, 전체 점검은 `--all`, 오탐은 줄 끝 `# secret-ok`).
+  커밋 전 비밀값 검사: 클론 후 한 번 `python scripts/install_hooks.py` 로 pre-commit 훅을 설치한다(`scripts/check_secrets.py`, 전체 점검은 `--all`, 오탐은 줄 끝 `# secret-ok`). 병합 전 시험(Tests)도 저장소 전체를 같은 검사로 본다.
   비밀 파일(키·토큰·동기화키·`.env`)은 저장소 밖 사용자 폴더의 `.secrets/econ/` 에만 둔다.
 - **`alerts_config.json` is intentionally public** — it stores only the watchlist (symbol/name/market) and the global alert switch; alert conditions live in Worker KV. It is a copy: the hourly fetch job writes it from KV `portfolio:config` (`scripts/pull_alerts_config.py`), and the Worker itself never writes to this repo. It contains **no personal holdings** (no average cost, quantity, or purchase FX); the frontend never sends those and the Worker stores whitelisted fields only. Both `GET`/`POST /portfolio` require the `ALERTS_SYNC_KEY` (SHA-256) auth — `GET` takes it **only** from the `X-Sync-Key-Hash` header (the `?keyHash=` query form was removed 2026-09-29).
   **The E2E-encrypted holdings blob (`encHoldings`) lives in Worker KV (`ECON_PORTFOLIO`, key `portfolio:encHoldings`), never in this file** — ciphertext never goes into a public file. Do not re-add it to the file or to the Worker's merge-with-previous logic. The page lock (`js/app4.js`, 투자 현황·설정) is a **device-level UI curtain only**: each browser sets its own PIN on the site (`localStorage.econLockPin_v2` = PBKDF2-SHA256 600k + random salt; unlock flag `sessionStorage.econLockOk_v1`, which the UI gates pre-set). Nothing about it is in a public file. "PIN 잊음" clears it only after the sync key verifies (`POST /sync-key` without `newKey` = check only).

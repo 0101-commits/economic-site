@@ -388,7 +388,9 @@ npx wrangler deploy
 ## 배포 — Git 연동 (대시보드, 현재 설정됨)
 
 이 저장소는 Cloudflare Workers Builds 로 `main` 브랜치에 연결돼 있어,
-**`main` 에 push/머지될 때마다 자동 배포**됩니다.
+**`cloudflare-worker/` 나 `wrangler.jsonc` 를 바꾼 변경이 `main` 에 병합되면 자동 배포**됩니다.
+자료만 바뀐 커밋은 배포하지 않습니다(가지에 `main` 을 합쳐 둔 병합은 서버 파일을 바꾸지 않아도 한 번 더 배포될 수 있습니다).
+손으로 올린 판은 다음 서버 변경이 병합될 때까지 그대로 남습니다.
 
 - 설정 파일: 저장소 **루트 `wrangler.jsonc`**
   - `name`: `ecom-dashboard-proxy` (대시보드 Worker 이름과 일치)
@@ -398,6 +400,7 @@ npx wrangler deploy
   - **Root directory**: `/`
   - **Deploy command**: `npx wrangler deploy` (기본값)
   - **Build command**: 비움
+  - **Build watch paths**: `cloudflare-worker/**`, `wrangler.jsonc` (2026-10-19). 서버가 다른 폴더의 파일을 불러오게 되면 여기에도 더합니다.
 - 배포 URL: `https://ecom-dashboard-proxy.e-hcg.workers.dev`
 
 배포 도구 `wrangler` 는 루트 `package.json` 에 정해 둔 버전을 씁니다. 딸린 부품까지 `package-lock.json` 에 적힌 것만 받습니다. 올릴 때는

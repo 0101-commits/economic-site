@@ -76,6 +76,12 @@ def test_ci_runs_whole_suite_on_pull_requests():
     assert not any(re.match(r"^\s*if\s*:", x) for x in run), "시험이 조건부로 건너뛰어진다"
 
 
+def test_secrets_are_checked_before_merge():
+    """커밋 전 검사가 없는 PC 에서 올려도 병합 전에 걸린다(2026-12-29: 공개 키 한 줄이 검사에 걸리는 채로 들어와 그 뒤 커밋이 늘 막혔다)."""
+    step = dict(_steps(_read("tests.yml"))).get("비밀값 검사") or []
+    assert [x.strip() for x in step if x.strip()] == ["run: python scripts/check_secrets.py --all"], step
+
+
 def test_app_runs_before_merge_as_in_the_deploy():
     """화면 배포(pages.yml)의 시험 · 빌드를 병합 전에도 같은 node 판, 같은 명령으로."""
     want = re.findall(r"^\s+(node-version: \d+|check-latest: true|run: npm ci --prefix app .+)$", _read("pages.yml"), re.M)
