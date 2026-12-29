@@ -4,7 +4,7 @@
 // 2026-09-08 진단의 원인(장외 공백 최장 324분)이 그대로 돌아온다.
 //
 // 실행: node cloudflare-worker/test_offhours_tick.mjs
-import worker, { isReleaseAlertsTick, isOffHoursFetchTick, fullFetchMode, inMarketHours, isKrHoliday, v2Ticks, isEveAlertsTick, releaseWakeTicks, RELEASE_WAKE_PAYLOAD, isMarketFetchTick, preOpenKey, isOffHoursAlertsTick, RELEASE_WAKE_MIN } from './worker.js';
+import worker, { isReleaseAlertsTick, isOffHoursFetchTick, fullFetchMode, inMarketHours, isKrHoliday, choreTicks, v2Ticks, isEveAlertsTick, releaseWakeTicks, RELEASE_WAKE_PAYLOAD, isMarketFetchTick, preOpenKey, isOffHoursAlertsTick, RELEASE_WAKE_MIN } from './worker.js';
 
 const at = (dowUtcDate, hUtc, mUtc) => new Date(Date.UTC(2026, 8, dowUtcDate, hUtc, mUtc));
 // 2026-09: 07일=월 … 11일=금, 12일=토, 13일=일
@@ -91,6 +91,17 @@ check('토 UTC 09:05 → 없음(settle 평일만)', tick(at(SAT, 9, 5)), '');
 check('일 UTC 12:00 → alerts-v2 eve(매일)', tick(at(SUN, 12, 0)), 'alerts-v2:eve');
 check('브리핑 10분 뒤 재발송 깨움', v2Ticks(at(MON, 7, 40))[0].key, '2026-09-07-brief-close-again');
 check('key = UTC 날짜 + 항목', v2Ticks(at(MON, 7, 30))[0].key, '2026-09-07-brief-close');
+// 🧹 하루 · 주 한 번 도는 작업 깨움 — 그 분(+1 보강)에만
+const chore = (d) => choreTicks(d).map((t) => t.event).join(',');
+check('월 UTC 22:10 → 마스터 스냅샷(화 07:10 KST)', chore(at(MON, 22, 10)), 'master-snapshot');
+check('월 UTC 22:11 → 드롭 보강', chore(at(MON, 22, 11)), 'master-snapshot');
+check('월 UTC 22:12 → 없음', chore(at(MON, 22, 12)), '');
+check('토 UTC 22:10 → 없음(평일 장만)', chore(at(SAT, 22, 10)), '');
+check('일 UTC 21:00 → 링크 확인(월 06:00 KST)', chore(at(SUN, 21, 0)), 'link-check');
+check('월 UTC 00:20 → 공지 확인', chore(at(MON, 0, 20)), 'notice-check');
+check('월 UTC 00:30 → 주간 건강 보고', chore(at(MON, 0, 30)), 'health-report');
+check('화 UTC 00:30 → 없음', chore(at(TUE, 0, 30)), '');
+check('같은 날 같은 작업은 열쇠가 같다', choreTicks(at(MON, 0, 30))[0].key, choreTicks(at(MON, 0, 31))[0].key);
 const countV2 = (date) => { let n = 0; for (let h = 0; h < 24; h++) for (let m = 0; m < 60; m++) n += v2Ticks(at(date, h, m)).length; return n; };
 check('평일 하루 깨움 분 수(7항목 × 2분 + 브리핑 5번 재발송)', countV2(MON), 19);
 check('토요일 하루 깨움 분 수(weekly · eve × 2분 + 주간 재발송)', countV2(SAT), 5);

@@ -284,6 +284,34 @@ def test_krx_one_market_denied_keeps_other_and_carries_per_market():
     assert calls.count("/sto/ksq_bydd_trd") == 1                                       # 미승인 표는 되짚지 않는다
 
 
+def test_krx_late_market_keeps_its_own_day():
+    """2026-12-29 08:07 — 코스피 표가 안 와 앞 값(12-24)을 이었는데 코스닥이 받은 날짜(12-28)가 목록 전체에 붙었다."""
+    stk = _fix("krx_stk_bydd_trd_spec.json")["OutBlock_1"]
+    row = {"code": "005930", "name": "삼성전자", "price": 183700, "mktcap": 9, "vol": 9, "as_of": "2026-09-25"}
+    prev = {"rankingsKr": {k: {"as_of": "2026-09-25", "kospi": [row], "kosdaq": [dict(row, code="OLDQ")],
+                               "count": {"kospi": 1, "kosdaq": 1}} for k in ("marketCap", "volume", "high52", "low52")}}
+    _, p = _krx_env({"/sto/ksq_bydd_trd": _kosdaq(stk)}, deny=("/sto/stk_bydd_trd",))
+    data = {"sources": {}}
+    with p:
+        fd._krx_rankings(data, prev, daily=False)
+    rk = data["rankingsKr"]
+    health = bb.Health(data)
+    for k in ("marketCap", "volume"):
+        assert rk[k]["as_of"] == "2026-09-25"                                          # 실은 시장 가운데 이른 날
+        assert (rk[k]["kospi"][0]["as_of"], rk[k]["kosdaq"][0]["as_of"]) == ("2026-09-25", "2026-09-30")
+        v = bb.krx_rank_view(health, rk, k)
+        assert v["asOf"] == "2026-09-25" and v["byMarket"] == {
+            "kospi": {"asOf": "2026-09-25", "state": "prev", "late": True}, "kosdaq": {"asOf": "2026-09-30", "state": "prev"}}
+    assert rk["high52"]["as_of"] == "2026-09-25" and "kosdaq" not in rk["high52"]      # 코스닥은 축적 중 — 코스피 것만 실린다
+    # 앞 블록에 이미 틀린 날짜가 적혀 있어도(고치기 전 저장본) 행이 말하는 날짜를 쓴다
+    prev["rankingsKr"]["marketCap"]["as_of"] = "2026-09-29"
+    data = {"sources": {}}
+    _, p = _krx_env({}, deny=("/sto/stk_bydd_trd", "/sto/ksq_bydd_trd"))
+    with p:
+        fd._krx_rankings(data, prev, daily=False)
+    assert data["rankingsKr"]["marketCap"]["as_of"] == "2026-09-25"
+
+
 def test_krx_200_without_outblock_is_not_a_holiday():
     """한도·점검 같은 오류 JSON(200, 결과 칸 없음)은 빈 날로 담지 않는다 — 되짚기가 휴장으로 영구 기록하던 길."""
     def get(url, params=None, headers=None, timeout=None):

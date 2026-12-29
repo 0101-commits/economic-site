@@ -5,6 +5,9 @@ name: Master Daily Snapshot
 # 비밀값이 빠지면 한 줄 이유를 남기고 성공으로 끝난다. 덩어리가 안 풀리면(열쇠 틀림) 실패해 눈에 띈다.
 # 이름은 test_watchdog 감시 목록 · pages.yml 트리거와 겹치지 않는다(실패해도 다른 워크플로와 무관).
 on:
+  # 본선 = 서버 매분 cron 이 그 시각에 깨움(worker.js CHORE_DISPATCH). schedule 은 백업 — GitHub 예약은 2~6시간 늦게 온다
+  repository_dispatch:
+    types: [master-snapshot]
   schedule:
     - cron: '10 22 * * 1-5'
   workflow_dispatch:

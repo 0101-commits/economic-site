@@ -2,8 +2,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { monthIndex, yearAgo, yoySeries, rebase, alignDates, cumsum, rollSum, weekKey, groupFlows, column, spans, monthCells, addMonth, derivedSeries, fromInvestors, type FlowRow } from './calc.ts'
+import { atIn, monthIndex, yearAgo, yoySeries, rebase, alignDates, cumsum, rollSum, weekKey, groupFlows, column, spans, schedNote, monthCells, addMonth, derivedSeries, fromInvestors, type FlowRow } from './calc.ts'
 import type { Pt } from '../../lib/format.ts'
+
+test('atIn: 한 시장이 늦으면 전체 범위에 두 시장의 날짜를 따로 적는다(2026-12-29 08:07)', () => {
+  const late = { asOf: '2026-12-24', state: 'prev', late: true }, fresh = { asOf: '2026-12-28', state: 'prev' }
+  const of = (k: 'kospi' | 'kosdaq') => (k === 'kospi' ? late : fresh)
+  assert.deepEqual(atIn(of, 'all'), [['코스피', late], ['코스닥', fresh]])
+  assert.deepEqual([atIn(of, 'kospi'), atIn(of, 'kosdaq')], [late, fresh])
+  assert.deepEqual(atIn(() => fresh, 'all'), fresh)                              // 같으면 하나만
+  assert.equal(Array.isArray(atIn(k => ({ ...fresh, late: k === 'kospi' }), 'all')), true)   // 날짜가 같아도 늦은 사유는 따로
+})
 
 test('monthIndex: 월·일·분기', () => {
   assert.equal(monthIndex('2026-08'), 2026 * 12 + 7)
@@ -89,10 +98,19 @@ test('monthCells · addMonth: 일요일 시작 격자, 해 넘김', () => {
 
 test('격자 끝 뉴스 제목 이름표(parts.tsx NEWS_NAME) = data.json 뉴스 16주제', () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
-  const topics = Object.keys(JSON.parse(read('../../../../data.json')).news).filter(k => k !== 'lastFetched').sort()
+  // 주제 = 기사 목록이 든 칸. lastFetched · by(장중 경량 런 표시)는 글자라 빠진다
+  const topics = Object.entries(JSON.parse(read('../../../../data.json')).news).filter(([, v]) => Array.isArray(v)).map(([k]) => k).sort()
   const table = /const NEWS_NAME[^{]*\{([^}]*)\}/.exec(read('./parts.tsx'))?.[1] ?? ''
   assert.equal(topics.length, 16)
   assert.deepEqual([...table.matchAll(/([^\s,:]+): '[^']+'/g)].map(m => m[1]).sort(), topics)
+})
+
+test('schedNote: 컨센서스 → 직전 → 없음, 숫자가 안 나오는 일정은 비운다', () => {
+  assert.equal(schedNote({ name: '미국 비농업고용(NFP)', fore: '+75K', prev: '+64K' }), '컨센서스 +75K')
+  assert.equal(schedNote({ name: '미국 비농업고용(NFP)', fore: null, prev: '+64K' }), '직전 +64K')
+  assert.equal(schedNote({ name: '한국은행 금통위' }), '컨센서스 없음')
+  assert.equal(schedNote({ name: '파월 연준 의장 연설' }), '')
+  assert.equal(schedNote({ name: '삼성전자 배당', kind: 'dividend' }), '')
 })
 
 test('derivedSeries: 띠의 전년비 · 수급 칸 시계열(시장 화면 = 지표 상세)', () => {

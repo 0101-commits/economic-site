@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """주 1회(월요일 09:30 KST) 데이터 건강 보고(A18, 2026-12-03 월 → 주) — data.json 의 dataHealth·diagnostics 를 #시스템 채널 1건으로.
 
-지표 상태 분포 · 비정상 항목 · 발표 틈(gap) · 원천별 실패 · 실패 연속 구간 · 거시 묶음 수집(발표 깨움) · 교차검증 일치율 · 토스 수집기 · 지난주 대비.
+먼저 볼 것(열 번 넘게 이어진 실패 · 7일 넘은 병합 요청) · 지표 상태 분포 · 비정상 항목 · 발표 틈(gap) · 원천별 실패 · 거시 묶음 수집(발표 깨움) · 교차검증 일치율 · 토스 수집기 · 지난주 대비.
 카드(PNG) 생성 실패 시 텍스트만 발송한다. 상태는 health_report_state.json 에 남겨 워크플로가 커밋한다.
   python scripts/health_report.py --dry-run   # 발송·상태 저장 없이 출력
 """
@@ -10,6 +10,7 @@ import datetime
 import json
 import os
 import sys
+import urllib.request
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -22,6 +23,12 @@ LABELS = [("정상", ("ok",)), ("지연", ("stale",)), ("보존", ("preserved",)
           ("원천보다 늦음", ("behind",)), ("두 기간 섞임", ("mixed",)), ("되돌아감", ("reverted",)),
           ("검증 필요", ("suspect", "failed", "unknown"))]
 MAX_ITEMS = 15
+KST = datetime.timezone(datetime.timedelta(hours=9))
+# 맨 위 「먼저 볼 것」(2026-12-29 사용자 결정) — 나스닥 일정이 12일째 멈췄는데 긴 보고 가운데 한 줄로만 있어 아무도 못 봤다.
+HOST_KO = {"api.nasdaq.com": "나스닥 경제 일정(컨센서스)", "ecos.bok.or.kr": "한국은행 통계", "kosis.kr": "국가통계포털",
+           "data-dbg.krx.co.kr": "거래소 일별 표", "api.stlouisfed.org": "미국 연준 통계(FRED)", "www.reb.or.kr": "부동산원 통계"}
+PULL_DAYS = 7
+PULLS_URL = "https://api.github.com/search/issues?q=user:0101-commits+author:0101-commits+is:pr+is:open+archived:false&sort=created&order=asc&per_page=50"
 
 
 def _load(p, default=None):
@@ -60,10 +67,10 @@ def collect(data, toss_snap=None):
                         "run": s.get("consecutiveFailRuns") or 0})
     src.sort(key=lambda x: (-x["pct"], -x["fails"]))
     gaps = [{"path": i["path"], **i["gap"]} for i in items if isinstance(i.get("gap"), dict)]
-    episodes = [{"host": h, "run": s.get("consecutiveFailRuns") or 0, "early": bool(s.get("earlyAlertedAt")),
-                 "lastError": s.get("lastError")}
+    episodes = [{"host": h, "run": s.get("consecutiveFailRuns") or 0,
+                 "since": s.get("failSince"), "lastOk": s.get("lastOkAt"), "lastError": s.get("lastError")}
                 for h, s in (diag.get("sourceStatus") or {}).items()
-                if isinstance(s, dict) and ((s.get("consecutiveFailRuns") or 0) >= 10 or s.get("earlyAlertedAt"))]
+                if isinstance(s, dict) and (s.get("consecutiveFailRuns") or 0) >= 10]
     episodes.sort(key=lambda x: -x["run"])
     lane = diag.get("macroLane") if isinstance(diag.get("macroLane"), dict) else None
     chk, mis = diag.get("investorCrossChecked"), diag.get("investorCrossMismatch")
@@ -100,8 +107,47 @@ def _d(n):
     return f"{n:+d}" if n else "±0"
 
 
-def build_text(cur, dif, month):
-    L = [f"■ 지표 {cur['total']}개 상태 분포 ({month} 주간)"]
+def fetch_pulls():
+    """열린 병합 요청(공개 저장소만 — 자격 없이 묻는다). 못 받으면 None."""
+    try:
+        req = urllib.request.Request(PULLS_URL, headers={"User-Agent": "ecom-health", "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return json.load(r).get("items") or []
+    except (OSError, ValueError) as e:
+        print(f"[health] 병합 요청 조회 실패 — {type(e).__name__}")
+        return None
+
+
+def old_pulls(items, today):
+    """7일 넘게 열린 내 병합 요청 → [(저장소, 번호, 며칠째)]. 공개 저장소엔 누구나 요청을 열 수 있어 연 사람을 한 번 더 본다."""
+    if items is None:
+        return None
+    out, day = [], datetime.date.fromisoformat(today)
+    for p in items:
+        if (p.get("user") or {}).get("login") != "0101-commits":
+            continue
+        opened = datetime.datetime.fromisoformat(p["created_at"].replace("Z", "+00:00")).astimezone(KST).date()
+        if (day - opened).days > PULL_DAYS:
+            out.append((p["repository_url"].rsplit("/", 1)[-1], p["number"], (day - opened).days))
+    return out
+
+
+def first_things(cur, pulls):
+    """보고 맨 위에 둘 줄들 — 오래 이어져 사람이 봐야 하는 것만."""
+    out = []
+    for e in cur["episodes"][:5]:
+        when = f", {e['since'][5:10]}부터" if e.get("since") else f", 마지막 성공 {e['lastOk'][5:10]}" if e.get("lastOk") else ""
+        out.append(f"- {HOST_KO.get(e['host'], e['host'])} : {e['run']}번 이어 실패{when}" + (f" · {e['lastError']}" if e["lastError"] else ""))
+    if pulls is None:
+        out.append("- 병합 요청은 이번에 확인하지 못함")
+    elif pulls:
+        out.append(f"- {PULL_DAYS}일 넘은 병합 요청 {len(pulls)}건 : " + ", ".join(f"{r} {n}({d}일째)" for r, n, d in pulls[:8]))
+    return out or ["- 없음"]
+
+
+def build_text(cur, dif, month, pulls=()):
+    L = ["■ 먼저 볼 것", *first_things(cur, pulls), ""]
+    L.append(f"■ 지표 {cur['total']}개 상태 분포 ({month} 주간)")
     L.append(" · ".join(f"{k} {v}" for k, v in cur["counts"].items()))
     L.append("")
     L.append(f"■ 비정상 항목 {len(cur['bad'])}건")
@@ -126,12 +172,6 @@ def build_text(cur, dif, month):
         L.append("- 실패 없음")
     for s in cur["sources"][:5]:
         L.append(f"- {s['host']} : {s['fails']}/{s['calls']}회 ({s['pct']}%) · 연속 실패 {s['run']}회")
-    L.append("")
-    L.append(f"■ 10번 넘게 이어진 실패 {len(cur['episodes'])}건")
-    for e in cur["episodes"][:5]:
-        L.append(f"- {e['host']} : 연속 {e['run']}번" + (" · 먼저 알림 나감" if e["early"] else "") + f" · {e['lastError'] or '—'}")
-    if not cur["episodes"]:
-        L.append("- 없음")
     L.append("")
     L.append("■ 거시 묶음 수집(마지막 런)")
     lane = cur["lane"]
@@ -215,8 +255,14 @@ def main(argv=None):
     data = _load(os.path.join(ROOT, "data.json"), {})
     cur = collect(data, _load(os.path.join(ROOT, "toss_snapshot.json"), {}))
     month = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d")
-    dif = diff(cur, _load(STATE))
-    text = build_text(cur, dif, month)
+    prev = _load(STATE)
+    # 서버 깨움과 늦게 온 GitHub 예약이 같은 날 둘 다 돌 수 있다 — 이미 보냈으면 그만둔다(손으로 켠 것은 늘 보낸다)
+    if not dry and os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "repository_dispatch") \
+            and (prev or {}).get("month") == month and prev.get("sent", True):
+        print("[health] 오늘 이미 보냄 — 건너뜀")
+        return 0
+    dif = diff(cur, prev)
+    text = build_text(cur, dif, month, old_pulls(fetch_pulls(), month))
     if dry:
         print(text)
         return 0
@@ -234,7 +280,7 @@ def main(argv=None):
     print(f"[health] 발송 {'성공' if ok else '실패/미설정'}")
     # 발송 실패여도 상태는 남겨 다음 주 비교 기준을 유지한다.
     with open(STATE, "w", encoding="utf-8") as f:
-        json.dump({"month": month, "counts": c, "bad": cur["bad"], "crossRate": cur["crossRate"]},
+        json.dump({"month": month, "counts": c, "bad": cur["bad"], "crossRate": cur["crossRate"], "sent": bool(ok)},
                   f, ensure_ascii=False, indent=1)
     return 0
 

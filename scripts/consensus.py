@@ -26,6 +26,7 @@ import net_count
 
 KST = timezone(timedelta(hours=9))
 NASDAQ_URL = "https://api.nasdaq.com/api/calendar/economicevents?date={}"
+_NASDAQ_HOST = "api.nasdaq.com"
 _UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130 Safari/537.36",
        "Accept": "application/json"}
 SOURCE = "나스닥 경제 일정"
@@ -244,6 +245,9 @@ def _fetch_days(qs, fetch, pause, st, budget_s=None):
     (건너뛴 날은 st["failedDays"] 에 적는다 — _retry_close 가 다시 묻기 목록에 올린다. 빈 묶음으로 답한 날은 실패가 아니다).
     budget_s 가 있으면 그 초를 넘기는 순간 멈춘다(나스닥이 요청당 2~7초로 느려지는 때가 있다 — 2026-10-30 저녁 실측)."""
     days = {}
+    if fetch is fetch_day and net_count.resting(_NASDAQ_HOST):
+        st["resting"] = True          # 오래 답이 없어 하루 한 번만 묻는다 — 안 물은 날을 실패로 적지 않는다(다시 묻기 횟수를 까먹지 않게)
+        return days
     silent = 0            # 이어진 무응답 수 — 2026-12-17 밤부터 나스닥이 답하지 않아 일일 런이 20번 × 15초를 기다렸다
     t0 = time.monotonic()
     for q in sorted((d for d in qs if d), reverse=True):
@@ -360,6 +364,100 @@ def apply_consensus(events, prev_events=None, full=False, now=None, fetch=fetch_
         ev["consAt"] = stamp
         st["filled"] += 1
     return st
+
+
+# ── 컨센서스 예비 출처 ────────────────────────────────────────────────
+# 나스닥이 2026-12-17 밤부터 답하지 않아 일정의 컨센서스 칸이 모두 비었다. 포렉스팩토리가 달력 화면에서 내려받기로 내주는
+# 주간 묶음(이번 주 것만 · 발표값 없음 · 한국 없음)으로 빈 칸만 채운다. 정의가 다른 것은 넣지 않는다 — PCE 는 근원만 있고,
+# ECB 는 예금금리가 아니라 주요재융자금리, BOJ 는 「<0.75%」처럼 부등호로 온다.
+FF_URL = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
+FF_SOURCE = "포렉스팩토리 주간 일정"
+FF_MAP = {                                   # 일정 이름 → (나라, 제목들(소문자), 표기)
+    "미국 CPI (전월비)":                ("USD", ("cpi m/m",), "pct1"),
+    "미국 CPI (전년비)":                ("USD", ("cpi y/y",), "pct1"),
+    "미국 PPI":                        ("USD", ("ppi m/m",), "pct1"),
+    "미국 소매판매":                    ("USD", ("retail sales m/m",), "pct1"),
+    "미국 GDP":                        ("USD", ("advance gdp q/q", "prelim gdp q/q", "final gdp q/q"), "pct1"),
+    "미국 비농업고용(NFP)":             ("USD", ("non-farm employment change",), "kd"),
+    "미국 FOMC 회의":                  ("USD", ("federal funds rate",), "pct2"),
+    "미국 산업생산":                    ("USD", ("industrial production m/m",), "pct1"),
+    "미국 주택착공 (Housing Starts)":    ("USD", ("housing starts",), "raw1k"),
+}
+
+
+def fetch_week(timeout=15):
+    """이번 주 묶음 [{title, country, date, impact, forecast, previous}, …]. 실패하면 예외."""
+    req = urllib.request.Request(FF_URL, headers=_UA)
+    with net_count.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def _ff_row(week, ev, at):
+    """그 발표의 줄 — 나라 · 제목이 같고 시각이 두 시간 안인 줄이 하나일 때만(둘이면 고르지 않는다)."""
+    cc, titles, _ = FF_MAP[ev["name"]]
+    hit = []
+    for r in week if isinstance(week, list) else []:
+        try:
+            if (r["country"] == cc and str(r["title"]).strip().lower() in titles
+                    and abs(datetime.fromisoformat(r["date"]) - at) <= timedelta(hours=2)):
+                hit.append(r)
+        except (KeyError, TypeError, ValueError):
+            continue
+    return hit[0] if len(hit) == 1 else None
+
+
+def fill_forecasts(events, prev_events=None, full=False, now=None, fetch=fetch_week):
+    """빈 컨센서스 칸을 이번 주 묶음으로 채운다(제자리 수정) → 진단. 나스닥 값이 있는 칸은 건드리지 않는다.
+    일일 런만 묻고(하루 세 번), 앞으로 7일 안에 빈 칸이 있을 때만 묻는다. 묶음은 주가 바뀌면 지난 줄이 사라지므로
+    한 번 채운 값은 직전 자료에서 잇는다."""
+    now = now or datetime.now(KST)
+    carry = {(e.get("iso"), e.get("name")): e for e in prev_events or [] if e.get("foreSrc") == FF_SOURCE and e.get("fore")}
+    st, want = {"filled": 0, "carried": 0}, []
+    for ev in events or []:
+        if ev.get("name") not in FF_MAP:
+            continue
+        old = carry.get((ev.get("iso"), ev.get("name")))
+        if old and ev.get("fore") in (None, "", old["fore"]):
+            ev["fore"], ev["foreSrc"] = old["fore"], FF_SOURCE
+            if not ev.get("prev") and old.get("prev"):
+                ev["prev"] = old["prev"]
+            st["carried"] += 1
+        at = _release_kst(ev)
+        if at and now < at <= now + timedelta(days=7) and (not ev.get("fore") or ev.get("foreSrc")):
+            want.append((ev, at))
+    if not full or not want:
+        return st
+    try:
+        week = fetch()
+    except Exception as e:                           # noqa: BLE001 — 예비 길이 막혀도 일정은 그대로 나간다
+        st["error"] = f"{type(e).__name__}: {str(e)[:120]}"
+        return st
+    for ev, at in want:
+        row = _ff_row(week, ev, at)
+        how = FF_MAP[ev["name"]][2]
+        val, unit = _num((row or {}).get("forecast"))
+        if val is None:
+            continue
+        ev["fore"], ev["foreSrc"] = _fmt(val, unit, how), FF_SOURCE
+        p, pu = _num(row.get("previous"))
+        if p is not None and not ev.get("prev"):
+            ev["prev"] = _fmt(p, pu, how)
+        st["filled"] += 1
+    return st
+
+
+def fill_last_value(events):
+    """빈 「직전」 칸 = 같은 일정의 바로 앞 회차 발표값(제자리 수정) → 채운 수. 원천이 준 직전 값이 있으면 그대로 둔다(수정 발표를 담는다).
+    바로 앞 회차가 아직 안 나왔거나 값을 모르면 비워 둔다."""
+    last, n = {}, 0
+    for ev in sorted(events or [], key=lambda e: (e.get("iso") or "", str(e.get("dt") or ""))):
+        before, last[ev.get("name")] = last.get(ev.get("name")), ev
+        ours = (ev.get("prev") or None) == ev.get("prevFill")      # 빈칸이거나 지난번에 메운 값 그대로 — 그 뒤 원천이 다른 값을 썼으면 그 값이 남는다
+        if before is None or not before.get("act") or not ours:
+            continue
+        ev["prev"] = ev["prevFill"] = before["act"]
+        n += 1
+    return n
 
 
 # ── 지난 회차 기록(P2) ─────────────────────────────────────────────────────────
