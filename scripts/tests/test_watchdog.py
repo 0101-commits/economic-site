@@ -185,6 +185,7 @@ def test_silence_run_fails_when_notify_fails(monkeypatch):
     monkeypatch.setattr(W, "check_silence", lambda: [("X", "끊김")])
     monkeypatch.setattr(W, "check_site_lag", lambda: [])
     monkeypatch.setattr(W, "check_recovered", lambda: [])
+    monkeypatch.setattr(W, "_screen_errors", lambda: {})
     monkeypatch.setattr(W.notify_discord, "system", lambda *a, **k: False)
     with pytest.raises(SystemExit):
         W.main()
@@ -724,7 +725,44 @@ def test_screen_error_message_and_failures(monkeypatch):
         run(lambda: ["· 시장 · 국내"], ok=False)
 
 
-def test_screen_error_survives_worker_outage(monkeypatch):
-    def down():
-        raise OSError("timed out")
-    assert _screens(monkeypatch, down) == []
+def test_screen_error_lookup_is_retried(monkeypatch):
+    """잠깐 끊긴 것은 두 번 더 묻는다 — 한 번 놓치면 그 사이 처음 난 오류는 그날 다시 알리지 않는다."""
+    import io
+    tries, waits = [], []
+    def flaky(*_a, **_k):
+        tries.append(1)
+        if len(tries) < 3:
+            raise OSError("timed out")
+        return io.BytesIO(b'{"days": {"2026-12-29": []}}')
+    monkeypatch.setattr(W.urllib.request, "urlopen", flaky)
+    monkeypatch.setattr(W.time, "sleep", waits.append)
+    assert W._screen_errors() == {"2026-12-29": []} and len(tries) == 3 and len(waits) == 2
+
+
+def test_screen_error_lookup_failure_leaves_the_window_open_once(monkeypatch):
+    """끝내 못 물었으면 이 런을 감시로 세지 않아 다음 런이 그 사이까지 본다. 앞 런도 그랬으면(직전 감시가 오래됨) 넘어간다 —
+    서버가 오래 끊긴 동안 모든 런이 실패하면 다른 알림이 30분마다 되풀이된다."""
+    import datetime
+    import pytest
+    now = datetime.datetime.now(datetime.timezone.utc)
+    def run(prev_min):
+        calls = []
+        def down():
+            raise OSError("timed out")
+        monkeypatch.setenv("WATCHDOG_MODE", "silence")
+        monkeypatch.setattr(W, "_screen_errors", down)
+        monkeypatch.setattr(W, "_prev_check", lambda *_a: prev_min and now - datetime.timedelta(minutes=prev_min))
+        monkeypatch.setattr(W, "_silence_round", lambda: calls.append("기존 점검"))
+        monkeypatch.setattr(W.notify_discord, "system", lambda *_a, **_k: calls.append("알림") or True)
+        try:
+            W.main()
+        finally:
+            assert calls == ["기존 점검"]                                  # 조회가 막혀도 기존 점검은 돈다
+    with pytest.raises(SystemExit):
+        run(31)
+    run(62)
+    run(None)
+
+
+def test_screen_error_count_stops_at_five(monkeypatch):
+    assert "5번 이상" in _screens(monkeypatch, _err("2026-12-29T07:14:00.000Z", n=5))[0]

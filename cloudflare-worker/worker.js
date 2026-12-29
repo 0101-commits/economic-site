@@ -1471,8 +1471,9 @@ async function _readJsonBody(request, maxBytes) {
 //   오류 내용 · 사람 · 기기 · 종목은 받지도 적지도 않는다(사용자 결정). 아래 목록에 있는 이름만 센다.
 // GET /screen-error — 어제 · 오늘 횟수(공개해도 되는 값). 감시(scripts/watchdog.py check_screen_errors)가 30분마다 읽어 #시스템에 알린다.
 // KV screrr:<KST 날짜> = { 화면: [횟수, 처음 시각, 마지막 시각] }, 3일 뒤 사라짐. KV 쓰기는 계정 전체가 하루 1,000번이라
-//   인증 없는 이 길은 하루 SCREEN_ERR_MAX 번까지만 적는다. 같은 때 겹쳐 오면 하나가 빠질 수 있다(횟수는 어림이면 된다).
-const SCREEN_ERR_MAX = 200;
+//   인증 없는 이 길은 화면마다 하루 SCREEN_ERR_MAX 번까지만 적는다(모두 합쳐 80번 — 한 화면이나 꾸민 요청이 몫을 다 먹지 못한다).
+//   같은 때 겹쳐 오면 하나가 빠질 수 있다(횟수는 어림이면 된다).
+const SCREEN_ERR_MAX = 5;
 // app/src/lib/usage.ts SCREENS 와 같은 목록(test_screen_error.mjs 가 대조) + 목록 밖 화면 「그 밖」
 const SCREEN_NAMES = new Map([
   ['/', '홈'],
@@ -1511,8 +1512,9 @@ async function handleScreenError(request, env) {
   const now = Date.now(), key = _screenErrKey(now), at = new Date(now).toISOString();
   try {
     const doc = (await env.ECON_PORTFOLIO.get(key, 'json')) || {};
-    if (Object.values(doc).reduce((sum, x) => sum + x[0], 0) < SCREEN_ERR_MAX) {
-      doc[s] = doc[s] ? [doc[s][0] + 1, doc[s][1], at] : [1, at, at];
+    const [n, first] = doc[s] || [0, at];
+    if (n < SCREEN_ERR_MAX) {
+      doc[s] = [n + 1, first, at];
       await env.ECON_PORTFOLIO.put(key, JSON.stringify(doc), { expirationTtl: 3 * 86400 });
     }
   } catch (e) {

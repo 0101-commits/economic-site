@@ -63,10 +63,12 @@ check('오늘 것', j.days['2026-12-30'].map(x => [x.name, x.n]), [['내 자산'
 check('담아 두지 않는다', r.headers.get('cache-control'), 'no-store');
 
 console.log('하루 쓰기 상한');
-store.set('screrr:2026-12-30', JSON.stringify({ '/': [200, 'a', 'b'] }));
+store.set('screrr:2026-12-30', JSON.stringify({ '/': [5, 'a', 'b'] }));
 const before = puts.length;
-check('넘으면 받기만 한다', (await post({ s: '/' })).status, 204);
+check('한 화면이 다섯 번을 채우면 받기만 한다', (await post({ s: '/' })).status, 204);
 check('적지 않는다', puts.length, before);
+await post({ s: '/my' });
+check('한 화면이 몫을 다 써도 다른 화면 오류는 적는다', puts.length, before + 1);
 
 console.log('화면 목록 = app/src/lib/usage.ts SCREENS');
 const src = fs.readFileSync(new URL('../app/src/lib/usage.ts', import.meta.url), 'utf8');

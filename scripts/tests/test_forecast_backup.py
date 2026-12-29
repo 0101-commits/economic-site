@@ -93,8 +93,18 @@ def test_blank_previous_is_the_last_released_value():
            _ev("한국 소비자물가동향", "2026-12-02", "08:00", act="+2.7%"),
            _ev("미국 PPI", "2026-12-15", "22:30"), _ev("미국 PPI", "2027-01-14", "22:30")]      # 지난 회차 값을 모른다
     assert C.fill_last_value(evs) == 1
-    assert (evs[2]["prev"], evs[2]["prevSrc"]) == ("-6K", C.LAST_SRC)
+    assert evs[2]["prev"] == "-6K"
     assert evs[0]["prev"] == "" and evs[6]["prev"] == "" and evs[3]["prev"] == "+2.8%"          # 원천이 준 직전 값은 그대로(수정 발표)
     evs[1]["act"] = "-8K"                                                                       # 지난 값이 고쳐지면 따라 바뀐다
     C.fill_last_value(evs)
     assert evs[2]["prev"] == "-8K"
+
+
+def test_revised_previous_from_the_source_wins():
+    """「직전」을 바로 앞 발표값으로 메워 두었어도, 원천이 수정된 직전 값을 주면 그 값이 남는다(고용은 달마다 고쳐 발표한다)."""
+    evs = [_ev("미국 비농업고용(NFP)", "2026-12-04", "22:30", act="+119K"), _ev("미국 비농업고용(NFP)", "2027-01-08", "22:30")]
+    assert C.fill_last_value(evs) == 1 and evs[1]["prev"] == "+119K"
+    row = {"gmt": "08:30", "country": "United States", "eventName": "Nonfarm Payrolls", "actual": "150K", "consensus": "120K", "previous": "108K"}
+    C.apply_consensus(evs, full=True, now=datetime(2027, 1, 9, 9, 0, tzinfo=C.KST), pause=0, fetch=lambda d: [row] if d == "2027-01-09" else [])
+    C.fill_last_value(evs)
+    assert (evs[1]["act"], evs[1]["prev"]) == ("+150K", "+108K")

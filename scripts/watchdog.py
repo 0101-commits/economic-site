@@ -29,6 +29,7 @@ import re
 import json
 import base64
 import datetime
+import time
 import urllib.error
 import urllib.request
 
@@ -532,23 +533,31 @@ def check_expiry(now, prev, expires=None):
 
 # 화면 오류(2026-12-29 사용자 결정) — 화면 칸막이가 받은 오류를 Worker 가 화면 이름과 횟수로만 센다(오류 내용 · 사람 · 기기 없음).
 SCREEN_ERR_URL = ca.WORKER + "/screen-error"
+SCREEN_ERR_MAX = 5                                # 서버가 화면마다 하루에 적는 횟수(worker.js SCREEN_ERR_MAX) — 여기 닿으면 「이상」
 SCREEN_ERR_LAG = datetime.timedelta(minutes=2)    # 방금 난 오류가 저장소(KV)에 퍼지는 1분 — 그만큼 늦춘 창으로 나눠야 빠지거나 두 번 알리지 않는다
 
 
 def _screen_errors():
+    """어제 · 오늘 기록. 잠깐 끊긴 것은 두 번 더 묻는다."""
     req = urllib.request.Request(SCREEN_ERR_URL, headers={"User-Agent": "ecom-watchdog"})
-    with urllib.request.urlopen(req, timeout=20) as r:
-        return json.load(r).get("days") or {}
+    for wait in (3, 10, None):
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return json.load(r).get("days") or {}
+        except (urllib.error.URLError, OSError, ValueError):
+            if wait is None:
+                raise
+            time.sleep(wait)
 
 
 def check_screen_errors(now=None):
-    """오류가 난 화면 → 알림 줄 목록. 화면마다 하루 한 번, 그날 처음 난 오류가 직전 감시와 이번 감시 사이일 때."""
+    """오류가 난 화면 → 알림 줄 목록(못 물었으면 None). 화면마다 하루 한 번, 그날 처음 난 오류가 직전 감시와 이번 감시 사이일 때."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
     try:
         rows = [(_ts(x.get("first")), x) for xs in _screen_errors().values() for x in xs]
     except (urllib.error.URLError, OSError, ValueError) as e:
         print(f"[watchdog] 화면 오류 조회 실패 — {type(e).__name__}")
-        return []
+        return None
     rows = [(t, x) for t, x in rows if t]
     if not rows:                                       # 거의 늘 이쪽 — GitHub 조회를 아낀다
         return []
@@ -560,14 +569,19 @@ def check_screen_errors(now=None):
             continue
         s = str(x.get("s") or "")
         link = f" · [화면 열기]({app_url.APP_URL}#{s})" if s.startswith("/") and s != "/i" else ""
-        out.append(f"· **{x.get('name') or s}** — {_kst(t)}부터 {x.get('n')}번{link}")
+        out.append(f"· **{x.get('name') or s}** — {_kst(t)}부터 {x.get('n')}번{' 이상' if (x.get('n') or 0) >= SCREEN_ERR_MAX else ''}{link}")
     return out
 
 
 def _tell_screen_errors():
-    """화면 오류 알림 — 알릴 것이 없거나 알렸으면 True. 이 점검이 깨져도 기존 점검은 돈다."""
+    """화면 오류 알림 → 이 런을 감시로 세도 되는가(알릴 것이 없거나 알렸다). 이 점검이 깨져도 기존 점검은 돈다."""
     try:
         lines = check_screen_errors()
+        if lines is None:
+            # 못 물은 창은 다음 런이 이어 본다 — 이 런을 실패로 남겨 「직전 감시」로 세지 않게. 앞 런도 그랬으면(직전 감시가 한 주기보다
+            #   오래됨) 넘어간다: 서버가 오래 끊긴 동안 모든 런이 실패하면 다른 알림이 30분마다 되풀이된다.
+            prev = _prev_check()
+            return not prev or datetime.datetime.now(datetime.timezone.utc) - prev > datetime.timedelta(minutes=RECOVER_WINDOW_MIN + 10)
     except Exception as e:                             # noqa: BLE001 — 새 점검이 기존 통지를 막으면 본말전도
         print(f"[watchdog] 화면 오류 점검 건너뜀({type(e).__name__}: {e})")
         return True
@@ -770,7 +784,7 @@ def main():
     told = _tell_screen_errors()
     _silence_round()
     if not told:
-        raise SystemExit("[watchdog] 화면 오류 통지 실패 — 이 런은 감시로 세지 않는다")
+        raise SystemExit("[watchdog] 화면 오류 조회나 통지 실패 — 이 런은 감시로 세지 않는다")
 
 
 def _silence_round():

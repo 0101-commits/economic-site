@@ -446,18 +446,16 @@ def fill_forecasts(events, prev_events=None, full=False, now=None, fetch=fetch_w
     return st
 
 
-LAST_SRC = "바로 앞 발표값"
-
-
 def fill_last_value(events):
     """빈 「직전」 칸 = 같은 일정의 바로 앞 회차 발표값(제자리 수정) → 채운 수. 원천이 준 직전 값이 있으면 그대로 둔다(수정 발표를 담는다).
     바로 앞 회차가 아직 안 나왔거나 값을 모르면 비워 둔다."""
     last, n = {}, 0
     for ev in sorted(events or [], key=lambda e: (e.get("iso") or "", str(e.get("dt") or ""))):
         before, last[ev.get("name")] = last.get(ev.get("name")), ev
-        if before is None or not before.get("act") or (ev.get("prev") and ev.get("prevSrc") != LAST_SRC):
+        ours = (ev.get("prev") or None) == ev.get("prevFill")      # 빈칸이거나 지난번에 메운 값 그대로 — 그 뒤 원천이 다른 값을 썼으면 그 값이 남는다
+        if before is None or not before.get("act") or not ours:
             continue
-        ev["prev"], ev["prevSrc"] = before["act"], LAST_SRC
+        ev["prev"] = ev["prevFill"] = before["act"]
         n += 1
     return n
 
