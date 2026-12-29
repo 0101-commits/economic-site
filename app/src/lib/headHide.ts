@@ -11,8 +11,9 @@ export const HEAD_UP = 24
 
 /** y = 지금 자리, top = 로고 줄 높이(맨 위에서 이만큼은 늘 보인다), max = 끝까지 내린 자리. 아이폰 튕김(음수 · 끝 넘김)은 끝 자리로 본다. */
 export function headAt(h: Head, y: number, top: number, max: number): Head {
-  const at = Math.min(Math.max(y, 0), Math.max(max, 0))
+  const end = Math.max(max, 0), at = Math.min(Math.max(y, 0), end)
+  const mark = Math.min(h.mark, end)     // 끝 자리가 줄면(아이폰 주소 줄이 접힐 때) 잰 자리도 함께 줄인다
   if (at <= top) return { off: false, mark: at }
-  if (h.off) return h.mark - at > HEAD_UP ? { off: false, mark: at } : { off: true, mark: Math.max(h.mark, at) }
-  return at - h.mark > HEAD_DOWN ? { off: true, mark: at } : { off: false, mark: Math.min(h.mark, at) }
+  if (h.off) return mark - at > HEAD_UP ? { off: false, mark: at } : { off: true, mark: Math.max(mark, at) }
+  return at - mark > HEAD_DOWN ? { off: true, mark: at } : { off: false, mark: Math.min(mark, at) }
 }

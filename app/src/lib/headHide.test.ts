@@ -34,6 +34,12 @@ test('아이폰 튕김(음수, 바닥 넘김)은 방향으로 치지 않는다',
   assert.equal(run([2900, 3000, 3080, 3000]).off, true)   // 바닥을 넘겼다 돌아와도 위로 올린 것이 아니다
 })
 
+test('끝 자리가 줄어 지금 자리가 잘린 것은 위로 올린 것이 아니다', () => {
+  const end = run([2900, 3080], { off: false, mark: 0 })
+  assert.equal(headAt({ ...end, mark: 3080 }, 3000, TOP, 3000).off, true)     // 아이폰 주소 줄이 접히면 끝 자리가 80쯤 준다
+  assert.equal(headAt({ off: true, mark: 3080 }, 3000 - HEAD_UP - 1, TOP, 3000).off, false)
+})
+
 test('화면이 짧아 내려갈 곳이 없으면 늘 보인다', () => {
   let h: Head = { off: false, mark: 0 }
   for (const y of [0, 20, 40, 60]) h = headAt(h, y, TOP, 40)
