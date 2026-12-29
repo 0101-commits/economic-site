@@ -2010,6 +2010,54 @@ async function handlePushAll(request, env, path) {
   } catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503, _NC); }
 }
 
+// POST /kakao/token — 카카오 발송 토큰. 갱신 토큰은 이 서버(KV)만 보관하고, 발송 작업에는 몇 시간짜리 발송 토큰만 준다.
+//   종전에는 작업이 갱신 토큰을 들고 있다가 카카오가 새것을 주면 GitHub 비밀값에 되써야 해서, 비밀값을 모두 바꿀 수 있는 토큰이 작업마다
+//   실렸다(2026-12-29). 인증 = 머리 X-Push-Write-Key(발송기). 본문 { rest, refresh } = 작업의 GitHub 비밀값: 처음 한 번 맡아 두고, 그 뒤로는
+//   값이 바뀐 때만(다시 로그인했거나 계정을 바꿨다) 그것부터 써 본다. seed = 마지막으로 써 본 값의 해시. 토큰은 기록에 남기지 않는다.
+const KAKAO_KV_KEY = 'kakao:token';   // { rest, refresh, seed, at }
+async function _kakaoRefresh(t) {
+  try {
+    const r = await fetch('https://kauth.kakao.com/oauth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=utf-8' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', client_id: t.rest, refresh_token: t.refresh }).toString(),
+      signal: AbortSignal.timeout(10000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.access_token) return { j };
+    return { status: r.status, code: String(j.error_code || '').slice(0, 20), dead: r.status >= 400 && r.status < 500 && r.status !== 429 };   // dead = 다시 물어도 같다
+  } catch (_) { return { status: 0, code: '' }; }
+}
+async function handleKakaoToken(request, env) {
+  if (request.method !== 'POST') return jsonResponse({ error: 'method_not_allowed', allow: ['POST'] }, 405, _NC);
+  const secret = String(env.PUSH_WRITE_KEY || '').trim();
+  if (!secret) return jsonResponse({ error: 'push_write_not_configured' }, 503, _NC);
+  if (!_hexEq(String(request.headers.get('X-Push-Write-Key') || '').trim(), secret)) return jsonResponse({ error: 'forbidden' }, 403, _NC);
+  if (!env.ECON_PORTFOLIO) return jsonResponse({ error: 'kv_not_configured' }, 503, _NC);
+  let body = null, saved;
+  try { body = JSON.parse((await _readText(request, 4096)) || '{}'); } catch (_) { /* 맡아 둔 것으로 */ }
+  try { saved = await env.ECON_PORTFOLIO.get(KAKAO_KV_KEY, 'json'); }
+  catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503, _NC); }   // 못 읽었는데 실려 온 것으로 받으면 새것을 옛것으로 덮을 수 있다
+  const given = _isObj(body) && typeof body.rest === 'string' && typeof body.refresh === 'string' && body.rest && body.refresh ? { rest: body.rest, refresh: body.refresh } : null;
+  let seed = saved ? saved.seed : null;
+  const mark = given ? await _sha256Hex(given.rest + '\n' + given.refresh) : null;
+  let used = null, got = null;
+  if (given && mark !== seed) {                                   // 처음이거나 작업의 비밀값이 바뀌었다
+    got = await _kakaoRefresh(given);
+    if (got.j) used = given;
+    if (got.j || got.dead) seed = mark;
+  }
+  if (!used && saved) { got = await _kakaoRefresh(saved); if (got.j) used = saved; }
+  if (!used) return got ? jsonResponse({ error: 'kakao_refused', status: got.status, error_code: got.code }, 502, _NC) : jsonResponse({ error: 'kakao_not_configured' }, 503, _NC);
+  const next = { rest: used.rest, refresh: got.j.refresh_token || used.refresh, seed, at: new Date().toISOString() };
+  let kept = true;
+  if (!saved || saved.rest !== next.rest || saved.refresh !== next.refresh || saved.seed !== next.seed) {
+    try { await env.ECON_PORTFOLIO.put(KAKAO_KV_KEY, JSON.stringify(next)); }
+    catch (_) { kept = false; console.error('[kakao] 갱신 토큰을 저장하지 못함 — 다음 요청이 다시 한다'); }
+  }
+  return jsonResponse({ ok: true, access_token: got.j.access_token, expires_in: got.j.expires_in || null, saved: kept }, 200, _NC);
+}
+
 // POST /fired {uid, item} — 발송기가 보낸 알림 기록을 사람 칸 fired:<uid> 앞에 넣고 50건만 둔다. 시크릿 PUSH_WRITE_KEY.
 async function handleFiredWrite(request, env) {
   const secret = String(env.PUSH_WRITE_KEY || '').trim();
@@ -2785,7 +2833,7 @@ export default {
       const _p = new URL(request.url).pathname;
       const _isPost = (_p === '/ai' || _p === '/portfolio' || _p === '/portfolio/test' || _p === '/sync-key' ||
                        _p === '/prefs' || _p === '/push/subscribe' || _p === '/snaps' || _p === '/screen-error' ||
-                       _p === '/me' || _p === '/fired' || _p === '/admin/migrate' || _p.startsWith('/admin/'));
+                       _p === '/me' || _p === '/fired' || _p === '/kakao/token' || _p === '/admin/migrate' || _p.startsWith('/admin/'));
       return new Response(null, { status: 204, headers: _isPost ? postCors(request, env) : GET_CORS });
     }
 
@@ -2807,6 +2855,7 @@ export default {
       // 사람 관리 · 내 정보 · 발송 기록. 서버 간 호출(/admin/migrate · POST /fired)은 Origin 없이 시크릿으로 인증한다.
       if (_p === '/admin/migrate') return handleMigrate(request, env);
       if (_p === '/fired' && request.method === 'POST') return handleFiredWrite(request, env);
+      if (_p === '/kakao/token') return handleKakaoToken(request, env);
       if (_p === '/me' || _p === '/fired' || _p === '/admin/users' || _p === '/admin/backup-key' || _p.startsWith('/admin/users/')) {
         return _finish(ctx, handleMemberRoute(request, env, _p, ctx));
       }

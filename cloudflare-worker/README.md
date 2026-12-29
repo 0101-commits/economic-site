@@ -276,6 +276,7 @@ curl -X PUT -H "X-Sync-Key-Hash: $H" -H "content-type: application/json" -H "If-
 | `GET /prefs/all` | CI · `X-Push-Read-Key` | 없음 | `{ users: [{ uid, role, prefs }] }` — 멈춘 사람 제외 |
 | `GET /push/subscriptions/all` | CI · `X-Push-Read-Key` | 없음 | `{ users: [{ uid, role, quiet, subs }] }` — 멈춘 사람 제외 |
 | `PUT /push/prune` | CI · `X-Push-Read-Key` | `{ uid?, endpoints }` (`uid` 가 없으면 마스터 칸) | `{ ok, removed, count }` |
+| `POST /kakao/token` | CI · 헤더 `X-Push-Write-Key` | `{ rest, refresh }` (GitHub 비밀값 `KAKAO_REST_API_KEY`, `KAKAO_REFRESH_TOKEN`. 없어도 됨) | `{ ok, access_token, expires_in, saved }` — 갱신 토큰은 답에 없습니다. 카카오가 거절하면 502 `kakao_refused` 와 `error_code`, 맡긴 것이 없으면 503 `kakao_not_configured`. `saved: false` 는 새 갱신 토큰을 KV 에 못 적었다는 뜻이고 다음 요청이 다시 합니다 |
 | `POST /fired` | CI · 헤더 `X-Push-Write-Key` = 시크릿 `PUSH_WRITE_KEY` | `{ uid, item }` (`item` 은 객체, JSON 2KB 이하) | `{ ok, count }` — 앞에 넣고 50건만 둠. 모르는 `uid` 404, 키 틀림 403, 시크릿 없음 503 `push_write_not_configured` |
 
 - 마스터가 아닌 사람이 `/admin/*` 를 부르면 403 `owner_only`. 사람 표 이전 전에는 목록만 되고 나머지 변경은 409 `not_migrated` 입니다.

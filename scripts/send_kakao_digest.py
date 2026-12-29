@@ -300,8 +300,49 @@ def _gh_issue_notify(title, body):
         print(f"[notify] GitHub 이슈 통지 실패({e}) — 경고 로그로 갈음")
 
 
+KAKAO_TOKEN_URL = "https://ecom-dashboard-proxy.e-hcg.workers.dev/kakao/token"
+
+
+def _server_token(rest_key, refresh_token):
+    """발송 토큰을 서버(Worker POST /kakao/token)에서 받는다. 못 받으면 None — 부르는 쪽이 카카오에 직접 묻는다.
+
+    갱신 토큰은 서버가 보관하고, 카카오가 새것을 주면 서버가 바꿔 둔다. 그래서 작업에 GitHub 비밀값을 고칠 토큰이 필요 없다.
+    rest_key · refresh_token 을 함께 보내는 것은 처음 맡길 때와 비밀값을 새로 넣은 때를 서버가 알게 하려는 것이다."""
+    key = os.environ.get("PUSH_WRITE_KEY", "").strip()
+    if not key:
+        return None
+    import prefs_client                                      # 리다이렉트를 따라가지 않는 요청 — 열쇠가 다른 주소로 새지 않게
+    req = urllib.request.Request(
+        KAKAO_TOKEN_URL, method="POST", data=json.dumps({"rest": rest_key, "refresh": refresh_token}).encode("utf-8"),
+        headers={"X-Push-Write-Key": key, "Content-Type": "application/json", "User-Agent": "econ-alerts/1"})
+    try:
+        with prefs_client._OPENER.open(req, timeout=25) as r:
+            j = json.loads(r.read().decode("utf-8"))
+        token = j.get("access_token") if isinstance(j, dict) else None
+        if isinstance(token, str) and token:
+            print("[kakao] 발송 토큰: 서버에서 받음")
+            if j.get("saved") is False:
+                print("::warning title=카카오 갱신 토큰::서버가 새 갱신 토큰을 저장하지 못했습니다. 다음 발송 때 다시 합니다.")
+            return token
+        why = "토큰이 없는 답"
+    except urllib.error.HTTPError as e:
+        why = f"HTTP {e.code}"
+        try:
+            b = json.loads(e.read().decode("utf-8"))
+            why = " ".join([why] + [str(b[k])[:40] for k in ("error", "error_code") if b.get(k)])
+        except Exception:                                    # noqa: BLE001 — 까닭은 덤이다
+            pass
+    except Exception as e:                                   # noqa: BLE001 — 네트워크 · 시간 초과 · JSON 전부 같은 처리
+        why = type(e).__name__
+    print(f"::warning title=카카오 발송 토큰::서버에서 받지 못함({why}). 카카오에 직접 묻습니다.")
+    return None
+
+
 def refresh_access_token(rest_key, refresh_token):
-    """refresh_token 으로 access_token 을 재발급한다."""
+    """발송 토큰(access_token)을 받는다 — 서버에서, 안 되면 refresh_token 으로 카카오에 직접."""
+    token = _server_token(rest_key, refresh_token)
+    if token:
+        return token
     status, j = _http_post_retry("https://kauth.kakao.com/oauth/token", {
         "grant_type": "refresh_token",
         "client_id": rest_key,

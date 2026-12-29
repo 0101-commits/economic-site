@@ -184,6 +184,7 @@ jobs:
           KO_FONT_PATH: ~/kofonts
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
           KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}   # 발송 토큰을 서버에서 받는다(/kakao/token)
           # 기본 OFF(2026-07 사용자 결정) — kakao-daily.yml 과 동일 사유(친구 발송 403 무음 폴백).
           # 재동의(docs/KAKAO_SETUP.md ⑤) 후 저장소 변수 KAKAO_FRIENDS=1 로 재활성화.
           KAKAO_FRIENDS: ${{ vars.KAKAO_FRIENDS || '0' }}
@@ -266,6 +267,7 @@ jobs:
           KO_FONT_PATH: ~/kofonts
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
           KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}   # 발송 토큰을 서버에서 받는다(/kakao/token)
           # 토큰 auto-rotate 용 — kakao-daily.yml 과 동일 배선(미설정이면 조용히 skip).
           GH_SECRETS_PAT: ${{ secrets.GH_SECRETS_PAT }}
           # 토큰 만료/회전 실패의 이슈 통지용 — kakao._gh_issue_notify.
@@ -295,6 +297,7 @@ jobs:
           KO_FONT_PATH: ~/kofonts
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
           KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
+          PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}   # 발송 토큰을 서버에서 받는다(/kakao/token)
           KAKAO_FRIENDS: ${{ vars.KAKAO_FRIENDS || '0' }}
           ALERTS_TEST: ${{ (github.event_name == 'repository_dispatch' && github.event.action == 'alerts-test') || inputs.test == true }}
           GH_SECRETS_PAT: ${{ secrets.GH_SECRETS_PAT }}
