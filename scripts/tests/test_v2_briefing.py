@@ -287,6 +287,10 @@ def test_late_auto_wake_sends_nothing(monkeypatch):
     monkeypatch.setenv("GITHUB_EVENT_NAME", "schedule")
     assert run._brief("close", at("2026-10-13T01:53"), dry_run=True) == 0
     assert run._brief("close", at("2026-10-13T18:31"), dry_run=True) == 0    # 121분 늦음
+    monkeypatch.setenv("GITHUB_EVENT_NAME", "workflow_dispatch")
+    monkeypatch.setenv("AUTO_RUN", "1")                                      # 서버가 작업 파일을 바로 부른 것도 자동이다
+    assert run._brief("close", at("2026-10-13T18:31"), dry_run=True) == 0
+    monkeypatch.delenv("AUTO_RUN")
     for ev, t in (("schedule", "2026-10-13T18:30"), ("repository_dispatch", "2026-10-13T16:31"), (None, "2026-10-13T01:53")):
         if ev:                                                               # 120분까지 · Worker 정시 깨움 · 수동 · 로컬은 보낸다
             monkeypatch.setenv("GITHUB_EVENT_NAME", ev)

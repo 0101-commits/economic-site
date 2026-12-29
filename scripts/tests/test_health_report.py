@@ -114,12 +114,14 @@ def test_same_day_report_is_sent_once(monkeypatch, tmp_path):
     monkeypatch.setattr(H, "build_card", lambda *_a: None)
     ok = [False]
     monkeypatch.setattr(N, "send", lambda *_a, **_k: sent.append(1) or ok[0])
-    def run(event):
+    def run(event, auto=""):
         monkeypatch.setenv("GITHUB_EVENT_NAME", event)
+        monkeypatch.setenv("AUTO_RUN", auto)
         return H.main([]), len(sent)
     state.write_text('{"month": "2026-01-01"}', encoding="utf-8")
     assert run("repository_dispatch") == (1, 1) and json.loads(state.read_text(encoding="utf-8")) == {"month": "2026-01-01"}
     ok[0] = True
     assert run("schedule") == (0, 2)                                        # 앞 런이 못 보냈다 → 다시
     assert run("schedule") == (0, 2) and run("repository_dispatch") == (0, 2)   # 이미 보냈다 → 건너뜀
+    assert run("workflow_dispatch", "1") == (0, 2)                         # 서버가 작업 파일을 바로 부른 것도 자동이다
     assert run("workflow_dispatch") == (0, 3)

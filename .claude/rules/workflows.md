@@ -25,7 +25,7 @@ paths:
 설치 단계에는 비밀값을 두지 않는다(`scripts/tests/test_workflow_installs.py`).
 
 **하루 · 주 한 번 도는 작업은 서버가 깨운다**(2026-12-29) — `master-snapshot` · `link-check` · `notice-check` · `health-report` 는 GitHub 예약만으로는 2~6시간 늦었다
-(마스터 스냅샷 07:10 → 13:10). `worker.js` 의 `CHORE_DISPATCH`(UTC)가 그 시각에 `repository_dispatch` 로 깨우고, `schedule` 은 깨움이 빠진 날의 백업이다. 시각을 바꾸면
+(마스터 스냅샷 07:10 → 13:10). `worker.js` 의 `CHORE_DISPATCH`(UTC)가 그 시각에 깨우고, `schedule` 은 깨움이 빠진 날의 백업이다. 시각을 바꾸면
 표와 cron 을 함께 고친다(`test_slot_schedule.py` 가 대조). 새로 더하는 작업은 하루 두 번 돌아도 괜찮아야 한다 — 서버는 그 분과 다음 분에 두 번 깨우므로, 상태를 저장소에 올리는 작업은 `ref: main` 으로 받아 앞 런이 올린 것에서 시작한다.
 
 **실행 실패 알림은 watchdog 한 곳**(2026-12-29) — GitHub 의 실행 실패 알림은 꺼 두었다(안 읽은 461건에 묻혀 아무도 안 봤다). 예약 · 서버 깨움 · 푸시로 스스로 도는
@@ -34,4 +34,8 @@ paths:
 **#시스템 회복 한 줄**(2026-11-10): watchdog silence 감시가 알림이 나간 실패 · 끊김이 풀리면 「✅ 회복」을 무음으로 남긴다
 (`check_recovered`) — 채널의 마지막 글 = 지금 상태. 그 전엔 마지막 글이 늘 옛 오류라 「계속 실패 중」으로 읽혔다.
 
-Trigger `fetch-data` or `kakao-daily` manually via **Actions → workflow_dispatch** for testing.
+**서버가 깨운 것과 손으로 돌린 것을 이벤트 이름으로 가르지 말 것**(2026-12-29): 서버가 작업 파일을 바로 부르면 둘 다 `workflow_dispatch` 다.
+자동일 때만 하는 일(중복 발송 막기)은 입력 `auto`(작업 파일)와 `AUTO_RUN`(스크립트)을 본다. fetch-data 는 입력 `mode` 로 가른다(비면 손으로 돌린 것).
+조건을 고치면 `node cloudflare-worker/test_start.mjs` 가 두 방식의 값을 견준다.
+
+Trigger `fetch-data` or `kakao-daily` manually via **Actions → workflow_dispatch** for testing (leave `auto`, `mode`, `macro` empty).

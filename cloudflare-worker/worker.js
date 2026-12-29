@@ -19,14 +19,11 @@
  * 🔐 토큰 최소 권한 가이드 (GitHub PAT 분리 운영 — 과권한 축소)
  * ──────────────────────────────────────────────────────────────────
  *  이 Worker 는 GitHub 에 두 가지 작업을 한다:
- *    (1) alerts_config.json 커밋        → Contents: Read and write 권한 필요
- *    (2) repository_dispatch 트리거      → 별도 권한 없이 dispatch 가능(파인그레인드는 Contents:RW 면 충분)
- *  권장(최소 권한):
- *    • GH_ALERTS_TOKEN  — (1) 커밋 전용. fine-grained PAT, 0101-commits/economic-site 의
- *                          Contents = Read and write 만. 다른 권한·다른 저장소 접근 금지.
- *    • GH_DISPATCH_TOKEN — (2) dispatch 전용. 가능한 한 권한을 낮춘다(이상적으로 Contents:Read).
- *  하위호환: GH_ALERTS_TOKEN 미설정 시 커밋도 GH_DISPATCH_TOKEN 을 쓴다(_ghContentsToken 참고).
- *    이 경우 GH_DISPATCH_TOKEN 은 Contents:RW 가 필요해 사실상 과권한 — 분리 토큰 설정을 권장한다.
+ *    (1) 작업 깨우기                    → GH_ACTIONS_TOKEN. fine-grained PAT, 0101-commits/economic-site 하나,
+ *                                         Actions = Read and write 만(작업 파일을 바로 부르는 workflow_dispatch).
+ *    (2) alerts_config.json 커밋        → Contents: Read and write 권한 필요(GH_ALERTS_TOKEN 또는 GH_DISPATCH_TOKEN)
+ *  GH_ACTIONS_TOKEN 이 없으면 (1)도 GH_DISPATCH_TOKEN 으로 한다(repository_dispatch). 이 방식은 코드 쓰기 권한이 있어야 하고,
+ *    그 권한이면 main 에 바로 올려 이 서버까지 바꿀 수 있어 권한이 지나치다(2026-12-29).
  *  모든 토큰은 Worker 시크릿(wrangler secret put …)에만 보관하며, 코드/저장소에 하드코딩 금지.
  */
 import { resolveUser, touchSeen, normalizeEntryKey, getOwner, setUserKeyHash, hexEq, _clearUserCache,
@@ -1237,10 +1234,10 @@ async function handlePortfolioPost(request, env, ctx) {
 
 // 🔔 알림 테스트 발송 — POST /portfolio/test
 // 알림 평가는 평소 stock-alerts.yml 의 5분 cron 에서만 돌아 설정 검증에 최대 5분이 걸린다.
-// 이 엔드포인트는 키 검증 후 repository_dispatch(alerts-test) 로 워크플로를 즉시 1회 깨워
+// 이 엔드포인트는 키 검증 후 워크플로를 시험(alerts-test)으로 즉시 1회 깨워
 // 사용자가 저장 직후 바로 평가·발송 결과를 확인할 수 있게 한다.
 async function handlePortfolioTest(request, env, ctx) {
-  if (!env || !env.GH_DISPATCH_TOKEN) return jsonResponse({ error: 'no_github_token' }, 503);
+  if (!_ghToken(env)) return jsonResponse({ error: 'no_github_token' }, 503);
   const raw = await _readText(request, 12000);
   if (raw === null || raw.length > 4000) return jsonResponse({ error: 'payload_too_large' }, 413);
   let body;
@@ -1249,19 +1246,20 @@ async function handlePortfolioTest(request, env, ctx) {
   if (auth.resp) return auth.resp;
   if (!_isOwnerLike(auth.user)) return jsonResponse({ error: 'forbidden' }, 403);   // 알림 발송 워크플로는 주인 것
   try {
-    const r = await fetch(`https://api.github.com/repos/${GH_REPO}/dispatches`, {
+    const [url, start] = _startReq(env, 'alerts-test', { requestedAt: new Date().toISOString() });
+    const r = await fetch(url, {
       method: 'POST',
       headers: {
-        'Authorization': 'Bearer ' + env.GH_DISPATCH_TOKEN,
+        'Authorization': 'Bearer ' + _ghToken(env),
         'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
         'User-Agent': 'ecom-alert-test',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ event_type: 'alerts-test', client_payload: { requestedAt: new Date().toISOString() } }),
+      body: JSON.stringify(start),
       signal: AbortSignal.timeout(15000),
     });
-    return jsonResponse({ ok: r.status === 204, status: r.status });
+    return jsonResponse({ ok: r.ok, status: r.status });
   } catch (e) {
     return jsonResponse({ error: 'dispatch_failed', detail: String((e && e.message) || e) }, 502);
   }
@@ -2140,9 +2138,9 @@ async function handleFiredWrite(request, env) {
 // GitHub Actions 의 schedule 은 best-effort 라 며칠씩 누락되지만, Cloudflare cron 은 정시성이 좋고
 // on-demand 로 GitHub 워크플로를 깨우면 그 실행은 스케줄 드롭 영향을 받지 않아 즉시 돈다.
 // 여기서는 직접 카카오로 보내지 않고(차트 이미지는 matplotlib=Python 이라 GitHub Actions 가 생성),
-// GitHub repository_dispatch 로 kakao-daily 워크플로를 트리거만 한다.
-//   필요한 시크릿: GH_DISPATCH_TOKEN — 저장소 dispatch 권한 PAT
-//     (fine-grained: 0101-commits/economic-site 의 Contents=Read and write).
+// GitHub 의 kakao-daily 워크플로를 깨우기만 한다(ghDispatch).
+//   필요한 시크릿: GH_ACTIONS_TOKEN — fine-grained PAT, 0101-commits/economic-site 의 Actions=Read and write
+//     (없으면 GH_DISPATCH_TOKEN, Contents=Read and write).
 //   미설정 시: 아무 것도 안 하고 경고만 남긴다(배포는 안전).
 const GH_REPO = '0101-commits/economic-site';
 
@@ -2177,20 +2175,43 @@ async function _probeGhToken(token) {
   } catch (_) { return null; }
 }
 
-// 공통 repository_dispatch — eventType 워크플로를 on-demand 1회 실행시킨다(204=성공).
+// 작업을 깨우는 토큰. GH_ACTIONS_TOKEN(Actions 쓰기만)이 있으면 작업 파일을 바로 부르고(workflow_dispatch), 없으면 앞 방식(repository_dispatch).
+// 앞 방식은 코드 쓰기(Contents) 권한이 있어야 해서, 공개 서버에 두기에는 권한이 크다(2026-12-29).
+const _ghToken = (env) => (env && (env.GH_ACTIONS_TOKEN || env.GH_DISPATCH_TOKEN)) || '';
+// 이벤트 → [작업 파일, 입력]. 입력 auto 는 「서버가 깨움」 표시: 새 방식은 이벤트 이름이 손으로 돌린 것과 같아서, 중복 발송 표식처럼
+// 자동일 때만 하는 일이 이것을 본다. 입력은 작업 파일에 적힌 것만 보낼 수 있다(없는 이름은 422). 시험: test_start.mjs
+export const START = {
+  'alerts-cron': () => ['stock-alerts.yml', {}],
+  'alerts-test': () => ['stock-alerts.yml', { test: 'true' }],
+  'fetch-data': (p) => ['fetch-data.yml', { mode: p.mode || 'light', ...(p.macro ? { macro: p.macro } : {}) }],
+  'alerts-v2': (p) => ['alerts-v2.yml', { mode: p.mode }],
+  brief: (p) => ['briefing.yml', { auto: '1', slot: p.slot }],
+  'kakao-send': () => ['kakao-daily.yml', { auto: '1' }],
+  'health-report': () => ['health-report.yml', { auto: '1' }],
+  ...Object.fromEntries(['watchdog', 'master-snapshot', 'link-check', 'notice-check'].map((f) => [f, () => [`${f}.yml`, {}]])),
+};
+const _startReq = (env, eventType, payload) => {
+  const repo = `https://api.github.com/repos/${GH_REPO}`;
+  if (!env.GH_ACTIONS_TOKEN) return [`${repo}/dispatches`, { event_type: eventType, client_payload: payload || {} }];
+  const [file, inputs] = START[eventType](payload || {});
+  return [`${repo}/actions/workflows/${file}/dispatches`, { ref: 'main', inputs }];
+};
+
+// 공통 작업 깨우기 — eventType 워크플로를 on-demand 1회 실행시킨다(204=성공).
 // cron 은 최선노력이라 단발 실패가 알림 누락으로 직결되므로 일시 오류(네트워크·5xx·429)는 3회 재시도한다.
-async function ghDispatch(env, eventType, payload, ua) {
-  const token = env && env.GH_DISPATCH_TOKEN;
+export async function ghDispatch(env, eventType, payload, ua) {
+  const token = _ghToken(env);
   if (!token) {
-    console.log(`[cron] GH_DISPATCH_TOKEN 미설정 — ${eventType} dispatch 생략. (README 참고)`);
+    console.log(`[cron] GitHub 토큰 미설정 — ${eventType} dispatch 생략. (README 참고)`);
     return false;
   }
+  const [url, body] = _startReq(env, eventType, payload);
   let lastErr = '';
   for (let attempt = 1; attempt <= 3; attempt++) {
     // 기본 대기 — 일시 오류(네트워크·5xx)용 선형 백오프. 429 는 아래에서 Retry-After 기반으로 대체.
     let waitMs = attempt * 1000;
     try {
-      const r = await fetch(`https://api.github.com/repos/${GH_REPO}/dispatches`, {
+      const r = await fetch(url, {
         method: 'POST',
         headers: {
           'Authorization': 'Bearer ' + token,
@@ -2199,7 +2220,7 @@ async function ghDispatch(env, eventType, payload, ua) {
           'User-Agent': ua || 'ecom-cron',
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ event_type: eventType, client_payload: payload || {} }),
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(15000),
       });
       if (r.ok) {
@@ -2459,7 +2480,7 @@ async function _wfBusy(env, wfFile, statuses, ua, maxAgeMin, runFilter) {
     const r = await fetch(
       `https://api.github.com/repos/${GH_REPO}/actions/workflows/${wfFile}/runs?status=${status}&per_page=${runFilter ? 20 : 5}`, {
       headers: {
-        'Authorization': 'Bearer ' + env.GH_DISPATCH_TOKEN,
+        'Authorization': 'Bearer ' + _ghToken(env),
         'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
         'User-Agent': ua || 'ecom-fetch-cron',
@@ -2487,8 +2508,9 @@ async function _wfBusy(env, wfFile, statuses, ua, maxAgeMin, runFilter) {
 // 경량 그룹 런만 센다 — 풀·일일 런(run-name 에 '[full]', schedule·push)은 concurrency 그룹이 달라
 // 경량 런을 막지 않는데, 종전처럼 워크플로 전체를 보면 매시 풀 런(12분+)이 도는 동안 장중 5분
 // 경량 dispatch 가 전부 '실행 중 — 생략'으로 굶는다(2026-09-24 리뷰).
-const _isLightRun = (run) => run.event === 'repository_dispatch' && !/\[full\]/.test(run.display_title || '');
-const _fetchDataBusy = (env) => _wfBusy(env, 'fetch-data.yml', ['in_progress', 'queued'], 'ecom-fetch-cron', 90, _isLightRun);
+// 새 방식은 이벤트 이름이 손으로 돌린 것과 같아 실행 이름의 [light] 로 가린다(fetch-data.yml 의 run-name).
+export const isLightRun = (run) => (run.event === 'repository_dispatch' || /\[light\]/.test(run.display_title || '')) && !/\[full\]/.test(run.display_title || '');
+const _fetchDataBusy = (env) => _wfBusy(env, 'fetch-data.yml', ['in_progress', 'queued'], 'ecom-fetch-cron', 90, isLightRun);
 // 풀 런 중복 방지 — 최근 30분 안에 만들어진 '[full]' 런이 있으면(진행·대기·완료 무관) 이번 시간은 끝난 것.
 // isolate 메모리(_lastFullSlot)만으론 부족했다: Cloudflare cron 호출이 서로 다른 isolate 에서 돌아
 // :07·:08 틱이 둘 다 발화해 풀 런이 시간당 두 번 떴다(2026-09-24 14:07·14:08 실측).
@@ -2518,8 +2540,8 @@ const _alertsWaiting = (env) => _wfBusy(env, 'stock-alerts.yml', ['queued', 'pen
 // 반환: 발화한 dispatch 가 모두 성공하면 true, 하나라도 실패하면 false.
 //   (scheduled 가 false 를 받으면 _lastHeavySlot 마커를 롤백해 :1분 백업 재시도가 살아난다.)
 async function triggerMarketAlerts(env, includeFetch, now = new Date()) {
-  if (!(env && env.GH_DISPATCH_TOKEN)) {
-    console.log('[market-cron] GH_DISPATCH_TOKEN 미설정 — dispatch 생략. (README 참고)');
+  if (!_ghToken(env)) {
+    console.log('[market-cron] GitHub 토큰 미설정 — dispatch 생략. (README 참고)');
     return false;
   }
   // 🌙 장외·주말 저빈도 공급 — 매시 :35(UTC) 한 번, 평일 아침 · 저녁은 10분마다 경량 fetch-data 를 깨운다(isOffHoursFetchTick).
@@ -2772,7 +2794,7 @@ export default {
       if (doSlot && inKakaoSlot(now)) ctx.waitUntil(triggerKakaoDispatch(env, cron));
       // 🕗 개장 직전 경량 런(08:55 · 21:55 KST, 영업일) — 09:00 · 미국 22:00/23:30 개장 때 값이 이미 있도록. 실패하면 마커를 되돌려 :56 이 재시도한다.
       const preKey = preOpenKey(now);
-      if (preKey && _lastPreOpen !== preKey && env && env.GH_DISPATCH_TOKEN) {
+      if (preKey && _lastPreOpen !== preKey && _ghToken(env)) {
         const prevPre = _lastPreOpen;
         _lastPreOpen = preKey;
         ctx.waitUntil((async () => {
@@ -2784,7 +2806,7 @@ export default {
       //   않는다(경량 1분 런에 막혀 시간 슬롯을 통째로 놓치지 않게). 풀 그룹은 대기 1개로 직렬화.
       const fullMode = fullFetchMode(now);
       const fullKey = `${now.getUTCFullYear()}-${now.getUTCMonth()}-${now.getUTCDate()}-${now.getUTCHours()}`;
-      if (fullMode && env && env.GH_DISPATCH_TOKEN && _lastFullSlot !== fullKey) {
+      if (fullMode && _ghToken(env) && _lastFullSlot !== fullKey) {
         const prevFull = _lastFullSlot;
         _lastFullSlot = fullKey;
         ctx.waitUntil((async () => {
@@ -2823,7 +2845,7 @@ export default {
         })());
       }
       // 🔔 발표 직후 풀 런(releaseWakeTicks) — 실패하면 마커를 지워 다음 분(+1 보강)이 재시도한다.
-      if (env && env.GH_DISPATCH_TOKEN) {
+      if (_ghToken(env)) {
         ctx.waitUntil((async () => {
           for (const k of releaseWakeTicks(now, await _releaseList())) {
             if (_relDone.has(k)) continue;
@@ -2991,7 +3013,7 @@ export default {
       try {
         const nowMs = Date.now();
         if (nowMs - _ghTokenHealth.t > 60000) {
-          const dTok = env && env.GH_DISPATCH_TOKEN;
+          const dTok = _ghToken(env);
           const aTok = env && env.GH_ALERTS_TOKEN;    // 별도 설정 시에만 프로브(_ghContentsToken 참고)
           const [d, a] = await Promise.all([
             dTok ? _probeGhToken(dTok) : Promise.resolve(null),

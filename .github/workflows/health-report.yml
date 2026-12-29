@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: '30 0 * * 1'   # 매주 월요일 09:30 KST
   workflow_dispatch:
+    inputs:
+      auto:
+        description: '서버가 깨운 실행 표시. 손으로 돌릴 때는 비워 둠'
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -43,6 +48,7 @@ jobs:
         env:
           DISCORD_WEBHOOK_SYSTEM: ${{ secrets.DISCORD_WEBHOOK_SYSTEM }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          AUTO_RUN: ${{ (inputs.auto || github.event_name != 'workflow_dispatch') && '1' || '' }}
         run: python scripts/health_report.py
 
       - name: Commit health_report_state.json

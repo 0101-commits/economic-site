@@ -18,6 +18,10 @@ on:
     - cron: '0 0 * * 6'       # weekly — KST 토 09:00
   workflow_dispatch:
     inputs:
+      auto:
+        description: '서버가 깨운 실행 표시. 손으로 돌릴 때는 비워 둠'
+        type: string
+        default: ''
       slot:
         description: '브리핑 슬롯'
         required: true
@@ -75,21 +79,21 @@ jobs:
       # 보낸다(BRIEF_DONE). 종전 표식 하나는 memo 를 안 세어 주간이 매주 두 통 갔고, 폰 알림만 성공해도 저장되어 실패한 카톡을
       # 다시 보내지 않았다(2026-12-11 점심). 수동 실행은 표식을 보지 않는다.
       - name: 중복 발송 방지 표식 복원 — 폰 알림
-        if: steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch'
+        if: steps.gate.outputs.proceed == 'true' && (inputs.auto || github.event_name != 'workflow_dispatch')
         id: mpush
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .brief_sent_push
           key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-push
       - name: 중복 발송 방지 표식 복원 — 카톡
-        if: steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch'
+        if: steps.gate.outputs.proceed == 'true' && (inputs.auto || github.event_name != 'workflow_dispatch')
         id: mkakao
         uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .brief_sent_kakao
           key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-kakao
       - name: 남은 채널
-        if: steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch'
+        if: steps.gate.outputs.proceed == 'true' && (inputs.auto || github.event_name != 'workflow_dispatch')
         id: marker
         env:
           HIT_PUSH: ${{ steps.mpush.outputs.cache-hit }}
@@ -232,6 +236,7 @@ jobs:
         if: steps.gate.outputs.proceed == 'true' && steps.marker.outputs.cache-hit != 'true' && steps.send.outputs.ok == '1'
         env:
           SLOT: ${{ steps.gate.outputs.slot }}
+          AUTO_RUN: ${{ (inputs.auto || github.event_name != 'workflow_dispatch') && '1' || '' }}
           BRIEF_DONE: ${{ inputs.kakao_only && 'push' || steps.marker.outputs.done }}
           KO_FONT_PATH: ~/kofonts
           PRET_FONT_PATH: ~/pretfonts
@@ -252,14 +257,14 @@ jobs:
       # 표식은 발송 직후 저장한다 — 잡 끝에 저장하면(actions/cache) 뒤의 원장 push 가 실패한 날 표식이 사라져,
       # 10분 뒤 재발송 깨움이 이미 간 카톡과 폰 알림을 다시 보낸다(2026-12-23 검토).
       - name: 중복 발송 방지 표식 저장 — 폰 알림
-        if: always() && steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch' && steps.mpush.outputs.cache-hit != 'true' && hashFiles('.brief_sent_push') != ''
+        if: always() && steps.gate.outputs.proceed == 'true' && (inputs.auto || github.event_name != 'workflow_dispatch') && steps.mpush.outputs.cache-hit != 'true' && hashFiles('.brief_sent_push') != ''
         continue-on-error: true
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .brief_sent_push
           key: brief-sent-${{ steps.gate.outputs.date }}-${{ steps.gate.outputs.slot }}-push
       - name: 중복 발송 방지 표식 저장 — 카톡
-        if: always() && steps.gate.outputs.proceed == 'true' && github.event_name != 'workflow_dispatch' && steps.mkakao.outputs.cache-hit != 'true' && hashFiles('.brief_sent_kakao') != ''
+        if: always() && steps.gate.outputs.proceed == 'true' && (inputs.auto || github.event_name != 'workflow_dispatch') && steps.mkakao.outputs.cache-hit != 'true' && hashFiles('.brief_sent_kakao') != ''
         continue-on-error: true
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:

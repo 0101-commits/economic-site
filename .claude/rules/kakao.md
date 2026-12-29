@@ -10,8 +10,8 @@ paths:
 ## KakaoTalk Integration
 
 - `KAKAO_REST_API_KEY` + `KAKAO_REFRESH_TOKEN` secrets required
-- Cloudflare Worker cron (`:02 UTC` each slot) fires `repository_dispatch(kakao-send)` → `kakao-daily.yml`
-- Duplicate-send guard: GHA cache marker keyed by `date + slot`; manual `workflow_dispatch` always bypasses
+- Cloudflare Worker cron (`:02 UTC` each slot) starts `kakao-daily.yml` (event `kakao-send`)
+- Duplicate-send guard: GHA cache marker keyed by `date + slot`; a manual run always bypasses it. The server's runs carry the input `auto` (same event name as a manual run), so they do not bypass
 - Charts use `matplotlib`. 피드 이미지는 슬롯 편성(`discord_card.PROFILES`) 기반 정사각 카드가 1순위이고, `SLOT_CHARTS_WEEKDAY`(슬롯별 2티커 라인 차트)는 그 폴백으로 남아 있다 — 카드가 안정될 때까지 삭제하지 말 것
 - **카카오 발송은 전부 카드(사진)가 본문이다**(기획 v3 — 정기 시황·주간·종목·급변·서킷 발동/해제·테스트·장 마감). 새 발송을 추가할 때는 `kakao.send_card()` 를 쓰고 정사각 카드를 함께 만들 것 — `send_memo` 직접 호출은 `scripts/tests/test_kakao_cards.py` 가 실패시킨다
 - 수신 모드는 “나와의 채팅”으로 유지한다(변수 `KAKAO_FRIENDS=0`). 푸시가 필요하면 `docs/KAKAO_SETUP.md ⑤`(보조 계정 + `friends` 재동의)를 따라야 하고, 그때까지 **카톡 무음은 버그가 아니다**. 실시간 울림은 웹앱 푸시가 담당(2026-10-13, 디스코드는 운영 경고만)
