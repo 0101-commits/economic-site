@@ -1868,7 +1868,8 @@ def _krx_rankings(data, prev, daily=False):
     at = datetime.now(KST).isoformat(timespec="seconds")
     for key, lists in got.items():
         pnode = prev_rk.get(key) if isinstance(prev_rk.get(key), dict) else {}
-        node = {"as_of": day, **lists} if lists else None
+        # 목록 기준일 = 실은 시장 가운데 이른 날. 늦은 날로 적으면 앞 값을 이은 시장의 옛 값에 새 날짜가 붙는다(2026-12-29 08:07 코스피)
+        node = {"as_of": min(parsed_by[mk][0]["as_of"] for mk in lists if mk in parsed_by), **lists} if lists else None
         if pnode.get("src") == naver_kr.SRC and naver_kr.newer(node, pnode) is pnode:
             rk[key] = pnode                               # 경량 런이 받은 오늘 값 — 거래소 확정치가 그날 것으로 오면 바뀐다
             data["sources"][f"rankingsKr.{key}"] = _NAVER_KR_SRC
@@ -1876,9 +1877,11 @@ def _krx_rankings(data, prev, daily=False):
         for mk, _ in KRX_STOCK_EP:
             if mk in parsed_by or not pnode.get(mk):      # 받은 시장(52주 축적 중 포함)은 잇지 않는다
                 continue
-            node = node or {"as_of": pnode.get("as_of")}
+            node = node or {}
             node[mk] = [dict(r, preserved=True, preservedAt=(r.get("preserved") and r.get("preservedAt")) or at)
                         for r in pnode[mk]]
+            own = min((r["as_of"] for r in pnode[mk] if r.get("as_of")), default=pnode.get("as_of"))
+            node["as_of"] = min((d for d in (node.get("as_of"), own) if d), default=None)
             if (pnode.get("count") or {}).get(mk) is not None:
                 node.setdefault("count", {})[mk] = pnode["count"][mk]
         if not node:
@@ -7022,9 +7025,9 @@ def _is_valid_mover_list(items, min_nonzero=3, allow_extreme=False):
     return True
 
 
-# ── 등락 종목 이상치 표시 · 시장별 기준일 통일 (알림 v2 A4, 2026-10-05) ──────────────────────────
+# ── 등락 종목 이상치 표시 (알림 v2 A4, 2026-10-05) ──────────────────────────────────────────
 # 실측(2026-10-02): 한창 112원 −91.07% · 부산주공 27원 −32.5% 가 코스피 하락 1·2위로 그대로 실렸다 — 기준가 변경
-# (감자·액면 조정) 의심. 코스피 목록은 토스(그날), 코스닥은 KRX 전일 확정치라 같은 블록에 10-01·10-02 가 섞였다.
+# (감자·액면 조정) 의심.
 MOVER_SUSPECT_CHG = 30.0           # 상·하한가 폭 — 이 밖의 등락률은 정상 거래일에 나올 수 없다
 MOVER_SUSPECT_PRICE = 1000         # 1원~5원 호가 종목 — 기준가 한 칸 어긋남이 큰 비율로 나온다
 MOVER_SUSPECT_RATIO = (0.5, 2.0)   # 종가÷기준가(=1+등락률) — 이 밖이면 액면 분할·병합·재상장 의심
@@ -7043,14 +7046,11 @@ def _mover_suspect(r):
     return price < MOVER_SUSPECT_PRICE or not (MOVER_SUSPECT_RATIO[0] <= ratio <= MOVER_SUSPECT_RATIO[1])
 
 
-def _guard_movers(data, session=None):
+def _guard_movers(data):
     """data["stockMovers"] 를 제자리에서 손본다 — 지우지 않는다. 돌려주는 값 = 표시한 행 [(목록 이름, 행)].
 
-    1) 이상치 행에 suspect: True. 알림·특징주 판정은 이 표식 행을 건너뛴다.
-    2) 시장(코스피 · 코스닥)마다 기준일을 하나로. 목록끼리 날짜가 갈리면(예: 토스 하락 10-02 · KRX 대체 상승 10-01)
-       가장 늦은 거래일(session 이하)로 맞추고 원래 날짜는 행의 srcAsOf 에 남긴다. 시장 사이는 맞추지 않는다 —
-       코스피(토스 당일)와 코스닥(KRX 전일 확정치)은 원천이 달라 날짜가 다른 게 사실이다. 직전 빌드 보존 행(preserved)과
-       4일 넘게 묵은 목록은 건드리지 않는다(오래된 목록을 오늘 것으로 둔갑시키지 않는다).
+    이상치 행에 suspect: True. 알림·특징주 판정은 이 표식 행을 건너뛴다. 기준일(as_of)은 원천이 준 그대로 둔다 — 같은
+    시장의 두 목록을 늦은 날로 맞추던 것은 어제 값에 오늘 날짜를 붙여 뺐다(2026-12-29). 화면은 목록마다 기준일을 따로 싣는다.
     """
     sm = data.get("stockMovers")
     if not isinstance(sm, dict):
@@ -7061,16 +7061,6 @@ def _guard_movers(data, session=None):
             if isinstance(r, dict) and _mover_suspect(r):
                 r["suspect"] = True
                 flagged.append((key, r))
-    for keys in MOVER_MARKETS.values():
-        rows = [r for k in keys for r in (sm.get(k) or []) if isinstance(r, dict) and r.get("as_of") and not r.get("preserved")]
-        days = {r["as_of"] for r in rows if not session or r["as_of"] <= session}
-        if len({r["as_of"] for r in rows}) < 2 or not days:
-            continue
-        top = max(days)
-        for r in rows:
-            old = r["as_of"]
-            if old < top and (date_cls.fromisoformat(top) - date_cls.fromisoformat(old)).days <= 4:
-                r["srcAsOf"], r["as_of"] = old, top
     return flagged
 
 
@@ -9736,9 +9726,9 @@ def build_data():
     except Exception as e:
         log(f"[read] 읽는 값 오류 (무시): {e}")
 
-    # ── 등락 종목 이상치 표시 · 시장별 기준일 통일 — 모든 preserve 가 끝난 뒤(보존 목록도 같은 규칙) ──
+    # ── 등락 종목 이상치 표시 — 모든 preserve 가 끝난 뒤(보존 목록도 같은 규칙) ──
     try:
-        for _k, _r in _guard_movers(data, _kr_session_date()):
+        for _k, _r in _guard_movers(data):
             log(f"[movers] suspect {_k} {_r.get('name')}({_r.get('code')}) {_r.get('price')}원 {_r.get('chg')}% — 기준가 변경 의심")
     except Exception as e:
         log(f"[movers] 이상치 표시 오류 (무시): {e}")
@@ -11558,7 +11548,7 @@ def _light_toss(data):
         src["stockFlows"] = "토스증권 Open API (종목별 수급, PC 스냅샷)"
         n += 1
     if n:
-        _guard_movers(data, today)
+        _guard_movers(data)
         dg = data.setdefault("diagnostics", {})
         dg["toss"] = toss_connection_status(src)
         dg["stockMoversSource"] = src.get("stockMovers", "FAILED")   # 풀 런 진단과 같은 칸(빈 표 안내 문구가 읽는다)

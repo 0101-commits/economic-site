@@ -3,6 +3,19 @@
 // 이 파일은 타입 표기 외의 TypeScript 전용 문법을 쓰지 않는다(node 가 타입만 지우고 실행한다).
 import type { Pt } from '../../lib/format'
 
+/** 기준 시각 한 벌(묶음 칸의 asOf · state · liveUntil). late = 이번에 못 받아 앞 값을 이은 시장 — 그 날짜 뒤에 사유를 적는다. */
+export type At = { asOf?: string | null; state?: string; liveUntil?: string | null; late?: boolean }
+
+/**
+ * 시장별 기준 → 범위의 기준. 한 시장이면 그 시장 것, 전체면 둘이 같을 때 하나 · 다르면 시장마다 하나씩([이름, 기준] 둘) —
+ * 한 화면에 다른 날 목록이 섞여도 기준이 보이게. 한쪽 날짜로 둘을 덮으면 옛 값에 새 날짜가 붙는다(2026-12-29).
+ */
+export function atIn(of: (k: 'kospi' | 'kosdaq') => At, scope: 'all' | 'kospi' | 'kosdaq'): At | [string, At][] {
+  if (scope !== 'all') return of(scope)
+  const a = of('kospi'), b = of('kosdaq')
+  return a.asOf === b.asOf && a.state === b.state && !a.late === !b.late ? a : [['코스피', a], ['코스닥', b]]
+}
+
 /** 날짜 → 달 번호(연×12+월). 'YYYY-MM' · 'YYYY-MM-DD' · 'YYYYQn'(분기 첫 달). 못 읽으면 null. */
 export function monthIndex(d: string): number | null {
   let m = /^(\d{4})-(\d{2})/.exec(d)
