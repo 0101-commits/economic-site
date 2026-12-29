@@ -16,7 +16,7 @@ on:
     branches: [main]
     paths-ignore:                 # 사람·PAT 커밋 중 사이트에 안 올라가는 파일만 바뀐 경우
       - 'toss_snapshot.json'      # PC 토스 수집기(하루 ~40회)
-      - 'alerts_config.json'      # Worker /portfolio
+      - 'alerts_config.json'      # 관심종목 사본(fetch-data 가 옮긴다)
   workflow_run:
     workflows:
       - "Build Frontend (minify js)"

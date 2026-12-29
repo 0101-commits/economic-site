@@ -11,7 +11,7 @@ paths:
 
 Deployed from `cloudflare-worker/`. Acts as:
 - **CORS proxy** for `ALLOWED_HOSTS` whitelist only (no open proxy)
-- **POST /portfolio** — writes `alerts_config.json` to GitHub via dispatch (requires SHA-256 sync key)
+- **POST /portfolio** — 관심종목과 알림 설정을 KV `portfolio:config` 에, 알림 조건을 `portfolio:alerts` 에 저장한다(requires SHA-256 sync key). 서버는 저장소에 쓰지 않는다: 매시 수집 작업이 `GET /portfolio`(머리 `X-Push-Read-Key`)로 받아 `alerts_config.json` 에 옮긴다(`scripts/pull_alerts_config.py`)
 - **POST /ai** — proxies AI API calls with rate limiting
 - **POST /sync-key** — verifies or changes the sync key (KV `auth:syncKeyHash`). 검사만 = 헤더 `X-Sync-Key-Hash`, 본문에 `newKey` 없음 · 바꾸기 = 본문 `{currentKey, newKey}` 원문(`SHA-256(currentKey.trim())` 비교, 새 키 16자 이상 · 지금 키와 다름, 아니면 400 `weak_new_key`) · 옛 `newKeyHash` = 400 `use_new_key`(해시만으로 못 바꾸게). 키 바꾸기는 새 화면 설정 › 기기 연결에서만 — 옛 화면(`js/app2.js`)은 안내만 한다(보유를 새 열쇠로 다시 잠가야 해서)
 - **GET /quotes?codes=** — 종목 시세 묶음(최대 30, 국내 `.KS`→`.KQ` 거래소 검사 · 미국 점→줄표, 코드별 60초 보관, `PROXY_LIMITER`). 새 화면 관심 칸 · 오른쪽 패널 · 검색 · 내 자산이 묶음에 없는 종목 값을 한 번에 받는다. 관심 목록은 저장하지 않는다

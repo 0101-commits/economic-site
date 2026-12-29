@@ -23,15 +23,11 @@ const h16 = KEY.slice(0, 16);
 let ghPuts = 0, ghGets = 0;
 const realFetch = globalThis.fetch;
 const ghFile = { version: 1, updatedAt: '2026-10-01T00:00:00Z', settings: { enabled: true, frequency: 'daily' },
-  alerts: [{ id: 'a1', type: 'price_above', symbol: '^KS11', name: 'KOSPI', market: 'KR', value: 2900, enabled: true }], tracking: null };
+  alerts: [], tracking: { groups: [], items: [{ symbol: '005930', name: '삼성전자', market: 'KR' }] } };
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);
-  if (u.startsWith('https://api.github.com/repos/') && u.includes('/contents/')) {
-    if ((init.method || 'GET') === 'GET') ghGets++;
-    if ((init.method || 'GET') === 'GET') return new Response(JSON.stringify({ sha: 'abc', content: Buffer.from(JSON.stringify(ghFile)).toString('base64') }), { status: 200 });
-    ghPuts++;
-    return new Response(JSON.stringify({ content: { sha: 'def' } }), { status: 200 });
-  }
+  if (u.startsWith('https://api.github.com/')) { ghPuts++; return new Response('{}', { status: 200 }); }        // 저장소에 쓰려는 요청
+  if (u.startsWith('https://raw.githubusercontent.com/')) { ghGets++; return new Response(JSON.stringify(ghFile), { status: 200 }); }   // 공개 파일
   return realFetch(url, init);
 };
 
@@ -97,11 +93,11 @@ check('멤버 GET /portfolio 는 주인 알림을 안 받음', [ga.status, ga.j.
 ghPuts = 0; ghGets = 0;
 const gp = await post('/portfolio', hA, { encHoldings: enc(9), alerts: [{ id: 'z', type: 'price_above', symbol: 'X', name: 'X', market: 'KR', value: 1, enabled: true }], settings: { enabled: false }, tracking: { items: [] } });
 check('멤버 POST 에 alerts·settings·tracking 이 와도 committed:false', [gp.status, gp.j.committed], [200, false]);
-check('GitHub PUT 0회', ghPuts, 0);
+check('주인의 관심종목 칸도 저장소도 안 건드림', [kv.has('portfolio:config'), ghPuts], [false, 0]);
 const ga2 = await call('GET', '/portfolio', { hash: hA });
 check('멤버 GET /portfolio alerts []', ga2.j.alerts, []);
 check('멤버 GET 은 GitHub 읽기도 안 함', ghGets, 0);
-check('주인 GET 은 GitHub 읽음(조건이 KV 에 있으니 한 번 더 읽고 파일을 비움)', [(await call('GET', '/portfolio')).j.alerts.length, ghGets], [1, 2]);
+check('주인 GET 은 저장본(없으면 공개 파일)을 읽음', [(await call('GET', '/portfolio')).j.tracking.items.length, ghGets], [1, 1]);
 check('형식 틀린 해시 401', (await call('GET', '/prefs', { hash: 'zz' })).status, 401);
 check('멤버 /portfolio/test 403', (await post('/portfolio/test', hA, {})).status, 403);
 check('멤버 푸시 공간 분리', (await call('GET', '/push/subscribe', { hash: hB })).j.count, 0);

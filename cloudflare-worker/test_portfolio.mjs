@@ -1,8 +1,9 @@
-// POST /portfolio 보존 규칙 검사 — GitHub 파일 API 는 가짜(fetch 가로채기), KV 도 가짜.
+// POST /portfolio 보존 규칙 검사 — 공개 파일과 KV 는 가짜(fetch 가로채기).
 // 실행: node cloudflare-worker/test_portfolio.mjs
-//   ① 보유 암호문만 온 요청 → KV 에만 쓰고 GitHub 커밋 0회(committed:false)
-//   ② alerts 미동봉 + settings 동봉 → 파일에 남은 조건은 KV 로 옮기고 파일에는 빈 목록으로 커밋(조건은 공개하지 않는다)
-//   ③ alerts 동봉 → KV 에만 쓰고 커밋하지 않음 · GET 은 KV 의 조건 · KV 에서 읽힌 뒤에만 파일을 비움
+//   ① 보유 암호문만 온 요청 → 보유 칸에만 쓴다(committed:false)
+//   ② 관심종목과 알림 설정 → KV portfolio:config 에만 쓴다. 온 것만 바꾸고 나머지는 저장본(처음엔 공개 파일)을 잇는다. GitHub 에는 쓰지 않는다
+//   ③ 알림 조건 → KV portfolio:alerts 에만 쓴다. 저장본을 못 읽으면 덮지 않는다
+//   ⑤ 수집 작업이 받아 가는 길 → 읽기 열쇠로만, 관심종목과 알림 설정만
 //   ④ 보유 암호문을 덮을 때 덮기 전 판을 portfolio:encHoldings:prev:<한국 날짜> 에 그날 첫 판만 남김(30일, B5)
 import worker from './worker.js';
 import { createHash } from 'crypto';
@@ -12,26 +13,23 @@ const kv = new Map();
 const kvOpts = new Map();
 const KV = { get: async (k, t) => { const v = kv.get(k); return v == null ? null : (t === 'json' ? JSON.parse(v) : v); },
              put: async (k, v, o) => { kv.set(k, v); kvOpts.set(k, o); } };
-const env = { ALERTS_SYNC_KEY: 'fake-secret-for-test', ECON_PORTFOLIO: KV, GH_DISPATCH_TOKEN: 'fake-token',
+const env = { ALERTS_SYNC_KEY: 'fake-secret-for-test', ECON_PORTFOLIO: KV, PUSH_READ_KEY: 'fake-read-key',
               AI_LIMITER: { limit: async () => ({ success: true }) } };
 const KEY = sha('fake-secret-for-test');
 
-// 가짜 GitHub: 현재 파일 = 알림 1개(KOSPI 2,900 이상)·관심 1종목·전역 ON
-const prev = { version: 1, updatedAt: '2026-10-01T00:00:00Z', settings: { enabled: true, frequency: 'daily' },
-               alerts: [{ id: 'a1', type: 'price_above', symbol: '^KS11', name: 'KOSPI', market: 'KR', value: 2900, enabled: true }],
-               tracking: { items: [{ symbol: '005930', name: '삼성전자', market: 'KR' }] } };
-const b64 = s => Buffer.from(s, 'utf8').toString('base64');
-const puts = [];
+// 공개 파일(처음 한 번만 읽는다) = 관심 1종목 · 전역 ON. 저장소에 쓰려는 요청이 오면 센다
+const prev = { version: 1, updatedAt: '2026-10-01T00:00:00Z', settings: { enabled: true, defaultLimit: 'daily' }, alerts: [],
+               tracking: { groups: [{ id: 'g_default', name: '관심' }], items: [{ symbol: '005930', name: '삼성전자', market: 'KR', secType: 'stock', group: 'g_default' }] } };
+let file = () => new Response(JSON.stringify(prev), { status: 200 });
+let api = 0, raws = 0;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);
-  if (u.startsWith('https://api.github.com/repos/') && u.includes('/contents/')) {
-    if ((init.method || 'GET') === 'GET') return new Response(JSON.stringify({ sha: 'abc', content: b64(JSON.stringify(prev)) }), { status: 200 });
-    puts.push(JSON.parse(init.body));
-    return new Response(JSON.stringify({ content: { sha: 'def' } }), { status: 200 });
-  }
+  if (u.startsWith('https://api.github.com/')) { api++; return new Response('{}', { status: 200 }); }
+  if (u === 'https://raw.githubusercontent.com/0101-commits/economic-site/main/alerts_config.json') { raws++; return file(); }
   return realFetch(url, init);
 };
+const saved = () => JSON.parse(kv.get('portfolio:config') || 'null');
 
 const post = async body => {
   const r = await worker.fetch(new Request('https://w.test/portfolio', {
@@ -39,7 +37,6 @@ const post = async body => {
   }), env, { waitUntil() {} });
   return { status: r.status, j: await r.json() };
 };
-const decodePut = p => JSON.parse(Buffer.from(p.content, 'base64').toString('utf8'));
 
 let fails = 0;
 const check = (label, got, want) => {
@@ -54,51 +51,55 @@ console.log('① 보유 암호문만');
 let r = await post({ encHoldings: enc });
 check('200', r.status, 200);
 check('committed:false', r.j.committed, false);
-check('GitHub PUT 0회', puts.length, 0);
+check('관심종목 칸은 그대로(없음)', saved(), null);
 check('KV 에 저장됨', !!kv.get('portfolio:encHoldings'), true);
 check('처음 올림엔 이전 판 없음', [...kv.keys()].some(k => k.startsWith('portfolio:encHoldings:prev')), false);
 
-console.log('② alerts 미동봉 + settings 동봉');
-r = await post({ settings: { enabled: false, frequency: 'daily' } });
-check('200', r.status, 200);
-check('PUT 1회', puts.length, 1);
-let cfg = decodePut(puts[0]);
-check('파일에는 조건 없음', cfg.alerts, []);
-check('조건은 KV 로(1개·KOSPI)', JSON.parse(kv.get('portfolio:alerts')).map(a => a.name), ['KOSPI']);
-check('커밋 글에 조건 수 없음', /알림/.test(puts[0].message), false);
-check('기존 tracking 보존', cfg.tracking && cfg.tracking.items.length, 1);
-check('settings 는 새 값(OFF)', cfg.settings.enabled, false);
+const get = async (headers = { 'X-Sync-Key-Hash': KEY }) => {
+  const x = await worker.fetch(new Request('https://w.test/portfolio', { headers }), env, { waitUntil() {} });
+  return { status: x.status, j: await x.json() };
+};
+console.log('② 관심종목과 알림 설정은 KV 에');
+let g = await get();
+check('아직 저장한 적 없음 → 공개 파일의 것을 보여 줌', [g.status, g.j.tracking.items.length, g.j.settings.enabled, saved()], [200, 1, true, null]);
+file = () => new Response('x', { status: 503 });
+r = await post({ settings: { enabled: false, defaultLimit: 'daily' } });
+check('저장본도 파일도 못 읽으면 저장하지 않음(덮으면 관심종목을 잃는다)', [r.status, saved()], [502, null]);
+g = await get();
+check('읽기도 실패로 알림', [g.status, g.j.error], [502, 'github_read_failed']);
+file = () => new Response(JSON.stringify(prev), { status: 200 });
+r = await post({ settings: { enabled: false, defaultLimit: 'daily' } });
+check('설정만 옴 → 설정은 새 값, 관심종목은 파일의 것', [r.status, r.j.trackingCount, saved().settings.enabled, saved().tracking.items.map(x => x.symbol)], [200, 1, false, ['005930']]);
+check('저장본 모양은 파일과 같음(수집 작업이 그대로 옮긴다)', [Object.keys(saved()), saved().alerts], [Object.keys(prev).filter(k => k !== 'tracking').concat('tracking'), []]);
+file = () => { throw new Error('저장한 뒤에는 파일을 읽지 않는다'); };
+raws = 0;
+r = await post({ tracking: { groups: prev.tracking.groups, items: [...prev.tracking.items, { symbol: '000660', name: 'SK하이닉스', market: 'KR', secType: 'stock', group: 'g_default' }] } });
+check('관심종목만 옴 → 설정(OFF)은 그대로', [r.status, r.j.trackingCount, saved().settings.enabled], [200, 2, false]);
+g = await get();
+check('읽기는 KV 에서', [g.j.tracking.items.length, g.j.settings.enabled, raws], [2, false, 0]);
 
 console.log('③ 조건은 KV 에만');
+r = await post({ alerts: [{ id: 'a1', type: 'price_above', symbol: '^KS11', name: 'KOSPI', market: 'KR', value: 2900, enabled: true }] });
+const was = kv.get('portfolio:config');
+check('조건만 옴 → 관심종목 칸은 안 씀', [r.j.committed, r.j.count, JSON.parse(kv.get('portfolio:alerts')).map(x => x.name), saved().alerts], [false, 1, ['KOSPI'], []]);
+g = await get();
+check('읽기는 조건도 함께', g.j.alerts.map(x => x.name), ['KOSPI']);
+r = await post({ settings: { enabled: true } });
+check('설정만 옴 → 조건은 그대로', [r.j.count, JSON.parse(kv.get('portfolio:alerts')).length], [1, 1]);
 r = await post({ alerts: [] });
-check('커밋 없음 · KV 비움', [r.j.count, puts.length, kv.get('portfolio:alerts')], [0, 1, '[]']);
-const jobs = [];
-const get = async () => {
-  const x = await worker.fetch(new Request('https://w.test/portfolio', { headers: { 'X-Sync-Key-Hash': KEY } }), env, { waitUntil: p => jobs.push(p) });
-  const j = await x.json(); await Promise.all(jobs.splice(0)); return j;
-};
-kv.delete('portfolio:alerts');
-let g = await get();
-check('첫 읽기 — KV 에 넣기만, 파일은 그대로', [g.alerts.length, JSON.parse(kv.get('portfolio:alerts')).length, puts.length], [1, 1, 1]);
-g = await get();
-cfg = decodePut(puts[1]);
-check('다음 읽기 — 파일을 비우고 나머지는 그대로', [g.alerts.length, puts.length, cfg.alerts, cfg.tracking.items.length, cfg.settings.enabled], [1, 2, [], 1, true]);
-const goodPut = KV.put;
+check('빈 목록이 오면 비움', [r.j.count, kv.get('portfolio:alerts')], [0, '[]']);
+kv.set('portfolio:config', was);
+const goodPut = KV.put, goodGet = KV.get;
 KV.put = async () => { throw new Error('kv'); };
-kv.delete('portfolio:alerts');
 r = await post({ settings: { enabled: true } });
-check('KV 에 못 넣으면 파일을 비우지 않음', [r.status, puts.length], [502, 2]);
-g = await get();
-check('KV 가 막혀도 읽기는 파일로', [g.alerts.length, puts.length], [1, 2]);
+check('KV 에 못 쓰면 실패로 알림', [r.status, r.j.error, kv.get('portfolio:config')], [502, 'kv_write_failed', was]);
 KV.put = goodPut;
-const goodGet = KV.get;
-kv.set('portfolio:alerts', '[]');
-KV.get = async (k, t) => { if (k === 'portfolio:alerts') throw new Error('kv'); return goodGet.call(KV, k, t); };
-g = await get();
+KV.get = async (k, t) => { if (k === 'portfolio:config') throw new Error('kv'); return goodGet.call(KV, k, t); };
 r = await post({ settings: { enabled: true } });
-check('KV 를 못 읽으면 옛 값으로 덮지도 파일을 비우지도 않음', [g.alerts.length, kv.get('portfolio:alerts'), r.status, puts.length], [1, '[]', 502, 2]);
+g = await get();
+check('KV 를 못 읽으면 옛 값으로 덮지 않음', [r.status, g.status, kv.get('portfolio:config')], [502, 502, was]);
 KV.get = goodGet;
-kv.delete('portfolio:alerts');
+check('저장소에 쓰려는 요청 0번', api, 0);
 
 console.log('④ 보유 덮어쓰기 → 날짜별 이전 판(그날 첫 판만)');
 const realNow = Date.now;
@@ -121,6 +122,22 @@ const before = kv.get('portfolio:encHoldings');
 r = await post({ encHoldings: enc2 });
 check('다음 날엔 새 칸에 그날 첫 판', [kv.get('portfolio:encHoldings:prev:2026-10-09'), kv.get(DAY1)], [before, first]);
 Date.now = realNow;
+
+console.log('⑤ 수집 작업이 받아 가는 길');
+const read = (k) => get({ 'X-Push-Read-Key': k });
+g = await read('fake-read-key');
+check('관심종목과 알림 설정만(조건 · 보유 없음)', [g.status, Object.keys(g.j), JSON.stringify(g.j.config) === was], [200, ['ok', 'config'], true]);
+g = await read('wrong');
+check('틀린 열쇠 → 401', [g.status, g.j.config], [401, undefined]);
+g = await get({});
+check('열쇠 없음 → 401', g.status, 401);
+kv.delete('portfolio:config');
+g = await read('fake-read-key');
+check('저장한 적 없음 → 빈 값(공개 파일을 되돌려 주지 않는다)', [g.status, g.j.config], [200, null]);
+KV.get = async (k, t) => { if (k === 'portfolio:config') throw new Error('kv'); return goodGet.call(KV, k, t); };
+g = await read('fake-read-key');
+check('KV 를 못 읽음 → 503', g.status, 503);
+KV.get = goodGet;
 
 globalThis.fetch = realFetch;
 console.log(fails ? `\n실패 ${fails}건` : '\n전부 통과');

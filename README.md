@@ -35,7 +35,7 @@ economic-site/
 | `mer_signals.json` · `mer_series.json` · `mer_extract_cache.jsonl` · `merblog.json` | `scripts/mer_*.py` · `fetch_merblog.py` | 메르 리스크 렌즈 |
 | `fundamentals.json` | `scripts/fetch_fundamentals.py` | 종목 펀더멘털 |
 | `link_status.json` | `scripts/check_links.py` | 외부 링크 점검 결과 |
-| `alerts_config.json` | Worker `POST /portfolio` | 종목 알림 **조건**(보유 정보 없음) |
+| `alerts_config.json` | 매시 수집이 서버 저장분을 옮김 | 관심종목과 전역 알림 설정(알림 조건, 보유 정보 없음) |
 | `alerts_state.json` · `halts_state.json` · `releases_state.json` | 알림 스크립트 | 중복 발송 방지 상태 |
 | `wrangler.jsonc` · `package.json` | 사람 | Worker 배포 설정 · UI 게이트 의존성 |
 
@@ -62,10 +62,10 @@ node tests/ui/shots.mjs --page=<id>                   # UI 16샷 게이트(npm i
 전체 게이트 목록은 [design-seed.md](.claude/rules/design-seed.md) 「Gates」 절을 따릅니다.
 
 ## 🔐 보안 고지
-- **`alerts_config.json` 은 공개 저장소에 의도적으로 포함됩니다.** 이 파일은 카카오톡 종목 알림의
-  *조건*(종목 코드·이름·시장·목표가/등락률 등 알림 트리거)과 관심목록만 저장합니다.
+- **`alerts_config.json` 은 공개 저장소에 의도적으로 포함됩니다.** 이 파일에는 관심종목(코드·이름·시장)과
+  전역 알림 설정만 있습니다. 알림 조건은 서버에만 둡니다(2026-12-23).
   **평단가·보유 수량·매입 환율 등 개인 자산(보유) 정보는 일절 포함하지 않습니다** — 프론트엔드가
   해당 정보를 서버로 전송하지 않으며(사용자 선택 '관심목록만 공개 동기화'), Worker 도 화이트리스트
-  필드만 커밋합니다.
+  필드만 저장합니다.
 - 모든 API 키·토큰은 **GitHub Secrets / Cloudflare Worker 시크릿**에만 보관합니다(코드/저장소 하드코딩 금지).
 - 쓰기 경로(Worker `POST /portfolio`)와 조회 경로(`GET /portfolio`)는 모두 `ALERTS_SYNC_KEY`(SHA-256 해시) 인증이 필요합니다.
