@@ -6,12 +6,23 @@ import urllib.parse
 import urllib.request
 
 _sink = None
+_gate = None
 
 
 def set_sink(fn):
     """fn(host, ok, err, again) — again=True 는 이미 센 호출이 본문을 읽다 실패한 것."""
     global _sink
     _sink = fn
+
+
+def set_gate(fn):
+    """fn(host) → 이번 런에 쉬는 출처인가(열 번 넘게 이어 실패해 오늘 이미 물었다 — fetch_data._resting_hosts)."""
+    global _gate
+    _gate = fn
+
+
+def resting(host):
+    return bool(_gate and _gate(host))
 
 
 def _note(host, ok, err=None, again=False):
@@ -21,6 +32,8 @@ def _note(host, ok, err=None, again=False):
 
 def urlopen(req, *args, **kwargs):
     host = urllib.parse.urlsplit(str(getattr(req, "full_url", req))).hostname or ""
+    if resting(host):                         # 부르지 않았으니 세지도 않는다 — 직전 기록이 그대로 남는다
+        raise OSError(f"{host} 쉬는 중 — 오래 답이 없어 하루 한 번만 묻는다")
     try:
         r = urllib.request.urlopen(req, *args, **kwargs)
     except Exception as e:

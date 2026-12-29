@@ -143,6 +143,16 @@ export function addMonth(ym: string, k: number): string {
   return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}`
 }
 
+const NO_NUMBER = /연설|의사록|회의록|기자회견|발언/
+
+/** 일정 한 줄의 숫자 말: 컨센서스 → 직전 → 「컨센서스 없음」. 빈칸으로 두면 못 받은 것인지 원래 없는 일정인지 모른다.
+ *  숫자가 안 나오는 일정(연설 · 의사록)과 종목 공시(kind)는 비운다. */
+export function schedNote(e: { name: string; fore?: string | null; prev?: string | null; kind?: string | null }): string {
+  if (e.fore) return `컨센서스 ${e.fore}`
+  if (e.prev) return `직전 ${e.prev}`
+  return e.kind || NO_NUMBER.test(e.name) ? '' : '컨센서스 없음'
+}
+
 /**
  * 12열 격자 칸 나누기: 처음 둘은 6+6(큰 차트 + 고른 보기), 그다음은 한 줄에 per 개씩.
  * 끝 줄이 덜 차면 그 줄 패널끼리 12칸을 나눠 오른쪽 끝선이 어긋나지 않게 한다.

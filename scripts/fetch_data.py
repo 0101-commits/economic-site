@@ -45,6 +45,7 @@ import quote_base
 import stat_jp
 import toss_api
 import twelvedata
+import us_release_dates
 from ahead import Ahead
 
 KST = timezone(timedelta(hours=9))
@@ -93,6 +94,7 @@ class _HostBreaker:
         # 호스트별 이번 런 기록 → diagnostics.sourceStatus. 어느 원천이 며칠째 전부 실패하는지
         # 로그를 뒤지지 않고 data.json 만으로 보이게 한다(EXIM 이전·FRED 400 이 몇 달 묻혀 있었다).
         self.stats = {}
+        self.rest = set()                             # 이번 런에 쉬는 보조 출처(_resting_hosts) — 부르지도 세지도 않는다
         self.lock = _threading.RLock()                # 묶음을 동시에 받는다(ahead) — 세는 자리만 잠그고 통신은 잠그지 않는다
 
     def __getattr__(self, name):                      # exceptions, Session 등은 원본 그대로
@@ -101,6 +103,8 @@ class _HostBreaker:
     def _call(self, fn, url, *a, **kw):
         from urllib.parse import urlsplit
         host = urlsplit(str(url)).hostname or ""
+        if host in self.rest:
+            raise _requests.exceptions.ConnectionError(f"[rest] {host} — 오래 답이 없어 하루 한 번만 묻는다")
         with self.lock:
             st = self._stat(host)
             dead = host in self.dead
@@ -8040,12 +8044,30 @@ SOURCE_EARLY_HOSTS = frozenset({
 })
 
 
+# 열 번 넘게 이어 실패하면 하루 한 번만 묻는 보조 출처(2026-12-29) — 값이 없어도 화면의 본 값이 낡지 않는 곳만 적는다.
+# 나스닥 일정은 부를 때마다 15초씩 네 번 기다렸다. KRX · 네이버 · ECOS 같은 본 원천은 넣지 말 것 — 주말 점검 뒤 월요일 첫 런에
+# 한 번 더 실패하면 그날 자료를 통째로 못 받는다.
+SOURCE_REST_HOSTS = frozenset({"api.nasdaq.com", "api.allorigins.win", "kr.investing.com"})
+SOURCE_ALERT_DAYS = 3     # 하루 한 번만 묻는 출처는 횟수가 느리게 는다 — 날 수로도 제외 후보를 알린다
+
+
+def _resting_hosts(prev_ss, now):
+    """직전 기록에서 SOURCE_EARLY_RUNS 번 넘게 이어 실패했고 오늘(KST) 이미 물은 보조 출처 — 이번 런은 쉰다."""
+    out = set()
+    for host in SOURCE_REST_HOSTS:
+        rec = (prev_ss or {}).get(host) or {}
+        if (rec.get("consecutiveFailRuns") or 0) >= SOURCE_EARLY_RUNS \
+                and str(rec.get("lastCallAt") or "")[:10] == now.strftime("%Y-%m-%d"):
+            out.add(host)
+    return out
+
+
 # 수집에서 뺀 호스트(2026-11-04) — 풋콜비율 CBOE · 늘 실패하던 공개 프록시 둘 · investing 영문판 · R-ONE 옛 API
 _RETIRED_HOSTS = {"cdn.cboe.com", "corsproxy.io", "api.codetabs.com", "www.investing.com", "openapi.reb.or.kr"}
 
 
-def _source_status(snapshot, prev_ss):
-    """호스트별 이번 런 기록 + 연속 전면 실패 런 수(consecutiveFailRuns).
+def _source_status(snapshot, prev_ss, now=None):
+    """호스트별 이번 런 기록 + 연속 전면 실패 런 수(consecutiveFailRuns)와 그 실패가 시작된 때(failSince).
 
     이번 런에 한 번도 안 부른 호스트(일일 런 전용 등)는 증거가 없으니 직전 기록을 그대로 둔다 —
     0 으로 되돌리면 일일 전용 원천은 영영 누적되지 않는다. alertedAt 은 실패가 이어지는 동안만
@@ -8053,6 +8075,7 @@ def _source_status(snapshot, prev_ss):
     수집 코드에서 뺀 호스트(_RETIRED_HOSTS)는 기록째 지운다 — 안 부르니 직전 기록이 영원히 「1,060런 연속 실패」로 남았다.
     """
     prev_ss = prev_ss if isinstance(prev_ss, dict) else {}
+    now_s = (now or datetime.now(KST)).isoformat(timespec="seconds")
     out = {}
     for host in sorted(set(snapshot) | set(prev_ss)):
         if host in _RETIRED_HOSTS:
@@ -8067,6 +8090,8 @@ def _source_status(snapshot, prev_ss):
                "lastOkAt": st.get("lastOkAt") or p.get("lastOkAt"),
                "lastError": (st.get("lastError") or "")[:120] or None,
                "consecutiveFailRuns": streak}
+        if streak:                # 예전 기록엔 시작 때가 없다 — 마지막 성공, 없으면 마지막으로 물은 때로 잡는다(실제보다 늦게 잡힐 뿐 이르지 않다)
+            rec["failSince"] = p.get("failSince") or (p.get("consecutiveFailRuns") and (p.get("lastOkAt") or p.get("lastCallAt"))) or now_s
         if streak and p.get("alertedAt"):
             rec["alertedAt"] = p["alertedAt"]
         if streak and p.get("earlyAlertedAt"):
@@ -8087,18 +8112,27 @@ def _count_preserved(data):
     return n
 
 
-def _alert_dead_sources(ss, preserved_n=0):
+def _fail_days(rec, now):
+    """이어진 실패가 시작된 지 며칠째인가(failSince 가 없으면 0)."""
+    try:
+        return (now - datetime.fromisoformat(str(rec.get("failSince")))).days
+    except (TypeError, ValueError):
+        return 0
+
+
+def _alert_dead_sources(ss, preserved_n=0, now=None):
     """원천 실패를 #시스템 채널로 알린다(웹훅 미설정이면 조용히 넘어가고 다음 런에 다시 시도 — 전송이 성공했을 때만 표식을 찍는다).
     - 연속 전면 실패 SOURCE_EARLY_RUNS(10) 이상 + 직전 값으로 이은 잎이 있으면 먼저 한 번(earlyAlertedAt, 한 번의 연속 실패당).
     - 그 알림을 냈던 원천이 다시 응답하면 「✅ 회복」 한 줄(recoverPending → 보낸 뒤 지움, watchdog check_recovered 와 같은 뜻).
-    - SOURCE_ALERT_RUNS(100) 이상이면 제외 후보 알림(alertedAt)."""
+    - SOURCE_ALERT_RUNS(100) 이상이거나, 10번 넘게 이어지며 SOURCE_ALERT_DAYS(3)일이 지났으면 제외 후보 알림(alertedAt)."""
     def send(msg):
         try:
             import notify_discord
             return bool(notify_discord.system(msg))
         except Exception:
             return False
-    now = datetime.now(KST).isoformat(timespec="seconds")
+    at = now or datetime.now(KST)
+    now = at.isoformat(timespec="seconds")
     for host, rec in ss.items():
         streak = rec.get("consecutiveFailRuns") or 0
         if rec.get("recoverPending") and not streak:
@@ -8108,7 +8142,8 @@ def _alert_dead_sources(ss, preserved_n=0):
                 and not rec.get("earlyAlertedAt")):
             if send(f"원천 {host} 연속 {streak}번 실패 — 직전 값으로 이은 지표 {preserved_n}개 (마지막 오류: {rec.get('lastError') or '—'})"):
                 rec["earlyAlertedAt"] = now
-        if streak < SOURCE_ALERT_RUNS or rec.get("alertedAt"):
+        gone = streak >= SOURCE_ALERT_RUNS or (streak >= SOURCE_EARLY_RUNS and _fail_days(rec, at) >= SOURCE_ALERT_DAYS)
+        if not gone or rec.get("alertedAt"):
             continue
         if send(f"원천 {host} 3일 이상 연속 실패 — 제외 후보 (마지막 오류: {rec.get('lastError') or '—'})"):
             rec["alertedAt"] = now
@@ -8160,6 +8195,10 @@ def build_data():
     if prev:
         log(f"[prev-data] 이전 빌드 로드 OK (lastUpdated={prev.get('lastUpdated','')[:16]})")
     _kr_floor_set(prev)
+    requests.rest = _resting_hosts(((prev or {}).get("diagnostics") or {}).get("sourceStatus"), now)
+    net_count.set_gate(lambda host: host in requests.rest)
+    if requests.rest:
+        log(f"[rest] 오래 답이 없어 오늘은 더 묻지 않는 출처: {sorted(requests.rest)}")
     _macro = _macro_lane_plan(prev)
     log(f"[lane] 거시 묶음 이번 런 수집: {sorted(_macro) or '없음'} (FETCH_MACRO={os.environ.get('FETCH_MACRO', '1')})")
     data = {
@@ -9491,9 +9530,13 @@ def build_data():
     # 프런트엔드 calEvents (하드코드) 와 머지되어 UI 에 표시됨.
     try:
         log("[Calendar] 경제 캘린더 수집 시작 (FRED release dates)")
-        cal_data = fetch_economic_calendar() or {"events": [], "lastFetched": now.isoformat(), "source": "FRED"}
-        # 비미국 일정(A19) — 금통위·ECB·BOJ·국가데이터처 공식 페이지. 일일 런에서만 새로 받는다.
         _prev_ev = ((prev or {}).get("economicCalendar") or {}).get("events") or []
+        cal_data = fetch_economic_calendar(_prev_ev) or {"events": [], "lastFetched": now.isoformat(), "source": "FRED"}
+        _us_st = cal_data.pop("us", None)
+        if _us_st:
+            data.setdefault("diagnostics", {})["calendarUs"] = _alert_us_calendar(
+                _us_st, ((prev or {}).get("diagnostics") or {}).get("calendarUs"))
+        # 비미국 일정(A19) — 금통위·ECB·BOJ·국가데이터처 공식 페이지. 일일 런에서만 새로 받는다.
         try:
             _intl, _cst = fetch_intl_calendar(
                 _prev_ev, os.environ.get("AV_FETCH_FULL", "").strip() in ("1", "true", "yes"))
@@ -9503,7 +9546,7 @@ def build_data():
             log(f"[Calendar] 비미국 일정 오류: {e} — 직전 비미국 일정을 보존 표식으로 잇는다")
             _lo = (now.date() - timedelta(days=_CAL_BACK)).isoformat()
             _intl = [dict(x, preserved=True, preservedAt=x.get("preservedAt") or now.isoformat(timespec="seconds"))
-                     for x in _prev_ev if not str(x.get("source", "")).startswith("FRED:")
+                     for x in _prev_ev if not _is_us_cal(x)
                      and (x.get("iso") or "") >= _lo]
         _calendar_block(cal_data, _intl, _prev_ev)
         if cal_data:
@@ -9547,6 +9590,13 @@ def build_data():
                     _ph = ((prev or {}).get("economicCalendar") or {}).get(_hk)
                     if _ph and isinstance(cal_data, dict) and _hk not in cal_data:
                         cal_data[_hk] = _ph
+            try:                                     # 나스닥이 비운 컨센서스 칸을 예비 출처로(발표값은 채우지 않는다)
+                from consensus import fill_forecasts
+                _fcst = fill_forecasts(cal_data.get("events", []) or [], _prev_ev, full=_daily_run)
+                data.setdefault("diagnostics", {})["calendarForecast"] = _fcst
+                log(f"[Calendar] 컨센서스 예비 출처 {_fcst}")
+            except Exception as e:
+                log(f"[Calendar] 컨센서스 예비 출처 오류: {type(e).__name__}")
             try:
                 _kq = fill_kostat_cpi_act(cal_data.get("events", []) or [], _prev_ev)
                 if _kq:
@@ -9572,6 +9622,11 @@ def build_data():
                     data.setdefault("diagnostics", {})["calendarBoj"] = {"filled": _bj}
             except Exception as e:
                 log(f"[BOJ] 결정값 채움 오류: {e}")
+            try:                                     # 발표값을 다 채운 뒤 — 다음 회차의 빈 「직전」 칸을 바로 앞 발표값으로
+                from consensus import fill_last_value
+                fill_last_value(cal_data.get("events", []) or [])
+            except Exception as e:
+                log(f"[Calendar] 직전 값 채움 오류: {type(e).__name__}")
             try:                                     # 공식 값이 act 를 덮었으면 beat 도 그 값으로(앞 값으로 센 판정을 남기지 않는다)
                 recheck_calendar_beats(cal_data.get("events", []) or [])
             except Exception as e:
@@ -9770,6 +9825,8 @@ def build_data():
     dead_hosts = requests.dead_snapshot()
     if dead_hosts:
         data["diagnostics"]["deadHosts"] = dead_hosts
+    if requests.rest:
+        data["diagnostics"]["restingHosts"] = sorted(requests.rest)
     try:
         _ss = _source_status(requests.status_snapshot(),
                              ((prev or {}).get("diagnostics") or {}).get("sourceStatus"))
@@ -10816,10 +10873,12 @@ def backfill_calendar_actuals(events, data, prev_events=None):
     return filled
 
 
-def fetch_fred_release_dates(release_id, days_back=7, days_forward=30):
+def fetch_fred_release_dates(release_id, days_back=7, days_forward=30, now=None, st=None):
     """FRED Release Dates API — 특정 release_id 의 최근/예정 발표일 조회.
 
-    Returns: [{"release_id": int, "date": "YYYY-MM-DD"}, ...]
+    Returns: [{"release_id": int, "date": "YYYY-MM-DD"}, ...] (두 구간 다 못 받으면 None)
+    st 를 주면 무엇을 답했는지 적는다 — error(거절 · 오류 사유), ahead(오늘 이후 날짜 수). 종전엔 거절도 빈 답도 말없이 지나가
+    1월 미국 일정이 통째로 빠진 까닭을 알 수 없었다(2026-12-29).
 
     구간별 include_release_dates_with_no_data 정책 (중요 — 2026-07 감사 반영):
       - 과거 구간(~오늘): 반드시 false. true 면 실제 발표가 없는 날짜
@@ -10832,6 +10891,7 @@ def fetch_fred_release_dates(release_id, days_back=7, days_forward=30):
     """
     if not FRED_API_KEY:
         return None
+    st = {} if st is None else st
 
     def _call(start, end, include_no_data):
         """단일 구간 조회 — 실패 시 None (다른 구간 결과와 독립적으로 병합)."""
@@ -10851,19 +10911,23 @@ def fetch_fred_release_dates(release_id, days_back=7, days_forward=30):
                 timeout=15,
             )
             if r.status_code != 200:
+                st["error"] = f"HTTP {r.status_code}"
+                log(f"[FRED-Cal] release_id={release_id} ({start}~{end}) {st['error']}")
                 return None
             return r.json().get("release_dates", []) or []
         except Exception as e:
-            log(f"[FRED-Cal] release_id={release_id} ({start}~{end}) 오류: {e}")
+            st["error"] = type(e).__name__
+            log(f"[FRED-Cal] release_id={release_id} ({start}~{end}) 오류: {_scrub_err(e)}")
             return None
 
     try:
-        now = datetime.now(KST)
+        now = now or datetime.now(KST)
         today_s = now.strftime("%Y-%m-%d")
         start = (now - timedelta(days=days_back)).strftime("%Y-%m-%d")
         end = (now + timedelta(days=days_forward)).strftime("%Y-%m-%d")
         past = _call(start, today_s, "false")   # 발표 완료분 — 노이즈 없는 실측만
         future = _call(today_s, end, "true")    # 발표 예정분 — true 아니면 항상 0건
+        st["ahead"] = sum(1 for d in future or [] if str(d.get("date") or "") >= today_s)
         if past is None and future is None:
             return None
         # 병합 + 날짜 단위 dedup (오늘 날짜는 두 구간에 모두 걸릴 수 있음)
@@ -10915,13 +10979,100 @@ def fetch_fred_release_dates(release_id, days_back=7, days_forward=30):
         return None
 
 
-def fetch_economic_calendar():
-    """경제 캘린더 — FRED 의 release dates 로부터 향후/최근 발표일 수집.
+_US_CAL_AHEAD = 45                        # 미국 일정은 앞으로 45일
+_US_CAL_SRC = ("FRED:", "OMB:")           # 미국 발표 일정 줄의 출처 머리 — FRED 달력 · 공식 일정표(us_release_dates)
+
+
+def _is_us_cal(ev):
+    return str(ev.get("source", "")).startswith(_US_CAL_SRC)
+
+
+def _us_dates(rid, name, got, answer, prev_events, now, st):
+    """한 지표의 발표일 [(미국 날짜, 출처)] 과 직전에서 이은 줄. FRED 날짜가 먼저고, FRED 에 없는 달만 공식 일정표로 채운다.
+    st = 진단(제자리 수정): failed(거절 · 오류) · fredEmpty(답했으나 앞으로의 날짜가 없음) · filled · mismatch · missing."""
+    lo, hi = ((now + timedelta(days=n)).strftime("%Y-%m-%d") for n in (-_CAL_BACK, _US_CAL_AHEAD))
+    today = now.strftime("%Y-%m-%d")
+    out = [(d["date"], f"FRED:release_id={rid}") for d in got or [] if d.get("date")]
+    have, kept = {d[:7] for d, _ in out}, []
+    if answer.get("error"):
+        st.setdefault("failed", {})[name] = answer["error"]
+        for e in prev_events or []:            # 못 받은 달은 직전 일정을 잇는다 — 한 지표만 거절돼도 말없이 사라졌다
+            iso = e.get("iso") or ""
+            if e.get("name") == name and _is_us_cal(e) and iso >= lo and iso[:7] not in have:
+                kept.append(dict(e, preserved=True, preservedAt=e.get("preservedAt") or now.isoformat(timespec="seconds")))
+        have |= {e["iso"][:7] for e in kept}
+    # FRED 가 답했는데 지난 날짜가 없으면 발표가 밀린 것이다 — 하루 넘게 지난 예정일은 채우지 않는다
+    since = lo if answer.get("error") else (now - timedelta(days=1)).strftime("%Y-%m-%d")
+    official = us_release_dates.between(rid, since, hi)
+    new = [d for d in official if d[:7] not in have]
+    out += [(d, f"OMB:release_id={rid}") for d in new]
+    st["filled"] = st.get("filled", 0) + len(new)
+    if new and not answer.get("error") and not answer.get("ahead"):
+        st.setdefault("fredEmpty", []).append(name)
+    by_month = {d[:7]: d for d in official}
+    for d, src in list(out):
+        o = by_month.get(d[:7])
+        if src.startswith("FRED:") and o and o != d and max(d, o) >= today:
+            st.setdefault("mismatch", []).append({"name": name, "fred": d, "official": o})
+    # 창 안에 통째로 든 달에는 날짜가 하나는 있어야 한다(여덟 지표 모두 달마다 나온다)
+    m = date_cls(now.year, now.month, 1)
+    while m.isoformat() <= hi:
+        nxt = date_cls(m.year + m.month // 12, m.month % 12 + 1, 1)
+        if m.isoformat() >= today and (nxt - timedelta(days=1)).isoformat() <= hi:
+            if not any(d[:7] == m.isoformat()[:7] for d, _ in out) and m.isoformat()[:7] not in have:
+                st.setdefault("missing", []).append(f"{name} {m.isoformat()[:7]}")
+        m = nxt
+    return sorted(out), kept
+
+
+US_CAL_FAIL_RUNS = 3      # 한 번 끊긴 것으로는 알리지 않는다 — 이만큼 이어지면(약 세 시간) 알린다
+
+
+def _alert_us_calendar(st, prev_st, now=None):
+    """미국 발표 일정의 빈틈을 #시스템 채널로 문제마다 한 번 알린다 → 진단에 실을 st(제자리 수정).
+    alerted = 알린 문제와 때. 문제가 풀리면 지워, 다시 생기면 또 알린다. 전송이 실패하면 적지 않아 다음 런에 다시 보낸다."""
+    prev_st = prev_st or {}
+    now_s = (now or datetime.now(KST)).isoformat(timespec="seconds")
+    st["failRuns"] = int(prev_st.get("failRuns") or 0) + 1 if st.get("failed") else 0
+
+    def some(xs):
+        xs = list(xs)
+        return ", ".join(xs[:4]) + (f" 외 {len(xs) - 4}개" if len(xs) > 4 else "")
+    say = {}
+    if st.get("fredEmpty"):
+        say["fredEmpty"] = f"FRED 발표 달력에 앞으로의 날짜가 비어 있음 — 미국 공식 일정표로 {st.get('filled', 0)}건 채움: {some(st['fredEmpty'])}"
+    if st["failRuns"] >= US_CAL_FAIL_RUNS:
+        say["failed"] = (f"FRED 가 발표 일정을 {st['failRuns']}번 이어 주지 않음 — 직전 일정과 공식 일정표로 이음: "
+                         + some(f"{k}({v})" for k, v in st["failed"].items()))
+    if st.get("missing"):
+        say["missing"] = (f"미국 발표 일정이 비어 있음: {some(st['missing'])} — FRED 와 공식 일정표에 모두 없음. "
+                          "scripts/us_release_dates.py 에 그해 일정을 더해야 함")
+    if st.get("mismatch"):
+        say["mismatch"] = "미국 발표일이 서로 다름(화면은 FRED 날짜): " + some(
+            f"{x['name']} FRED {x['fred']}, 공식 {x['official']}" for x in st["mismatch"])
+    old, st["alerted"] = prev_st.get("alerted") or {}, {}
+    for k, msg in say.items():
+        if old.get(k):
+            st["alerted"][k] = old[k]
+            continue
+        try:
+            import notify_discord
+            if notify_discord.system(msg):
+                st["alerted"][k] = now_s
+        except Exception:
+            pass
+    return st
+
+
+def fetch_economic_calendar(prev_events=None, now=None):
+    """경제 캘린더 — FRED 의 release dates 로부터 향후/최근 발표일 수집(빈 달은 미국 공식 일정표로 채운다 — _us_dates).
 
     매일 09:00/22:00 KST 에 갱신되어 프론트엔드 calEvents 와 머지됨.
-    Returns: {"events": [{dt, cc, name, stars, ...}], "lastFetched": iso}
+    prev_events = 직전 일정(FRED 가 거절한 지표를 잇는다).
+    Returns: {"events": [{dt, cc, name, stars, ...}], "lastFetched": iso, "us": 진단}
     """
-    events = []
+    now = now or datetime.now(KST)
+    events, us_st = [], {"filled": 0}
     if not FRED_API_KEY:
         log("[Calendar] FRED_API_KEY 없음 — 경제 캘린더 수집 건너뜀")
         return {"events": [], "lastFetched": datetime.now(KST).isoformat(),
@@ -10936,16 +11087,14 @@ def fetch_economic_calendar():
     seen_name_month = set()
     MULTI_PER_MONTH_NAMES = {"미국 FOMC 회의", "미국 신규 실업수당청구"}
     for rid, (cc, name, stars, time_et) in FRED_KEY_RELEASES.items():
-        dates = fetch_fred_release_dates(rid, days_back=_CAL_BACK, days_forward=45)   # 뒤 범위는 비미국 일정과 같은 창
-        if not dates:
-            continue
+        answer = {}
+        got = fetch_fred_release_dates(rid, days_back=_CAL_BACK, days_forward=_US_CAL_AHEAD, now=now, st=answer)   # 뒤 범위는 비미국 일정과 같은 창
+        dates, kept = _us_dates(rid, name, got, answer, prev_events, now, us_st)
+        events += kept
         # release_id 단위 month dedup 도 한 번 더 적용 (API 응답 신뢰도 보강)
         multi_ok = (name in MULTI_PER_MONTH_NAMES)
-        for d in dates:
+        for date_str, src in dates:
             try:
-                date_str = d.get("date", "")
-                if not date_str:
-                    continue
                 # FRED 날짜 = 미국 현지 발표일 → KST 날짜·시각('MM.DD HH:MM')으로
                 kst_d, time_kst = _us_et_kst(datetime.strptime(date_str, "%Y-%m-%d").date(), time_et)
                 dt_disp = f"{kst_d.month:02d}.{kst_d.day:02d} {time_kst}"
@@ -10963,17 +11112,18 @@ def fetch_economic_calendar():
                     "name": name,
                     "stars": stars,
                     "prev": "", "fore": "", "act": "", "beat": None,
-                    "source": f"FRED:release_id={rid}",
+                    "source": src,
                     "iso": kst_d.isoformat(),
                 })
             except Exception:
                 continue
     events.sort(key=lambda e: e.get("iso", ""))
-    log(f"[Calendar] FRED release 수집 완료: {len(events)}건 (dedup 적용)")
+    log(f"[Calendar] FRED release 수집 완료: {len(events)}건 (dedup 적용) {us_st}")
     return {
         "events": events,
         "lastFetched": datetime.now(KST).isoformat(),
-        "source": "FRED release dates API",
+        "source": "FRED release dates API" + (f" + {us_release_dates.SOURCE}" if us_st["filled"] else ""),
+        "us": us_st,
     }
 
 
@@ -11436,7 +11586,7 @@ def _merge_calendar(fred_events, intl_events, prev_events, today=None):
         at = datetime.now(KST).isoformat(timespec="seconds")
         fred_events = [dict(e, preserved=True, preservedAt=e.get("preservedAt") or at)
                        for e in prev_events or []
-                       if str(e.get("source", "")).startswith("FRED:") and (e.get("iso") or "") >= lo]
+                       if _is_us_cal(e) and (e.get("iso") or "") >= lo]
     seen, out = set(), []
     for e in list(fred_events) + list(intl_events):
         k = (e.get("iso"), e.get("name"))
@@ -11456,7 +11606,7 @@ def _calendar_block(cal_data, intl_events, prev_events, today=None):
     cal_data["events"] = _merge_calendar(cal_data.get("events") or [], intl_events, prev_events, today)
     if intl_events:
         cal_data["source"] = f"{cal_data.get('source') or 'FRED'} + 연준·한국은행·ECB·BOJ·국가데이터처 공식 일정"
-    kept = [e for e in cal_data["events"] if e.get("preserved") and str(e.get("source", "")).startswith("FRED:")]
+    kept = [e for e in cal_data["events"] if e.get("preserved") and _is_us_cal(e)]
     if kept:
         cal_data["preserved"], cal_data["preservedAt"] = True, kept[0]["preservedAt"]
     return cal_data

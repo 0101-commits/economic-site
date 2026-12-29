@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { atIn, monthIndex, yearAgo, yoySeries, rebase, alignDates, cumsum, rollSum, weekKey, groupFlows, column, spans, monthCells, addMonth, derivedSeries, fromInvestors, type FlowRow } from './calc.ts'
+import { atIn, monthIndex, yearAgo, yoySeries, rebase, alignDates, cumsum, rollSum, weekKey, groupFlows, column, spans, schedNote, monthCells, addMonth, derivedSeries, fromInvestors, type FlowRow } from './calc.ts'
 import type { Pt } from '../../lib/format.ts'
 
 test('atIn: 한 시장이 늦으면 전체 범위에 두 시장의 날짜를 따로 적는다(2026-12-29 08:07)', () => {
@@ -103,6 +103,14 @@ test('격자 끝 뉴스 제목 이름표(parts.tsx NEWS_NAME) = data.json 뉴스
   const table = /const NEWS_NAME[^{]*\{([^}]*)\}/.exec(read('./parts.tsx'))?.[1] ?? ''
   assert.equal(topics.length, 16)
   assert.deepEqual([...table.matchAll(/([^\s,:]+): '[^']+'/g)].map(m => m[1]).sort(), topics)
+})
+
+test('schedNote: 컨센서스 → 직전 → 없음, 숫자가 안 나오는 일정은 비운다', () => {
+  assert.equal(schedNote({ name: '미국 비농업고용(NFP)', fore: '+75K', prev: '+64K' }), '컨센서스 +75K')
+  assert.equal(schedNote({ name: '미국 비농업고용(NFP)', fore: null, prev: '+64K' }), '직전 +64K')
+  assert.equal(schedNote({ name: '한국은행 금통위' }), '컨센서스 없음')
+  assert.equal(schedNote({ name: '파월 연준 의장 연설' }), '')
+  assert.equal(schedNote({ name: '삼성전자 배당', kind: 'dividend' }), '')
 })
 
 test('derivedSeries: 띠의 전년비 · 수급 칸 시계열(시장 화면 = 지표 상세)', () => {
