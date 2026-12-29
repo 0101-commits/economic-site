@@ -91,7 +91,6 @@ concurrency:
 
 permissions:
   contents: write
-  issues: write          # 카톡 토큰 사망 · 회전 실패를 이슈로(send_kakao_digest._gh_issue_notify)
 
 # 모든 JS 액션(actions/cache@v4 등)을 Node 24 로 강제 실행 — 런 로그의 'Node.js 20 deprecated'
 # ⚠ 경고 주석 제거(런을 '경고 0개의 green' 으로 유지). 2026-06-16 GitHub 이 Node24 를 기본으로
@@ -493,7 +492,6 @@ jobs:
           ALERTS_HOLD: ${{ steps.send.outputs.ok != '1' && '1' || '0' }}     # 관문이 닫히면 이력만 쌓고 원장은 그대로
           V2_MODE: ${{ (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily') && 'daily' || 'full' }}
           KAKAO_FRIENDS: ${{ vars.KAKAO_FRIENDS || '0' }}
-          GITHUB_TOKEN: ${{ github.token }}
           DISCORD_WEBHOOK_URL: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_URL || '' }}
           DISCORD_WEBHOOK_ALERTS: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_ALERTS || '' }}
           DISCORD_WEBHOOK_SWINGS: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_SWINGS || '' }}
