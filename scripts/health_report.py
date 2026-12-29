@@ -22,6 +22,9 @@ LABELS = [("정상", ("ok",)), ("지연", ("stale",)), ("보존", ("preserved",)
           ("미확보", ("missing",)),
           ("원천보다 늦음", ("behind",)), ("두 기간 섞임", ("mixed",)), ("되돌아감", ("reverted",)),
           ("검증 필요", ("suspect", "failed", "unknown"))]
+# 카드 그림의 영어 이름(한글 글꼴이 없는 서버에서만 보인다)
+EN = {"정상": "OK", "지연": "Stale", "보존": "Preserved", "미확보": "Missing", "원천보다 늦음": "Behind",
+      "두 기간 섞임": "Mixed", "되돌아감": "Reverted", "검증 필요": "Check"}
 MAX_ITEMS = 15
 KST = datetime.timezone(datetime.timedelta(hours=9))
 # 맨 위 「먼저 볼 것」(2026-12-29 사용자 결정) — 나스닥 일정이 12일째 멈췄는데 긴 보고 가운데 한 줄로만 있어 아무도 못 봤다.
@@ -68,7 +71,9 @@ def collect(data, toss_snap=None):
     src.sort(key=lambda x: (-x["pct"], -x["fails"]))
     gaps = [{"path": i["path"], **i["gap"]} for i in items if isinstance(i.get("gap"), dict)]
     episodes = [{"host": h, "run": s.get("consecutiveFailRuns") or 0,
-                 "since": s.get("failSince"), "lastOk": s.get("lastOkAt"), "lastError": s.get("lastError")}
+                 # 된 적을 모르면 시작한 날도 모른다 — 적힌 failSince 는 마지막으로 물은 때로 잡은 어림값이다(fetch_data)
+                 "since": s.get("failSince") if s.get("lastOkAt") else None,
+                 "lastOk": s.get("lastOkAt"), "lastError": s.get("lastError")}
                 for h, s in (diag.get("sourceStatus") or {}).items()
                 if isinstance(s, dict) and (s.get("consecutiveFailRuns") or 0) >= 10]
     episodes.sort(key=lambda x: -x["run"])
@@ -141,8 +146,8 @@ def first_things(cur, pulls):
     if pulls is None:
         out.append("- 병합 요청은 이번에 확인하지 못함")
     elif pulls:
-        out.append(f"- {PULL_DAYS}일 넘은 병합 요청 {len(pulls)}건 : " + ", ".join(f"{r} {n}({d}일째)" for r, n, d in pulls[:8]))
-    return out or ["- 없음"]
+        out.append(f"- {PULL_DAYS}일 넘은 공개 저장소 병합 요청 {len(pulls)}건 : " + ", ".join(f"{r} {n}({d}일째)" for r, n, d in pulls[:8]))
+    return out or ["- 없음(비공개 저장소의 병합 요청은 빼고 봄)"]
 
 
 def build_text(cur, dif, month, pulls=()):
@@ -220,8 +225,7 @@ def build_card(cur, month):
     ax = fig.add_axes([0.20, 0.55, 0.72, 0.32])
     labs = list(cur["counts"])
     vals = [cur["counts"][k] for k in labs]
-    en = ["OK", "Stale", "Preserved", "Missing", "Check"]
-    ax.barh([DC._L(k, e) for k, e in zip(labs, en)][::-1], vals[::-1], color=DC.MUT)
+    ax.barh([DC._L(k, EN.get(k, k)) for k in labs][::-1], vals[::-1], color=DC.MUT)
     for y, v in enumerate(vals[::-1]):
         ax.text(v + n * 0.01, y, f"{v}", va="center", color=DC.INK, fontsize=DC._fs(14, True))
     ax.set_title(DC._L(f"지표 {cur['total']}개 상태", f"{cur['total']} metrics"), loc="left",
@@ -258,7 +262,7 @@ def main(argv=None):
     prev = _load(STATE)
     # 서버 깨움과 늦게 온 GitHub 예약이 같은 날 둘 다 돌 수 있다 — 이미 보냈으면 그만둔다(손으로 켠 것은 늘 보낸다)
     if not dry and os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "repository_dispatch") \
-            and (prev or {}).get("month") == month and prev.get("sent", True):
+            and (prev or {}).get("month") == month:
         print("[health] 오늘 이미 보냄 — 건너뜀")
         return 0
     dif = diff(cur, prev)
@@ -278,9 +282,10 @@ def main(argv=None):
                 color=N.COLOR_SYSTEM if bad else N.COLOR_RESOLVE, timestamp=True,
                 env="DISCORD_WEBHOOK_SYSTEM")
     print(f"[health] 발송 {'성공' if ok else '실패/미설정'}")
-    # 발송 실패여도 상태는 남겨 다음 주 비교 기준을 유지한다.
+    if not ok:   # 상태를 덮지 않아야 다음 시도가 지난주와 견준다. 실행이 실패로 끝나야 감시가 알린다
+        return 1
     with open(STATE, "w", encoding="utf-8") as f:
-        json.dump({"month": month, "counts": c, "bad": cur["bad"], "crossRate": cur["crossRate"], "sent": bool(ok)},
+        json.dump({"month": month, "counts": c, "bad": cur["bad"], "crossRate": cur["crossRate"]},
                   f, ensure_ascii=False, indent=1)
     return 0
 

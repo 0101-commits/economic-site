@@ -48,6 +48,17 @@ def test_trigger_names_match_actual_workflows():
     assert set(_trigger_names()) == actual, f"{sorted(_trigger_names())} != {sorted(actual)}"
 
 
+def test_every_unattended_workflow_is_watched():
+    """GitHub 의 실행 실패 알림은 꺼 두었다(2026-12-29 — 안 읽은 알림 461건에 묻혀 아무도 안 봤다).
+    그래서 사람이 켜지 않아도 도는 작업(예약 · 서버 깨움 · 푸시 · 다른 작업 뒤)은 빠짐없이 감시가 본다."""
+    alone = set()
+    for f in os.listdir(WFDIR):
+        on = open(os.path.join(WFDIR, f), encoding="utf-8").read().split("\njobs:", 1)[0]
+        if re.search(r"^  (schedule|repository_dispatch|push|workflow_run):", on, re.M):
+            alone.add(f)
+    assert alone - {w[0] for w in W.WATCH} == {"watchdog.yml"}
+
+
 def test_trigger_names_have_no_glob_chars():
     """workflows: 는 이름을 glob 패턴으로 본다 — 글자가 같아도 + / * ? [ ] ! 가 있으면 안 걸린다.
 

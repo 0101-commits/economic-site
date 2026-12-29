@@ -244,14 +244,14 @@ def reason_for(code, row, data, articles, today):
         if e.get("rcpNo"):
             ref["url"] = "https://dart.fss.or.kr/dsaf001/main.do?rcpNo=" + urllib.parse.quote(str(e["rcpNo"]))
         refs.append(ref)
-    # ③ 52주 신고가 · 신저가 — KRX 목록(시장별 20행)에 있으면. 기준일이 오늘이 아니면 날짜를 붙인다
+    # ③ 52주 신고가 · 신저가 — KRX 목록(시장별 20행)에 있으면. 기준일이 오늘이 아니면 날짜를 붙인다.
+    #    날짜는 그 행의 것을 쓴다 — 목록의 as_of 는 두 시장 가운데 이른 날이라 한 시장만 늦어도 다른 시장까지 옛날로 적힌다
     rk = data.get("rankingsKr") or {}
     for key, kind in (("high52", "신고가"), ("low52", "신저가")):
         node = rk.get(key) or {}
-        d = _day(node.get("as_of"))
-        if not d or not 0 <= _gap(today, d) <= HILO_DAYS:
-            continue
-        if any(isinstance(r, dict) and str(r.get("code")) == code for m in ("kospi", "kosdaq") for r in node.get(m) or []):
+        hit = next((r for m in ("kospi", "kosdaq") for r in node.get(m) or [] if isinstance(r, dict) and str(r.get("code")) == code), None)
+        d = _day(hit.get("as_of") or node.get("as_of")) if hit else None
+        if d and 0 <= _gap(today, d) <= HILO_DAYS:
             word = ("" if d == today else _md(d) + " ") + "52주 " + kind
             parts.append(word)
             refs.append({"kind": kind, "label": word, "at": d})

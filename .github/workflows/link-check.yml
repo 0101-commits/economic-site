@@ -32,6 +32,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5
         with:
+          ref: main # 서버가 1분 뒤 한 번 더 깨운다 — 둘째 런이 첫 런이 올린 상태를 보게
           fetch-depth: 1
           persist-credentials: false # 올리는 자격은 아래 커밋 단계만 받는다
 

@@ -14,13 +14,11 @@ import { isLevInv } from '../../lib/signals'
 import { DivergingBars, Heatmap } from '../charts'
 import { More, Panel, RankTable, type Col } from '../panels'
 import { BigChart, ChangeText, counted, Empty, MarketGrid, poolOf, Toc, type Block, type BodyProps } from './parts'
-import { atIn, derivedSeries, type At } from './calc'
+import { atIn, derivedSeries, marketAt, type At, type ByMarket } from './calc'
 
 export type Mover = Stock & { volume?: number | null; isEtf?: boolean }
 type Breadth = { up?: number; down?: number; flat?: number; limitUp?: number; limitDown?: number; as_of?: string; preserved?: boolean }
 type Halt = { id: string; type: string; market?: string; stage?: number; direction?: string; reason?: string; triggeredAt?: string; resumeAt?: string | null; endOfDay?: boolean; resolvedAt?: string | null }
-/** byMarket = 시장별 기준(코스피와 코스닥이 다른 때 받은 목록일 수 있다). 없는 시장은 보기 asOf · state. */
-type ByMarket = At & { byMarket?: { kospi?: At; kosdaq?: At } }
 type Movers = ByMarket & { kospi?: Mover[]; kosdaq?: Mover[] }
 /** KRX 순위 한 목록(시가총액·거래량 상위 · 52주 신고가·신저가): 시장별 20행. 52주 둘은 count = 해당 종목 총수(축적이 끝난 시장만). */
 type KrxRow = Stock & { volume?: number | null; marketCap?: number | null; high?: number | null; low?: number | null }
@@ -342,11 +340,6 @@ function useToStock() {
   const nav = useNavigate()
   return (r: { code: string }) => nav(`/i/${r.code}`)
 }
-
-/**
- * 보기에서 시장 하나의 기준 = byMarket 의 그 시장, 없으면 보기 asOf · state. 범위(전체 · 한 시장)는 calc.ts atIn 이 고른다.
- */
-const marketAt = (v: ByMarket | undefined) => (k: 'kospi' | 'kosdaq'): At => v?.byMarket?.[k] ?? { asOf: v?.asOf, state: v?.state, liveUntil: v?.liveUntil }
 
 /** 기준 시각 → 패널 머리 칸. 시장마다 다르면 이름을 달아 둘 다 적고, 늦은 시장은 날짜 뒤에 사유를 적는다. note = 그 앞에 둘 글(해당 종목 수). */
 function headAt(at: At | [string, At][], note?: string) {

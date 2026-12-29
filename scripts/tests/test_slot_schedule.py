@@ -97,3 +97,6 @@ def test_worker_chore_dispatch_matches_crons():
         yml = open(os.path.join(ROOT, ".github", "workflows", ev + ".yml"), encoding="utf-8").read()
         assert re.findall(r"- cron: '([^']+)'", yml) == [cron], ev
         assert re.search(r"repository_dispatch:\s*\n\s*types:\s*\[\s*%s\s*\]" % re.escape(ev), yml), f"{ev}.yml 가 {ev} 를 안 받는다"
+        # 서버는 그 분과 다음 분에 두 번 깨운다 — 둘째 런은 첫 런이 올린 상태에서 시작해야 같은 알림을 또 보내지 않는다
+        if "git push" in yml:
+            assert re.search(r"actions/checkout@.*\n\s+with:\n(?:\s+[\w-]+:.*\n)*?\s+ref: main\b", yml), f"{ev}.yml 가 깨운 때의 옛 상태를 읽는다"

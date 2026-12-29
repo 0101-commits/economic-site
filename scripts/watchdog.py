@@ -60,6 +60,12 @@ WATCH = [
     ("alerts-v2.yml", "알림 v2 확정 · 예고", None, None, True),
     # 하루 한 번 도는 토큰 만료 점검 — 조회에 실패하면 실패로 끝난다(_token_expiry). 침묵 임계는 두지 않는다.
     ("token-expiry.yml", "GitHub 토큰 만료 점검", None, None, True),
+    # 하루 · 주 한 번 도는 작업과 화면 빌드 — 실패 즉시 통지만. GitHub 의 실행 실패 알림을 꺼 두었으니(2026-12-29) 여기 없으면 아무도 모른다.
+    ("master-snapshot.yml", "마스터 스냅샷", None, None, True),
+    ("health-report.yml", "주간 건강 보고", None, None, True),
+    ("notice-check.yml", "공지 확인", None, None, True),
+    ("link-check.yml", "링크 확인", None, None, True),
+    ("build-frontend.yml", "화면 빌드", None, None, True),
     # 사이트 배포(pages.yml — 2026-09-29 legacy pages-build-deployment(id 268675167)에서 전환).
     # 2026-11-07 부터 데이터 커밋으로는 배포하지 않는다(숫자 파일은 사이트 앞단이 저장소에서 바로 내준다) —
     # 코드 변경 + 6시간마다만 돈다. 그래서 '아예 안 돈다'는 하루(1440분) 넘게 없을 때만 보고, 화면 숫자가

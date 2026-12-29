@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { atIn, monthIndex, yearAgo, yoySeries, rebase, alignDates, cumsum, rollSum, weekKey, groupFlows, column, spans, noFore, schedNote, monthCells, addMonth, derivedSeries, fromInvestors, type FlowRow } from './calc.ts'
+import { atIn, dayLine, monthIndex, yearAgo, yoySeries, rebase, alignDates, cumsum, rollSum, weekKey, groupFlows, column, spans, noFore, schedNote, monthCells, addMonth, derivedSeries, fromInvestors, type FlowRow } from './calc.ts'
 import type { Pt } from '../../lib/format.ts'
 
 test('atIn: 한 시장이 늦으면 전체 범위에 두 시장의 날짜를 따로 적는다(2026-12-29 08:07)', () => {
@@ -12,6 +12,13 @@ test('atIn: 한 시장이 늦으면 전체 범위에 두 시장의 날짜를 따
   assert.deepEqual([atIn(of, 'kospi'), atIn(of, 'kosdaq')], [late, fresh])
   assert.deepEqual(atIn(() => fresh, 'all'), fresh)                              // 같으면 하나만
   assert.equal(Array.isArray(atIn(k => ({ ...fresh, late: k === 'kospi' }), 'all')), true)   // 날짜가 같아도 늦은 사유는 따로
+})
+
+test('dayLine: 두 시장을 합친 목록은 날짜가 다르면 시장마다 적는다 — 이른 날 하나로 덮지 않는다', () => {
+  const high52 = { asOf: '2026-12-24', state: 'prev', byMarket: { kospi: { asOf: '2026-12-24', state: 'prev', late: true }, kosdaq: { asOf: '2026-12-28', state: 'prev' } } }
+  assert.equal(dayLine(high52), '코스피 12/24 거래소 응답 늦음 · 코스닥 12/28')
+  assert.equal(dayLine({ asOf: '2026-12-28', state: 'prev' }), '12/28')
+  assert.equal(dayLine(undefined), '')
 })
 
 test('monthIndex: 월·일·분기', () => {
