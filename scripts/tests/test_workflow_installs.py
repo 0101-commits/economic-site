@@ -202,7 +202,7 @@ def test_grant_checker_accepts_harmless_places():
 
 @pytest.mark.parametrize("a,b", [
     ("{A: 1}", '{A: "${{ github.token }}"}'),
-    ("{B: 1}", '{B: "${{ secrets.GH_SECRETS_PAT }}"}'),
+    ("{B: 1}", '{B: "${{ secrets.KAKAO_REFRESH_TOKEN }}"}'),
     ("env: {A: 1}", 'defaults: {run: {shell: "env T=${{ github.token }} bash {0}"}}'),
     ("env: {B: 1}", 'container: {image: x, env: {T: "${{ github.token }}"}}'),
     ("python run.py", "T=${{ github.token }} python run.py"),
@@ -242,7 +242,7 @@ def test_old_kakao_steps_keep_their_values():
     steps = {n: "\n".join(ls) for n, ls in split_steps(_wf("stock-alerts.yml"))}
     for n in ("Check alerts & send KakaoTalk", "Check market halts & send KakaoTalk (라이브 감지)",
               "Check market swings & send KakaoTalk (급변 속보)"):
-        assert "secrets.KAKAO_REFRESH_TOKEN" in steps[n] and "secrets.GH_SECRETS_PAT" in steps[n], n
+        assert "secrets.KAKAO_REFRESH_TOKEN" in steps[n] and "secrets.PUSH_WRITE_KEY" in steps[n], n
     assert "secrets.KAKAO_REFRESH_TOKEN" in _wf("briefing.yml")
 
 

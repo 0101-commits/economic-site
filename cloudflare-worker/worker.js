@@ -2014,6 +2014,7 @@ async function handlePushAll(request, env, path) {
 //   종전에는 작업이 갱신 토큰을 들고 있다가 카카오가 새것을 주면 GitHub 비밀값에 되써야 해서, 비밀값을 모두 바꿀 수 있는 토큰이 작업마다
 //   실렸다(2026-12-29). 인증 = 머리 X-Push-Write-Key(발송기). 본문 { rest, refresh } = 작업의 GitHub 비밀값: 처음 한 번 맡아 두고, 그 뒤로는
 //   값이 바뀐 때만(다시 로그인했거나 계정을 바꿨다) 그것부터 써 본다. seed = 마지막으로 써 본 값의 해시. 토큰은 기록에 남기지 않는다.
+//   잠금은 두지 않는다: 갱신 토큰이 바뀌는 것은 끝나기 한 달 전부터 한 번뿐이고, 그 순간 겹친 요청은 발송기가 다시 물어(세 번) 넘긴다.
 const KAKAO_KV_KEY = 'kakao:token';   // { rest, refresh, seed, at }
 async function _kakaoRefresh(t) {
   try {
@@ -2052,10 +2053,16 @@ async function handleKakaoToken(request, env) {
   const next = { rest: used.rest, refresh: got.j.refresh_token || used.refresh, seed, at: new Date().toISOString() };
   let kept = true;
   if (!saved || saved.rest !== next.rest || saved.refresh !== next.refresh || saved.seed !== next.seed) {
-    try { await env.ECON_PORTFOLIO.put(KAKAO_KV_KEY, JSON.stringify(next)); }
-    catch (_) { kept = false; console.error('[kakao] 갱신 토큰을 저장하지 못함 — 다음 요청이 다시 한다'); }
+    kept = false;
+    for (let i = 0; i < 3 && !kept; i++) {
+      if (i) await new Promise((done) => setTimeout(done, 1200 * i));   // 같은 칸은 1초에 한 번만 쓸 수 있다
+      try { await env.ECON_PORTFOLIO.put(KAKAO_KV_KEY, JSON.stringify(next)); kept = true; } catch (_) { /* 다시 */ }
+    }
+    if (!kept) console.error('[kakao] 갱신 토큰을 저장하지 못함');
   }
-  return jsonResponse({ ok: true, access_token: got.j.access_token, expires_in: got.j.expires_in || null, saved: kept }, 200, _NC);
+  // lost = 카카오가 새 갱신 토큰을 줬는데 저장하지 못했다. 앞 토큰은 더 안 될 수 있어 발송기가 사람에게 알린다
+  const lost = !kept && Boolean(got.j.refresh_token);
+  return jsonResponse({ ok: true, access_token: got.j.access_token, expires_in: got.j.expires_in || null, saved: kept, ...(lost ? { lost } : {}) }, 200, _NC);
 }
 
 // POST /fired {uid, item} — 발송기가 보낸 알림 기록을 사람 칸 fired:<uid> 앞에 넣고 50건만 둔다. 시크릿 PUSH_WRITE_KEY.
@@ -2109,7 +2116,7 @@ let _lastDispatchFail = null;
 
 // 🔑 [토큰 만료 무감지 해소] GH 토큰 프로브 결과 60초 캐시(모듈 전역) — 프론트의 헬스 폴링이
 //   GitHub 을 두들기지 않게 한다(캐시 역시 isolate 비영속이지만 프로브는 저비용이라 무방).
-let _ghTokenHealth = { t: 0, dispatch: null };
+let _ghTokenHealth = { t: 0, valid: null, expires: null };
 
 // GET /rate_limit 프로브 — GitHub 레이트리밋을 소모하지 않는 엔드포인트.
 //   200 = 토큰 유효, 401/403 등 = 만료·폐기·권한없음(false). 네트워크 예외 등 판정 불가는
@@ -2125,8 +2132,10 @@ async function _probeGhToken(token) {
       },
       signal: AbortSignal.timeout(8000),
     });
-    return r.status === 200;
-  } catch (_) { return null; }
+    // 만료일은 기한이 있는 토큰에만 실려 온다. 이 상태는 누구나 볼 수 있어, 감시가 알릴 때(30일 전)가 멀면 날짜 대신 later 만 준다
+    const end = r.headers.get('github-authentication-token-expiration');
+    return { valid: r.status === 200, expires: end && Date.parse(end) - Date.now() > 31 * 864e5 ? 'later' : end };
+  } catch (_) { return { valid: null, expires: null }; }
 }
 
 // 작업을 깨우는 토큰. GH_ACTIONS_TOKEN(Actions 쓰기만)이 있으면 작업 파일을 바로 부르고(workflow_dispatch), 없으면 앞 방식(repository_dispatch).
@@ -2966,14 +2975,14 @@ export default {
       //   않으며 200=유효, 401/403=만료·폐기. 결과는 모듈 전역 60초 캐시(_ghTokenHealth)로 재사용해
       //   프론트 헬스 폴링이 GitHub 을 두들기지 않는다. 프로브 예외는 fail-open(필드 null) —
       //   어떤 경우에도 헬스 자체는 200 을 유지한다.
-      try {
-        const nowMs = Date.now();
-        if (nowMs - _ghTokenHealth.t > 60000) {
-          const dTok = _ghToken(env);
-          _ghTokenHealth = { t: nowMs, dispatch: dTok ? await _probeGhToken(dTok) : null };
-        }
-        out.ghTokenValid = _ghTokenHealth.dispatch;
-      } catch (_) { out.ghTokenValid = null; }
+      //   ghTokenExpires = 그 토큰의 만료일(31일보다 많이 남았으면 later). 30분 감시(scripts/watchdog.py)가 읽어 30일 · 7일 전에 알린다.
+      const nowMs = Date.now();
+      if (nowMs - _ghTokenHealth.t > 60000) {
+        const dTok = _ghToken(env);
+        _ghTokenHealth = { t: nowMs, ...(dTok ? await _probeGhToken(dTok) : { valid: null, expires: null }) };
+      }
+      out.ghTokenValid = _ghTokenHealth.valid;
+      out.ghTokenExpires = _ghTokenHealth.expires;
       // [가시화] 마지막 repository_dispatch 실패(모듈 전역·isolate 비영속 best-effort) — 없으면 null.
       // 오류 원문(GitHub 응답 일부)은 공개 헬스에 싣지 않는다 — 화면은 시각(t)만 본다. 원문은 console.error 로그에.
       out.lastDispatchFail = _lastDispatchFail ? { t: _lastDispatchFail.t, event: _lastDispatchFail.event } : null;

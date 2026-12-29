@@ -95,4 +95,30 @@ for (const [event, payload] of SENT) {
     check('토큰이 없으면 아무것도 안 보냄', [await go({}), calls.length], [false, 0]);
   } finally { globalThis.fetch = real; console.error = log; }
 }
+
+// 4) 상태 응답: 깨우는 토큰이 살아 있는지와 만료일(30분 감시가 읽어 30일 · 7일 전에 알린다). 토큰 자체는 안 나간다
+{
+  const real = globalThis.fetch; let ask = null;
+  const health = async (env, i) => { const w = (await import('./worker.js?health=' + i)).default; return (await w.fetch(new Request('https://w.test/health'), env, { waitUntil() {} })).json(); };
+  const answer = (status, exp) => { globalThis.fetch = async (u, o) => { ask = [String(u), o.headers.Authorization]; return new Response('{}', { status, headers: exp ? { 'github-authentication-token-expiration': exp } : {} }); }; };
+  try {
+    const inDays = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 19).replace('T', ' ') + ' UTC';
+    const soon = inDays(30.5);
+    answer(200, soon);
+    let h = await health({ GH_ACTIONS_TOKEN: 'AAA' }, 1);
+    check('만료일이 실림', [h.ghTokenValid, h.ghTokenExpires, ask, JSON.stringify(h).includes('AAA')], [true, soon, ['https://api.github.com/rate_limit', 'Bearer AAA'], false]);
+    answer(200, inDays(32)); h = await health({ GH_ACTIONS_TOKEN: 'AAA' }, 6);
+    check('아직 멀면 날짜는 안 나감', [h.ghTokenValid, h.ghTokenExpires], [true, 'later']);
+    answer(200, soon.replace('UTC', '+0900')); h = await health({ GH_ACTIONS_TOKEN: 'AAA' }, 7);
+    check('시간대가 다른 꼴도 읽음', h.ghTokenExpires, soon.replace('UTC', '+0900'));
+    answer(200); h = await health({ GH_DISPATCH_TOKEN: 'D' }, 2);
+    check('만료가 없는 토큰', [h.ghTokenValid, h.ghTokenExpires], [true, null]);
+    answer(401); h = await health({ GH_ACTIONS_TOKEN: 'A' }, 3);
+    check('끝난 토큰', [h.ghTokenValid, h.ghTokenExpires], [false, null]);
+    globalThis.fetch = async () => { throw new Error('x'); }; h = await health({ GH_ACTIONS_TOKEN: 'A' }, 4);
+    check('못 물음', [h.ok, h.ghTokenValid, h.ghTokenExpires], [true, null, null]);
+    h = await health({}, 5);
+    check('토큰 없음', [h.ok, h.ghTokenValid, h.ghTokenExpires], [true, null, null]);
+  } finally { globalThis.fetch = real; }
+}
 console.log(bad ? `${bad}/${n} 실패` : `작업 깨우기 시험 ${n}개 통과`); process.exit(bad ? 1 : 0);

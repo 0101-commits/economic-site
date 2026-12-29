@@ -1,5 +1,6 @@
 """알림 판정 끊김 · 대기 런 · 수집 공백 · 만료 예정 — 모두 가짜 응답으로."""
 import datetime as dt
+import io
 import json
 import os
 import re
@@ -94,23 +95,28 @@ def test_expiry_is_told_at_30_and_7_days():
     assert W.check_expiry(day(6.9), day(7.1), end)
 
 
-def test_unknown_expiry_says_nothing(monkeypatch):
-    monkeypatch.delenv("GH_SECRETS_PAT", raising=False)
-    assert W.check_expiry(at(10, 0), None) == []
+def _health(monkeypatch, answer):
+    def open_(req, timeout=None):
+        assert req.full_url == W.ca.WORKER + "/health" and "Authorization" not in req.headers
+        if isinstance(answer, Exception):
+            raise answer
+        return io.BytesIO(json.dumps(answer).encode())
+    monkeypatch.setattr(W.urllib.request, "urlopen", open_)
 
 
-def test_failed_expiry_lookup_fails_the_run(monkeypatch):
-    """조회에 실패한 런이 성공으로 끝나면 다음 런이 그 사이 넘은 경계를 놓친다."""
-    monkeypatch.setenv("GH_SECRETS_PAT", "fake-token-for-test")
-    def gone(*_a, **_k):
-        raise W.urllib.error.HTTPError("https://api.test", 401, "Unauthorized", None, None)
-    def down(*_a, **_k):
-        raise W.urllib.error.URLError("down")
-    for boom, text in ((gone, "HTTP 401"), (down, "URLError")):
-        monkeypatch.setattr(W.urllib.request, "urlopen", boom)
-        with pytest.raises(SystemExit) as e:
-            W.check_expiry(at(10, 0), None)
-        assert text in str(e.value) and "fake-token" not in str(e.value)
+def test_expiry_comes_from_the_server(monkeypatch):
+    _health(monkeypatch, {"ghTokenExpires": "2027-12-29 03:00:00 UTC"})
+    assert W._token_expiry() == dt.datetime(2027, 12, 29, 3, 0, tzinfo=dt.timezone.utc)
+    for answer in ({"ok": True}, {"ghTokenExpires": None}, {"ghTokenExpires": "later"}):    # 아직 멀거나 서버가 모르면 지어내지 않는다
+        _health(monkeypatch, answer)
+        assert W._token_expiry() is None
+
+
+def test_unknown_or_far_expiry_asks_github_nothing(monkeypatch):
+    monkeypatch.setattr(W, "_prev_check", lambda *_a: pytest.fail("GitHub 에 물었다"))
+    for end in (None, dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=31)):
+        monkeypatch.setattr(W, "_token_expiry", lambda end=end: end)
+        assert W._tell_expiry() is True
 
 
 def test_alert_job_leaves_a_trace_and_has_a_time_limit():
@@ -128,22 +134,30 @@ def test_expiry_header_in_both_forms():
     assert W._expiry_time("2027-01-02 03:00:00 UTC") == utc == W._expiry_time("2027-01-02 12:00:00 +0900")
 
 
-def test_expiry_runs_daily_apart_from_the_half_hour_watch(monkeypatch):
-    """토큰 만료 점검은 하루 한 번 도는 작업이 맡고, 30분마다 도는 감시에는 그 비밀값이 없다."""
-    wf = lambda n: open(os.path.join(ROOT, ".github", "workflows", n), encoding="utf-8").read()
-    assert "secrets.GH_SECRETS_PAT" not in wf("watchdog.yml")
-    assert "WATCHDOG_MODE: expiry" in wf("token-expiry.yml") and "secrets.GH_SECRETS_PAT" in wf("token-expiry.yml")
-    now, asked, sent = dt.datetime.now(dt.timezone.utc), [], []
-    monkeypatch.setenv("WATCHDOG_MODE", "expiry")
-    monkeypatch.setattr(W, "_prev_check", lambda wf="watchdog.yml": asked.append(wf) or now - dt.timedelta(days=1))
-    monkeypatch.setattr(W, "_token_expiry", lambda: now + dt.timedelta(days=6.5))
-    monkeypatch.setattr(W.notify_discord, "system", lambda b, title="", **_k: sent.append(title) or True)
+def test_half_hour_watch_tells_expiry(monkeypatch):
+    """만료 예정은 30분 감시가 본다(비밀값 없이 서버 상태로). 못 알린 런은 감시로 세지 않는다."""
+    wf = os.path.join(ROOT, ".github", "workflows")
+    assert not os.path.exists(os.path.join(wf, "token-expiry.yml"))
+    now, sent, ok = dt.datetime.now(dt.timezone.utc), [], [True]
+    left = [6.99]
+    monkeypatch.setenv("WATCHDOG_MODE", "silence")
+    monkeypatch.setattr(W, "_prev_check", lambda wf="watchdog.yml": now - dt.timedelta(minutes=30))
+    monkeypatch.setattr(W, "_token_expiry", lambda: now + dt.timedelta(days=left[0]))
+    monkeypatch.setattr(W, "_tell_screen_errors", lambda: True)
+    rounds = []
+    monkeypatch.setattr(W, "_silence_round", lambda: rounds.append(1))
+    monkeypatch.setattr(W.notify_discord, "system", lambda b, title="", **_k: sent.append(title + b) or ok[0])
     W.main()
-    assert asked == ["token-expiry.yml"] and len(sent) == 1 and "만료" in sent[0]
-    monkeypatch.setattr(W, "_token_expiry", lambda: now + dt.timedelta(days=20))
+    assert len(sent) == 1 and "만료" in sent[0] and "GH_ACTIONS_TOKEN" in sent[0]
+    left[0] = 20
     W.main()
     assert len(sent) == 1
-    monkeypatch.setattr(W, "_token_expiry", lambda: now + dt.timedelta(days=6.5))
-    monkeypatch.setattr(W.notify_discord, "system", lambda *_a, **_k: False)
+    left[0], ok[0] = 6.99, False
     with pytest.raises(SystemExit):
         W.main()
+    def down():
+        raise W.urllib.error.URLError("down")
+    monkeypatch.setattr(W, "_token_expiry", down)
+    W.main()                                                   # 서버를 못 물은 것은 화면 오류 점검이 이미 실패로 남긴다
+    assert len(rounds) == 4                                    # 어느 때든 나머지 점검은 돈다
+
