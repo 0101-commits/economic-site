@@ -28,6 +28,7 @@ UNREAD = [
     "freight.lastFetched", "freight.source", "investorTrading.lastFetched", "investorTrading.recentSource",
     "investorTrading.portalFetchedAt",
     "lmeInventory.lastFetched", "lmeInventory.source", "marketBreadth.source", "marketCalendarKr.generatedAt",
+    "news.by",   # 장중 경량 런이 받은 뉴스라는 표시(12-28). merge_newer 만 읽고, 풀 런이 받으면 없다
     "nps.lastFetched", "rankingsKr.source", "sectorMoves.source", "stockFlows.source", "subscription.lastFetched",
     # 묶음이 판정에만 쓰고 값을 옮기지 않는 칸 — 휴장 판정(오늘 · 다음 영업일), 교차검증 결과, 기업코드 표, 엘니뇨 영향 문장
     "marketCalendarKr.nextBusinessDay", "marketCalendarKr.today", "investorTrading.crossCheck",

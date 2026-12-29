@@ -103,6 +103,11 @@ function MarketPc() {
   }, [a, rev])
   const [home, setHome] = useState<HomeBundle | null>(null)
   useEffect(() => { loadHome(false).then(setHome, () => {}) }, [rev])
+  // 훅은 모두 여기까지 — 아래 뉴스 · 일정이 먼저 끝나므로 그 뒤에 훅을 두면 메뉴를 옮길 때 개수가 달라져 화면이 비어 버린다(2026-12-28).
+  // 순서는 npm run lint, 옮기기는 tests/move.mjs 가 본다.
+  const b = got[a]
+  const lv = useLive()
+  const ok = useMemo(() => (b && b !== 'err' && Array.isArray(b.strip) ? overlayBundle(b, lv.items, lv.at) : null), [b, lv])
 
   if (t === 'news' || t === 'cal') {
     return (
@@ -124,9 +129,6 @@ function MarketPc() {
   const menu = group === 'kr' ? KR_MENU : group === 'global' ? GLOBAL_MENU : IND_MENU
   const title = group === 'kr' ? (cur === 'flow' ? '수급' : '국내') : group === 'global' ? '해외' : cur === 'main' ? '지표' : menu.find(o => o.key === cur)!.label
 
-  const b = got[a]
-  const lv = useLive()
-  const ok = useMemo(() => (b && b !== 'err' && Array.isArray(b.strip) ? overlayBundle(b, lv.items, lv.at) : null), [b, lv])
   const selId = s || ok?.strip[0]?.id || ''
   const Body = def.Body as ComponentType<BodyProps<never>>
   const line = (ok as (MarketBundle & { line?: { pc?: string; mobile?: string } }) | null)?.line

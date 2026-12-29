@@ -89,7 +89,8 @@ test('monthCells · addMonth: 일요일 시작 격자, 해 넘김', () => {
 
 test('격자 끝 뉴스 제목 이름표(parts.tsx NEWS_NAME) = data.json 뉴스 16주제', () => {
   const read = (p: string) => readFileSync(new URL(p, import.meta.url), 'utf8')
-  const topics = Object.keys(JSON.parse(read('../../../../data.json')).news).filter(k => k !== 'lastFetched').sort()
+  // 주제 = 기사 목록이 든 칸. lastFetched · by(장중 경량 런 표시)는 글자라 빠진다
+  const topics = Object.entries(JSON.parse(read('../../../../data.json')).news).filter(([, v]) => Array.isArray(v)).map(([k]) => k).sort()
   const table = /const NEWS_NAME[^{]*\{([^}]*)\}/.exec(read('./parts.tsx'))?.[1] ?? ''
   assert.equal(topics.length, 16)
   assert.deepEqual([...table.matchAll(/([^\s,:]+): '[^']+'/g)].map(m => m[1]).sort(), topics)

@@ -115,6 +115,10 @@ jobs:
       - name: 새 화면 시험 · 빌드
         run: npm ci --prefix app && npm test --prefix app && npm run build --prefix app
 
+      # 앱 안에서 메뉴를 옮겨 다니며 화면이 비는지 본다(2026-12-28 국내 ↔ 일정 · 뉴스). 러너에 깔린 크롬을 쓴다.
+      - name: 화면 옮기기 시험
+        run: npm ci --ignore-scripts && npm run test:move --prefix app
+
   # 서버(cloudflare-worker)와 사이트 앞단(cloudflare-pages) 시험 — 병합하면 서버가 곧바로 올라가므로 여기서 먼저 돌린다.
   # node 만 쓴다(꾸러미 설치 없음 · 비밀값 없음 · 바깥 요청은 시험 안의 가짜가 받는다).
   worker:

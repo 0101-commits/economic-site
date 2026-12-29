@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc -p . && vite build",
     "preview": "vite preview",
-    "test": "node --test \"src/**/*.test.ts\""
+    "lint": "oxlint --react-plugin -A all -D react/rules-of-hooks src",
+    "test": "npm run lint && node --test \"src/**/*.test.ts\"",
+    "test:move": "node tests/move.mjs"
   },
   "dependencies": {
     "cytoscape": "^3.34.3",
@@ -22,6 +24,7 @@
     "@types/react": "^18.3.31",
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.1.1",
+    "oxlint": "^1.98.0",
     "tailwindcss": "^4.3.3",
     "typescript": "^7.0.2",
     "vite": "^8.3.5"

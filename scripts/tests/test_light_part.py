@@ -43,6 +43,7 @@ def test_part_put_back_on_the_base_is_the_same_document(real):
 
 def test_light_retry_keeps_what_the_full_run_saved_meanwhile(real):
     light, full = _light_run(real), copy.deepcopy(real)
+    light["news"].pop("by", None)          # 저장소의 data.json 이 장중 것(경량 런이 받은 뉴스)이어도 같은 시험이 되게
     full["news"], full["economicIndicators"]["new"] = {"n": 1}, {"x": 1}
     full["indices"]["NIKKEI"] = {"price": 1.0}
     out = M.merge_parts(copy.deepcopy(light), copy.deepcopy(full), M.light_part(light), "light")
