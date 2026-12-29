@@ -2,6 +2,9 @@ name: Health Report
 
 # 주 1회(월요일 09:30 KST) 데이터 건강 보고(A18) — #시스템 채널로 발송하고 다음 주 비교용 상태를 커밋한다.
 on:
+  # 본선 = 서버 매분 cron 이 그 시각에 깨움(worker.js CHORE_DISPATCH). schedule 은 백업 — GitHub 예약은 2~6시간 늦게 온다
+  repository_dispatch:
+    types: [health-report]
   schedule:
     - cron: '30 0 * * 1'   # 매주 월요일 09:30 KST
   workflow_dispatch:

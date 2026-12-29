@@ -2300,6 +2300,20 @@ export const v2Ticks = (d) => {
 };
 const _v2Done = new Set();
 
+// 🧹 하루 · 주 한 번 도는 작업 깨움(2026-12-29) — GHA schedule 로만 돌던 넷이 2~6시간 늦었다(마스터 스냅샷 07:10 → 13:10 KST).
+//   표는 UTC, 각 워크플로의 cron 과 같다(scripts/tests/test_slot_schedule.py 가 대조). schedule 은 이 깨움이 빠진 날의 백업이다 —
+//   둘 다 돌아도 괜찮다: 스냅샷은 빠진 날만 채우고, 공지 · 링크는 바뀐 것만 남기고, 건강 보고는 같은 날 두 번 보내지 않는다.
+export const CHORE_DISPATCH = [
+  // [분, 시, cron 요일(0=일), event_type = 워크플로 파일 이름]
+  [10, 22, '1-5', 'master-snapshot'],
+  [0, 21, '0', 'link-check'],
+  [20, 0, '1', 'notice-check'],
+  [30, 0, '1', 'health-report'],
+];
+export const choreTicks = (d) => CHORE_DISPATCH
+  .filter(([mi, hr, dow]) => d.getUTCHours() === hr && d.getUTCMinutes() >= mi && d.getUTCMinutes() <= mi + 1 && _dowMatch(dow, d.getUTCDay()))
+  .map(([, , , event]) => ({ event, payload: {}, key: `${d.toISOString().slice(0, 10)}-${event}` }));
+
 // 🔔 발표 직후 풀 런 깨움(알림 개편 P4, 2026-11-06) — 발표 결과(E2) · 큰 차이(E3)는 풀 런만 판정하는데 풀 런은 매시 :07 이라
 //   21:30 발표가 37분 뒤에 왔다. fetch-data 가 data_meta.json 에 실어 두는 releaseAt(★★ 이상 · 실제 값을 채울 길이 있는 일정의
 //   발표 시각, UTC 「YYYY-MM-DDTHH:MMZ」)을 읽어 발표 +1 · +3 · +6 · +12 · +29 · +40분에 풀 런을 깨운다(+1분은 틱 드롭 보강, 키 = 깨우는 분).
@@ -2741,8 +2755,8 @@ export default {
           if (await ghDispatch(env, 'alerts-cron', {}, 'ecom-alert-cron') === false) _lastEveAlerts = prevEve;
         })());
       }
-      // 🔔 알림 v2 정시 깨움(브리핑 · settle · eve) — 표는 V2_DISPATCH. 실패하면 마커를 지워 다음 분(+1 보강)이 재시도한다.
-      for (const t of v2Ticks(now)) {
+      // 🔔 정시 깨움 — 알림 v2(브리핑 · settle · eve, V2_DISPATCH)와 하루 · 주 한 번 도는 작업(CHORE_DISPATCH). 실패하면 마커를 지워 다음 분(+1 보강)이 재시도한다.
+      for (const t of [...v2Ticks(now), ...choreTicks(now)]) {
         if (_v2Done.has(t.key)) continue;
         if (_v2Done.size > 64) _v2Done.clear();   // 아이솔레이트 수명 동안만 — 하루 8건이라 상한은 넉넉
         _v2Done.add(t.key);
