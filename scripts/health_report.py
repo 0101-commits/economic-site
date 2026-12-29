@@ -261,7 +261,8 @@ def main(argv=None):
     month = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).strftime("%Y-%m-%d")
     prev = _load(STATE)
     # 서버 깨움과 늦게 온 GitHub 예약이 같은 날 둘 다 돌 수 있다 — 이미 보냈으면 그만둔다(손으로 켠 것은 늘 보낸다)
-    if not dry and os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "repository_dispatch") \
+    # 서버가 작업 파일을 바로 부르면 이벤트 이름이 손으로 켠 것과 같아 AUTO_RUN 으로 가린다(health-report.yml)
+    if not dry and (os.environ.get("AUTO_RUN") == "1" or os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "repository_dispatch")) \
             and (prev or {}).get("month") == month:
         print("[health] 오늘 이미 보냄 — 건너뜀")
         return 0

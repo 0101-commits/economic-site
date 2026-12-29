@@ -99,9 +99,11 @@ Yahoo VIX/MOVE, Stooq 시계열, CNN 공포·탐욕, 환율, 뉴스)를 안정�
   ```
   시크릿 값도 모르면 새로 정합니다: `npx wrangler secret put ALERTS_SYNC_KEY`. 어느 쪽이든 각 기기의 🔑 에 그 키를 다시 넣습니다.
   마스터가 앱에서 앱키를 바꾸면 GitHub 시크릿 `MASTER_HOLD_KEY` 도 다시 정해야 합니다. 넣는 값은 **앱키 원문이 아니라** 앱키에서 만든 보유 열쇠(PBKDF2-SHA256(앱키, "ecom-holdings-v1", 600000) → 64자리 16진수)입니다. 앱키 원문은 계정 전체 열쇠라 CI 에 두지 않습니다. 원문을 넣으면 작업이 「보유 열쇠 모양이 아니다」로 멈춥니다. 그대로 두면 매일 도는 스냅샷 작업이 복호화 실패로 멈춥니다. PC 의 저장소 폴더에서 PowerShell 창을 직접 열어 `python scripts/set_hold_key.py` 를 실행하면 새 앱키를 물어(화면에 보이지 않음) 이 값을 만들어 넣습니다. Claude Code 안에서는 묻지 않고 멈춥니다 — 앱키가 대화 기록에 남지 않게 하려는 것입니다. 넣은 뒤에도 작업이 「서버 스냅샷을 풀지 못했다」로 멈추면 앱키를 바꿀 때 하루 기록이 새 앱키로 옮겨지지 않은 것입니다. 앱키를 바꾼 기기에서 앱을 한 번 열면 다시 올라가고, 예비 앱키로 들어가 바꿨으면 내 자산에서 바꾸기 전 앱키를 넣을 때 보유와 함께 옮겨집니다. 그 뒤 작업을 다시 돌립니다. 그래도 같거나 옛 앱키를 모르면 KV 의 `snaps:<마스터 uid>` 값을 따로 받아 둔 다음 지우고, 하루 기록이 가장 많이 남은 기기에서 앱을 엽니다. 이 기기의 기록이 새 앱키로 올라가고, 최근에 빠진 평일은 작업이 종가로 다시 채웁니다.
+- **작업을 깨우는 토큰** — `GH_ACTIONS_TOKEN` 시크릿(fine-grained, 이 저장소 하나, Actions 읽기와 쓰기만)이 있으면
+  작업 파일을 바로 부릅니다(`workflow_dispatch`). 없으면 `GH_DISPATCH_TOKEN`(Contents 쓰기)으로 앞 방식(`repository_dispatch`)을 씁니다.
+  이벤트마다 부르는 작업 파일과 입력은 `worker.js` 의 `START` 표에 있고, 두 방식이 같은 일을 하는지는 `node cloudflare-worker/test_start.mjs` 가 봅니다.
 - **토큰 권한 분리(선택)** — `GH_ALERTS_TOKEN` 시크릿(Contents RW, 이 저장소 한정)을
-  추가하면 `alerts_config.json` 커밋에는 그것만 쓰이고, `GH_DISPATCH_TOKEN` 은
-  dispatch 전용으로 권한을 낮출 수 있습니다. 미설정 시 기존처럼 공용.
+  추가하면 `alerts_config.json` 커밋에는 그것만 쓰입니다. 없으면 `GH_DISPATCH_TOKEN` 을 씁니다.
 
 ## 1층 사용자 데이터 — `/prefs` · `/push/subscribe`
 

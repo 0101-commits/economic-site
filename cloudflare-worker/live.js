@@ -734,7 +734,7 @@ export class LiveHub {
    * (dispatch 도중 DO 가 내려가도 같은 열쇠를 쏟아내지 않게). 실패한 열쇠는 다음 갱신(사이를 지킨 뒤)에 한 번만 다시 — 그 뒤엔 포기.
    */
   async _wake(now, budget) {
-    if (!(this.env && this.env.GH_DISPATCH_TOKEN)) return;            // 시험 · 로컬: 원천 · storage · dispatch 아무것도 안 부른다
+    if (!(this.env && (this.env.GH_ACTIONS_TOKEN || this.env.GH_DISPATCH_TOKEN))) return;            // 시험 · 로컬: 원천 · storage · dispatch 아무것도 안 부른다
     const w = this.wake;
     const kday = iso(now + 9 * 3600_000).slice(0, 10);
     if (w.day !== kday) { w.day = kday; w.n = 0; }
@@ -801,7 +801,7 @@ export class LiveHub {
         return [k, { mode: s.mode || 'direct', okAgeSec: ageSec(s.ok), gotAgeSec: ageSec(s.got), fails: s.fails || 0, err: s.err || null, fallbackErr: s.fbErr || null }];
       })),
       wake: {
-        enabled: !!(this.env && this.env.GH_DISPATCH_TOKEN),         // 값은 싣지 않는다 — 있고 없음만
+        enabled: !!(this.env && (this.env.GH_ACTIONS_TOKEN || this.env.GH_DISPATCH_TOKEN)),         // 값은 싣지 않는다 — 있고 없음만
         day: this.wake.day || null,
         tries: this.wake.n,
         cap: LIVE_WAKE_DAY_MAX,

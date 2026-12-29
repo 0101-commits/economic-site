@@ -3,7 +3,7 @@ name: Market Data Fetch
 #   해석해 옛 이름("…10min + Daily 9AM/4PM/10PM KST")은 한 번도 매칭되지 않았다(2026-09-22~28,
 #   fetch-data 실패 즉시 통지 0건 — scripts/tests/test_watchdog.py 가 막는다).
 # 런 제목에 풀·일일 표식 — Worker 의 경량 과밀 판정(_isLightRun)이 이 표식으로 풀 런을 걸러낸다.
-run-name: ${{ github.event_name == 'repository_dispatch' && (github.event.client_payload.mode == 'full' || github.event.client_payload.mode == 'daily') && format('fetch-data [full] {0}', github.event.client_payload.mode) || github.workflow }}
+run-name: ${{ ((github.event.client_payload.mode || inputs.mode) == 'full' || (github.event.client_payload.mode || inputs.mode) == 'daily') && format('fetch-data [full] {0}', (github.event.client_payload.mode || inputs.mode)) || inputs.mode == 'light' && 'fetch-data [light]' || github.workflow }}
 
 # 자동 실행 스케줄 (UTC 기준; GitHub Actions 는 UTC 만 인식)
 # 1) 매 시간 정각 — 24시간 시세 베이스라인 갱신
@@ -43,6 +43,16 @@ on:
     - cron: '30 13 * * *'    # KST 22:30 (UTC 13:30) — 10PM 데이터 미수집 대비 보강
   workflow_dispatch:        # 수동 실행 허용
     inputs:
+      mode:
+        description: '서버가 깨울 때만 채움(light 시세만, full 매시, daily 하루 세 번). 손으로 돌릴 때는 비워 둠'
+        type: string
+        default: ''
+        required: false
+      macro:
+        description: '서버가 발표 직후에 깨울 때만 채움(release). 손으로 돌릴 때는 비워 둠'
+        type: string
+        default: ''
+        required: false
       light:
         description: '경량 런(시세만, ~1분). 스테일 자동 복구가 쓰는 경로.'
         type: boolean
@@ -86,7 +96,7 @@ on:
 # inputs.light=true 인 workflow_dispatch(스테일 자동 복구)도 경량 그룹이다 — 풀 런과 같은
 # 그룹에 넣으면 진행 중인 풀 런 뒤에서 대기하다 교체 취소돼, 복구용 런이 도착하지 못한다.
 concurrency:
-  group: market-data-fetch-${{ github.event_name == 'push' && 'push' || (((github.event_name == 'repository_dispatch' && github.event.client_payload.mode != 'full' && github.event.client_payload.mode != 'daily') || github.event.inputs.light == 'true' || startsWith(github.event.schedule, '10,25,40,55')) && 'light' || 'full') }}
+  group: market-data-fetch-${{ github.event_name == 'push' && 'push' || (((github.event_name == 'repository_dispatch' && github.event.client_payload.mode != 'full' && github.event.client_payload.mode != 'daily') || inputs.mode == 'light' || github.event.inputs.light == 'true' || startsWith(github.event.schedule, '10,25,40,55')) && 'light' || 'full') }}
   cancel-in-progress: false
 
 permissions:
@@ -109,7 +119,7 @@ jobs:
       #   inputs.light=true 도 경량이다 — send_kakao_digest._dispatch_fetch_data(스테일 자동 복구)가
       #   이 입력을 켜서 부른다. 종전처럼 풀 런으로 깨우면 44~62분이 걸려 그 슬롯 안에 못 끝나고,
       #   다음 슬롯이 여전히 스테일이라 ⚙️ 경고 → 또 풀 런이 매시간 반복됐다(2026-09-08 진단).
-      FETCH_LIGHT: ${{ ((github.event_name == 'repository_dispatch' && github.event.client_payload.mode != 'full' && github.event.client_payload.mode != 'daily') || github.event.inputs.light == 'true' || startsWith(github.event.schedule, '10,25,40,55')) && '1' || '' }}
+      FETCH_LIGHT: ${{ ((github.event_name == 'repository_dispatch' && github.event.client_payload.mode != 'full' && github.event.client_payload.mode != 'daily') || inputs.mode == 'light' || github.event.inputs.light == 'true' || startsWith(github.event.schedule, '10,25,40,55')) && '1' || '' }}
     # 행 방지 — 성공 런 실측 소요 12~57분. 외부 API 행으로 러너를 물고 늘어지면
     # concurrency 직렬화 때문에 후속 런까지 전부 밀리므로 상한을 둔다(기본 360분은 사실상 무제한).
     # ⚠ 70분(구 45분): 자체 실측 최대(57분)보다 짧은 45분 상한이 '정상 꼬리 런'을 매일 2~5건씩
@@ -297,12 +307,12 @@ jobs:
           # 건너뛰고 직전 값을 잇는다(preserved_reason=lane). 일일 런 3회(mode=daily)가 매일 재시도하고,
           # 직전 런에 못 받은 잎(preserved:true)이 있는 묶음만 매시 다시 받는다. 왜: 월간 표를 매시 다시
           # 묻다가 ECOS·R-ONE 이 6런 중 3런 통째 차단됐다(2026-09-30 실측). schedule·push·수동 런은 1.
-          FETCH_MACRO: ${{ (github.event_name == 'repository_dispatch' && github.event.client_payload.mode == 'full') && '0' || '1' }}
+          FETCH_MACRO: ${{ (github.event.client_payload.mode || inputs.mode) == 'full' && '0' || '1' }}
           # 발표 직후 깨움(Worker releaseWakeTicks)은 payload macro='release' — 방금 발표된 지표의 거시 묶음만 이번 런에 더 받는다.
-          FETCH_MACRO_RELEASE: ${{ (github.event_name == 'repository_dispatch' && github.event.client_payload.macro == 'release') && 'release' || '' }}
+          FETCH_MACRO_RELEASE: ${{ (github.event.client_payload.macro || inputs.macro) == 'release' && 'release' || '' }}
           # AV_FETCH_FULL = 「일일 런」 표식 (Alpha Vantage 는 2026-09-30 제거, 이름만 남음).
           # 일일 cron 을 :05 로 분리했으므로 — 위 schedule 주석 참고 — 이 비교가 실제로 참이 된다.
-          AV_FETCH_FULL: ${{ (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily') && '1' || '' }}
+          AV_FETCH_FULL: ${{ (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || (github.event.client_payload.mode || inputs.mode) == 'daily') && '1' || '' }}
         run: python scripts/fetch_data.py
 
       - name: Fetch 메르 블로그 스냅샷
@@ -316,7 +326,7 @@ jobs:
       #    --limit 로 회차를 묶어 70분 timeout 안에 끝낸다(백필 361편은 여러 회차에 걸쳐 소진).
       - name: Extract 메르 글 구조화 (일일 런)
         id: mer_extract
-        if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily' || github.event_name == 'workflow_dispatch')
+        if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || (github.event.client_payload.mode || inputs.mode) == 'daily' || (github.event_name == 'workflow_dispatch' && !inputs.mode))
         continue-on-error: true
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -375,7 +385,7 @@ jobs:
       # tracking) + 배당·실적 일정 대상 + 시가총액 · 거래대금 상위 주식(판 2 과제 8) KR=OpenDART / US=yfinance.
       # 키 미설정·개별 실패 = 기존 값 보존. 3일 안에 받은 종목은 다시 받지 않는다(첫 런만 ~60종목 × 4호출).
       - name: Fetch fundamentals (일일 런)
-        if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily' || github.event_name == 'workflow_dispatch')
+        if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || (github.event.client_payload.mode || inputs.mode) == 'daily' || (github.event_name == 'workflow_dispatch' && !inputs.mode))
         continue-on-error: true
         timeout-minutes: 8
         env:
@@ -386,7 +396,7 @@ jobs:
       #   KIND 상장법인목록 내려받기(공개 · 무키). 하루 한 번이면 충분하다(신규 상장 · 이름 변경).
       #   받지 못하거나 행이 너무 적으면 있던 파일을 그대로 둔다.
       - name: Fetch KR stock list (일일 런)
-        if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily' || github.event_name == 'workflow_dispatch')
+        if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || (github.event.client_payload.mode || inputs.mode) == 'daily' || (github.event_name == 'workflow_dispatch' && !inputs.mode))
         continue-on-error: true
         timeout-minutes: 3
         run: python scripts/fetch_stock_list.py
@@ -420,7 +430,7 @@ jobs:
       # 🔎 원천 탐침(하루 1회, 일일 런) — 잎마다 원 발표 기관에 최신 1행만 물어 source_probe.json 에 남긴다(점검 7단계).
       #   data_sla.build_health 가 읽어 「원천보다 늦음」을 판정한다. ECOS 키가 없으면 그 원천만 건너뛴다. 실패해도 런은 계속.
       - name: Source probe (일일 런)
-        if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily' || github.event_name == 'workflow_dispatch')
+        if: env.FETCH_LIGHT != '1' && (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || (github.event.client_payload.mode || inputs.mode) == 'daily' || (github.event_name == 'workflow_dispatch' && !inputs.mode))
         continue-on-error: true
         timeout-minutes: 5
         env:
@@ -490,7 +500,7 @@ jobs:
           KO_FONT_PATH: ~/kofonts
           ALERTS_V2: ${{ steps.send.outputs.ok == '1' && vars.ALERTS_V2 || '0' }}
           ALERTS_HOLD: ${{ steps.send.outputs.ok != '1' && '1' || '0' }}     # 관문이 닫히면 이력만 쌓고 원장은 그대로
-          V2_MODE: ${{ (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || github.event.client_payload.mode == 'daily') && 'daily' || 'full' }}
+          V2_MODE: ${{ (github.event.schedule == '5 0 * * *' || github.event.schedule == '5 7 * * *' || github.event.schedule == '5 13 * * *' || (github.event.client_payload.mode || inputs.mode) == 'daily') && 'daily' || 'full' }}
           KAKAO_FRIENDS: ${{ vars.KAKAO_FRIENDS || '0' }}
           DISCORD_WEBHOOK_URL: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_URL || '' }}
           DISCORD_WEBHOOK_ALERTS: ${{ steps.send.outputs.ok == '1' && secrets.DISCORD_WEBHOOK_ALERTS || '' }}
@@ -629,7 +639,7 @@ jobs:
       #   실패해도 데이터 커밋은 이미 끝났으므로 런을 실패로 만들지 않는다(continue-on-error).
       #   권한은 워크플로 머리의 permissions: contents: write 가 준다.
       - name: 일일 스냅샷 보관 (Release asset)
-        if: github.event.client_payload.mode == 'daily'
+        if: (github.event.client_payload.mode || inputs.mode) == 'daily'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

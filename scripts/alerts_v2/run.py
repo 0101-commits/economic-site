@@ -319,7 +319,8 @@ def _brief(slot: str, now, dry_run: bool) -> int:
     import send_kakao_digest as kakao
     from alerts_v2 import briefing, subscribe
     live = os.environ.get("ALERTS_V2", "0") == "1" and not dry_run
-    if os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "repository_dispatch"):   # 자동 깨움만 — 수동 실행 · 로컬은 그대로
+    # 자동 깨움만 — 수동 실행 · 로컬은 그대로. 서버가 작업 파일을 바로 부르면 이벤트 이름이 수동과 같아 AUTO_RUN 으로 가린다(briefing.yml)
+    if os.environ.get("AUTO_RUN") == "1" or os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "repository_dispatch"):
         late = briefing.late_min(slot, now)
         if late is None or late > briefing.LATE_MAX_MIN:
             print(f"[v2 brief] {slot} 정시({briefing.SLOT_AT[slot][0]:02d}:{briefing.SLOT_AT[slot][1]:02d}) 몫이 아님"

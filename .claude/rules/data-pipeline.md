@@ -84,10 +84,10 @@ The script **preserves previous values** on partial failure — individual API e
   ConnectTimeout 3회 연속이면 그 런의 나머지 호출은 즉시 실패(ECOS·R-ONE·data.go.kr 동시 장애로
   70분 timeout 이 나던 경로). 차단 호스트는 `diagnostics.deadHosts`.
 - **풀 런도 Worker 가 깨운다** — Worker 매분 cron 이 매시 :07(:08 보강) `fetch-data` 를
-  `client_payload.mode='full'`, UTC 0·7·13시엔 `'daily'`(AV·ENSO·메르 추출·펀더멘털)로 dispatch 한다.
+  `mode` 를 `full` 로, UTC 0·7·13시엔 `daily`(AV·ENSO·메르 추출·펀더멘털)로 넘겨 깨운다.
   GHA schedule 은 7일 실측 의도의 10~20%만 발화해 백업으로만 남겼고, 일일 cron 3개는 중복을 막으려고
-  지웠다. 풀·일일 런은 `run-name` 에 `[full]` 이 붙고, Worker 의 경량 과밀 판정(`_isLightRun`)은 그
-  표식이 없는 dispatch 런만 센다(풀 런이 경량 5분 런을 굶기지 않게).
+  지웠다. 풀·일일 런은 `run-name` 에 `[full]` 이 붙고, Worker 의 경량 과밀 판정(`isLightRun`)은
+  경량 런(`[light]` 이 붙은 것, 앞 방식은 표식 없는 dispatch 런)만 센다(풀 런이 경량 5분 런을 굶기지 않게).
 - **실패는 산출물에 남긴다(2026-09-30).** `_HostBreaker` 가 호스트별 calls/fails/lastError/lastOkAt 을 세어
   `diagnostics.sourceStatus` 에 쓴다(4xx·5xx 응답도 실패, 이번 런에 안 부른 호스트는 직전 값 유지, `consecutiveFailRuns`
   이월). 100런 연속 전부 실패면 #시스템에 「제외 후보」 1회 알림(`_alert_dead_sources`). 로그에 키 글자를 찍지 않는다.

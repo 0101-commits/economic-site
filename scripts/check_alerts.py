@@ -77,11 +77,11 @@ SANE_MOVE_PCT_KR = 50.0
 SANE_MOVE_PCT_US = 400.0  # 미국 무제한 — 명백한 프록시 글리치(수백 % 초과)만 폐기
 
 # 🔔 테스트 발송 모드 — 프런트 '테스트 발송' 버튼 → Worker /portfolio/test →
-# repository_dispatch(alerts-test) 로 실행된 런. 설정 검증이 목적이므로
+# alerts-test 로 실행된 런. 설정 검증이 목적이므로
 # 장중/쿨다운 가드를 무시하고 평가하며, 발송 이력(state)은 갱신하지 않아
 # 이후 정규 cron 의 실제 알림 1일 1회 한도를 소모하지 않는다.
-# ⚠️ repository_dispatch 전체가 아니라 'alerts-test' 액션만 테스트로 본다 — Worker cron 의
-#    정시성 보강용 'alerts-cron' dispatch 는 정규 런(가드·이력 갱신 적용)이어야 하기 때문.
+# ⚠️ 서버가 깨운 것 전체가 아니라 'alerts-test' 만 테스트로 본다 — Worker cron 의
+#    정시성 보강용 'alerts-cron' 은 정규 런(가드·이력 갱신 적용)이어야 하기 때문.
 #    워크플로가 ALERTS_TEST=true/false 를 명시 전달한다(stock-alerts.yml).
 IS_TEST = os.environ.get("ALERTS_TEST") == "true"
 

@@ -153,18 +153,18 @@
 
 GitHub Actions 의 `schedule`(cron) 은 best-effort 라 **정각 보장이 안 되고 통째로 누락**되곤 합니다(실측: 며칠씩 드롭).
 그래서 **이미 배포돼 있는 Cloudflare Worker**(`ecom-dashboard-proxy`)의 **Cron Trigger** 가 매 슬롯 **02분(UTC)**
-(`wrangler.jsonc` 의 `triggers.crons`)에 GitHub 워크플로를 **on-demand(repository_dispatch)** 로 깨웁니다.
+(`wrangler.jsonc` 의 `triggers.crons`)에 GitHub 워크플로를 **바로** 깨웁니다.
 on-demand 실행은 스케줄 드롭의 영향을 받지 않아 **즉시** 돌고, 차트 생성·발송은 그대로 GitHub Actions 가 합니다.
 
 **해야 할 일 (딱 1개) — Worker 에 GitHub 토큰 시크릿 추가:**
 1. GitHub → 우상단 프로필 → **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate**
    - **Repository access**: `0101-commits/economic-site` 만 선택
-   - **Permissions → Repository permissions → Contents: Read and write** (이게 있어야 `repository_dispatch` 가능)
+   - **Permissions → Repository permissions → Actions: Read and write** 하나만 (코드 쓰기인 Contents 는 켜지 않습니다)
    - 토큰 생성 후 값 복사
-2. 이 토큰을 **Cloudflare Worker 시크릿 `GH_DISPATCH_TOKEN`** 으로 등록:
+2. 이 토큰을 **Cloudflare Worker 시크릿 `GH_ACTIONS_TOKEN`** 으로 등록:
    - Cloudflare 대시보드 → **Workers & Pages → `ecom-dashboard-proxy` → Settings → Variables and Secrets → Add → Secret**
-     이름 `GH_DISPATCH_TOKEN`, 값=위 토큰 → Save
-   - (또는 CLI) 저장소 루트에서 `npx wrangler secret put GH_DISPATCH_TOKEN`
+     이름 `GH_ACTIONS_TOKEN`, 값=위 토큰 → Save
+   - (또는 CLI) 저장소 루트에서 `npx wrangler secret put GH_ACTIONS_TOKEN`
 3. 끝. 이후 평일 16개·주말 2개 슬롯에 자동 발송됩니다. (Worker 는 `main` push 시 자동 재배포되어 cron 이 등록됩니다 —
    cron 시각을 바꿨다면 재배포 전까지는 이전 시각으로 동작하니, `npx wrangler deploy` 로 즉시 반영할 수도 있습니다.)
 
