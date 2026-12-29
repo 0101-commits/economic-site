@@ -574,6 +574,7 @@ def _main_calls(monkeypatch, stalled, recovered, ok=True):
     monkeypatch.setattr(W, "check_silence", lambda: list(stalled))
     monkeypatch.setattr(W, "check_site_lag", lambda: [])
     monkeypatch.setattr(W, "check_recovered", recovered if callable(recovered) else (lambda: list(recovered)))
+    monkeypatch.setattr(W, "_screen_errors", lambda: {})
     monkeypatch.setattr(W.notify_discord, "system", lambda b, title="", **_k: calls.append((title, b)) or ok)
     W.main()
     return calls
@@ -668,3 +669,62 @@ def test_failure_notice_only_for_own_runs():
     evs = re.search(r"contains\(fromJSON\('(\[.+?\])'\), github\.event\.workflow_run\.event\)", cond)
     got = set(__import__("json").loads(evs.group(1)))
     assert {"schedule", "repository_dispatch", "workflow_dispatch", "push"} <= got <= set(W.OWN_EVENTS)
+
+
+# ── 화면 오류(2026-12-29) — 화면 이름과 횟수만 읽어 하루 한 번 알린다 ───────────
+def _screens(monkeypatch, days, prev="2026-12-29T07:00:10+00:00", start="2026-12-29T07:30:10+00:00"):
+    import datetime
+    monkeypatch.setattr(W, "_screen_errors", days if callable(days) else (lambda: days))
+    monkeypatch.setattr(W, "_prev_check", lambda *_a: datetime.datetime.fromisoformat(prev) if prev else None)
+    monkeypatch.setattr(W, "_self_started", lambda _now: datetime.datetime.fromisoformat(start))
+    return W.check_screen_errors(datetime.datetime.fromisoformat(start) + datetime.timedelta(seconds=20))
+
+
+def _err(first, n=3, s="/market?a=kr", name="시장 · 국내"):
+    return {"2026-12-29": [{"s": s, "name": name, "n": n, "first": first, "last": first}]}
+
+
+def test_screen_error_told_once_a_day_per_screen(monkeypatch):
+    out = _screens(monkeypatch, _err("2026-12-29T07:14:00.000Z"))
+    assert len(out) == 1 and "시장 · 국내" in out[0] and "12/29 16:14부터 3번" in out[0], out
+    assert "https://ecom-terminal.pages.dev/#/market?a=kr" in out[0]
+    # 다음 감시: 그 사이 더 났어도(횟수만 늘었다) 같은 날 같은 화면은 다시 알리지 않는다
+    assert _screens(monkeypatch, _err("2026-12-29T07:14:00.000Z", n=9), "2026-12-29T07:30:10+00:00", "2026-12-29T08:00:10+00:00") == []
+
+
+def test_screen_error_near_the_edge_is_told_exactly_once(monkeypatch):
+    """감시가 읽을 때 방금 난 오류는 아직 안 보일 수 있다(KV 가 퍼지는 1분) — 그만큼 늦춘 창으로 나눠 다음 감시가 한 번 알린다."""
+    edge = _err("2026-12-29T07:29:30.000Z")
+    assert _screens(monkeypatch, edge) == []
+    assert len(_screens(monkeypatch, edge, "2026-12-29T07:30:10+00:00", "2026-12-29T08:00:10+00:00")) == 1
+
+
+def test_screen_error_without_a_screen_link_or_previous_check(monkeypatch):
+    out = _screens(monkeypatch, _err("2026-12-29T07:14:00.000Z", s="그 밖", name="그 밖의 화면"), prev=None)
+    assert len(out) == 1 and "http" not in out[0], out                 # 직전 감시를 몰라도 최근 것은 알린다
+    assert _screens(monkeypatch, _err("2026-12-28T20:00:00.000Z"), prev=None) == []
+
+
+def test_screen_error_message_and_failures(monkeypatch):
+    import pytest
+    def run(errors, ok=True):
+        calls = []
+        monkeypatch.setenv("WATCHDOG_MODE", "silence")
+        monkeypatch.setattr(W, "check_screen_errors", errors)
+        monkeypatch.setattr(W, "_silence_round", lambda: calls.append(("기존 점검", "")))
+        monkeypatch.setattr(W.notify_discord, "system", lambda b, title="", **_k: calls.append((title, b)) or ok)
+        W.main()
+        return calls
+    assert run(lambda: ["· 시장 · 국내"]) == [("🖥 화면 오류", "· 시장 · 국내"), ("기존 점검", "")]
+    assert run(lambda: []) == [("기존 점검", "")]
+    def boom():
+        raise RuntimeError("x")
+    assert run(boom) == [("기존 점검", "")]                              # 새 점검이 깨져도 기존 점검은 돈다
+    with pytest.raises(SystemExit):                                      # 못 알렸으면 이 런을 직전 감시로 세지 않게 실패로 끝낸다
+        run(lambda: ["· 시장 · 국내"], ok=False)
+
+
+def test_screen_error_survives_worker_outage(monkeypatch):
+    def down():
+        raise OSError("timed out")
+    assert _screens(monkeypatch, down) == []

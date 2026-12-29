@@ -13,7 +13,7 @@
 
 세 가지 모드:
   failure  워크플로 런이 실패했을 때 즉시(workflow_run 트리거). 어느 스텝이 죽었는지까지.
-  silence  30분마다 '최근 런이 있는가'를 본다(Worker cron → repository_dispatch, GHA schedule 은
+  silence  30분마다 '최근 런이 있는가'와 '화면 오류가 났는가'를 본다(Worker cron → repository_dispatch, GHA schedule 은
            Worker 가 죽었을 때의 백업). dispatch 가 끊기면 실패 런이 생기지 않으므로 failure
            모드로는 절대 못 잡는다. 같은 조건은 처음 볼 때 + REMIND_MIN 경계마다만 알린다
            (판정 기준은 '직전 silence 감시' — 감시 간격이 30분이든 백업의 몇 시간이든 성립).
@@ -530,6 +530,53 @@ def check_expiry(now, prev, expires=None):
     return []
 
 
+# 화면 오류(2026-12-29 사용자 결정) — 화면 칸막이가 받은 오류를 Worker 가 화면 이름과 횟수로만 센다(오류 내용 · 사람 · 기기 없음).
+SCREEN_ERR_URL = ca.WORKER + "/screen-error"
+SCREEN_ERR_LAG = datetime.timedelta(minutes=2)    # 방금 난 오류가 저장소(KV)에 퍼지는 1분 — 그만큼 늦춘 창으로 나눠야 빠지거나 두 번 알리지 않는다
+
+
+def _screen_errors():
+    req = urllib.request.Request(SCREEN_ERR_URL, headers={"User-Agent": "ecom-watchdog"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return json.load(r).get("days") or {}
+
+
+def check_screen_errors(now=None):
+    """오류가 난 화면 → 알림 줄 목록. 화면마다 하루 한 번, 그날 처음 난 오류가 직전 감시와 이번 감시 사이일 때."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    try:
+        rows = [(_ts(x.get("first")), x) for xs in _screen_errors().values() for x in xs]
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        print(f"[watchdog] 화면 오류 조회 실패 — {type(e).__name__}")
+        return []
+    rows = [(t, x) for t, x in rows if t]
+    if not rows:                                       # 거의 늘 이쪽 — GitHub 조회를 아낀다
+        return []
+    lo = (_prev_check() or now - datetime.timedelta(minutes=RECOVER_WINDOW_MIN)) - SCREEN_ERR_LAG
+    hi = _self_started(now) - SCREEN_ERR_LAG
+    out = []
+    for t, x in sorted(rows, key=lambda r: r[0]):
+        if not lo < t <= hi:
+            continue
+        s = str(x.get("s") or "")
+        link = f" · [화면 열기]({app_url.APP_URL}#{s})" if s.startswith("/") and s != "/i" else ""
+        out.append(f"· **{x.get('name') or s}** — {_kst(t)}부터 {x.get('n')}번{link}")
+    return out
+
+
+def _tell_screen_errors():
+    """화면 오류 알림 — 알릴 것이 없거나 알렸으면 True. 이 점검이 깨져도 기존 점검은 돈다."""
+    try:
+        lines = check_screen_errors()
+    except Exception as e:                             # noqa: BLE001 — 새 점검이 기존 통지를 막으면 본말전도
+        print(f"[watchdog] 화면 오류 점검 건너뜀({type(e).__name__}: {e})")
+        return True
+    if not lines:
+        return True
+    print(f"[watchdog] 화면 오류 {len(lines)}건: {lines}")
+    return bool(notify_discord.system("\n".join(lines), title="🖥 화면 오류", color=notify_discord.COLOR_FIRE))
+
+
 def check_early(now=None):
     """끊김 · 대기 · 수집 공백 → (이상 목록, 회복 목록)."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
@@ -720,6 +767,14 @@ def main():
                               color=notify_discord.COLOR_FIRE)
         return
 
+    told = _tell_screen_errors()
+    _silence_round()
+    if not told:
+        raise SystemExit("[watchdog] 화면 오류 통지 실패 — 이 런은 감시로 세지 않는다")
+
+
+def _silence_round():
+    """30분마다: 배포 대기 런 치우기 · 침묵 · 끊김 · 회복 통지."""
     healed = check_pages_stuck()
     if healed:
         print(f"[watchdog] 사이트 배포 대기 런 취소 {len(healed)}건: {[rid for rid, _, _ in healed]}")

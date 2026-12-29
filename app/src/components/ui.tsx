@@ -9,6 +9,7 @@ import { ChevronRight, RotateCw, TriangleAlert, X } from 'lucide-react'
 import { fmtNumber, fmtChange, fmtPct, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, scaled, staleHours, marketLines, mdHm, STALE_TITLE, type Market } from '../lib/format'
 import { krOpenDay, marketNow, shownUnit, useMeta, type StripItem } from '../lib/bundle'
 import { countUse } from '../lib/usage'
+import { reportScreenError } from '../lib/screenError'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 
@@ -178,12 +179,12 @@ export function DataTime({ cachedAt, failed }: { cachedAt?: string | null; faile
 
 /**
  * 칸막이(과제 10): 안쪽이 그리다 오류를 내면 그 자리만 「이 칸을 그리지 못했습니다 · 다시 시도」(화면 단위는 「이 화면을…」).
- * 다시 시도 = 안쪽만 새로 만든다. resetKey 가 바뀌면(화면 주소) 오류를 풀고 다시 그린다. 사용 기록엔 자리(where)별 횟수만(lib/usage.ts errors).
+ * 다시 시도 = 안쪽만 새로 만든다. resetKey 가 바뀌면(화면 주소) 오류를 풀고 다시 그린다. 사용 기록엔 자리(where)별 횟수만(lib/usage.ts errors), 서버엔 화면 이름만(lib/screenError.ts).
  */
 export class Boundary extends Component<{ where: string; screen?: boolean; resetKey?: string; children: ReactNode }, { err: boolean; n: number }> {
   state = { err: false, n: 0 }
   static getDerivedStateFromError() { return { err: true } }
-  componentDidCatch() { countUse('errors', this.props.where) }
+  componentDidCatch() { countUse('errors', this.props.where); reportScreenError() }
   componentDidUpdate(prev: { resetKey?: string }) {
     if (this.state.err && prev.resetKey !== this.props.resetKey) this.setState(s => ({ err: false, n: s.n + 1 }))
   }

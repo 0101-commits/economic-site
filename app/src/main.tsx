@@ -1,6 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
+import { Boundary } from './components/ui'
 import { ROOT, setBuild } from './lib/bundle'
 import { applyTheme, readTheme } from './lib/theme'
 import { startSync } from './lib/personal/sync'
@@ -22,4 +23,5 @@ font.rel = 'stylesheet'
 font.href = new URL('css/fonts/pretendard-variable.css', ROOT).href   // 자료와 같은 사이트 루트(첫 주소·next/ 어디서 열려도)
 document.head.appendChild(font)
 
-createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+// 맨 바깥 칸막이 — 화면 칸막이 밖(머리 · 탭 · 오른쪽 메뉴)이 깨져도 흰 화면으로 끝나지 않고 알림이 간다
+createRoot(document.getElementById('root')!).render(<StrictMode><Boundary screen where="앱"><App /></Boundary></StrictMode>)
