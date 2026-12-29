@@ -10,7 +10,7 @@ paths:
 ## KakaoTalk Integration
 
 - `KAKAO_REST_API_KEY` + `KAKAO_REFRESH_TOKEN` secrets required
-- **발송 토큰은 `send_kakao_digest.refresh_access_token()` 하나로 받는다**: 서버(Worker `POST /kakao/token`, 머리 `X-Push-Write-Key`) 먼저, 안 되면 카카오에 직접(2026-12-29). 갱신 토큰은 서버 KV `kakao:token` 이 보관하고, 카카오가 새것을 주면(만료 한 달 전부터) 서버가 바꿔 둔다. 카톡을 보내는 단계에는 `PUSH_WRITE_KEY` 를 함께 준다(빠지면 `test_kakao_token.py` 가 잡는다)
+- **발송 토큰은 `send_kakao_digest.refresh_access_token()` 하나로 받는다**: 서버(Worker `POST /kakao/token`, 머리 `X-Push-Write-Key`)에서만(2026-12-29). 갱신 토큰은 서버 KV `kakao:token` 이 보관하고, 카카오가 새것을 주면(만료 한 달 전부터) 서버가 바꿔 둔다. 카톡을 보내는 단계에는 `PUSH_WRITE_KEY` 를 함께 준다(빠지면 `test_kakao_token.py` 가 잡는다)
 - Cloudflare Worker cron (`:02 UTC` each slot) starts `kakao-daily.yml` (event `kakao-send`)
 - Duplicate-send guard: GHA cache marker keyed by `date + slot`; a manual run always bypasses it. The server's runs carry the input `auto` (same event name as a manual run), so they do not bypass
 - Charts use `matplotlib`. 피드 이미지는 슬롯 편성(`discord_card.PROFILES`) 기반 정사각 카드가 1순위이고, `SLOT_CHARTS_WEEKDAY`(슬롯별 2티커 라인 차트)는 그 폴백으로 남아 있다 — 카드가 안정될 때까지 삭제하지 말 것

@@ -213,55 +213,8 @@ def _http_get(url, headers=None):
             return e.code, {}
 
 
-def _update_github_secret(name, value):
-    """회전된 refresh_token 을 GitHub Actions Secret 에 자동 반영(auto-rotate) → 사실상 무기한 연장.
-
-    카카오는 refresh_token 만료 1개월 전부터 갱신 때마다 '새 refresh_token' 을 함께 준다.
-    이 함수가 그 값을 시크릿에 되써 주면 매달 스스로 연장돼 '수동 재발급'이 사라진다.
-    필요: 저장소 시크릿 GH_SECRETS_PAT(이 저장소 Secrets: write 권한 PAT). 없으면 조용히 skip
-    (기존 토큰이 회전 후에도 ~1개월 유효 → 다음 회전/수동 갱신으로 복구되므로 발송은 안 끊긴다).
-    실패해도 예외를 올리지 않는다(발송 자체는 이미 성공한 뒤 호출)."""
-    pat = os.environ.get("GH_SECRETS_PAT", "").strip()
-    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()   # Actions 가 자동 제공 "owner/name"
-    if not pat or not repo:
-        print("::warning title=토큰 자동회전 불가::GH_SECRETS_PAT 미설정 — 회전된 refresh_token 을 "
-              "자동 저장하지 못했습니다. 기존 토큰은 ~1개월 유효하나, docs/KAKAO_SETUP.md 절차로 수동 갱신 필요.")
-        return False
-    try:
-        import base64
-        import requests
-        from nacl import public, encoding
-    except Exception as e:
-        print(f"::warning title=토큰 자동회전 불가::pynacl/requests 미설치({e}) — 수동 갱신 필요")
-        return False
-    api = f"https://api.github.com/repos/{repo}/actions/secrets"
-    hdr = {"Authorization": f"Bearer {pat}", "Accept": "application/vnd.github+json",
-           "X-GitHub-Api-Version": "2022-11-28"}
-    try:
-        pk = requests.get(f"{api}/public-key", headers=hdr, timeout=15)
-        if pk.status_code != 200:
-            print(f"::warning title=토큰 자동회전 실패::public-key HTTP {pk.status_code} — 수동 갱신 필요")
-            return False
-        pkj = pk.json()
-        # GitHub Actions 시크릿은 저장소 공개키로 libsodium sealed box 암호화해 올린다.
-        sealed = public.SealedBox(
-            public.PublicKey(pkj["key"], encoding.Base64Encoder())).encrypt(value.encode("utf-8"))
-        put = requests.put(f"{api}/{name}", headers=hdr, timeout=15,
-                           json={"encrypted_value": base64.b64encode(sealed).decode(),
-                                 "key_id": pkj["key_id"]})
-        if put.status_code in (201, 204):
-            print(f"::notice title=토큰 자동회전 완료::{name} 시크릿을 새 refresh_token 으로 갱신했습니다 "
-                  "(다음 런부터 자동 적용 — 수동 재발급 불필요).")
-            return True
-        print(f"::warning title=토큰 자동회전 실패::PUT HTTP {put.status_code} {put.text[:120]} — 수동 갱신 필요")
-        return False
-    except Exception as e:
-        print(f"::warning title=토큰 자동회전 실패::{e} — 수동 갱신 필요")
-        return False
-
-
 def _gh_issue_notify(title, body):
-    """치명 상태(토큰 만료·회전 실패)를 GitHub Issue 로 승격 — '무음 중단' 방지.
+    """치명 상태(토큰 만료)를 GitHub Issue 로 승격 — '무음 중단' 방지.
 
     발송 실패를 잡 실패(exit 1)로 만들면 슬롯/매분 실행마다 실패 메일이 도배되므로 잡은 green 으로
     유지하되, 로그를 열어야만 보이는 ::warning 대신 이슈 1건으로 확실히 통지한다(이슈 생성은
@@ -303,88 +256,51 @@ def _gh_issue_notify(title, body):
 KAKAO_TOKEN_URL = "https://ecom-dashboard-proxy.e-hcg.workers.dev/kakao/token"
 
 
-def _server_token(rest_key, refresh_token):
-    """발송 토큰을 서버(Worker POST /kakao/token)에서 받는다. 못 받으면 None — 부르는 쪽이 카카오에 직접 묻는다.
-
-    갱신 토큰은 서버가 보관하고, 카카오가 새것을 주면 서버가 바꿔 둔다. 그래서 작업에 GitHub 비밀값을 고칠 토큰이 필요 없다.
-    rest_key · refresh_token 을 함께 보내는 것은 처음 맡길 때와 비밀값을 새로 넣은 때를 서버가 알게 하려는 것이다."""
-    key = os.environ.get("PUSH_WRITE_KEY", "").strip()
-    if not key:
-        return None
+def _ask_token(rest_key, refresh_token, key):
+    """서버에 발송 토큰을 묻는다 → (HTTP 상태, 답). 닿지 못하면 ConnectionError."""
     import prefs_client                                      # 리다이렉트를 따라가지 않는 요청 — 열쇠가 다른 주소로 새지 않게
-    req = urllib.request.Request(
-        KAKAO_TOKEN_URL, method="POST", data=json.dumps({"rest": rest_key, "refresh": refresh_token}).encode("utf-8"),
-        headers={"X-Push-Write-Key": key, "Content-Type": "application/json", "User-Agent": "econ-alerts/1"})
     try:
+        req = urllib.request.Request(
+            KAKAO_TOKEN_URL, method="POST", data=json.dumps({"rest": rest_key, "refresh": refresh_token}).encode("utf-8"),
+            headers={"X-Push-Write-Key": key, "Content-Type": "application/json", "User-Agent": "econ-alerts/1"})
         with prefs_client._OPENER.open(req, timeout=25) as r:
-            j = json.loads(r.read().decode("utf-8"))
-        token = j.get("access_token") if isinstance(j, dict) else None
-        if isinstance(token, str) and token:
-            print("[kakao] 발송 토큰: 서버에서 받음")
-            if j.get("saved") is False:
-                print("::warning title=카카오 갱신 토큰::서버가 새 갱신 토큰을 저장하지 못했습니다. 다음 발송 때 다시 합니다.")
-            return token
-        why = "토큰이 없는 답"
+            return r.status, json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        why = f"HTTP {e.code}"
         try:
-            b = json.loads(e.read().decode("utf-8"))
-            why = " ".join([why] + [str(b[k])[:40] for k in ("error", "error_code") if b.get(k)])
-        except Exception:                                    # noqa: BLE001 — 까닭은 덤이다
-            pass
-    except Exception as e:                                   # noqa: BLE001 — 네트워크 · 시간 초과 · JSON 전부 같은 처리
-        why = type(e).__name__
-    print(f"::warning title=카카오 발송 토큰::서버에서 받지 못함({why}). 카카오에 직접 묻습니다.")
-    return None
+            return e.code, json.loads(e.read().decode("utf-8"))
+        except ValueError:
+            return e.code, {}
+    except Exception as e:                                   # noqa: BLE001 — 예외 글에 머리글 값이 담길 수 있어 종류만 남긴다
+        raise ConnectionError(type(e).__name__) from None
 
 
 def refresh_access_token(rest_key, refresh_token):
-    """발송 토큰(access_token)을 받는다 — 서버에서, 안 되면 refresh_token 으로 카카오에 직접."""
-    token = _server_token(rest_key, refresh_token)
-    if token:
+    """발송 토큰(access_token)을 서버(Worker POST /kakao/token)에서 받는다. 못 받으면 예외(거절은 SystemExit).
+
+    갱신 토큰은 서버가 보관하고, 카카오가 새것을 주면 서버가 바꿔 둔다(2026-12-29). 종전에는 작업이 GitHub 비밀값에 되써서
+    저장소 비밀값을 모두 바꿀 수 있는 토큰이 작업마다 실렸다. rest_key · refresh_token 은 처음 맡길 때와 비밀값을 새로 넣은
+    때를 서버가 알게 하려고 함께 보낸다."""
+    key = os.environ.get("PUSH_WRITE_KEY", "").strip()
+    if not key:
+        raise SystemExit("[kakao] 발송 토큰을 받지 못함: PUSH_WRITE_KEY 가 없음")
+    status, j = _retry_status(lambda: _ask_token(rest_key, refresh_token, key), "발송 토큰")
+    j = j if isinstance(j, dict) else {}
+    token = j.get("access_token")
+    if status == 200 and isinstance(token, str) and token:
+        if j.get("saved") is False:
+            print("::warning title=카카오 갱신 토큰::서버가 새 갱신 토큰을 저장하지 못했습니다. 다음 발송 때 다시 합니다.")
         return token
-    status, j = _http_post_retry("https://kauth.kakao.com/oauth/token", {
-        "grant_type": "refresh_token",
-        "client_id": rest_key,
-        "refresh_token": refresh_token,
-    }, what="토큰 재발급")
-    if status != 200 or not j.get("access_token"):
-        # 400 응답의 error_code 를 메시지에 명시 — KOE320/KOE322 는 refresh_token 자체가 만료/무효라
-        # 재시도로는 절대 복구되지 않는다(docs/KAKAO_SETUP.md ③ 재발급이 유일한 해법임을 바로 알 수 있게).
-        ecode = str(j.get("error_code") or "")
-        hint = (" — refresh_token 만료 — docs/KAKAO_SETUP.md 재발급 필요"
-                if ecode in ("KOE320", "KOE322") else "")
-        if ecode in ("KOE320", "KOE322"):
-            # 재시도 불가능한 '토큰 사망' — 이 순간부터 모든 카카오 발송(다이제스트·종목·서킷)이
-            # 조용히 중단된다. 사용자가 메시지 부재를 눈치챌 때까지 며칠 걸리던 무음 유실을
-            # 이슈 1건으로 즉시 통지한다(digest/alerts/halts 세 경로 모두 이 함수를 지나간다).
-            _gh_issue_notify(
-                "🚨 카카오 refresh_token 만료 — 카톡 알림 전체 중단 (재발급 필요)",
-                f"카카오 토큰 재발급이 `HTTP {status} {ecode}` 로 실패해 시황 다이제스트·종목 알림·"
-                f"서킷브레이커 알림이 모두 중단된 상태입니다.\n\n"
-                f"**복구 방법**: `docs/KAKAO_SETUP.md` ③ 절차로 refresh_token 을 재발급해 "
-                f"저장소 Secret `KAKAO_REFRESH_TOKEN` 을 교체하세요. 교체 즉시 다음 런부터 복구됩니다.\n\n"
-                f"응답: `{j}`")
-        raise SystemExit(f"[kakao] access_token 재발급 실패: HTTP {status}"
-                         f"{f' {ecode}' if ecode else ''} {j}{hint}")
-    # refresh_token 유효기간이 1개월 미만이면 카카오가 새 토큰을 함께 준다.
-    if j.get("refresh_token"):
-        # ⚠ 보안: 공개 저장소라 Actions 로그가 공개된다 → 새 토큰 값은 절대 로그에 노출 금지(마스킹 먼저).
-        print(f"::add-mask::{j['refresh_token']}")
-        # auto-rotate: 새 토큰을 GitHub Secret 에 자동 반영해 사실상 무기한 연장(수동 재발급 제거).
-        # GH_SECRETS_PAT 없거나 실패하면 경고만 — 기존 토큰이 회전 후 ~1개월 유효해 발송은 안 끊긴다.
-        if not _update_github_secret("KAKAO_REFRESH_TOKEN", j["refresh_token"]):
-            print("::warning title=KAKAO_REFRESH_TOKEN 회전됨::카카오가 refresh_token 을 회전했으나 "
-                  "자동 반영에 실패했습니다. 기존 토큰은 약 1개월 더 유효 — 그 안에 docs/KAKAO_SETUP.md 절차로 "
-                  "GitHub Secret 을 갱신하세요.")
-            # 아직 발송이 살아있는 '지금'이 통지 적기 — 1개월 뒤 만료되면 그때는 전 채널 무음 중단이다.
-            _gh_issue_notify(
-                "⚠️ 카카오 refresh_token 회전 자동반영 실패 — 1개월 내 수동 갱신 필요",
-                "카카오가 refresh_token 을 회전 발급했지만 GitHub Secret 자동 갱신(GH_SECRETS_PAT)이 "
-                "실패했습니다. 기존 토큰은 약 1개월 더 유효하며, 그 안에 `docs/KAKAO_SETUP.md` ③ 절차로 "
-                "`KAKAO_REFRESH_TOKEN` Secret 을 갱신하지 않으면 카톡 알림 전체가 중단됩니다.\n\n"
-                "GH_SECRETS_PAT 시크릿(이 저장소 Secrets: write 권한 fine-grained PAT)을 점검하세요.")
-    return j["access_token"]
+    ecode = str(j.get("error_code") or "")[:20]
+    why = " ".join(x for x in (f"HTTP {status}", str(j.get("error") or "")[:40], ecode) if x)
+    if ecode in ("KOE320", "KOE322"):
+        # 갱신 토큰이 끝났다 — 다시 해도 안 되고, 이 순간부터 모든 카톡이 말없이 멈춘다. 며칠 뒤에야 알아채지 않게 이슈로 알린다.
+        _gh_issue_notify(
+            "🚨 카카오 refresh_token 만료 — 카톡 알림 전체 중단 (재발급 필요)",
+            f"카카오가 갱신 토큰을 거절해(`{ecode}`) 카톡 알림이 모두 중단된 상태입니다.\n\n"
+            f"**복구 방법**: `docs/KAKAO_SETUP.md` ③ 절차로 refresh_token 을 다시 받아 저장소 Secret "
+            f"`KAKAO_REFRESH_TOKEN` 을 교체하세요. 다음 발송 때 서버가 새 값을 받아 두고, 그때부터 복구됩니다.")
+        why += " — 갱신 토큰 만료, docs/KAKAO_SETUP.md ③ 재발급 필요"
+    raise SystemExit(f"[kakao] 발송 토큰을 받지 못함: {why}")
 
 
 def _f(v):

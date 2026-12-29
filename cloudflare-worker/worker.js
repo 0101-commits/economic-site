@@ -2109,7 +2109,7 @@ let _lastDispatchFail = null;
 
 // 🔑 [토큰 만료 무감지 해소] GH 토큰 프로브 결과 60초 캐시(모듈 전역) — 프론트의 헬스 폴링이
 //   GitHub 을 두들기지 않게 한다(캐시 역시 isolate 비영속이지만 프로브는 저비용이라 무방).
-let _ghTokenHealth = { t: 0, dispatch: null };
+let _ghTokenHealth = { t: 0, valid: null, expires: null };
 
 // GET /rate_limit 프로브 — GitHub 레이트리밋을 소모하지 않는 엔드포인트.
 //   200 = 토큰 유효, 401/403 등 = 만료·폐기·권한없음(false). 네트워크 예외 등 판정 불가는
@@ -2125,8 +2125,8 @@ async function _probeGhToken(token) {
       },
       signal: AbortSignal.timeout(8000),
     });
-    return r.status === 200;
-  } catch (_) { return null; }
+    return { valid: r.status === 200, expires: r.headers.get('github-authentication-token-expiration') };   // 만료일은 기한이 있는 토큰에만 실려 온다
+  } catch (_) { return { valid: null, expires: null }; }
 }
 
 // 작업을 깨우는 토큰. GH_ACTIONS_TOKEN(Actions 쓰기만)이 있으면 작업 파일을 바로 부르고(workflow_dispatch), 없으면 앞 방식(repository_dispatch).
@@ -2966,14 +2966,14 @@ export default {
       //   않으며 200=유효, 401/403=만료·폐기. 결과는 모듈 전역 60초 캐시(_ghTokenHealth)로 재사용해
       //   프론트 헬스 폴링이 GitHub 을 두들기지 않는다. 프로브 예외는 fail-open(필드 null) —
       //   어떤 경우에도 헬스 자체는 200 을 유지한다.
-      try {
-        const nowMs = Date.now();
-        if (nowMs - _ghTokenHealth.t > 60000) {
-          const dTok = _ghToken(env);
-          _ghTokenHealth = { t: nowMs, dispatch: dTok ? await _probeGhToken(dTok) : null };
-        }
-        out.ghTokenValid = _ghTokenHealth.dispatch;
-      } catch (_) { out.ghTokenValid = null; }
+      //   ghTokenExpires = 그 토큰의 만료일. 30분 감시(scripts/watchdog.py)가 읽어 30일 · 7일 전에 알린다.
+      const nowMs = Date.now();
+      if (nowMs - _ghTokenHealth.t > 60000) {
+        const dTok = _ghToken(env);
+        _ghTokenHealth = { t: nowMs, ...(dTok ? await _probeGhToken(dTok) : { valid: null, expires: null }) };
+      }
+      out.ghTokenValid = _ghTokenHealth.valid;
+      out.ghTokenExpires = _ghTokenHealth.expires;
       // [가시화] 마지막 repository_dispatch 실패(모듈 전역·isolate 비영속 best-effort) — 없으면 null.
       // 오류 원문(GitHub 응답 일부)은 공개 헬스에 싣지 않는다 — 화면은 시각(t)만 본다. 원문은 console.error 로그에.
       out.lastDispatchFail = _lastDispatchFail ? { t: _lastDispatchFail.t, event: _lastDispatchFail.event } : null;

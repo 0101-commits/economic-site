@@ -11,14 +11,12 @@
   heartbeat.py 는 data.json 신선도를 하루 한 번 본다. 이 스크립트는 그 위층 —
   '워크플로 자체가 돌고 있는가'를 본다. 둘은 겹치지 않는다.
 
-세 가지 모드:
+두 가지 모드:
   failure  워크플로 런이 실패했을 때 즉시(workflow_run 트리거). 어느 스텝이 죽었는지까지.
-  silence  30분마다 '최근 런이 있는가'와 '화면 오류가 났는가'를 본다(Worker cron → repository_dispatch, GHA schedule 은
+  silence  30분마다 '최근 런이 있는가', '화면 오류가 났는가', '작업을 깨우는 토큰이 곧 끝나는가'를 본다(Worker cron → repository_dispatch, GHA schedule 은
            Worker 가 죽었을 때의 백업). dispatch 가 끊기면 실패 런이 생기지 않으므로 failure
            모드로는 절대 못 잡는다. 같은 조건은 처음 볼 때 + REMIND_MIN 경계마다만 알린다
            (판정 기준은 '직전 silence 감시' — 감시 간격이 30분이든 백업의 몇 시간이든 성립).
-
-  expiry   하루 한 번 GitHub 토큰 만료 예정일만 본다(token-expiry.yml).
 
 안전: failure 모드는 어떤 실패도 exit 0 — 감시자가 job 을 빨갛게 만들면 그 자체가 소음이 된다.
   silence 모드만 통지 실패·예외를 exit 1 로 끝낸다 — 성공으로 끝나면 다음 감시가 그 런을
@@ -58,8 +56,6 @@ WATCH = [
     # 「런이 없다」는 정상이다). 감시 밖이던 동안 원장 커밋 실패 · 발송 예외가 아무 통지 없이 묻혔다(2026-10-11 점검 G10).
     ("briefing.yml", "브리핑", None, None, True),
     ("alerts-v2.yml", "알림 v2 확정 · 예고", None, None, True),
-    # 하루 한 번 도는 토큰 만료 점검 — 조회에 실패하면 실패로 끝난다(_token_expiry). 침묵 임계는 두지 않는다.
-    ("token-expiry.yml", "GitHub 토큰 만료 점검", None, None, True),
     # 하루 · 주 한 번 도는 작업과 화면 빌드 — 실패 즉시 통지만. GitHub 의 실행 실패 알림을 꺼 두었으니(2026-12-29) 여기 없으면 아무도 모른다.
     ("master-snapshot.yml", "마스터 스냅샷", None, None, True),
     ("health-report.yml", "주간 건강 보고", None, None, True),
@@ -505,35 +501,21 @@ def _expiry_time(raw):
 
 
 def _token_expiry():
-    """GitHub 토큰의 만료 시각 — 응답 머리글에 실려 오는 경우만 안다(없으면 None, 날짜를 지어내지 않는다).
-
-    조회에 실패하면 런도 실패로 끝낸다 — 성공으로 끝나면 다음 런이 이 런을 「직전 점검」으로 세어 그 사이 넘은
-    30일 · 7일 경계를 놓친다. 토큰이 이미 끝난 때(401)도 이 길로 알려진다."""
-    token = os.environ.get("GH_SECRETS_PAT", "").strip()
-    if not token:
-        return None
-    req = urllib.request.Request(API + "/rate_limit", headers={"User-Agent": "ecom-watchdog",
-                                                              "Authorization": f"Bearer {token}"})
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            raw = r.headers.get("github-authentication-token-expiration")
-        return _expiry_time(raw) if raw else None
-    except urllib.error.HTTPError as e:
-        raise SystemExit(f"[watchdog] 토큰 만료 조회 실패 — HTTP {e.code}")
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        raise SystemExit(f"[watchdog] 토큰 만료 조회 실패 — {type(e).__name__}")
+    """작업을 깨우는 GitHub 토큰의 만료 시각 — 서버 상태에 실려 온다(모르면 None, 날짜를 지어내지 않는다). 못 물으면 예외."""
+    req = urllib.request.Request(ca.WORKER + "/health", headers={"User-Agent": "ecom-watchdog"})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        raw = json.load(r).get("ghTokenExpires")
+    return _expiry_time(raw) if raw else None
 
 
-def check_expiry(now, prev, expires=None):
+def check_expiry(now, prev, expires):
     """만료 30일 · 7일 전에 한 번씩(직전 감시 뒤 경계를 넘었을 때)."""
-    expires = expires or _token_expiry()
-    if expires is None:
-        return []
     left = (expires - now).total_seconds() / 86400.0
     before = (expires - prev).total_seconds() / 86400.0 if prev else None
     for days in sorted(EXPIRY_DAYS):
         if left <= days and (before is None or before > days):
-            return [("GitHub 토큰 만료 예정", f"카카오 토큰 갱신용 GitHub 토큰이 {_kst(expires)} 에 끝난다({max(0, left):.0f}일 남음)")]
+            return [("GitHub 토큰 만료 예정", f"자동 작업을 깨우는 GitHub 토큰이 {_kst(expires)} 에 끝난다({max(0, left):.0f}일 남음). "
+                     "새로 만들어 Worker 비밀값 GH_ACTIONS_TOKEN 에 넣는다(docs/KAKAO_SETUP.md)")]
     return []
 
 
@@ -595,6 +577,19 @@ def _tell_screen_errors():
         return True
     print(f"[watchdog] 화면 오류 {len(lines)}건: {lines}")
     return bool(notify_discord.system("\n".join(lines), title="🖥 화면 오류", color=notify_discord.COLOR_FIRE))
+
+
+def _tell_expiry():
+    """토큰 만료 예정 알림(30일 · 7일 전에 한 번씩) → 알릴 것이 없거나 알렸으면 True. 이 점검이 깨져도 기존 점검은 돈다."""
+    try:
+        now, expires = datetime.datetime.now(datetime.timezone.utc), _token_expiry()
+        if expires is None or expires - now > datetime.timedelta(days=max(EXPIRY_DAYS)):
+            return True                                # 거의 늘 이쪽 — GitHub 조회를 아낀다
+        due = check_expiry(now, _prev_check(), expires)
+    except Exception as e:                             # noqa: BLE001 — 서버를 못 물은 것은 화면 오류 점검이 이미 이 런을 실패로 남긴다
+        print(f"[watchdog] 토큰 만료 점검 건너뜀({type(e).__name__})")
+        return True
+    return all([notify_discord.system(text, title=f"🔑 {name}", color=notify_discord.COLOR_FIRE) for name, text in due])
 
 
 def check_early(now=None):
@@ -758,13 +753,6 @@ def _streak_continues(wf_id, run_id):
 
 def main():
     mode = (os.environ.get("WATCHDOG_MODE") or "silence").strip()
-    if mode == "expiry":                     # token-expiry.yml(하루 한 번) — 30분마다 도는 감시에는 이 비밀값을 주지 않는다
-        due = check_expiry(datetime.datetime.now(datetime.timezone.utc), _prev_check("token-expiry.yml"))
-        for name, text in due:
-            if not notify_discord.system(text, title=f"🔑 {name}", color=notify_discord.COLOR_FIRE):
-                raise SystemExit(1)          # 못 알린 채 성공으로 끝나면 다음 런이 「이미 알림」으로 센다
-        print(f"[watchdog] 토큰 만료 점검 — 알림 {len(due)}건")
-        return
     if mode == "failure":
         name = os.environ.get("WF_NAME") or "(이름 없음)"
         url = os.environ.get("WF_URL") or ""
@@ -787,10 +775,10 @@ def main():
                               color=notify_discord.COLOR_FIRE)
         return
 
-    told = _tell_screen_errors()
+    told = [_tell_screen_errors(), _tell_expiry()]
     _silence_round()
-    if not told:
-        raise SystemExit("[watchdog] 화면 오류 조회나 통지 실패 — 이 런은 감시로 세지 않는다")
+    if not all(told):
+        raise SystemExit("[watchdog] 화면 오류 조회나 통지, 토큰 만료 통지 실패 — 이 런은 감시로 세지 않는다")
 
 
 def _silence_round():

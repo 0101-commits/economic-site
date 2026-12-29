@@ -291,10 +291,7 @@ jobs:
           # HTTP 403 → 무음 폴백만 반복했다. docs/KAKAO_SETUP.md ⑤ 재동의 후 저장소 변수
           # KAKAO_FRIENDS=1 을 설정하면 재활성화된다.
           KAKAO_FRIENDS: ${{ vars.KAKAO_FRIENDS || '0' }}
-          # 토큰 auto-rotate 용 — 카카오가 refresh_token 을 회전할 때(만료 1개월 전) 새 토큰을
-          # 이 PAT 로 KAKAO_REFRESH_TOKEN 시크릿에 자동 반영 → 수동 재발급 제거. 미설정이면 조용히 skip.
-          GH_SECRETS_PAT: ${{ secrets.GH_SECRETS_PAT }}
-          # 토큰 만료/회전 실패의 이슈 통지용(permissions.issues: write 와 세트) — _gh_issue_notify.
+          # 토큰 만료의 이슈 통지용(permissions.issues: write 와 세트) — _gh_issue_notify.
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           python scripts/send_kakao_digest.py

@@ -68,8 +68,6 @@ jobs:
           python-version: '3.11'
 
       - name: Install deps
-        # pynacl: 카카오 refresh_token 자동 회전 시 GH_SECRETS_PAT 로 시크릿을 갱신하는 데 필요
-        # (GitHub Secrets API 는 libsodium 암호화 요구 — kakao-daily.yml 과 동일 배선).
         # matplotlib: 종목·급변·서킷 디스코드 카드(discord_card.py) 렌더용.
         # pywebpush 는 여기 넣지 않는다 — 「Install web push deps」 가 따로 설치한다(설치 실패가 알림 잡 전체를 멈추지 않게).
         # 딸린 꾸러미까지 판 · 해시를 잠근 파일로만 설치한다(갱신: scripts/requirements/lock.py).
@@ -190,10 +188,7 @@ jobs:
           KAKAO_FRIENDS: ${{ vars.KAKAO_FRIENDS || '0' }}
           # 'alerts-test' dispatch 만 테스트 런(가드 무시·이력 미갱신). 'alerts-cron'/schedule 은 정규 런.
           ALERTS_TEST: ${{ (github.event_name == 'repository_dispatch' && github.event.action == 'alerts-test') || inputs.test == true }}
-          # 토큰 auto-rotate 용 — 카카오가 refresh_token 을 회전할 때(만료 1개월 전) 새 토큰을
-          # 이 PAT 로 KAKAO_REFRESH_TOKEN 시크릿에 자동 반영 → 수동 재발급 제거. 미설정이면 조용히 skip.
-          GH_SECRETS_PAT: ${{ secrets.GH_SECRETS_PAT }}
-          # 토큰 만료/회전 실패의 이슈 통지용(permissions.issues: write 와 세트) — kakao._gh_issue_notify.
+          # 토큰 만료의 이슈 통지용(permissions.issues: write 와 세트) — kakao._gh_issue_notify.
           GITHUB_TOKEN: ${{ github.token }}
           # 디스코드 병행 발송(notify_discord) — 채널 분리(D5): 종목 알림 전용 + 시스템 경고.
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
@@ -268,9 +263,7 @@ jobs:
           KAKAO_REST_API_KEY: ${{ secrets.KAKAO_REST_API_KEY }}
           KAKAO_REFRESH_TOKEN: ${{ secrets.KAKAO_REFRESH_TOKEN }}
           PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}   # 발송 토큰을 서버에서 받는다(/kakao/token)
-          # 토큰 auto-rotate 용 — kakao-daily.yml 과 동일 배선(미설정이면 조용히 skip).
-          GH_SECRETS_PAT: ${{ secrets.GH_SECRETS_PAT }}
-          # 토큰 만료/회전 실패의 이슈 통지용 — kakao._gh_issue_notify.
+          # 토큰 만료의 이슈 통지용 — kakao._gh_issue_notify.
           GITHUB_TOKEN: ${{ github.token }}
           # 🟠 사이드카 감지(뉴스 스크레이프) — 사이드카는 지수 등락률(1겹)로는 못 잡고
           #    NAVER 뉴스 헤드라인(market_halts.scrape_market_halts)이 유일한 경로인데, 종전엔
@@ -300,7 +293,6 @@ jobs:
           PUSH_WRITE_KEY: ${{ secrets.PUSH_WRITE_KEY }}   # 발송 토큰을 서버에서 받는다(/kakao/token)
           KAKAO_FRIENDS: ${{ vars.KAKAO_FRIENDS || '0' }}
           ALERTS_TEST: ${{ (github.event_name == 'repository_dispatch' && github.event.action == 'alerts-test') || inputs.test == true }}
-          GH_SECRETS_PAT: ${{ secrets.GH_SECRETS_PAT }}
           GITHUB_TOKEN: ${{ github.token }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_WEBHOOK_SWINGS: ${{ secrets.DISCORD_WEBHOOK_SWINGS }}
