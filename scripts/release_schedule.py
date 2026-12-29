@@ -17,6 +17,8 @@ import xml.etree.ElementTree as ET
 
 import requests
 
+import us_release_dates
+
 KST = dt.timezone(dt.timedelta(hours=9))
 UTC = dt.timezone.utc
 try:
@@ -81,7 +83,8 @@ def fred_next(series, today, key, cache):
                                      "realtime_start": today.isoformat(), "include_release_dates_with_no_data": "true",
                                      "limit": 3}, headers=UA, timeout=15)
             cache[("dates", rid)] = [x["date"] for x in r.json().get("release_dates", []) if x["date"] >= today.isoformat()]
-        ds = cache[("dates", rid)]
+        # FRED 달력이 비면(이듬해 날짜를 아직 안 실은 12월 하순) 미국 공식 일정표의 날짜를 쓴다
+        ds = cache[("dates", rid)] or us_release_dates.between(rid, today.isoformat(), (today + dt.timedelta(days=62)).isoformat())
         if not ds:
             return None
         y, m, d = (int(x) for x in ds[0].split("-"))

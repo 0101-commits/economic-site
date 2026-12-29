@@ -88,7 +88,8 @@ def test_fred_events_carry_kst_time_by_release(monkeypatch):
     monkeypatch.setattr(fd, "log", lambda *a, **k: None)
     monkeypatch.setattr(fd, "fetch_fred_release_dates",
                         lambda rid, **k: {50: [{"date": "2026-10-02"}, {"date": "2026-11-06"}], 13: [{"date": "2026-11-17"}]}.get(rid))
-    ev = {(e["name"], e["iso"]): e for e in fd.fetch_economic_calendar()["events"]}
+    # 지금을 고정한다 — FRED 가 비운 달은 공식 일정표(2027~)가 채우므로 실제 날짜로 돌리면 줄 수가 달라진다
+    ev = {(e["name"], e["iso"]): e for e in fd.fetch_economic_calendar(now=fd.datetime(2026, 10, 1, 9, tzinfo=fd.KST))["events"]}
     assert ev[("미국 비농업고용(NFP)", "2026-10-02")]["dt"] == "10.02 21:30"          # NFP 는 10/2(첫 금요일) — 10/30 은 ECI(release 11)였다
     assert ev[("미국 비농업고용(NFP)", "2026-11-06")]["dt"] == "11.06 22:30"          # 서머타임 종료 뒤 1시간 늦다
     assert ev[("미국 산업생산", "2026-11-17")]["dt"] == "11.17 23:15" and len(ev) == 3
