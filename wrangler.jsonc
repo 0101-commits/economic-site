@@ -12,6 +12,8 @@
   "compatibility_flags": [
     "nodejs_compat"
   ],
+  // 웹 푸시 공개 키. GET /push/key 가 누구에게나 주는 값이라 비밀이 아니다(짝인 개인 키는 GitHub 비밀값 VAPID_PRIVATE_KEY).
+  "vars": { "VAPID_PUBLIC_KEY": "BE3xw-EztQo-eYKRb-BcRxM8VMmVefoPLiDnCrtPDofjuVspHPhYnZEcrUWVVv47zdFZtfkR_arPgeyD0491GTU" },
   // 🔐 [이슈4] GitHub 토큰 최소 권한 — 시크릿은 여기(평문 config)에 두지 않고 `wrangler secret put` 로만 보관한다.
   //   • GH_ALERTS_TOKEN  : alerts_config.json 커밋 전용. fine-grained PAT, 0101-commits/economic-site 의
   //                        Contents = Read and write 만(다른 권한/저장소 금지). ← Contents RW 전용으로 분리 권장.

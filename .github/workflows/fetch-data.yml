@@ -616,7 +616,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         env:
-          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
         run: python scripts/r2_copy.py ${{ env.FETCH_LIGHT == '1' && '--changed' || '' }}
