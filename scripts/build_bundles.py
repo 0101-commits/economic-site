@@ -871,7 +871,9 @@ def movers_view(clock, data, health, side):
 
 
 def krx_rank_view(health, rk, key, clock=None):
-    """KRX 순위(rankingsKr.<key> = {as_of, kospi, kosdaq[, count]}) → 화면 칸. 시장별 20행, 52주는 총수(count) 포함."""
+    """KRX 순위(rankingsKr.<key> = {as_of, kospi, kosdaq[, count]}) → 화면 칸. 시장별 20행, 52주는 총수(count) 포함.
+    두 시장의 날이 다르면 보기 asOf 는 이른 날이고, 보기와 다른 시장만 byMarket 에 제 기준을 싣는다. 이번에 못 받아 앞 값을
+    이은 시장엔 late — 화면이 날짜 뒤에 「거래소 응답 늦음」을 적는다(등락 목록 movers_view 와 같은 모양)."""
     node = rk.get(key) if isinstance(rk.get(key), dict) else None
     v = {"asOf": (node or {}).get("as_of"), "state": block_state(health, "rankingsKr." + key, node),
          "kospi": stock_rows((node or {}).get("kospi")), "kosdaq": stock_rows((node or {}).get("kosdaq"))}
@@ -879,6 +881,16 @@ def krx_rank_view(health, rk, key, clock=None):
         v["count"] = node["count"]
     if clock and (node or {}).get("src") == naver_kr.SRC:         # 장중 네이버 값 — 받은 시각으로 잰다
         v.update(list_when(clock, v["asOf"], v["state"], _iso_dt(node.get("at"))))
+    by = {}
+    for mk in ("kospi", "kosdaq"):
+        rows = (node or {}).get(mk) or []
+        day = rows_as_of(rows) or (node or {}).get("as_of")
+        if any(r.get("preserved") for r in rows):
+            by[mk] = {"asOf": day, "state": "prev", "late": True}
+        elif rows and day != node.get("as_of"):
+            by[mk] = {"asOf": day, "state": "prev"}
+    if by:
+        v["byMarket"] = by
     return v
 
 

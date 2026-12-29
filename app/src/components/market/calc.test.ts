@@ -2,8 +2,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { monthIndex, yearAgo, yoySeries, rebase, alignDates, cumsum, rollSum, weekKey, groupFlows, column, spans, monthCells, addMonth, derivedSeries, fromInvestors, type FlowRow } from './calc.ts'
+import { atIn, monthIndex, yearAgo, yoySeries, rebase, alignDates, cumsum, rollSum, weekKey, groupFlows, column, spans, monthCells, addMonth, derivedSeries, fromInvestors, type FlowRow } from './calc.ts'
 import type { Pt } from '../../lib/format.ts'
+
+test('atIn: 한 시장이 늦으면 전체 범위에 두 시장의 날짜를 따로 적는다(2026-12-29 08:07)', () => {
+  const late = { asOf: '2026-12-24', state: 'prev', late: true }, fresh = { asOf: '2026-12-28', state: 'prev' }
+  const of = (k: 'kospi' | 'kosdaq') => (k === 'kospi' ? late : fresh)
+  assert.deepEqual(atIn(of, 'all'), [['코스피', late], ['코스닥', fresh]])
+  assert.deepEqual([atIn(of, 'kospi'), atIn(of, 'kosdaq')], [late, fresh])
+  assert.deepEqual(atIn(() => fresh, 'all'), fresh)                              // 같으면 하나만
+  assert.equal(Array.isArray(atIn(k => ({ ...fresh, late: k === 'kospi' }), 'all')), true)   // 날짜가 같아도 늦은 사유는 따로
+})
 
 test('monthIndex: 월·일·분기', () => {
   assert.equal(monthIndex('2026-08'), 2026 * 12 + 7)
