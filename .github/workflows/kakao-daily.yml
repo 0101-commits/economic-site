@@ -18,7 +18,7 @@ name: KakaoTalk Digest (평일 07-22 매시간 · 주말 11·17 KST)
 # ⏰ 트리거 우선순위 (GitHub schedule 이 best-effort 라 며칠씩 누락되는 문제 해소):
 #   1) repository_dispatch(kakao-send) ← Cloudflare Worker 의 Cron Trigger 가 각 슬롯 :02(UTC)에
 #      호출 → 잡 기동·발송까지 약 1분이 걸려 카카오 도착이 :03 부근이 된다. ★ 주 경로.
-#      (설정: 저장소 루트 wrangler.jsonc 의 triggers.crons + Worker 시크릿 GH_DISPATCH_TOKEN. docs/KAKAO_SETUP.md 참고)
+#      (설정: 저장소 루트 wrangler.jsonc 의 triggers.crons + Worker 시크릿 GH_ACTIONS_TOKEN. docs/KAKAO_SETUP.md 참고)
 #   2) schedule(백업) — 2026-12-28 에 뺐다(아래 on: 의 설명 참고).
 #   3) workflow_dispatch — 수동 즉시.
 #   (fetch-data 완료 workflow_run 트리거는 2026-06-09 부터 이름 glob 불일치로 한 번도 발화하지

@@ -26,7 +26,7 @@
 //   • 즉시 깨움(데이터 신선도 4b, 사용자 결정 D2): 갱신마다 시장 칸을 알림 급변 단계(A1 지수 · A4 비트코인)에 대 보고, 그날 처음
 //     넘은 단계가 있으면 alerts-cron 을 한 번 깨운다(dispatch 는 worker.js 하위 클래스의 wakeAlerts — 매분 cron 과 같은 길).
 //     [대상:단계:방향:거래일]마다 한 번 · 하루 LIVE_WAKE_DAY_MAX 번 · 사이 LIVE_WAKE_GAP_MS · 실패는 한 번만 다시. 기록은 storage 'wake'.
-//     GH_DISPATCH_TOKEN 이 없으면(시험 · 로컬) 아무것도 하지 않는다. 울릴지는 여전히 알림 런(원장 키)이 정한다.
+//     깨울 토큰(GH_ACTIONS_TOKEN)이 없으면(시험 · 로컬) 아무것도 하지 않는다. 울릴지는 여전히 알림 런(원장 키)이 정한다.
 // 자가 점검: node cloudflare-worker/test_live.mjs
 
 import { chartQuery, chartUrl, pickBase } from './quotebase.js';

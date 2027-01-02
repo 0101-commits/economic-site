@@ -4,6 +4,7 @@
 카카오 · 저장소 비밀값은 그것을 쓰는 단계에만 둔다. 잠금 파일 갱신: python scripts/requirements/lock.py
 """
 import glob
+import json
 import os
 import re
 
@@ -11,7 +12,8 @@ import pytest
 
 from test_workflows_have_pytest import WORKFLOWS_DIR, _field, split_steps
 
-REQ = os.path.join(WORKFLOWS_DIR, "..", "..", "scripts", "requirements")
+ROOT = os.path.join(WORKFLOWS_DIR, "..", "..")
+REQ = os.path.join(ROOT, "scripts", "requirements")
 
 
 def _text(path):
@@ -52,6 +54,15 @@ def test_every_install_uses_a_lock_file():
             assert m, f"{name}: 잠금 파일 밖의 설치 — {line.strip()}"
             assert m.group(1) == "$f" or m.group(1) in _names(), f"{name}: 없는 잠금 파일 {m.group(1)}"
     assert seen >= 15
+
+
+def test_server_deploy_tool_is_locked():
+    """서버는 main 에 병합하면 `npx wrangler deploy` 로 곧바로 올라간다. 저장소에 정해 둔 것이 없으면 npx 가 그날의 새 판을 받아 배포 열쇠를 맡긴다."""
+    want = json.loads(_text(os.path.join(ROOT, "package.json")))["devDependencies"]["wrangler"]
+    pkgs = json.loads(_text(os.path.join(ROOT, "package-lock.json")))["packages"]
+    assert re.fullmatch(r"\d+\.\d+\.\d+", want), want
+    assert pkgs["node_modules/wrangler"]["version"] == want
+    assert [k for k, v in pkgs.items() if k and not v.get("integrity")] == []
 
 
 def test_no_install_next_to_secrets():

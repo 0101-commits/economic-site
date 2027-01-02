@@ -44,6 +44,11 @@ jobs:
         with:
           python-version: '3.11'
 
+      # 커밋 전 검사(scripts/install_hooks.py)는 깔아 둔 PC 에서만 돈다. 공개 저장소라 병합 전에도 저장소 전체를 본다.
+      # 시험(scripts/tests)에 넣지 않는 이유: 운영 작업도 그 시험을 돌려, 오탐 하나가 발송을 멈춘다.
+      - name: 비밀값 검사
+        run: python scripts/check_secrets.py --all
+
       - name: Install deps
         env:
           LOCKS: ${{ matrix.locks }}

@@ -166,7 +166,7 @@
 | S-3 | 공개 CORS 프록시 폴백 제거 | allorigins/codetabs/corsproxy 폴백·CSP 허용 제거 — 전용 Worker 단일 경로 (변조 가능 경로 차단, fail-safe) |
 | S-4 | lightweight-charts SRI | sha384 무결성 해시 추가 (npm 원본 타볼 기준, 기존 Chart.js·XLSX·Leaflet 과 동일 방식) |
 | S-5(부분) | 평문 키 레거시 제거 | Worker 의 평문 `body.key` 호환(okLegacy) 제거 — 해시 전송만 허용. HMAC 서명은 백로그 유지 |
-| S-6(부분) | 토큰 분리 지원 | Worker 가 `GH_ALERTS_TOKEN`(Contents RW 전용) 시크릿을 우선 사용하도록 코드 지원 — 토큰 발급/교체는 운영 작업 |
+| S-6(부분) | 토큰 분리 지원 | (2026-12-29 없앰: 서버는 저장소에 쓰지 않는다. 작업 깨우기만 `GH_ACTIONS_TOKEN` 으로 한다) |
 | S-7 | 클릭재킹 완화 | JS 프레임버스트 추가 (meta CSP 의 frame-ancestors 무시 한계 보완) |
 | P-1 | data.json 전량 재다운로드 | `data_meta.json`(~100B) 선조회 — lastUpdated 동일 시 3.6MB 본체 페치 생략. fetch_data.py 가 메타 동시 생성, 워크플로가 함께 커밋 |
 | P-2 | XLSX 지연 로드 | `<head>` 정적 로드 제거 → Excel 저장 버튼 클릭 시 `loadXlsxOnce()` 동적 로드(SRI 유지) |
@@ -191,4 +191,4 @@ S-8 인라인 onclick → 이벤트 위임 전환, F-3 PWA, P-1② 데이터 분
 1. `npx wrangler secret put ALERTS_SYNC_KEY` — **미설정 시 알림 동기화 저장이 503 으로 비활성화됨** (의도된 fail-closed)
 2. `npx wrangler deploy` (또는 main 머지 시 자동 배포) — 레이트리밋 바인딩 반영
 3. 프론트 🔑 동기화 키 버튼에 동일 키 입력
-4. (선택) `GH_ALERTS_TOKEN` 시크릿 추가 후 `GH_DISPATCH_TOKEN` 권한 축소
+4. `GH_ACTIONS_TOKEN`(Actions 읽기와 쓰기만)을 넣고 작업이 제때 깨어나는 것을 본 뒤, 서버의 `GH_DISPATCH_TOKEN` · `GH_ALERTS_TOKEN` 과 GitHub 비밀값 `GH_SECRETS_PAT` 을 지우고 GitHub 에서 폐기한다(2026-12-29, 지금 코드는 뒤의 둘을 읽지 않는다)
