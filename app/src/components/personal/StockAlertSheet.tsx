@@ -8,10 +8,10 @@ import { Minus, Plus } from 'lucide-react'
 import { loadBundle } from '../../lib/bundle'
 import { fmtNumber } from '../../lib/format'
 import { savedNote, type Dict } from '../../lib/alerts/v2'
-import { applyStockForm, chipLevels, readStockForm, type Kind, type Level1, type StockForm } from '../../lib/personal/stockAlerts'
+import { applyStockForm, chipLevels, readStockForm, sameStockForm, type Kind, type Level1, type StockForm } from '../../lib/personal/stockAlerts'
 import { readPrefs, storeKey, writePrefs } from '../../lib/personal/store'
 import { useSyncStatus } from '../../lib/personal/sync'
-import { BottomSheet, CHIP, CHIP_OFF, CHIP_ON } from '../ui'
+import { BottomSheet, CHIP, CHIP_OFF, CHIP_ON, useSheetGuard } from '../ui'
 import { Switch } from './bits'
 import dictJson from '../../lib/alerts/dict.json'
 
@@ -39,6 +39,7 @@ export function StockAlertSheet({ open, onClose, onRaw, id, name, cur, kr }: {
 function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | null; kr: boolean; onRaw: () => void }) {
   const sync = useSyncStatus()
   const [form, setForm] = useState<StockForm>(() => readStockForm(readPrefs().alerts, id))
+  const [kept, setKept] = useState(form)   // 열 때와 마지막으로 저장한 때의 값. 닫기 전에 이것과 견준다
   const [err, setErr] = useState('')
   const [savedAt, setSavedAt] = useState(0)
   // 수급 · 거래소 지정 판정이 도는 종목(국내만). 묶음을 못 받으면 그 두 줄을 내지 않는다.
@@ -71,14 +72,17 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
     ...form.levels.filter(l => !sugg.some(x => key(x) === key(l))).map(l => ({ l, label: `${fmtNumber(l.value, kr ? 0 : 2)} ${l.dir === 'up' ? '위로' : '아래로'}` }))]
   const toggle = (l: Level1) => setForm(f => ({ ...f, levels: picked.has(key(l)) ? f.levels.filter(x => key(x) !== key(l)) : [...f.levels, l] }))
 
-  const save = () => {
+  const save = (): boolean => {
     const p = readPrefs()
     const next = applyStockForm(p.alerts, id, form, cur, kinds)
-    if (typeof next === 'string') { setErr(next); return }
-    if (!writePrefs({ ...p, alerts: next })) { setErr('이 기기에 저장하지 못했습니다. 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.'); return }
+    if (typeof next === 'string') { setErr(next); return false }
+    if (!writePrefs({ ...p, alerts: next })) { setErr('이 기기에 저장하지 못했습니다. 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.'); return false }
     window.dispatchEvent(new StorageEvent('storage', { key: storeKey('econPrefsV1') }))
-    setErr(''); setForm(readStockForm(next, id)); setSavedAt(Date.now())
+    const now = readStockForm(next, id)
+    setErr(''); setForm(now); setKept(now); setSavedAt(Date.now())
+    return true
   }
+  const leave = useSheetGuard(!sameStockForm(kept, form), save)
   const note = savedNote(sync, savedAt)
   const pkgName = dict.packages.find(p => p.id === 'quiet')?.name ?? ''
 
@@ -106,12 +110,12 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
                   </button>
                 )
               })}
-              <button type="button" onClick={onRaw} className="h-(--h-chip) px-2 border-0 bg-transparent text-15 font-bold text-accent cursor-pointer">+ 직접 입력</button>
+              <button type="button" onClick={() => leave(onRaw)} className="h-(--h-chip) px-2 border-0 bg-transparent text-15 font-bold text-accent cursor-pointer">+ 직접 입력</button>
             </div>
           </div>
         )}
         {chips.length === 0 && (
-          <button type="button" onClick={onRaw} className="self-start h-(--h-chip) px-0 border-0 bg-transparent text-15 font-bold text-accent cursor-pointer">+ 직접 입력</button>
+          <button type="button" onClick={() => leave(onRaw)} className="self-start h-(--h-chip) px-0 border-0 bg-transparent text-15 font-bold text-accent cursor-pointer">+ 직접 입력</button>
         )}
       </section>
 

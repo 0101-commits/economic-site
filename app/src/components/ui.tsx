@@ -3,13 +3,15 @@
 // 고르기 = SegBar(칩 · 세그먼트 · 기간 알약) · 밑줄 하위 탭 = TopTabs · 바텀 시트 = BottomSheet · 큰 값 = NumBlock
 // 등락 상자 = ChangeBox · 지표 목록 줄 = IndicatorRow · 3열 그리드 = GridCells · 2열 정보 칸 = KeyValueGrid · AI 상자 = AiBox.
 // 장 상태 줄(MarketLine) · 값 시각 줄(DataTime) · 칸막이(Boundary)도 여기 — 홈 · 시장 머리와 패널 · 화면 단위가 같이 쓴다.
-import { Component, Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent } from 'react'
+import { Component, createContext, Fragment, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type KeyboardEvent, type MouseEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { ChevronRight, RotateCw, TriangleAlert, X } from 'lucide-react'
 import { fmtNumber, fmtChange, fmtPct, changeDir, asOfKind, asOfLabel, cellLabel, kindFromState, liveSrcLabel, scaled, staleHours, marketLines, mdHm, STALE_TITLE, type Market } from '../lib/format'
 import { krOpenDay, marketNow, shownUnit, useMeta, type StripItem } from '../lib/bundle'
 import { countUse } from '../lib/usage'
 import { reportScreenError } from '../lib/screenError'
+import { dragOffset, sheetTakes, shouldClose, SLOP, speedOf, TAP_SLOP } from '../lib/sheetDrag'
+import { useIsPc } from '../lib/useIsPc'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
 
@@ -323,29 +325,175 @@ export function Pill({ tone, children }: { tone: keyof typeof PILL; children: Re
 
 /**
  * 바텀 시트(Bottom sheet). 브라우저 기본 dialog 를 써서 Esc · 초점 가두기를 그대로 얻는다.
- * 위 모서리 16, 머리 = 가운데 제목 17/700 + 오른쪽 닫기 ×(24). 손잡이 없음, 바깥은 어둡게(scrim). 본문 좌우 여백 20. PC 는 가운데 상자(560).
+ * 위 모서리 16, 머리 = 가운데 제목 17/700 + 오른쪽 닫기 ×(24). 바깥은 어둡게(scrim). 본문 좌우 여백 20. PC 는 가운데 상자(560).
+ * 폰: 머리 위 손잡이, 머리는 붙어 있다. 손잡이 · 머리를 아래로 끌거나(본문은 맨 위에서 당길 때만) 바깥을 누르면 닫히고,
+ * 열려 있는 동안 뒤 화면은 밀리지 않는다. PC 는 이 셋 모두 없다.
+ * 값을 적는 시트는 안에서 useSheetGuard 를 부른다 — 바꾼 것이 있으면 어느 길로 닫아도 「저장할까요?」를 묻는다.
  */
 export function BottomSheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
+  const pc = useIsPc()
+  const guard = useRef<SheetGuard | null>(null)
+  const [ask, setAsk] = useState<{ then: () => void } | null>(null)
+  const leave = useRef((then: () => void) => { if (guard.current?.dirty) setAsk({ then }); else then() }).current
+  const close = () => leave(onClose)
   useEffect(() => {
     const d = ref.current
     if (!d) return
     if (open && !d.open) d.showModal()
     if (!open && d.open) d.close()
+    if (!open) setAsk(null)
   }, [open])
+  useScrollLock(open && !pc)
+  const shut = useRef(close)
+  shut.current = close
+  const dropped = useSheetDrag(ref, !pc, shut)
+  /** 누른 자리가 시트 밖(어두운 바깥)인지. 시트 안 여백을 누른 것도 target 은 dialog 라 좌표로 본다. */
+  const outside = (e: MouseEvent) => {
+    if (e.target !== e.currentTarget) return false
+    const r = e.currentTarget.getBoundingClientRect()
+    return e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right
+  }
+  const downOutside = useRef(false)
   return (
-    <dialog ref={ref} onClose={onClose} aria-label={title}
-      className="m-0 mt-auto w-full max-w-none max-h-[85dvh] p-0 pb-[calc(24px+env(safe-area-inset-bottom))] bg-card text-ink-1 border-0 rounded-t-card backdrop:bg-scrim pc:mx-auto pc:max-w-[560px] pc:mb-auto pc:pb-6 pc:rounded-card">
-      <div className="relative h-16 flex items-center justify-center px-14">
-        <h2 className="m-0 text-17 font-bold text-center [overflow-wrap:anywhere]">{title}</h2>
-        <button type="button" onClick={onClose} aria-label="닫기"
-          className="absolute right-3 top-1/2 -translate-y-1/2 size-10 inline-flex items-center justify-center rounded-full border-0 bg-transparent text-ink-1 cursor-pointer hover:bg-band">
-          <X size={24} aria-hidden />
-        </button>
+    <dialog ref={ref} aria-label={title}
+      // 초점이 시트 밖(body)이면 크롬이 거듭 누른 Esc, 뒤로 가기를 막지 못하게 닫아 버린다 — 적던 것이 있으면 다시 열고 묻는다
+      onClose={e => {
+        if (e.target !== e.currentTarget) return
+        if (open && guard.current?.dirty) { e.currentTarget.showModal(); setAsk({ then: onClose }) } else onClose()
+      }}
+      onCancel={e => { if (e.target === e.currentTarget) { e.preventDefault(); close() } }}
+      // Esc 는 누르는 순간 막는다: cancel 만 막으면 크롬이 거듭 누른 Esc 를 막을 수 없게 닫아 버린다
+      onKeyDown={e => { if (e.key !== 'Escape' || e.nativeEvent.isComposing) return; e.preventDefault(); if (ask) setAsk(null); else close() }}
+      onPointerDown={e => { downOutside.current = outside(e) }}
+      onClick={e => { if (!pc && downOutside.current && outside(e)) close() }}
+      onClickCapture={e => { if (e.timeStamp - dropped.current < 400) { e.preventDefault(); e.stopPropagation() } }}
+      className="m-0 mt-auto w-full max-w-none max-h-[85dvh] overscroll-contain p-0 pb-[calc(24px+env(safe-area-inset-bottom))] bg-card text-ink-1 border-0 rounded-t-card backdrop:bg-scrim pc:mx-auto pc:max-w-[560px] pc:mb-auto pc:pb-6 pc:rounded-card">
+      <div data-sheet-head className="sticky top-0 z-10 bg-card touch-none pc:static">
+        <div data-sheet-handle aria-hidden className="h-4 pt-2 flex justify-center pc:hidden"><span className="block w-9 h-1 rounded-full bg-ink-1/20" /></div>
+        <div className="relative h-16 flex items-center justify-center px-14">
+          <h2 className="m-0 text-17 font-bold text-center [overflow-wrap:anywhere]">{title}</h2>
+          <button type="button" onClick={close} aria-label="닫기"
+            className="absolute right-3 top-1/2 -translate-y-1/2 size-10 inline-flex items-center justify-center rounded-full border-0 bg-transparent text-ink-1 cursor-pointer hover:bg-band">
+            <X size={24} aria-hidden />
+          </button>
+        </div>
       </div>
-      <div className="px-(--pad-x)">{children}</div>
+      <SheetContext.Provider value={{ guard, leave }}>
+        <div className="px-(--pad-x)">{children}</div>
+      </SheetContext.Provider>
+      {ask && <AskSave onKeep={() => setAsk(null)} onDrop={() => { setAsk(null); ask.then() }}
+        onSave={() => { setAsk(null); if (guard.current?.save()) ask.then() }} />}
     </dialog>
   )
+}
+
+type SheetGuard = { dirty: boolean; save: () => boolean }
+const SheetContext = createContext<{ guard: { current: SheetGuard | null }; leave: (then: () => void) => void } | null>(null)
+
+/** 값을 적는 시트의 안쪽에서 부른다. save 는 저장에 성공하면 true. 돌려주는 leave(갈 곳) = 닫기처럼 값을 버리는 길은 이것으로 감싼다. */
+export function useSheetGuard(dirty: boolean, save: () => boolean) {
+  const sheet = useContext(SheetContext)!
+  useLayoutEffect(() => {
+    sheet.guard.current = { dirty, save }
+    return () => { sheet.guard.current = null }
+  })
+  return sheet.leave
+}
+
+/** 「저장할까요?」 — 시트 위에 겹쳐 여는 dialog. Esc = 계속 쓰기(시트의 onKeyDown 이 받는다). */
+function AskSave({ onSave, onDrop, onKeep }: { onSave: () => void; onDrop: () => void; onKeep: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  // 닫고 나서 없어져야 초점이 시트 안으로 돌아간다
+  useLayoutEffect(() => { const d = ref.current!; d.showModal(); return () => d.close() }, [])
+  const btn = 'w-full h-(--h-more) rounded-btn border-0 text-17 font-bold cursor-pointer'
+  return (
+    <dialog ref={ref} role="alertdialog" aria-label="저장할까요?" onCancel={e => { e.preventDefault(); e.stopPropagation(); onKeep() }}
+      className="m-auto w-[min(320px,calc(100vw-48px))] p-5 bg-card text-ink-1 border-0 rounded-card backdrop:bg-scrim">
+      <h2 className="m-0 mb-4 text-17 font-bold text-center">저장할까요?</h2>
+      <div className="flex flex-col gap-2">
+        <button type="button" onClick={onSave} className={`${btn} bg-accent text-on-accent`}>저장</button>
+        <button type="button" onClick={onDrop} className={`${btn} bg-band text-ink-1`}>저장 안 함</button>
+        <button type="button" onClick={onKeep} className={`${btn} bg-transparent text-ink-2`}>계속 쓰기</button>
+      </div>
+    </dialog>
+  )
+}
+
+/** 겹친 시트(보조지표 위 용어)가 어느 차례로 닫혀도 잠금이 남지 않게 개수를 센다. 자리는 styles/app.css html[data-sheet-open]. */
+let openSheets = 0
+function useScrollLock(on: boolean) {
+  useEffect(() => {
+    if (!on) return
+    openSheets++
+    document.documentElement.setAttribute('data-sheet-open', '')
+    return () => { if (--openSheets === 0) document.documentElement.removeAttribute('data-sheet-open') }
+  }, [on])
+}
+
+/** 손가락으로 끌어 닫기(폰). 돌려주는 값 = 끌던 손을 뗀 때(곧바로 따라오는 click 은 누르기가 아니다). */
+function useSheetDrag(ref: { current: HTMLDialogElement | null }, on: boolean, close: { current: () => void }) {
+  const dropped = useRef(-Infinity)
+  useEffect(() => {
+    const d = ref.current
+    if (!on || !d) return
+    let press: { x: number; y: number; slop: number; inBody: boolean; atTop: boolean; taken: boolean; trail: { y: number; t: number }[] } | null = null
+    let backdrop = false
+    const move = (px: number) => { d.style.transform = px ? `translateY(${px}px)` : '' }
+    const drop = () => { press = null; d.style.transition = 'transform .2s'; move(0) }
+    const start = (e: TouchEvent) => {
+      const t = e.touches[0], el = e.target as Element
+      dropped.current = -Infinity
+      backdrop = el === d && t.clientY < d.getBoundingClientRect().top
+      if (press?.taken) drop()
+      press = null
+      // 겹친 물음 창, 글자 칸 · 고르기 칸의 손짓은 시트 것이 아니다
+      if (e.touches.length > 1 || backdrop || el.closest('dialog') !== d || el.closest('input, select, textarea, [data-nodrag]')) return
+      let atTop = true
+      for (let n: Element | null = el; n; n = n === d ? null : n.parentElement) if (n.scrollTop >= 1) atTop = false
+      press = { x: t.clientX, y: t.clientY, slop: el.closest('button, a') ? TAP_SLOP : SLOP, inBody: !el.closest('[data-sheet-head]'), atTop, taken: false, trail: [] }
+    }
+    const drag = (e: TouchEvent) => {
+      if (backdrop && e.cancelable) e.preventDefault()
+      const p = press, t = e.touches[0]
+      if (!p) return
+      if (e.touches.length > 1) return drop()
+      if (!p.taken) {
+        const r = sheetTakes(t.clientX - p.x, t.clientY - p.y, p.slop, p.inBody, p.atTop)
+        if (r === 'wait') return
+        if (r === 'leave' || !e.cancelable) { press = null; return }
+        p.taken = true
+        p.y = t.clientY   // 여기서부터 따라간다. 망설인 거리만큼 튀지 않게
+        d.style.transition = 'none'
+      }
+      if (e.cancelable) e.preventDefault()
+      p.trail = [...p.trail.filter(s => e.timeStamp - s.t < 100), { y: t.clientY, t: e.timeStamp }]
+      move(dragOffset(t.clientY - p.y))
+    }
+    const end = (e: TouchEvent) => {
+      const p = press
+      if (!p?.taken) { press = null; return }
+      const y = e.changedTouches[0].clientY
+      const shut = e.type === 'touchend' && shouldClose(dragOffset(y - p.y), d.offsetHeight, speedOf(p.trail, y, e.timeStamp))
+      dropped.current = e.timeStamp
+      drop()
+      if (!shut) return
+      d.style.transition = ''
+      close.current()
+    }
+    d.addEventListener('touchstart', start, { passive: true })
+    d.addEventListener('touchmove', drag, { passive: false })
+    d.addEventListener('touchend', end)
+    d.addEventListener('touchcancel', end)
+    return () => {
+      d.removeEventListener('touchstart', start)
+      d.removeEventListener('touchmove', drag)
+      d.removeEventListener('touchend', end)
+      d.removeEventListener('touchcancel', end)
+      d.style.transition = d.style.transform = ''
+    }
+  }, [ref, on, close])
+  return dropped
 }
 
 // ── 네이버식 새 부품(기획 판 1 2-4) — S2 · S3 화면이 가져다 쓴다 ──────────────────

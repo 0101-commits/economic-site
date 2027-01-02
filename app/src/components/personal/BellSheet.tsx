@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { loadBundle } from '../../lib/bundle'
-import { BottomSheet, SegBar } from '../ui'
+import { BottomSheet, SegBar, useSheetGuard } from '../ui'
 import { Field, INPUT, LV, Row, Switch } from './bits'
 import { levelChoices, savedNote, sheetEvents, tierCounts, tiersFor, yearCounts, type Dict } from '../../lib/alerts/v2'
 import { loadDaily } from '../../lib/alerts/daily'
@@ -47,6 +47,8 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
   const [level, setLevel] = useState<Level | ''>('')
   const [repeat, setRepeat] = useState<'each' | 'once'>('each')
   const [ring, setRing] = useState(true)
+  // 열 때와 마지막으로 저장한 때의 고른 것. 닫기 전에 이것과 견준다(값 칸은 저장하면 비우므로 비었는지만 본다)
+  const [kept, setKept] = useState({ event: '', dir, strength, level, repeat, ring })
   const [err, setErr] = useState('')
   const [savedAt, setSavedAt] = useState(0)
   const [counts, setCounts] = useState<Record<string, number> | null>(null)
@@ -63,18 +65,23 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
   const base = ev.level
   const had = useMemo(() => (ev.userValue ? undefined : readPrefs().alerts.find(x => x.event === ev.id && x.target === id)), [ev, id, savedAt])
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault()
+  const save = (): boolean => {
     // 조건 만들기 · 넣기 = 종목 알림 시트와 같은 함수(lib/personal/stockAlerts — 같은 사건의 '*' 앞에 끼운다)
     const a = makeCond({ event: ev.id, target: id, repeat, ring, value, dir, basis, strength, swing, level, base })
-    if (typeof a === 'string') { setErr(a); return }
+    if (typeof a === 'string') { setErr(a); return false }
     const p = readPrefs()
     const next = putCond(p.alerts, a, cur)
-    if (typeof next === 'string') { setErr(next); return }
-    if (!writePrefs({ ...p, alerts: next })) { setErr('이 기기에 저장하지 못했습니다. 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.'); return }
+    if (typeof next === 'string') { setErr(next); return false }
+    if (!writePrefs({ ...p, alerts: next })) { setErr('이 기기에 저장하지 못했습니다. 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.'); return false }
     window.dispatchEvent(new StorageEvent('storage', { key: storeKey('econPrefsV1') }))
-    setErr(''); setValue(''); setSavedAt(Date.now())
+    setErr(''); setValue(''); setKept({ event, dir, strength, level, repeat, ring }); setSavedAt(Date.now())
+    return true
   }
+  const submit = (e: FormEvent) => { e.preventDefault(); save() }
+  const dirty = (event || evs[0].id) !== (kept.event || evs[0].id) || (level || base) !== (kept.level || base)
+    || repeat !== kept.repeat || ring !== kept.ring || (swing && strength !== kept.strength)
+    || (ev.id === 'U1' && dir !== kept.dir) || ((ev.id === 'U1' || ev.id === 'U2') && value.trim() !== '')
+  useSheetGuard(dirty, save)
   const note = savedNote(sync, savedAt)
 
   return (
