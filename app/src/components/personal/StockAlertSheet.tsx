@@ -3,7 +3,7 @@
 // 줄은 판정이 실제로 도는 것만 낸다: 가격 변동(U2 · U1 — 모든 종목), 국내 종목 실적 · 배당 공시(F1) · 뉴스(F4 — 그날 첫 기사),
 // 수급(D5) · 거래소 지정(F2)은 수급을 모으는 종목(market-flows views.stocks)일 때만.
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { Minus, Plus } from 'lucide-react'
 import { loadBundle } from '../../lib/bundle'
 import { fmtNumber } from '../../lib/format'
@@ -83,6 +83,7 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
     return true
   }
   const leave = useSheetGuard(!sameStockForm(kept, form), save)
+  const nav = useNavigate()
   const note = savedNote(sync, savedAt)
   const pkgName = dict.packages.find(p => p.id === 'quiet')?.name ?? ''
 
@@ -134,7 +135,7 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
       {(quiet || offFam) && kinds.length > 0 && (
         <p className="m-0 mt-3 text-13 text-warn">
           {quiet ? `알림 양이 「${pkgName}」이라 공시, 뉴스, 수급, 거래소 지정은 기록에만 남아요. ` : '꺼 둔 알림 종류가 있어 일부 항목은 기록에만 남아요. '}
-          <Link to="/alerts?v=cond" className="text-ink-2 hover:text-ink-1">알림 설정</Link>
+          <Link to="/alerts?v=cond" onClick={e => { e.preventDefault(); leave(() => nav('/alerts?v=cond')) }} className="text-ink-2 hover:text-ink-1">알림 설정</Link>
         </p>
       )}
 

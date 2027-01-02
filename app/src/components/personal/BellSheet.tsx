@@ -2,8 +2,8 @@
 // 사건은 그 지표가 가질 수 있는 것만(lib/alerts/v2.ts sheetEvents) → 세기 3단(「지난 1년 N회」) → 등급 → 반복 → 울림 → 저장.
 // 저장하면 이 기기 설정(econPrefsV1)에 넣고, 서버에 올라갔는지(동기화) 바로 한 줄로 말한다. 모양 = 계약서 AlertCond.
 // 같은 지표 · 같은 사건의 조건이 이미 있으면 새로 만들지 않고 그것을 바꾼다(U1 · U2 는 값마다 따로).
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { loadBundle } from '../../lib/bundle'
 import { BottomSheet, SegBar, useSheetGuard } from '../ui'
 import { Field, INPUT, LV, Row, Switch } from './bits'
@@ -50,6 +50,9 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
   // 열 때와 마지막으로 저장한 때의 고른 것. 닫기 전에 이것과 견준다(값 칸은 저장하면 비우므로 비었는지만 본다)
   const [kept, setKept] = useState({ event: '', dir, strength, level, repeat, ring })
   const [err, setErr] = useState('')
+  const errRef = useRef<HTMLSpanElement>(null)
+  /** 저장이 안 되는 까닭 — 「저장할까요?」에서 눌렀으면 글이 화면 아래에 있을 수 있다 */
+  const fail = (why: string) => { setErr(why); requestAnimationFrame(() => errRef.current?.scrollIntoView({ block: 'nearest' })); return false }
   const [savedAt, setSavedAt] = useState(0)
   const [counts, setCounts] = useState<Record<string, number> | null>(null)
   const swing = !!ev?.strength
@@ -68,20 +71,24 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
   const save = (): boolean => {
     // 조건 만들기 · 넣기 = 종목 알림 시트와 같은 함수(lib/personal/stockAlerts — 같은 사건의 '*' 앞에 끼운다)
     const a = makeCond({ event: ev.id, target: id, repeat, ring, value, dir, basis, strength, swing, level, base })
-    if (typeof a === 'string') { setErr(a); return false }
+    if (typeof a === 'string') return fail(a)
     const p = readPrefs()
     const next = putCond(p.alerts, a, cur)
-    if (typeof next === 'string') { setErr(next); return false }
-    if (!writePrefs({ ...p, alerts: next })) { setErr('이 기기에 저장하지 못했습니다. 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.'); return false }
+    if (typeof next === 'string') return fail(next)
+    if (!writePrefs({ ...p, alerts: next })) return fail('이 기기에 저장하지 못했습니다. 일반 창에서 열거나 저장 공간을 비운 뒤 다시 시도하세요.')
     window.dispatchEvent(new StorageEvent('storage', { key: storeKey('econPrefsV1') }))
     setErr(''); setValue(''); setKept({ event, dir, strength, level, repeat, ring }); setSavedAt(Date.now())
     return true
   }
   const submit = (e: FormEvent) => { e.preventDefault(); save() }
-  const dirty = (event || evs[0].id) !== (kept.event || evs[0].id) || (level || base) !== (kept.level || base)
+  // 알림 종류만 눌러 본 것은 바꾼 것이 아니다 — 값, 등급, 반복처럼 손댄 것만 본다
+  const keptLevel = (event || evs[0].id) === (kept.event || evs[0].id) && kept.level
+  const dirty = (level !== '' && level !== (keptLevel || base))
     || repeat !== kept.repeat || ring !== kept.ring || (swing && strength !== kept.strength)
     || (ev.id === 'U1' && dir !== kept.dir) || ((ev.id === 'U1' || ev.id === 'U2') && value.trim() !== '')
-  useSheetGuard(dirty, save)
+  const leave = useSheetGuard(dirty, save)
+  const nav = useNavigate()
+  const page = `/alerts?v=cond&id=${encodeURIComponent(id)}`
   const note = savedNote(sync, savedAt)
 
   return (
@@ -125,10 +132,10 @@ function BellForm({ id, cur, unit, basis }: { id: string; cur?: number | null; u
       {had && <p className="m-0 text-13 text-ink-3">이 알림의 조건이 이미 있어 저장하면 그것을 바꿉니다.</p>}
       <div className="flex flex-col gap-2">
         <button type="submit" className="w-full h-(--h-more) rounded-btn border-0 bg-accent text-on-accent text-17 font-bold cursor-pointer">조건 저장</button>
-        <span role="alert" className="text-13 text-warn">{err}</span>
+        <span ref={errRef} role="alert" className="text-13 text-warn">{err}</span>
         {!err && note && <span role="status" className="text-13 text-ink-2">{note}</span>}
       </div>
-      <Link to={`/alerts?v=cond&id=${encodeURIComponent(id)}`} className="self-start text-13 text-ink-2 no-underline hover:text-ink-1">알림 화면에서 이름 붙여 만들기</Link>
+      <Link to={page} onClick={e => { e.preventDefault(); leave(() => nav(page)) }} className="self-start text-13 text-ink-2 no-underline hover:text-ink-1">알림 화면에서 이름 붙여 만들기</Link>
     </form>
   )
 }

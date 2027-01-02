@@ -10,7 +10,7 @@ import { fmtNumber, fmtChange, fmtPct, changeDir, asOfKind, asOfLabel, cellLabel
 import { krOpenDay, marketNow, shownUnit, useMeta, type StripItem } from '../lib/bundle'
 import { countUse } from '../lib/usage'
 import { reportScreenError } from '../lib/screenError'
-import { dragOffset, sheetTakes, shouldClose, SLOP, speedOf, TAP_SLOP } from '../lib/sheetDrag'
+import { dragOffset, sheetTakes, PULL, shouldClose, SLOP, speedOf, TAP_SLOP } from '../lib/sheetDrag'
 import { useIsPc } from '../lib/useIsPc'
 
 const DIR_TEXT = { up: 'text-up', down: 'text-down', flat: 'text-ink-2' } as const
@@ -329,14 +329,19 @@ export function Pill({ tone, children }: { tone: keyof typeof PILL; children: Re
  * 폰: 머리 위 손잡이, 머리는 붙어 있다. 손잡이 · 머리를 아래로 끌거나(본문은 맨 위에서 당길 때만) 바깥을 누르면 닫히고,
  * 열려 있는 동안 뒤 화면은 밀리지 않는다. PC 는 이 셋 모두 없다.
  * 값을 적는 시트는 안에서 useSheetGuard 를 부른다 — 바꾼 것이 있으면 어느 길로 닫아도 「저장할까요?」를 묻는다.
+ * 글을 적는 칸은 useSheetHold — 적은 글이 있으면 끌기, 바깥 누르기로는 닫히지 않는다(닫기 버튼, Esc 는 닫힘).
  */
 export function BottomSheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
   const pc = useIsPc()
   const guard = useRef<SheetGuard | null>(null)
-  const [ask, setAsk] = useState<{ then: () => void } | null>(null)
-  const leave = useRef((then: () => void) => { if (guard.current?.dirty) setAsk({ then }); else then() }).current
+  const held = useRef(0)
+  // n 이 바뀌면 묻는 창을 새로 연다(맨 위로 다시 올린다)
+  const [ask, setAsk] = useState<{ then: () => void; n: number } | null>(null)
+  const leave = useRef((then: () => void) => { if (guard.current?.dirty) setAsk({ then, n: 0 }); else then() }).current
   const close = () => leave(onClose)
+  /** 스치듯 닫는 길(끌기, 바깥 누르기). 적던 글이 있으면 아무것도 하지 않는다 */
+  const stray = () => { if (!held.current) close() }
   useEffect(() => {
     const d = ref.current
     if (!d) return
@@ -345,8 +350,8 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
     if (!open) setAsk(null)
   }, [open])
   useScrollLock(open && !pc)
-  const shut = useRef(close)
-  shut.current = close
+  const shut = useRef(stray)
+  shut.current = stray
   const dropped = useSheetDrag(ref, !pc, shut)
   /** 누른 자리가 시트 밖(어두운 바깥)인지. 시트 안 여백을 누른 것도 target 은 dialog 라 좌표로 본다. */
   const outside = (e: MouseEvent) => {
@@ -360,13 +365,14 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
       // 초점이 시트 밖(body)이면 크롬이 거듭 누른 Esc, 뒤로 가기를 막지 못하게 닫아 버린다 — 적던 것이 있으면 다시 열고 묻는다
       onClose={e => {
         if (e.target !== e.currentTarget) return
-        if (open && guard.current?.dirty) { e.currentTarget.showModal(); setAsk({ then: onClose }) } else onClose()
+        // 이미 묻던 중이면 다시 연 시트가 그 창을 덮으므로, 묻는 창도 새로 열어 위로 올린다
+        if (open && guard.current?.dirty) { e.currentTarget.showModal(); setAsk(a => ({ then: a?.then ?? onClose, n: (a?.n ?? 0) + 1 })) } else onClose()
       }}
       onCancel={e => { if (e.target === e.currentTarget) { e.preventDefault(); close() } }}
       // Esc 는 누르는 순간 막는다: cancel 만 막으면 크롬이 거듭 누른 Esc 를 막을 수 없게 닫아 버린다
       onKeyDown={e => { if (e.key !== 'Escape' || e.nativeEvent.isComposing) return; e.preventDefault(); if (ask) setAsk(null); else close() }}
       onPointerDown={e => { downOutside.current = outside(e) }}
-      onClick={e => { if (!pc && downOutside.current && outside(e)) close() }}
+      onClick={e => { if (!pc && downOutside.current && outside(e)) stray() }}
       onClickCapture={e => { if (e.timeStamp - dropped.current < 400) { e.preventDefault(); e.stopPropagation() } }}
       className="m-0 mt-auto w-full max-w-none max-h-[85dvh] overscroll-contain p-0 pb-[calc(24px+env(safe-area-inset-bottom))] bg-card text-ink-1 border-0 rounded-t-card backdrop:bg-scrim pc:mx-auto pc:max-w-[560px] pc:mb-auto pc:pb-6 pc:rounded-card">
       <div data-sheet-head className="sticky top-0 z-10 bg-card touch-none pc:static">
@@ -379,17 +385,17 @@ export function BottomSheet({ open, onClose, title, children }: { open: boolean;
           </button>
         </div>
       </div>
-      <SheetContext.Provider value={{ guard, leave }}>
+      <SheetContext.Provider value={{ guard, held, leave }}>
         <div className="px-(--pad-x)">{children}</div>
       </SheetContext.Provider>
-      {ask && <AskSave onKeep={() => setAsk(null)} onDrop={() => { setAsk(null); ask.then() }}
+      {ask && <AskSave key={ask.n} onKeep={() => setAsk(null)} onDrop={() => { setAsk(null); ask.then() }}
         onSave={() => { setAsk(null); if (guard.current?.save()) ask.then() }} />}
     </dialog>
   )
 }
 
 type SheetGuard = { dirty: boolean; save: () => boolean }
-const SheetContext = createContext<{ guard: { current: SheetGuard | null }; leave: (then: () => void) => void } | null>(null)
+const SheetContext = createContext<{ guard: { current: SheetGuard | null }; held: { current: number }; leave: (then: () => void) => void } | null>(null)
 
 /** 값을 적는 시트의 안쪽에서 부른다. save 는 저장에 성공하면 true. 돌려주는 leave(갈 곳) = 닫기처럼 값을 버리는 길은 이것으로 감싼다. */
 export function useSheetGuard(dirty: boolean, save: () => boolean) {
@@ -401,6 +407,17 @@ export function useSheetGuard(dirty: boolean, save: () => boolean) {
   return sheet.leave
 }
 
+/** 글을 적는 칸(시트 안)에서 부른다. on = 적은 글이 있음 → 끌기, 바깥 누르기가 닫지 않는다. */
+export function useSheetHold(on: boolean) {
+  const sheet = useContext(SheetContext)
+  useLayoutEffect(() => {
+    if (!on || !sheet) return
+    const held = sheet.held
+    held.current++
+    return () => { held.current-- }
+  })
+}
+
 /** 「저장할까요?」 — 시트 위에 겹쳐 여는 dialog. Esc = 계속 쓰기(시트의 onKeyDown 이 받는다). */
 function AskSave({ onSave, onDrop, onKeep }: { onSave: () => void; onDrop: () => void; onKeep: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -409,6 +426,8 @@ function AskSave({ onSave, onDrop, onKeep }: { onSave: () => void; onDrop: () =>
   const btn = 'w-full h-(--h-more) rounded-btn border-0 text-17 font-bold cursor-pointer'
   return (
     <dialog ref={ref} role="alertdialog" aria-label="저장할까요?" onCancel={e => { e.preventDefault(); e.stopPropagation(); onKeep() }}
+      // 브라우저가 이 창만 바로 닫아 버린 때(뒤로 가기 연타) = 계속 쓰기. 안 그러면 닫힌 채 남아 다시 못 묻는다
+      onClose={e => { e.stopPropagation(); if (!e.currentTarget.open) onKeep() }}
       className="m-auto w-[min(320px,calc(100vw-48px))] p-5 bg-card text-ink-1 border-0 rounded-card backdrop:bg-scrim">
       <h2 className="m-0 mb-4 text-17 font-bold text-center">저장할까요?</h2>
       <div className="flex flex-col gap-2">
@@ -439,6 +458,9 @@ function useSheetDrag(ref: { current: HTMLDialogElement | null }, on: boolean, c
     if (!on || !d) return
     let press: { x: number; y: number; slop: number; inBody: boolean; atTop: boolean; taken: boolean; trail: { y: number; t: number }[] } | null = null
     let backdrop = false
+    // 본문 맨 위에서 시작한 당김의 첫 자리. 사파리는 첫 움직임 한 번으로 스크롤할지 정해 버려서, 그 뒤로는 막을 수 없다
+    let pull: { x: number; y: number; el: Element } | null = null
+    const atTopOf = (el: Element) => { for (let n: Element | null = el; n; n = n === d ? null : n.parentElement) if (n.scrollTop > 1) return false; return true }
     const move = (px: number) => { d.style.transform = px ? `translateY(${px}px)` : '' }
     const drop = () => { press = null; d.style.transition = 'transform .2s'; move(0) }
     const start = (e: TouchEvent) => {
@@ -447,15 +469,17 @@ function useSheetDrag(ref: { current: HTMLDialogElement | null }, on: boolean, c
       backdrop = el === d && t.clientY < d.getBoundingClientRect().top
       if (press?.taken) drop()
       press = null
+      pull = null
       // 겹친 물음 창, 글자 칸 · 고르기 칸의 손짓은 시트 것이 아니다
       if (e.touches.length > 1 || backdrop || el.closest('dialog') !== d || el.closest('input, select, textarea, [data-nodrag]')) return
-      let atTop = true
-      for (let n: Element | null = el; n; n = n === d ? null : n.parentElement) if (n.scrollTop >= 1) atTop = false
-      press = { x: t.clientX, y: t.clientY, slop: el.closest('button, a') ? TAP_SLOP : SLOP, inBody: !el.closest('[data-sheet-head]'), atTop, taken: false, trail: [] }
+      const atTop = atTopOf(el), inBody = !el.closest('[data-sheet-head]')
+      if (inBody && atTop) pull = { x: t.clientX, y: t.clientY, el }
+      press = { x: t.clientX, y: t.clientY, slop: el.closest('button, a') ? TAP_SLOP : SLOP, inBody, atTop, taken: false, trail: [] }
     }
     const drag = (e: TouchEvent) => {
       if (backdrop && e.cancelable) e.preventDefault()
       const p = press, t = e.touches[0]
+      if (e.touches.length > 1 || (pull && !atTopOf(pull.el))) pull = null   // 손가락이 둘이거나 이미 넘겨 봤다
       if (!p) return
       if (e.touches.length > 1) return drop()
       if (!p.taken) {
@@ -471,9 +495,17 @@ function useSheetDrag(ref: { current: HTMLDialogElement | null }, on: boolean, c
       move(dragOffset(t.clientY - p.y))
     }
     const end = (e: TouchEvent) => {
-      const p = press
-      if (!p?.taken) { press = null; return }
-      const y = e.changedTouches[0].clientY
+      const p = press, s = pull
+      pull = null
+      const { clientX: x, clientY: y } = e.changedTouches[0]
+      if (!p?.taken) {
+        press = null
+        if (!s || e.type !== 'touchend' || !atTopOf(s.el) || window.getSelection()?.isCollapsed === false) return
+        if (y - s.y < PULL || y - s.y <= Math.abs(x - s.x)) return
+        dropped.current = e.timeStamp
+        close.current()
+        return
+      }
       const shut = e.type === 'touchend' && shouldClose(dragOffset(y - p.y), d.offsetHeight, speedOf(p.trail, y, e.timeStamp))
       dropped.current = e.timeStamp
       drop()
