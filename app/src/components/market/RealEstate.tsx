@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import type { StripItem } from '../../lib/bundle'
 import { fmtChange, fmtNumber, scaled, shortDate, slicePeriods, type PeriodKey, type Pt } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
-import { AsOfBadge, NumBlock, SegBar, CELL, CELL_LINE, CELL_NAME, CELL_SUB, CELL_VALUE } from '../ui'
+import { AsOfBadge, NumBlock, SegBar, TopTabs, CELL, CELL_LINE, CELL_NAME, CELL_SUB, CELL_VALUE } from '../ui'
 import { DivergingBars, Heatmap, LineChart } from '../charts'
 import { Panel, RankTable, StripCard, type Col } from '../panels'
 import { BigChart, ChangeText, counted, Empty, MarketGrid, poolOf, type Block, type BodyProps } from './parts'
@@ -238,10 +238,10 @@ export default function RealEstate({ b, selId, setS }: BodyProps<RealEstateBundl
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <SegBar label="범위" options={SCOPES} value={v} onChange={counted('부동산 범위', SCOPES, setV)} />
+      <TopTabs label="범위" options={SCOPES} value={v} onChange={counted('부동산 범위', SCOPES, setV)} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">
         {v === 'national' && <SegBar label="지표" options={METRICS} value={m} onChange={counted('부동산 지표', METRICS, setM)} />}
-        {(v === 'capital' || v === 'sido') && <SegBar label="지수" options={KINDS} value={m === 'jeonse' ? 'jeonse' : 'sale'} onChange={counted('부동산 지수', KINDS, setM)} />}
+        {(v === 'capital' || v === 'sido') && <SegBar kind="seg" label="지수" options={KINDS} value={m === 'jeonse' ? 'jeonse' : 'sale'} onChange={counted('부동산 지수', KINDS, setM)} />}
       </div>
       <MarketGrid blocks={[['big', cls => <BigChart className={cls} item={sel} />], ...blocks[v].map((f, i): [string, Block] => [`${v}${i}`, f])]} />
     </>

@@ -25,7 +25,7 @@ export function NewsFeed({ items, names, name, more = true }: {
               : <span className="text-16 font-bold leading-[22px] text-ink-1 line-clamp-2 [overflow-wrap:anywhere]">{x.title}</span>}
             {(x.source || x.at) && <span className="block mt-1 text-13 text-ink-3">{[x.source, x.at ? mdHm(x.at) : ''].filter(Boolean).join(', ')}</span>}
             {chips.length > 0 && (
-              <span className="mt-1.5 flex flex-wrap gap-1">
+              <span className="mt-1.5 flex flex-wrap gap-2">
                 {chips.map(c => (
                   <Link key={c.id} to={`/i/${encodeURIComponent(c.id)}`}
                     className="inline-flex items-center gap-1 h-6 px-2 rounded-full bg-accent-soft text-12 text-accent no-underline hover:underline">

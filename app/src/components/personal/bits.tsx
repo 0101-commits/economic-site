@@ -19,16 +19,16 @@ export function Field({ label, children, className = '' }: { label: string; chil
   )
 }
 
-/** 켜고 끄는 스위치(브라우저 기본 checkbox 에 role=switch). 48×28 ON/OFF(기획 판 1 2-4). */
+/** 켜고 끄는 스위치(브라우저 기본 checkbox 에 role=switch). 48×28 켬/끔(기획 판 1 2-4). */
 export function Switch({ on, onChange, label, disabled, wide }: { on: boolean; onChange?: (v: boolean) => void; label: ReactNode; disabled?: boolean; wide?: boolean }) {
   // 켬 · 끔 한 벌(판 2 — 토스 짜임 손잡이). 진짜 체크박스(role=switch)는 그대로 두고 눈에만 숨긴다 — 키보드 · 읽기 도구는 그것을 쓴다.
   // wide = 줄 전체(글 왼쪽 · 손잡이 오른쪽 — 종목 알림 시트). 화면 차례만 뒤집고 DOM 차례(체크박스 → 손잡이)는 그대로다(peer).
   return (
     <label className={`${wide ? 'flex w-full flex-row-reverse justify-between gap-3' : 'inline-flex gap-2'} items-center text-13 ${disabled ? 'text-ink-3' : 'text-ink-1 cursor-pointer'}`}>
       <input type="checkbox" role="switch" checked={on} disabled={disabled} onChange={e => onChange?.(e.target.checked)} className="peer sr-only" />
-      {/* 네이버 짜임: 48×28, 켬 = 초록 바탕 + 흰 「ON」, 끔 = 회색 바탕 + 「OFF」, 손잡이 22. 글자는 장식(상태는 role=switch 가 말한다) */}
+      {/* 네이버 짜임: 48×28, 켬 = 초록 바탕 + 흰 「켬」, 끔 = 회색 바탕 + 「끔」, 손잡이 22. 글자는 장식(상태는 role=switch 가 말한다) */}
       <span aria-hidden className={`relative inline-flex items-center w-12 h-7 shrink-0 rounded-full transition-colors text-10 font-bold tracking-[-0.2px] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent ${on ? 'bg-accent text-on-fill justify-start pl-[6px]' : 'bg-ink-1/15 text-ink-1 justify-end pr-[4px]'} ${disabled ? 'opacity-50' : ''}`}>
-        {on ? 'ON' : 'OFF'}
+        {on ? '켬' : '끔'}
         <span className={`absolute top-[3px] size-[22px] rounded-full bg-on-fill transition-[left] ${on ? 'left-[23px]' : 'left-[3px]'}`} />
       </span>
       {label}

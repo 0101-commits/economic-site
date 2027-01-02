@@ -43,9 +43,9 @@ export default function Settings() {
       <div className="grid grid-cols-1 pc:grid-cols-2 gap-4 items-start">
         <Card title={<>표시 <span className="text-13 font-normal text-ink-3">화면 모드 · 금액 단위는 이 기기만</span></>}>
           <div className="flex flex-col gap-3">
-            <div><p className="m-0 mb-1 text-13 text-ink-2">등락 색 · 모든 기기</p><SegBar label="등락 색" options={UPDOWN} value={prefs.settings.updown} onChange={u => { setS({ updown: u }); applyUpdown(u) }} /></div>
-            <div><p className="m-0 mb-1 text-13 text-ink-2">화면 모드</p><SegBar label="화면 모드" options={THEMES} value={t} onChange={applyTheme} /></div>
-            <div><p className="m-0 mb-1 text-13 text-ink-2">금액 단위(내 자산)</p><SegBar label="금액 단위" options={UNITS} value={prefs.settings.unit} onChange={u => setS({ unit: u })} /></div>
+            <div><p className="m-0 mb-1 text-13 text-ink-2">등락 색 · 모든 기기</p><SegBar kind="seg" label="등락 색" options={UPDOWN} value={prefs.settings.updown} onChange={u => { setS({ updown: u }); applyUpdown(u) }} /></div>
+            <div><p className="m-0 mb-1 text-13 text-ink-2">화면 모드</p><SegBar kind="seg" label="화면 모드" options={THEMES} value={t} onChange={applyTheme} /></div>
+            <div><p className="m-0 mb-1 text-13 text-ink-2">금액 단위(내 자산)</p><SegBar kind="seg" label="금액 단위" options={UNITS} value={prefs.settings.unit} onChange={u => setS({ unit: u })} /></div>
           </div>
         </Card>
         <MyAccount />

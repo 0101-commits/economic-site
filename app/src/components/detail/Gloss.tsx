@@ -31,7 +31,7 @@ export function GlossSheet({ id, onClose, now }: { id: string | null; onClose: (
           {!!g.see?.length && (
             <div>
               <h3 className="m-0 mb-1.5 text-13 font-bold text-ink-2">함께 볼 지표</h3>
-              <ul className="m-0 p-0 list-none flex flex-wrap gap-1.5">
+              <ul className="m-0 p-0 list-none flex flex-wrap gap-2">
                 {g.see.map(s => glossOf(s) && (
                   <li key={s}><button type="button" onClick={() => setCur(s)} className={`${CHIP} ${CHIP_OFF}`}>{glossOf(s)!.name}</button></li>
                 ))}

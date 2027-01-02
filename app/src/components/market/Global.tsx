@@ -130,7 +130,7 @@ function CompareChart({ compare, lead, ids, name, className }: {
   const [main, ...others] = picked
   return (
     <Panel className={className} title="지수 비교" source="첫날 = 100">
-      <div className="flex flex-wrap gap-1.5 mb-3" role="group" aria-label={`비교할 지수(최대 ${MAX_CMP}개)`}>
+      <div className="flex flex-wrap gap-2 mb-3" role="group" aria-label={`비교할 지수(최대 ${MAX_CMP}개)`}>
         {ids.map(id => {
           const on = picked.includes(id)
           return (

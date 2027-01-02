@@ -154,7 +154,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
                   ))}
                 </dl>
                 {inChains.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1 text-13">
+                  <div className="flex flex-wrap items-center gap-2 text-13">
                     <span className="mr-1 text-ink-3">속한 사슬</span>
                     {inChains.map(c => (
                       <RLink key={c.id} to={`/lens?m=chain&s=${c.id}`} className="h-6 px-2 inline-flex items-center rounded-chip bg-ink-1/6 text-13 text-ink-2 no-underline hover:text-ink-1">{c.label}</RLink>
@@ -166,7 +166,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
                   <button type="button" aria-pressed={dir === -1} disabled={!canPush} onClick={() => setDir(-1)} className={btn(dir === -1)}>▼ 내리면</button>
                 </div>
                 {canPush
-                  ? <div className="flex flex-wrap items-center gap-2"><span className="text-13 text-ink-3">단계</span><SegBar label="영향이 이어지는 단계" options={DEPTHS} value={depth} onChange={setDepth} /></div>
+                  ? <div className="flex flex-wrap items-center gap-2"><span className="text-13 text-ink-3">단계</span><SegBar kind="seg" label="영향이 이어지는 단계" options={DEPTHS} value={depth} onChange={setDepth} /></div>
                   : <p className="m-0 text-13 text-ink-3">이 점에서 나가는 선이 없어 방향이 이어지지 않습니다.</p>}
               </div>
             )}
@@ -229,7 +229,7 @@ export default function WhatIf({ b }: { b: LensBundle }) {
           )}
           {note && <p role="status" className="m-0 text-13 text-ink-2">{note}</p>}
           {saved.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1 text-13">
+            <div className="flex flex-wrap items-center gap-2 text-13">
               <span className="mr-1 text-ink-3">저장한 시나리오</span>
               {saved.map(x => (
                 <button key={x.at + x.name} type="button" onClick={() => restore(x)}

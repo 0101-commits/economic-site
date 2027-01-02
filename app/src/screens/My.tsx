@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 import { PinGate } from '../components/PinGate'
-import { AsOfBadge, Card, SegBar } from '../components/ui'
+import { AsOfBadge, Card, SegBar, TopTabs } from '../components/ui'
 import { Panel, RankTable, type Col } from '../components/panels'
 import { DivergingBars, LineChart } from '../components/charts'
 import { WeightMap } from '../components/personal/WeightMap'
@@ -199,7 +199,7 @@ function Holdings() {
         <Stat label="이번 달 배당" value={divs.length ? fmtMoney(divMonth, unit) : '기록 없음'} sub={divs.length ? '입출금·배당 기록 기준' : '입출금·배당 기록에 배당을 적으면 보입니다'} small={!divs.length} />
       </div>
 
-      <SegBar label="내 자산 보기" options={VIEWS} value={v} onChange={setV} />
+      <TopTabs label="내 자산 보기" options={VIEWS} value={v} onChange={setV} />
 
       {v === 'hold' && (
         <Panel title="보유" unit={unitLabel}>

@@ -200,7 +200,7 @@ export default function StockDetail({ id }: { id: string }) {
     <div className="max-pc:-mx-5 max-pc:px-(--pad-x) pt-4 pb-4 bg-card">
       <AiBox label="왜 움직였나" time={<>추정{why.hm && <> <span className="num">{why.hm}</span></>}</>}>{why.line}</AiBox>
       {why.refs.length > 0 && (
-        <ul aria-label="근거" className="m-0 mt-2 p-0 list-none flex flex-wrap gap-1.5">
+        <ul aria-label="근거" className="m-0 mt-2 p-0 list-none flex flex-wrap gap-2">
           {why.refs.map((r, i) => {
             const body = <>{r.kind && <span className="shrink-0 whitespace-nowrap text-ink-3">{r.kind}</span>}{r.label}</>
             return <li key={i}>{r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer" className={`${CHIP} no-underline hover:text-ink-1`}>{body}</a> : <span className={CHIP}>{body}</span>}</li>
@@ -431,7 +431,7 @@ export default function StockDetail({ id }: { id: string }) {
         <div className="mt-3.5">
           <AiBox label="왜 움직였나" time={<>추정{why.hm && <> <span className="num">{why.hm}</span></>}</>}>{why.line}</AiBox>
           {why.refs.length > 0 && (
-            <ul aria-label="근거" className="m-0 mt-2 p-0 list-none flex flex-wrap gap-1.5">
+            <ul aria-label="근거" className="m-0 mt-2 p-0 list-none flex flex-wrap gap-2">
               {why.refs.map((r, i) => {
                 const body = <>{r.kind && <span className="shrink-0 whitespace-nowrap text-ink-3">{r.kind}</span>}{r.label}</>
                 return <li key={i}>{r.url ? <a href={r.url} target="_blank" rel="noopener noreferrer" className={`${CHIP} no-underline hover:text-ink-1`}>{body}</a> : <span className={CHIP}>{body}</span>}</li>

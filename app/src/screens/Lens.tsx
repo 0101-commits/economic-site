@@ -84,7 +84,7 @@ export default function Lens() {
           sub={latest?.title ? <a href={postUrl(latest.logNo)} target="_blank" rel="noopener noreferrer" className="text-ink-3 hover:text-ink-1">{latest.title}</a> : undefined} />
       </div>
 
-      <SegBar label="렌즈 모드" options={MODES} value={m} onChange={setMode} />
+      <SegBar kind="seg" label="렌즈 모드" options={MODES} value={m} onChange={setMode} />
 
       {m === 'whatif' ? <WhatIf b={b} /> : m === 'chain' ? <ChainView b={b} /> : <FlowView b={b} />}
     </div>

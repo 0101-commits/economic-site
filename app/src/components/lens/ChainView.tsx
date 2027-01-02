@@ -33,7 +33,7 @@ export default function ChainView({ b }: { b: LensBundle }) {
   return (
     <div className="flex flex-col gap-3">
       {/* 사슬 칩 10 — 모바일은 한 줄 가로 밀기, PC 는 줄바꿈 */}
-      <div role="group" aria-label="사슬 고르기" className="flex gap-1 overflow-x-auto pb-1 pc:flex-wrap pc:overflow-visible pc:pb-0">
+      <div role="group" aria-label="사슬 고르기" className="flex gap-2 overflow-x-auto pb-1 pc:flex-wrap pc:overflow-visible pc:pb-0">
         {ranked.map(r => (
           <button key={r.c.id} type="button" aria-pressed={r.c.id === cur.c.id} onClick={() => setS(r.c.id)} className={`${btn(r.c.id === cur.c.id)} shrink-0`}>
             {r.c.label}<span className="num text-12">{r.done}/{r.total}</span>

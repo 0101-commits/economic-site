@@ -27,6 +27,7 @@ Deploy (Worker): merging to main deploys it by itself (Workers Builds), but only
 | `design-seed.md` | 화면 디자인(SEED), 글자와 색, 화면 시험 | `/*.html`, `css/**`, `js/**`, `app/**` 등 |
 | `charts-legacy.md` | 옛 화면 차트 색과 테마 | `/*.html`, `css/**`, `js/**`, `parts/**` 등 |
 | `app-ui.md` | 새 화면(app/) 디자인 판 3 | `app/**`, `bundles/**`, `scripts/**/*stock_list*`, `scripts/**/*news_tags*` |
+| `design-rules.md` | 디자인 세부 규칙(버튼 높이, 사이, 고르는 부품, 붙는 줄, 바텀시트, 문구) | `app/**` |
 | `indicators.md` | 지표 레지스트리(한 지표 = 한 행) | `/*.html`, `js/**`, `app/**`, `.github/workflows/build-frontend.yml` |
 | `key-files.md` | 스크립트와 자료 파일마다 하는 일, 카드 규격 | `scripts/**`, `/*.json`, `/*.jsonl`, `briefs/**` 등 |
 | `workflows.md` | 자동 작업, 꾸러미 잠금 파일 | `.github/**`, `scripts/requirements/**`, `scripts/tests/test_*workflow*`, `cloudflare-pages/**` |

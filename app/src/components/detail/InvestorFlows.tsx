@@ -181,9 +181,9 @@ export function FlowsPanels({ fv, className = '' }: { fv: FlowsView; className?:
         {!rows.length ? <p className="m-0 text-13 text-ink-3">불러오는 중이거나 아직 받은 자료가 없습니다.</p> : (
           <div className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              {fv.markets.length > 1 && <SegBar label="시장" options={fv.markets.map(k => ({ key: k, label: MARKET_NAME[k] ?? k }))} value={fv.market} onChange={fv.setMarket} />}
-              <SegBar label="투자자" options={WHO_ORDER.map(k => ({ key: k, label: WHO_LABEL[k] }))} value={who} onChange={fv.setWho} />
-              <div className="pc:ml-auto"><SegBar label="기간" options={FLOW_PERIODS} value={fv.period} onChange={fv.setPeriod} /></div>
+              {fv.markets.length > 1 && <SegBar kind="seg" label="시장" options={fv.markets.map(k => ({ key: k, label: MARKET_NAME[k] ?? k }))} value={fv.market} onChange={fv.setMarket} />}
+              <SegBar kind="seg" label="투자자" options={WHO_ORDER.map(k => ({ key: k, label: WHO_LABEL[k] }))} value={who} onChange={fv.setWho} />
+              <div className="pc:ml-auto"><SegBar kind="seg" label="기간" options={FLOW_PERIODS} value={fv.period} onChange={fv.setPeriod} /></div>
             </div>
             <Bars rows={shown} who={who} unit={unit} />
             {r52 && last?.[who] != null && (
