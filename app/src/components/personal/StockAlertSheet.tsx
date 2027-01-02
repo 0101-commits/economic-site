@@ -101,7 +101,7 @@ function StockAlertForm({ id, cur, kr, onRaw }: { id: string; cur?: number | nul
         {chips.length > 0 && (
           <div className="flex flex-col gap-1.5">
             {cur != null && <p className="m-0 text-13 text-ink-3">이 가격을 넘으면, 지금 <span className="num">{fmtNumber(cur, kr ? 0 : 2)}</span></p>}
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
               {chips.map(({ l, label }) => {
                 const on = picked.has(key(l))
                 return (
