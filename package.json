@@ -15,6 +15,10 @@
     "ui:textlimits": "node scripts/py.mjs scripts/check_text_limits.py"
   },
   "devDependencies": {
-    "playwright": "^1.63.0"
+    "playwright": "^1.63.0",
+    "wrangler": "4.177.0"
+  },
+  "overrides": {
+    "ws": "8.23.4"
   }
 }

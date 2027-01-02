@@ -17,7 +17,7 @@ paths:
 | `notice-check.yml` (Notice Check) | Mon 09:20 KST | `DISCORD_WEBHOOK_SYSTEM`, `GEMINI_API_KEY`(없으면 키워드만) — 제공기관 공지판 새 글 중 주소·종료·한도 관련만 #시스템 |
 | `health-report.yml` (Health Report) | 월요일 09:30 KST(주간, 2026-12-03 월 → 주) | `DISCORD_WEBHOOK_SYSTEM` — 지표 상태·발표 틈(gap)·원천별 실패·10번 넘게 이어진 실패·거시 묶음 수집·교차검증·지난주 대비 한 통. 맨 위는 「먼저 볼 것」 = 열 번 넘게 이어진 실패 + 7일 넘은 병합 요청(공개 저장소만 — 열쇠 없이 묻는다). 같은 날 두 번 보내지 않는다(손으로 켠 것은 늘 보낸다). 못 보내면 상태를 덮지 않고 실패로 끝난다 |
 | `master-snapshot.yml` | 화~토 07:10 KST | `MASTER_HOLD_KEY`, `PUSH_READ_KEY`, `PUSH_WRITE_KEY` |
-| `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체 + 새 화면 시험 · 빌드(app = 화면 배포와 같은 명령) · 화면 옮기기 시험(`app/tests/move.mjs`, 앱 안에서 메뉴를 옮길 때만 깨지는 것) + 서버 시험(worker = `cloudflare-worker/test_*.mjs` · `cloudflare-pages/test_proxy.mjs`). 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
+| `tests.yml` (Tests, 병합 전 시험) | PR → main | none — 운영 시험 관문 두 환경(light = stock-alerts·kakao-daily, full = fetch-data)으로 `scripts/tests` 전체 + 새 화면 시험 · 빌드(app = 화면 배포와 같은 명령) · 화면 옮기기 시험(`app/tests/move.mjs`, 앱 안에서 메뉴를 옮길 때만 깨지는 것) + 서버 시험(worker = `cloudflare-worker/test_*.mjs` · `cloudflare-pages/test_proxy.mjs`) + 저장소 전체 비밀값 검사(`check_secrets.py --all`). 패키지 목록은 `test_ci_tests_workflow.py` 가 운영 pip install 과 맞춘다 |
 
 **파이썬 꾸러미는 잠금 파일로만 설치한다**(`scripts/requirements/*.txt` — 딸린 꾸러미까지 판 · 해시, 2026-12-25). 바꾸거나 새로 고칠 때(한 달에 한 번쯤 · 보안 공지가 있을 때):
 `scripts/requirements/*.in` 의 판을 고치고 `python scripts/requirements/lock.py`(uv 필요, 닷새 전까지 올라온 판만 씀)를 돌린 뒤 `.in` · `.txt` 를 함께 PR 로 올린다. Tests 가 같은 파일로 전부 설치해 본다 — `.txt` 는 손으로 고치지 말 것.

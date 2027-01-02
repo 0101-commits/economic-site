@@ -1374,9 +1374,9 @@ async function _readJsonBody(request, maxBytes) {
 // POST /screen-error {s} — 화면 칸막이(app ui.tsx Boundary)가 오류를 받으면 화면 이름 하나만 보낸다(app/src/lib/screenError.ts).
 //   오류 내용 · 사람 · 기기 · 종목은 받지도 적지도 않는다(사용자 결정). 아래 목록에 있는 이름만 센다.
 // GET /screen-error — 어제 · 오늘 횟수(공개해도 되는 값). 감시(scripts/watchdog.py check_screen_errors)가 30분마다 읽어 #시스템에 알린다.
-// KV screrr:<KST 날짜> = { 화면: [횟수, 처음 시각, 마지막 시각] }, 3일 뒤 사라짐. KV 쓰기는 계정 전체가 하루 1,000번이라
-//   인증 없는 이 길은 화면마다 하루 SCREEN_ERR_MAX 번까지만 적는다(모두 합쳐 80번 — 한 화면이나 꾸민 요청이 몫을 다 먹지 못한다).
-//   같은 때 겹쳐 오면 하나가 빠질 수 있다(횟수는 어림이면 된다).
+// 세는 곳은 하나다: LiveHub(Durable Object)의 저장 칸 screrr = { KST 날짜: { 화면: [횟수, 처음 시각, 마지막 시각] } }, 어제와 오늘 것만.
+//   화면마다 하루 SCREEN_ERR_MAX 번까지만 적는다(모두 합쳐 80번). KV 에 세지 않는다 — 지역마다 늦게 보여 횟수가 맞지 않고,
+//   쓰기 몫(계정 전체 하루 1,000번)을 보유 · 관심종목 저장과 나눠 쓴다.
 const SCREEN_ERR_MAX = 5;
 // app/src/lib/usage.ts SCREENS 와 같은 목록(test_screen_error.mjs 가 대조) + 목록 밖 화면 「그 밖」
 const SCREEN_NAMES = new Map([
@@ -1387,18 +1387,21 @@ const SCREEN_NAMES = new Map([
   ['/lens', '렌즈'], ['/my', '내 자산'], ['/alerts', '알림'], ['/i', '지표 상세'], ['/settings', '설정'],
   ['그 밖', '그 밖의 화면'],
 ]);
-const _screenErrKey = ms => 'screrr:' + new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
+
+/** 세는 곳을 부른다(LiveHub.fetch). s 가 있으면 하나 더하고, 없으면 읽기만 한다. */
+async function _screenErrors(env, s) {
+  const r = await env.LIVE.get(env.LIVE.idFromName('main')).fetch('https://live/screen-error', s ? { method: 'POST', body: s } : {});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
 
 async function handleScreenError(request, env) {
   if (request.method === 'GET') {
     const rl = await _rateLimited(env, 'PROXY_LIMITER', request, false);
     if (rl) return rl;
-    const days = {};
-    for (const key of [_screenErrKey(Date.now() - 86400e3), _screenErrKey(Date.now())]) {
-      let doc;
-      try { doc = await env.ECON_PORTFOLIO.get(key, 'json'); } catch (_) { return jsonResponse({ error: 'kv_read_failed' }, 503); }
-      days[key.slice(7)] = Object.entries(doc || {}).map(([s, [n, first, last]]) => ({ s, name: SCREEN_NAMES.get(s) || s, n, first, last }));
-    }
+    let days;
+    try { days = await _screenErrors(env); } catch (_) { return jsonResponse({ error: 'count_unavailable' }, 503); }
+    for (const d in days) days[d] = Object.entries(days[d]).map(([s, [n, first, last]]) => ({ s, name: SCREEN_NAMES.get(s) || s, n, first, last }));
     const out = jsonResponse({ days });
     out.headers.set('Cache-Control', 'no-store');
     return out;
@@ -1413,17 +1416,10 @@ async function handleScreenError(request, env) {
   if (err) return _withCors(err, cors);
   const s = body && body.s;
   if (!SCREEN_NAMES.has(s)) return jsonResponse({ error: 'unknown_screen' }, 400, cors);
-  const now = Date.now(), key = _screenErrKey(now), at = new Date(now).toISOString();
-  try {
-    const doc = (await env.ECON_PORTFOLIO.get(key, 'json')) || {};
-    const [n, first] = doc[s] || [0, at];
-    if (n < SCREEN_ERR_MAX) {
-      doc[s] = [n + 1, first, at];
-      await env.ECON_PORTFOLIO.put(key, JSON.stringify(doc), { expirationTtl: 3 * 86400 });
-    }
-  } catch (e) {
+  try { await _screenErrors(env, s); }
+  catch (e) {
     console.log('[screen-error] 적지 못함:', String((e && e.message) || e));
-    return jsonResponse({ error: 'kv_write_failed' }, 503, cors);
+    return jsonResponse({ error: 'count_unavailable' }, 503, cors);
   }
   return new Response(null, { status: 204, headers: cors });
 }
@@ -3095,6 +3091,19 @@ export class LiveHub extends LiveHubBase {
   async wakeAlerts() {
     if (await _alertsWaiting(this.env)) return 'queued';
     return ghDispatch(this.env, 'alerts-cron', {}, 'ecom-alert-cron');
+  }
+  /** 화면 오류 횟수도 여기서 센다(handleScreenError 만 부른다). 본문을 먼저 읽어, 저장 칸을 읽고 쓰는 사이에 다른 요청이 끼지 않는다. */
+  async fetch(request) {
+    if (new URL(request.url).pathname !== '/screen-error') return super.fetch(request);
+    this._count('req');
+    const s = request.method === 'POST' ? await request.text() : '';
+    const now = Date.now(), today = _kstDay(now), at = new Date(now).toISOString();
+    const was = (await this.state.storage.get('screrr')) || {};
+    const days = Object.fromEntries([_kstDay(now - 86400e3), today].map(d => [d, { ...was[d] }]));
+    const [n, first] = days[today][s] || [0, at];
+    if (s && n < SCREEN_ERR_MAX) days[today][s] = [n + 1, first, at];
+    if (JSON.stringify(days) !== JSON.stringify(was)) await this.state.storage.put('screrr', days);
+    return this._json(days, 200);
   }
 }
 
