@@ -1,7 +1,7 @@
 // 자가검사: npm test --prefix app — 조건 만들기(벨 시트와 같은 모양) · '*' 앞 끼우기 · 종목 알림 시트 켬 · 끔 · 한도
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyStockForm, CAP_MSG, chipLevels, makeCond, putCond, readStockForm, type StockForm } from './stockAlerts.ts'
+import { applyStockForm, CAP_MSG, chipLevels, makeCond, putCond, readStockForm, sameStockForm, type StockForm } from './stockAlerts.ts'
 import { fromServer, toServer, type Local } from './remote.ts'
 import { defaultSettings } from './prefsV2.ts'
 import { syncedOf } from './remote.ts'
@@ -92,4 +92,14 @@ test('chipLevels: 현재가 ± n% — 원 단위 · 센트 버림', () => {
   assert.deepEqual(chipLevels(199300, 3, true), [{ dir: 'up', value: 205279 }, { dir: 'down', value: 193321 }])
   assert.deepEqual(chipLevels(187.37, 5, false), [{ dir: 'up', value: 196.73 }, { dir: 'down', value: 178 }])
   assert.deepEqual(chipLevels(null, 3, true), [])
+})
+
+test('sameStockForm: 닫기 전에 물을지 — 칩 차례, 끈 가격 변동의 단계 값은 바뀐 것이 아니다', () => {
+  const a: StockForm = { pct: { on: false, value: 3 }, levels: [{ dir: 'up', value: 2 }, { dir: 'down', value: 1 }], kinds: { F1: false, F4: false, D5: false, F2: false } }
+  assert.equal(sameStockForm(a, { ...a, levels: [a.levels[1], a.levels[0]] }), true)
+  assert.equal(sameStockForm(a, { ...a, pct: { on: false, value: 5 } }), true)
+  assert.equal(sameStockForm(a, { ...a, pct: { on: true, value: 3 } }), false)
+  assert.equal(sameStockForm({ ...a, pct: { on: true, value: 3 } }, { ...a, pct: { on: true, value: 5 } }), false)
+  assert.equal(sameStockForm(a, { ...a, levels: [a.levels[0]] }), false)
+  assert.equal(sameStockForm(a, { ...a, kinds: { ...a.kinds, F4: true } }), false)
 })
