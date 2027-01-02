@@ -87,6 +87,8 @@
     html[data-appbar-off]:not(:has(.app-bar :focus-visible)) { --sticky-top: var(--h-toptab); }
   }
   html { scroll-padding-top: var(--sticky-top); }
+  /* 폰 바텀 시트가 열린 동안 뒤 화면 잠금(components/ui.tsx useScrollLock) */
+  html[data-sheet-open] { overflow: hidden; }
   body {
     margin: 0;
     font-family: var(--font-body);

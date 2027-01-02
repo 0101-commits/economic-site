@@ -14,7 +14,7 @@ import { byMove, ownClause } from '../components/home/model'
 import { KEYS, readRecent, type Recent } from '../lib/personal/store'
 import { kstDay } from '../lib/personal/calc'
 import { openSearch } from '../lib/search'
-import { AiBox, BottomSheet, Card, CARD_LINE, CHIP, CHIP_OFF, CHIP_ON, SegBar } from '../components/ui'
+import { AiBox, BottomSheet, Card, CARD_LINE, CHIP, CHIP_OFF, CHIP_ON, SegBar, useSheetHold } from '../components/ui'
 import { useItemSet } from '../components/Rail'
 import { useIsPc } from '../lib/useIsPc'
 import { EmptyNote, ValueRows } from '../components/home/parts'
@@ -300,6 +300,7 @@ function NameForm({ groups, submit, onSubmit, init = '', old }: { groups: string
   const [name, setName] = useState(init)
   const [tried, setTried] = useState(false)
   const why = nameProblem(groups.map(n => ({ name: n, ids: [] })), name, old)
+  useSheetHold(name.trim() !== '' && name !== init)
   return (
     <form onSubmit={e => { e.preventDefault(); setTried(true); if (!why) onSubmit(name) }} className="flex flex-col gap-2">
       <div className="flex gap-2">

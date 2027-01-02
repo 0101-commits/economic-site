@@ -77,6 +77,12 @@ export function readStockForm(alerts: AlertCond[], code: string): StockForm {
   return { pct: { on: !!u2 && u2.enabled !== false, value: u2?.value ?? PCT_DEFAULT }, levels, kinds }
 }
 
+/** 닫기 전에 물을지 — 저장하면 달라질 것이 없는 두 값인지. 칩 차례와 끈 가격 변동의 단계 값은 보지 않는다. */
+export function sameStockForm(a: StockForm, b: StockForm): boolean {
+  const levels = (f: StockForm) => f.levels.map(levelKey).sort().join()
+  return a.pct.on === b.pct.on && (!a.pct.on || a.pct.value === b.pct.value) && levels(a) === levels(b) && KINDS.every(k => a.kinds[k] === b.kinds[k])
+}
+
 /** 현재가 ± n% 칩 값(원 단위 버림 · 달러는 센트 버림). 현재가를 모르면 []. */
 export function chipLevels(cur: number | null | undefined, pct: number, kr: boolean): Level1[] {
   if (cur == null || !(cur > 0) || !(pct > 0)) return []
