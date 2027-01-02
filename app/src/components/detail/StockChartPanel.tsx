@@ -92,7 +92,7 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, idx1, c
   }
 
   const tools = (full: boolean) => (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="flex flex-wrap items-center gap-2">
       {hasOhlc && (
         <button type="button" className={TOOL} onClick={() => setPrefs({ ...prefs, mode: prefs.mode === 'candle' ? 'line' : 'candle' })}>
           {prefs.mode === 'candle' ? '선으로 보기' : '막대로 보기'}
@@ -163,7 +163,7 @@ export default function StockChartPanel({ id, name, kr, decimals, chart, idx1, c
           <div className="flex flex-col gap-2 mb-2">
             <SegBar label="기간" options={PERIODS} value={span} onChange={setSpan} kind="period" />
             <div className="flex flex-wrap items-center justify-between gap-2">
-              {span !== '1w' && <SegBar label="주기" options={CYCLES} value={cyc} onChange={k => setPrefs({ ...prefs, cyc: k })} />}
+              {span !== '1w' && <SegBar kind="seg" label="주기" options={CYCLES} value={cyc} onChange={k => setPrefs({ ...prefs, cyc: k })} />}
               {tools(true)}
             </div>
           </div>

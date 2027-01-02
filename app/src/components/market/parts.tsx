@@ -321,7 +321,7 @@ export function Toc<K extends string>({ where, items, onPick, on, alias }: {
   }, [cur])
   return (
     // 칩 = 순위 · 범위 칩과 같은 값(ui.tsx CHIP — 34 · 알약 · 15/500, 사이 6). 폰은 줄이 화면 끝까지 차서 붙어 있을 때 아래 구역이 옆으로 비치지 않는다.
-    <nav ref={bar} aria-label="목차" className="sticky top-(--sticky-top) motion-safe:transition-[top] motion-safe:duration-200 z-10 py-2 -my-2 max-pc:-mx-5 max-pc:px-(--pad-x) bg-bg flex flex-nowrap gap-1.5 overflow-x-auto [scrollbar-width:thin]">
+    <nav ref={bar} aria-label="목차" className="sticky top-(--sticky-top) motion-safe:transition-[top] motion-safe:duration-200 z-10 py-2 -my-2 max-pc:-mx-5 max-pc:px-(--pad-x) bg-bg flex flex-nowrap gap-2 overflow-x-auto [scrollbar-width:thin]">
       {shown.map(o => {
         const m = o.key === cur
         return (

@@ -57,7 +57,7 @@ export default function StockFlows({ code, kr, flow, columns, state, flush }: { 
         {naver && <span className={`${TAG} text-warn`}>비공식</span>}
         <span>{source}</span>
       </p>
-      <SegBar label="투자자" options={WHO_ORDER.map(k => ({ key: k, label: WHO_LABEL[k] }))} value={who} onChange={setWho} />
+      <SegBar kind="seg" label="투자자" options={WHO_ORDER.map(k => ({ key: k, label: WHO_LABEL[k] }))} value={who} onChange={setWho} />
       <div className="mt-3"><Bars rows={rows.slice(-20)} who={who} unit="주" tick={sharesTick} /></div>
       <div className="mt-4">
         <More rows={desc} name="투자자별 매매동향" unit="일">

@@ -8,7 +8,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Sched, StripItem } from '../../lib/bundle'
 import { fmtNumber, scaled, shortDate } from '../../lib/format'
 import { useViewParam } from '../../lib/useViewParam'
-import { AsOfBadge, Pill, SegBar } from '../ui'
+import { AsOfBadge, Pill, SegBar, TopTabs } from '../ui'
 import { More, Panel, RankTable, type Col } from '../panels'
 import { BigChart, counted, Empty, EventList, MarketGrid, poolOf, type Block, type BodyProps } from './parts'
 import { addMonth, derivedSeries, monthCells, noFore, yearAgo } from './calc'
@@ -191,7 +191,7 @@ export default function Macro({ b, selId, setS }: BodyProps<MacroBundle>) {
 
   return (
     <>
-      <SegBar label="주제" options={VIEWS} value={v} onChange={counted('거시 주제', VIEWS, setV)} />
+      <TopTabs label="주제" options={VIEWS} value={v} onChange={counted('거시 주제', VIEWS, setV)} />
       <MarketGrid blocks={v === 'calendar' ? [big, ['cal', calendar]] : [big, ['card', cardPanel], ['cal', calPanel]]} />
     </>
   )

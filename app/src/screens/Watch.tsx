@@ -153,7 +153,7 @@ export default function Watch() {
         {whyBox && <Card top className={`pc:col-span-2 pc:p-4 ${CARD_LINE}`}>{whyBox}</Card>}
         <Card top={!whyBox} className={CARD_LINE}>
           {/* 그룹 칩 — 가로로 밀리는 한 줄 */}
-          <div role="group" aria-label="관심 그룹" className="flex gap-1.5 overflow-x-auto pb-3 -mx-1 px-1 [scrollbar-width:none]">
+          <div role="group" aria-label="관심 그룹" className="flex gap-2 overflow-x-auto pb-3 -mx-1 px-1 [scrollbar-width:none]">
             <Chip on={g === 'recent'} onClick={() => setParam('g', 'recent')}>최근 본</Chip>
             <Chip on={g === 'all'} onClick={() => setParam('g', null)}>기본 <span className="num">{watch.ids.length}</span></Chip>
             {shownAuto.map(x => <Chip key={x.key} on={g === `auto:${x.key}`} onClick={() => setParam('g', `auto:${x.key}`)}>{x.label} <span className="num">{x.n}</span></Chip>)}

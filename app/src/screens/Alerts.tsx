@@ -650,7 +650,7 @@ function NewCondition({ rows, labelOf, sync, full, onAdd }: { rows: RegRow[]; la
           </Field>
         </div>
         {!target && hits.length > 0 && (
-          <ul className="m-0 p-0 list-none flex flex-wrap gap-1" aria-label="찾은 지표">
+          <ul className="m-0 p-0 list-none flex flex-wrap gap-2" aria-label="찾은 지표">
             {hits.map(r => (
               <li key={r.id} className="min-w-0"><button type="button" className={`${BTN2} max-w-full truncate`} onClick={() => setTarget({ id: r.id, label: r.short || r.label })}>{r.short || r.label}</button></li>
             ))}

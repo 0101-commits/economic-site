@@ -207,7 +207,7 @@ export class Boundary extends Component<{ where: string; screen?: boolean; reset
 
 /**
  * 고르기 버튼 줄(라디오 묶음 — 왼쪽 · 오른쪽 화살표로 옮긴다). kind 가 모양을 정한다.
- * - chip(기본) = 칩: 폰 34 알약 15/500 · 바탕 band, 고른 것 chip-on + 흰 글 700. PC 32 · 13 · 1px 테두리. 사이 6, 넘치면 줄이 바뀐다.
+ * - chip(기본) = 칩: 폰 34 알약 15/500 · 바탕 band, 고른 것 chip-on + 흰 글 700. PC 32 · 13 · 1px 테두리. 사이 8, 넘치면 줄이 바뀐다.
  * - seg = 세그먼트(「코스피 | 코스닥」「목록 | 표」「알림 기록 | 설정」): 폰 = band 바탕 안 흰 고른 칸 14, PC = seg 바탕 r6 · 12.
  * - period = 기간 알약(차트 1일 · 1주 · 3개월 …): 27 · 13/500, 고른 것 period-on + 흰 글.
  * 한 줄에 7개까지만 둔다(8개 이상이면 묶음을 나눌 것).
@@ -218,14 +218,14 @@ export const CHIP = 'h-(--h-chip) px-3.5 rounded-chip text-15 font-medium whites
 export const CHIP_ON = 'bg-chip-on text-on-chip font-bold pc:border pc:border-chip-on'
 export const CHIP_OFF = 'bg-band text-ink-1 hover:bg-line pc:bg-card pc:text-ink-2 pc:hover:text-ink-1 pc:border pc:border-ink-1/15'
 const KIND = {
-  chip: { box: 'flex flex-wrap gap-1.5', btn: CHIP, on: CHIP_ON, off: CHIP_OFF },
+  chip: { box: 'flex flex-wrap gap-2', btn: CHIP, on: CHIP_ON, off: CHIP_OFF },
   seg: {
     box: 'inline-flex w-fit max-w-full self-start p-0.5 rounded-tab bg-band pc:bg-seg',
     btn: 'h-7 px-2.5 rounded-badge border-0 cursor-pointer whitespace-nowrap text-14 pc:h-6 pc:text-12',
     on: 'bg-card text-ink-1 font-bold', off: 'bg-transparent text-ink-3 hover:text-ink-1',
   },
   period: {
-    box: 'flex flex-wrap gap-1.5',
+    box: 'flex flex-wrap gap-2',
     btn: 'h-(--h-period) px-3.5 rounded-chip border-0 cursor-pointer whitespace-nowrap text-13 font-medium',
     on: 'bg-period-on text-on-chip font-bold', off: 'bg-band text-ink-2 hover:text-ink-1',
   },

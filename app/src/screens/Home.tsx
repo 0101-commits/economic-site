@@ -203,7 +203,7 @@ export default function Home() {
 
         {/* 내 종목 — 칩(관심 n · 최근 본 · 내 자산) + 목록 셀. PC 는 오른쪽 칸 */}
         <Card className="pc:col-span-4 pc:col-start-9 pc:row-start-1 pc:row-span-3" title="내 종목" more={{ to: '/watch', label: '전체' }}>
-          <div role="group" aria-label="내 종목 보기" className="flex flex-wrap gap-1.5 mb-1.5">
+          <div role="group" aria-label="내 종목 보기" className="flex flex-wrap gap-2 mb-1.5">
             {MINE.map(o => (
               <button key={o.key} type="button" aria-pressed={mine === o.key} onClick={() => setMine(o.key)} className={`${CHIP} ${mine === o.key ? CHIP_ON : CHIP_OFF}`}>
                 {o.label}{o.key === 'watch' && !!watch.ids.length && <span className="num ml-1">{watch.ids.length}</span>}
